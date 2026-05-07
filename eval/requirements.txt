@@ -1,0 +1,10 @@
+# eval-only deps; assumes python-service/requirements.txt is also installed
+pandas>=2.0
+tqdm>=4.66
+# openclaw baseline (memory-core reimpl): hybrid embedding + BM25 + MMR
+sentence-transformers>=3.0
+rank-bm25>=0.2.2
+numpy>=1.26
+# Optional backends — install the one you need
+# vllm>=0.6.0          # for local GPU inference (Colab)
+# openai>=1.40         # for OpenAI-compatible endpoints
