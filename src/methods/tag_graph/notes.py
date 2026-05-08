@@ -9,8 +9,8 @@ import re
 from datetime import date
 from pathlib import Path
 
-from models import Note
-from src.methods.canonical import CATEGORIES, canonical_value
+from src.methods.tag_graph.models import Note
+from src.methods.tag_graph.canonical import CATEGORIES, canonical_value
 
 TAG_PATTERN = re.compile(r"#[\w/-]+")
 DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")

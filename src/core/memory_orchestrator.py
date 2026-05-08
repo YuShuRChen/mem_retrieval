@@ -5,7 +5,7 @@ from typing import List, Dict
 
 from models import FiveWs, RetrievalHit
 from notes import load_notes
-from src.methods.graph import GraphEngine
+from src.methods.tag_graph.graph import GraphEngine
 from retrieval import retrieve
 from canonical import (
     CATEGORIES,

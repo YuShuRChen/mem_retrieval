@@ -2,12 +2,12 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import List
 
-from src.models import RetrievalHit
+from src.methods.models import RetrievalHit
 
 
 class Base(ABC):
     def __init__(self, storage_dir: Path):
-        self.storge_dir = storage_dir
+        self.storge_dir = Path(storage_dir)
         if not self.storge_dir.exists():
             self.storge_dir.mkdir(parents=True, exist_ok=True)
 

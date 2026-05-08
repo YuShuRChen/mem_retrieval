@@ -1,11 +1,31 @@
+from abc import ABC
+
 import networkx as nx
 import json
 import re
-from datetime import date
-from typing import Optional, List, Dict, Set, Tuple
+
 from collections import defaultdict
-from models import Note, FiveWs
+from datetime import date
+from pathlib import Path
+from typing import Optional, List, Dict, Set, Tuple
+
+from ..base import Base
+from ..models import Note, FiveWs, RetrievalHit
+from .notes import load_notes
 from canonical import topic_id as canonical_topic_id, CATEGORIES, canonical_value
+
+
+class TagGraph(Base):
+    def __init__(self, storage_dir: Path):
+        super().__init__(storage_dir)
+        self.engine = GraphEngine()
+        self.ontology_path = storage_dir / "ontology.md"
+
+    def remember(self, raw_text: str, metadata: dict = None):
+        pass
+
+    def query(self, question: str, k: int = 5) -> List[RetrievalHit]:
+        pass
 
 
 def _canonicalize_tag(tag: str) -> str:
@@ -18,12 +38,14 @@ def _canonicalize_tag(tag: str) -> str:
     cv = canonical_value(val)
     return f"#{cat}/{cv}" if cv else tag
 
+
 # Helper to handle date serialization in JSON
 class GraphEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, date):
             return obj.isoformat()
         return super().default(obj)
+
 
 class OntologyGraph:
     def __init__(self):
@@ -44,7 +66,8 @@ class OntologyGraph:
                 alias_tag = _canonicalize_tag(raw_text.replace("@alias", "").strip())
                 if stack:
                     canonical_tag = stack[-1][1]
-                    self.graph.add_node(alias_tag); self.graph.add_node(canonical_tag)
+                    self.graph.add_node(alias_tag);
+                    self.graph.add_node(canonical_tag)
                     self.graph.add_edge(alias_tag, canonical_tag, relation="alias-of")
             else:
                 tag = _canonicalize_tag(raw_text)
@@ -65,6 +88,7 @@ class OntologyGraph:
 
     def get_all_tags(self) -> list[str]:
         return list(self.graph.nodes)
+
 
 def extract_metadata(tags: List[str], ontology: OntologyGraph) -> Tuple[FiveWs, List[str], List[str]]:
     ws_data = defaultdict(list)
@@ -89,17 +113,19 @@ def extract_metadata(tags: List[str], ontology: OntologyGraph) -> Tuple[FiveWs, 
     final_ws = {}
     for w in core_prefixes:
         if w == "who":
-            p = set(ws_data[w]); p.add("Me")
+            p = set(ws_data[w]);
+            p.add("Me")
             final_ws[w] = tuple(sorted(p))
         else:
             final_ws[w] = tuple(sorted(set(ws_data[w]))) if ws_data[w] else ("n/a",)
     return FiveWs(**final_ws), extra_tags, conflicts
 
+
 def link_similar_topics(kg: nx.MultiDiGraph, threshold: int = 3):
     topics = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
     categories = ["who", "what", "where", "why"]
     for i, t1 in enumerate(topics):
-        for t2 in topics[i+1:]:
+        for t2 in topics[i + 1:]:
             matches = 0
             shared_info = []
             for w in categories:
@@ -112,6 +138,7 @@ def link_similar_topics(kg: nx.MultiDiGraph, threshold: int = 3):
                     shared_info.append(f"{w} ({', '.join(common)})")
             if matches >= threshold:
                 kg.add_edge(t1, t2, kind="similarity", score=matches, shared=shared_info)
+
 
 def build_knowledge_graph(notes: list[Note], ontology: OntologyGraph) -> nx.MultiDiGraph:
     kg = nx.MultiDiGraph()
@@ -146,6 +173,7 @@ def build_knowledge_graph(notes: list[Note], ontology: OntologyGraph) -> nx.Mult
         kg.nodes[topic_id]["conflicts"] = list(topic_conflicts[topic_id])
     link_similar_topics(kg)
     return kg
+
 
 class GraphEngine:
     def __init__(self):

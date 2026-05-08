@@ -20,7 +20,7 @@ from typing import List, Set
 
 import networkx as nx
 
-from src.methods.graph import OntologyGraph
+from src.methods.tag_graph.graph import OntologyGraph
 from models import RetrievalHit
 
 THRESHOLD = 0.3
