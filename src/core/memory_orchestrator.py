@@ -16,6 +16,7 @@ from canonical import (
 
 logger = logging.getLogger("graph-memory")
 
+
 class MemoryOrchestrator:
     def __init__(self, notes_dir: Path, ontology_path: Path):
         self.notes_dir = notes_dir
@@ -27,19 +28,19 @@ class MemoryOrchestrator:
         """重新讀取磁碟檔案並重建圖譜"""
         if not self.notes_dir.exists():
             self.notes_dir.mkdir(parents=True, exist_ok=True)
-        
+
         notes = load_notes(self.notes_dir)
         ontology_content = ""
         if self.ontology_path.is_file():
             ontology_content = self.ontology_path.read_text(encoding="utf-8")
-        
+
         self.engine.build(notes, ontology_content)
         logger.info(f"Orchestrator: Engine refreshed with {len(notes)} notes.")
 
     def get_extraction_prompt(self, context_text: str) -> str:
         """Generate a prompt for the LLM to extract 5W information."""
         ontology_tags = self.engine.ontology.get_all_tags()
-        
+
         return f"""
 You are a memory extraction expert. Please extract key facts from the conversation below and map them into a 5W (Who, What, When, Where, Why) structure.
 
@@ -89,7 +90,7 @@ Return strictly this JSON shape:
                 return [val]
             # 防止 LLM 回傳 null (None) 導致後續迭代報錯
             return val if val is not None else []
-        
+
         fws = FiveWs(
             who=tuple(normalize_category("who", extracted_data.get("who", []))),
             what=tuple(normalize_category("what", extracted_data.get("what", []))),
@@ -135,7 +136,7 @@ Return strictly this JSON shape:
         """更新現有筆記：在末尾追加新資訊"""
         path = self.notes_dir / filename
         if not path.exists(): return
-        
+
         old_body = path.read_text(encoding="utf-8")
         # 簡單的追加邏輯，未來可進化為由 LLM 進行 Smart Merge
         updated_body = f"{old_body.strip()}\n\n[Update {date.today()}]: {new_content}\n"

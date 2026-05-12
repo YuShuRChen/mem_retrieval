@@ -1,22 +1,10 @@
-"""Single source of truth for tag / topic / filename canonicalization.
-
-Both the extract path (`memory_orchestrator.remember`) and the read path
-(`methods.extract_tags_from_query`, `graph.build_knowledge_graph`)
-must funnel through these helpers, so a value written as `Michael` on
-disk matches a value parsed from a query as `michael` -- and a topic
-hashed from one path is the same id on the other.
-
-Canonical tag form: `#<category>/<Value>`, with values title-cased and
-spaces replaced by `_` so they survive the `[\w/-]+` tag regex.
-"""
-
 from __future__ import annotations
 
 import hashlib
 import re
 from typing import Iterable, List
 
-from models import FiveWs
+from src.methods.tag_graph.models import FiveWs
 
 CATEGORIES = ("who", "what", "when", "where", "why")
 NA = "n/a"
@@ -79,6 +67,20 @@ def normalize_category(category: str, raw_values) -> List[str]:
 
     return sorted(seen.values()) if seen else [NA]
 
+    readable = "_".join(parts)[:40].strip("_-") or "topic"
+    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]
+    return f"{readable}-{suffix}"
+
+
+def topic_id(fws: FiveWs) -> str:
+    """Stable graph node id for a topic; mirrors `topic_slug` exactly."""
+    return f"topic:{topic_slug(fws)}"
+
+
+def filename_for(file_date, fws: FiveWs) -> str:
+    """`YYYY-MM-DD-<topic-slug>.md`. Deterministic per (date, topic)."""
+    return f"{file_date.isoformat()}-{topic_slug(fws)}.md"
+
 
 def topic_slug(fws: FiveWs) -> str:
     """Human-readable, deterministic slug for a 4W topic.
@@ -102,17 +104,4 @@ def topic_slug(fws: FiveWs) -> str:
             # Only `me` was present; still record it once for who
             if w == "who":
                 parts.append("Me")
-
-    readable = "_".join(parts)[:40].strip("_-") or "topic"
-    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]
-    return f"{readable}-{suffix}"
-
-
-def topic_id(fws: FiveWs) -> str:
-    """Stable graph node id for a topic; mirrors `topic_slug` exactly."""
-    return f"topic:{topic_slug(fws)}"
-
-
-def filename_for(file_date, fws: FiveWs) -> str:
-    """`YYYY-MM-DD-<topic-slug>.md`. Deterministic per (date, topic)."""
-    return f"{file_date.isoformat()}-{topic_slug(fws)}.md"
+    return "_".join(parts)
