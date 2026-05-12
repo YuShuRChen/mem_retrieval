@@ -7,7 +7,7 @@ from dataclasses import asdict
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from src.core.memory_orchestrator import MemoryOrchestrator
+from references.memory_orchestrator import MemoryOrchestrator
 
 app = FastAPI(title="graph-memory", version="0.7.0")
 

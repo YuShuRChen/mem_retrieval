@@ -12,6 +12,17 @@ NA = "n/a"
 _NON_WORD = re.compile(r"[^\w-]")
 
 
+def normalize_tag(tag: str) -> str:
+    body = tag.lstrip("#")
+    if "/" not in body:
+        return tag
+    cat, _, val = body.partition("/")
+    if cat not in CATEGORIES:
+        return tag
+    cv = canonical_value(val)
+    return f"#{cat}/{cv}" if cv else tag
+
+
 def canonical_value(value: str) -> str:
     """Normalize a single tag value into the canonical form.
 
@@ -55,21 +66,16 @@ def normalize_category(category: str, raw_values) -> List[str]:
     for raw in raw_values:
         if not raw or raw == NA:
             continue
-        if raw.startswith("#"):
-            raw = raw.lstrip("#").split("/", 1)[-1]
+        # if raw.startswith("#"):
+        #     raw = raw.lstrip("#").split("/", 1)[-1]
         cv = canonical_value(raw)
-        if not cv:
-            continue
-        seen.setdefault(cv.lower(), cv)
+        if cv:
+            seen.setdefault(cv.lower(), cv)
 
     if category == "who":
         seen.setdefault("me", "Me")
 
     return sorted(seen.values()) if seen else [NA]
-
-    readable = "_".join(parts)[:40].strip("_-") or "topic"
-    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]
-    return f"{readable}-{suffix}"
 
 
 def topic_id(fws: FiveWs) -> str:
@@ -101,7 +107,8 @@ def topic_slug(fws: FiveWs) -> str:
                 parts.append(cv)
                 break
         else:
-            # Only `me` was present; still record it once for who
             if w == "who":
                 parts.append("Me")
-    return "_".join(parts)
+    readable = "_".join(parts)[:40].strip("_-") or "topic"
+    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]
+    return f"{readable}-{suffix}"

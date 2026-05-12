@@ -1,22 +1,24 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from datetime import date
 from typing import Optional, Dict, Tuple, List
 
 
 @dataclass(frozen=True)
 class FiveWs:
-    when: List[str]
-    who: List[str] = "n/a"
-    what: List[str] = "n/a"
-    where: List[str] = "n/a"
-    why: List[str] = "n/a"
+    who: List[str] = field(default_factory=lambda: ["n/a"])
+    what: List[str] = field(default_factory=lambda: ["n/a"])
+    when: List[str] = field(default_factory=lambda: ["n/a"])
+    where: List[str] = field(default_factory=lambda: ["n/a"])
+    why: List[str] = field(default_factory=lambda: ["n/a"])
 
     def to_key(self) -> tuple:
-        return self.who, self.what, self.when, self.where, self.why
+        return tuple(self.who), tuple(self.what), tuple(self.when), tuple(self.where), tuple(self.why)
 
     def to_topic_key(self) -> tuple:
-        """The 4-W identity key for persistent subject clustering."""
-        return self.who, self.what, self.where, self.why
+        return tuple(self.who), tuple(self.what), tuple(self.where), tuple(self.why)
+
+    def to_dict(self) -> Dict[str, List[str]]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -27,15 +29,3 @@ class Note:
     tags: List[str]
     five_ws: FiveWs = field(default_factory=FiveWs)
     extra_tags: List[str] = field(default_factory=list)
-#
-#
-# @dataclass(frozen=True)
-# class RetrievalHit:
-#     path: str
-#     score: float
-#     matched_tags: List[str] = field(default_factory=list)
-#     expansion: List[str] = field(default_factory=list)
-#     extra_tags: List[str] = field(default_factory=list)
-#     comment: str = ""
-#     topic_id: Optional[str] = None
-#     suggestion: Optional[str] = None

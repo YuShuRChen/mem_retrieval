@@ -10,14 +10,14 @@ from typing import Any, Dict, Optional, Tuple
 @dataclass
 class LLMResponse:
     text: str
-    prompt_tokens: int
-    completion_tokens: int
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
     prompt: Optional[str] = None
 
 
 class LLMClient(ABC):
     @abstractmethod
-    def generate(self, prompt: str, max_tokens: int, temperature: float) -> LLMResponse:
+    def generate(self, prompt: str, max_tokens: int = 512, temperature: float = 0.0) -> LLMResponse:
         pass
 
     @abstractmethod

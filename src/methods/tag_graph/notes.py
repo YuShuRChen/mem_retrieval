@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from src.methods.tag_graph.models import Note
@@ -19,11 +20,15 @@ DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 #     return f"#{cat}/{cv}" if cv else tag
 
 
-def _parse_note(raw: dict) -> Note:
-    d = DATE_PATTERN.match(raw["path"])
+def parse_note(raw: dict) -> Note:
+    filename = Path(raw["path"]).name
+    d = DATE_PATTERN.match(filename)
     if not d:
         raise ValueError(f"Path {raw["path"]} has invalid date format: {d}")
-    file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+    try:
+        file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+    except ValueError:
+        raise ValueError(f"Invalid date in {raw['path']}")
 
     lines = raw["content"].splitlines()
     if not lines:

@@ -1,5 +1,5 @@
 import google.generativeai as genai
-from src.llm.base import LLMClient, LLMResponse
+from .base import LLMClient, LLMResponse
 
 
 class Gemini(LLMClient):
@@ -13,6 +13,6 @@ class Gemini(LLMClient):
         return LLMResponse(
             text=response.text,
             prompt_tokens=response.usage_metadata.prompt_token_count,
-            completion_tokens=response.usage_metadata.total_token_count,
+            completion_tokens=response.usage_metadata.candidates_token_count,
             prompt=prompt
         )
