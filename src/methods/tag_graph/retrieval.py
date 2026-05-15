@@ -21,7 +21,8 @@ from typing import List, Set
 import networkx as nx
 
 from src.methods.tag_graph.graph import OntologyGraph
-from src.methods.models import RetrievalHit
+
+from .models import RetrievalHit
 
 THRESHOLD = 0.3
 TOPIC_WALK_DIST = 2
@@ -173,15 +174,19 @@ def retrieve(kg: nx.MultiDiGraph, query: str, ontology: OntologyGraph, k: int = 
             data["reasons"].append(f"Temporal weight: {recency_factor:.2f} ({days_old} days old)")
 
         if final_score >= THRESHOLD:
+            node_content = kg.nodes[path].get("content", "")
             hits.append(RetrievalHit(
                 path=path,
                 score=final_score,
-                matched_tags=list(set(data["matched_tags"])),
-                expansion=list(set(data["expansion"])),
-                extra_tags=kg.nodes[path].get("extra_tags", []),
-                comment=f"Topic: {data['topic_id']}. " + "; ".join(data["reasons"]),
-                topic_id=data["topic_id"],
-                suggestion=" ".join(list(set(data["suggestions"]))) if data["suggestions"] else None,
+                content=node_content,
+                metadata={
+                    "matched_tags": list(set(data["matched_tags"])),
+                    "expansion": list(set(data["expansion"])),
+                    "extra_tags": kg.nodes[path].get("extra_tags", []),
+                    "comment": f"Topic: {data['topic_id']}. " + "; ".join(data["reasons"]),
+                    "topic_id": data["topic_id"],
+                    "suggestion": " ".join(list(set(data["suggestions"]))) if data["suggestions"] else None,
+                }
             ))
 
     hits.sort(key=lambda x: x.score, reverse=True)

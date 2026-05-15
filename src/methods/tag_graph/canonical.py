@@ -1,53 +1,52 @@
-from __future__ import annotations
-
-import hashlib
 import re
-from typing import Iterable, List
+from typing import Dict, List, Tuple
 
-from src.methods.tag_graph.models import FiveWs
+from .models import FiveWs, NA
 
 CATEGORIES = ("who", "what", "when", "where", "why")
-NA = "n/a"
 
-_NON_WORD = re.compile(r"[^\w-]")
+TAG_PATTERN = re.compile(r"#(?:([\w-]+):)?(#?[\w/-]+)")
+
+
+def parse_tag(text: str) -> Tuple[str, str]:
+    match = TAG_PATTERN.match(text)
+    if not match:
+        raise ValueError(f"Invalid tag: {text}")
+
+    cat = match.group(1)
+    tag = (match.group(2)).lstrip("#")
+
+    if cat:
+        cat = cat.lower()
+        if cat in CATEGORIES:
+            return cat, normalize_tag(tag)
+        raise ValueError(f"Unknown category: {cat}")
+    return "extra", normalize_tag(tag)
 
 
 def normalize_tag(tag: str) -> str:
-    body = tag.lstrip("#")
-    if "/" not in body:
-        return tag
-    cat, _, val = body.partition("/")
-    if cat not in CATEGORIES:
-        return tag
-    cv = canonical_value(val)
-    return f"#{cat}/{cv}" if cv else tag
+    segments = tag.split("/")
+    cleaned = []
+    for s in segments:
+        s = s.strip().lower().replace(" ", "_")
+        s = re.sub(r"[^\w-]", "", s)
+        s = s.strip("_-")
+        if not s or s == "n/a":
+            raise ValueError(f"Invalid tag: {tag}")
+        cleaned.append(s)
+    return "/".join(cleaned)
 
 
-def canonical_value(value: str) -> str:
-    """Normalize a single tag value into the canonical form.
-
-    Title-cases letters so `michael`, `Michael`, `MICHAEL` collapse to
-    `Michael`. Returns "" for empty / `n/a` so callers can drop it.
-    Date-shaped values like `2026-05-04` survive unchanged.
-    """
-    s = (value or "").strip()
-    if not s or s.lower() == NA:
-        return ""
-    if s.startswith("#"):
-        s = s.lstrip("#").split("/", 1)[-1]
-    s = s.title().replace(" ", "_")
-    s = _NON_WORD.sub("", s)
-    return s.strip("_-")
-
-
-def format_tag(category: str, value: str) -> str:
-    """Build a `#category/Value` tag from raw inputs."""
-    cv = canonical_value(value)
-    return f"#{category}/{cv}" if cv else ""
+def format_tag(cat: str, tag: str) -> str:
+    tag = normalize_tag(tag)
+    if cat in CATEGORIES:
+        return f"#{cat}:{tag}"
+    return f"#{tag}"
 
 
 def normalize_category(category: str, raw_values) -> List[str]:
-    """Apply canonicalization to every value in a 5W list.
+    """
+    Apply canonicalization to every value in a 5W list.
 
     - Drops `n/a` and empties.
     - Strips any leading `#category/` the LLM may have prepended.
@@ -62,13 +61,13 @@ def normalize_category(category: str, raw_values) -> List[str]:
         raw_values = []
     elif isinstance(raw_values, str):
         raw_values = [raw_values]
-    seen: dict[str, str] = {}
+    seen: Dict[str, str] = {}
     for raw in raw_values:
         if not raw or raw == NA:
             continue
         # if raw.startswith("#"):
         #     raw = raw.lstrip("#").split("/", 1)[-1]
-        cv = canonical_value(raw)
+        cv = normalize_tag(raw)
         if cv:
             seen.setdefault(cv.lower(), cv)
 
@@ -78,37 +77,12 @@ def normalize_category(category: str, raw_values) -> List[str]:
     return sorted(seen.values()) if seen else [NA]
 
 
-def topic_id(fws: FiveWs) -> str:
-    """Stable graph node id for a topic; mirrors `topic_slug` exactly."""
-    return f"topic:{topic_slug(fws)}"
+def get_topic_id(fws: FiveWs) -> str:
+    parts = []
+    for cat in CATEGORIES:
+        vals = getattr(fws, cat, [NA])
+        clean_vals = sorted([v for v in vals if v and v != NA])
+        if clean_vals:
+            parts.append(f"{cat}:{','.join(clean_vals)}")
 
-
-def filename_for(file_date, fws: FiveWs) -> str:
-    """`YYYY-MM-DD-<topic-slug>.md`. Deterministic per (date, topic)."""
-    return f"{file_date.isoformat()}-{topic_slug(fws)}.md"
-
-
-def topic_slug(fws: FiveWs) -> str:
-    """Human-readable, deterministic slug for a 4W topic.
-
-    Format: `<who>_<what>_<where>_<why>-<hash6>`. The hash6 suffix
-    guarantees uniqueness when the readable prefix collides (e.g. two
-    topics that share the lead value of every category but differ in
-    the tail). The same FiveWs always produces the same slug.
-    """
-    parts: List[str] = []
-    for w in ("who", "what", "where", "why"):
-        vals = getattr(fws, w, (NA,))
-        if not vals or vals == (NA,):
-            continue
-        for v in vals:
-            cv = canonical_value(v)
-            if cv and cv.lower() != "me":
-                parts.append(cv)
-                break
-        else:
-            if w == "who":
-                parts.append("Me")
-    readable = "_".join(parts)[:40].strip("_-") or "topic"
-    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]
-    return f"{readable}-{suffix}"
+    return f"topic:{'|'.join(parts)}" if parts else "topic:none"

@@ -1,59 +1,58 @@
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Optional
 
 import networkx as nx
 
+from llm.base import LLMResponse
 from src.methods.base import Base
-from src.methods.models import RetrievalHit
 
-from .canonical import (
-    CATEGORIES,
-    topic_id as canonical_topic_id,
-    normalize_category,
-    filename_for,
-    normalize_tag
-)
-from .models import Note, FiveWs
-from .notes import format_note, parse_note
+from .canonical import get_topic_id, normalize_category, normalize_tag, CATEGORIES
+from .models import Note, FiveWs, RetrievalHit
+from .notes import parse_note, to_filename, to_note
 from .prompts import EXTRACTION_PROMPT
 
 
 class TagGraph(Base):
-    def __init__(self, storage_dir: Path, llm=None):
+    def __init__(self, storage_dir: Path, filename_len=150, llm=None):
         super().__init__(storage_dir, llm)
+        self.filename_len = filename_len
         self.engine = GraphEngine()
         self._refresh_engine()
 
     def _refresh_engine(self):
         all_files = self._load_storage("**/*.md")
 
+        ontology = None
         notes = []
-        for f in all_files:
-            if f["path"] == "ontology.md":
-                continue
-            notes.append(parse_note(f))
 
-        ontology_path = self.storage_dir / "ontology.md"
-        if not ontology_path.exists():
-            if len(all_files) == 0:
-                self._write_note("ontology.md", "# Ontology\n")
-            else:
-                raise FileNotFoundError(f"Ontology file not found: {ontology_path}")
+        if not all_files:
+            print("No files found. Creating an empty ontology.")
+            self._write_note("ontology.md", "")
+            ontology = ""
+        else:
+            for f in all_files:
+                filename = Path(f["path"]).name
+                if filename == "ontology.md":
+                    ontology = f["content"]
+                else:
+                    notes.append(parse_note(f))
 
-        ontology = ontology_path.read_text(encoding="utf-8")
-        self.engine.build(notes, ontology)
+        if ontology is not None:
+            self.engine.build(notes, ontology)
+        else:
+            raise FileNotFoundError(f"Ontology file not found")
 
-    def remember(self, raw_text: str, metadata: dict = None):
+    def get_ingestion_prompt(self, context_text: str) -> str:
+        return EXTRACTION_PROMPT.format(context=context_text)
+
+    def remember(self, raw_text: str, analysis: Optional[LLMResponse] = None):
         from .prompts import format_extraction_prompt
         current_tags = self.engine.ontology.get_all_tags()
         prompt = format_extraction_prompt(raw_text, current_tags)
         extraction = self.llm.generate_json(prompt)
-        fws_dict = {
-            cat: normalize_category(cat, extraction.get(cat, "n/a"))
-            for cat in CATEGORIES
-        }
+        fws_dict = {cat: normalize_category(cat, extraction.get(cat, "n/a"))for cat in CATEGORIES}
         fws = FiveWs(**fws_dict)
 
         all_tags = []
@@ -62,20 +61,13 @@ class TagGraph(Base):
                 if val.lower() != "n/a":
                     all_tags.append(f"#{cat}/{val}")
 
-        new_note = Note(
-            path="",
-            content=raw_text,
-            tags=all_tags,
-            date=date.today()
-        )
-
-        fname = filename_for(new_note.date, fws)
-        formatted_text = format_note(new_note)
-        self._write_note(fname, formatted_text)
+        # f = format_note(new_note)
+        self._write_note(to_filename(file_date, fws, self.filename_len), to_note(tags, content))
         self._refresh_engine()
 
-    def query(self, question: str, threshold=0.7, k=5) -> List[RetrievalHit]:
-        return self.engine.search(question, k=k)
+    def query(self, text: str) -> List[Dict[str, str]]:
+        hit = self.engine.search(text, k=5)
+        return [{"role": "system", "content": "Instructions..."}, {"role": "user", "content": "Context + Question"}]
 
 
 class GraphEngine:
@@ -91,9 +83,9 @@ class GraphEngine:
 
         for note in notes:
             ws, extra, conflicts = self._extract_semantics(note.tags)
-            topic_key = ws.to_topic_key()
+            topic_key = ws.to_key()
             if topic_key not in topics_map:
-                tid = canonical_topic_id(ws)
+                tid = get_topic_id(ws)
                 topics_map[topic_key] = tid
                 self.kg.add_node(tid, kind="topic", **ws.to_dict())
 

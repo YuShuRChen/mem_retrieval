@@ -1,30 +1,21 @@
+import hashlib
 import re
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Tuple
 
-from src.methods.tag_graph.models import Note
+from .canonical import format_tag, parse_tag, get_topic_id, CATEGORIES, TAG_PATTERN
+from .models import Note, FiveWs, NA
 
-TAG_PATTERN = re.compile(r"#[\w/-]+")
 DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 
 
-# def _canonicalize_tag(tag: str) -> str:
-#     body = tag.lstrip("#")
-#     if "/" not in body:
-#         return tag
-#     cat, _, val = body.partition("/")
-#     if cat not in CATEGORIES:
-#         return tag
-#     cv = canonical_value(val)
-#     return f"#{cat}/{cv}" if cv else tag
-
-
 def parse_note(raw: dict) -> Note:
-    filename = Path(raw["path"]).name
-    d = DATE_PATTERN.match(filename)
+    """Parses a dictionary ({"path": str, "content": str}) into a Note."""
+    filepath = Path(raw["path"])
+    d = DATE_PATTERN.match(filepath.name)
     if not d:
-        raise ValueError(f"Path {raw["path"]} has invalid date format: {d}")
+        raise ValueError(f"Path {raw['path']} has invalid date format")
     try:
         file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
     except ValueError:
@@ -34,7 +25,8 @@ def parse_note(raw: dict) -> Note:
     if not lines:
         raise ValueError(f"Empty content in {raw['path']}")
 
-    tags = TAG_PATTERN.findall(lines[0])
+    tags_strings = [m.group(0) for m in re.finditer(TAG_PATTERN, lines[0])]
+    tags = [parse_tag(s) for s in tags_strings]
     if not tags:
         raise ValueError(f"No tags in {raw['path']}")
 
@@ -43,13 +35,43 @@ def parse_note(raw: dict) -> Note:
         raise ValueError(f"Empty body in {raw['path']}")
 
     return Note(
-        path=raw["path"],
+        path=filepath,
         date=file_date,
         content=body,
         tags=tags,
     )
 
 
-def format_note(note: Note) -> str:
-    tags = " ".join(note.tags)
-    return f"{tags}\n\n{note.content}\n"
+def to_filename(file_date: date, fws: FiveWs, max_len: int = 150) -> str:
+    groups = []
+    for cat in CATEGORIES:
+        vals = [v.split("/")[-1] for v in getattr(fws, cat, []) if v and v != NA and v.lower() != "me"]
+        if vals:
+            groups.append(vals)
+
+    h = hashlib.md5(get_topic_id(fws).encode()).hexdigest()[:6]
+    prefix = f"{file_date.isoformat()}-"
+    suffix = f"-{h}.md"
+    tag_len = max_len - len(prefix) - len(suffix)
+
+    while True:
+        current_name = "-".join(["-".join(g) for g in groups]).replace("--", "-").strip("-")
+        if len(current_name) <= tag_len or not groups:
+            if not groups:
+                current_name = "note"
+            break
+
+        longest_group = max(groups, key=len)
+        if len(longest_group) > 1:
+            longest_group.pop()
+        else:
+            groups.pop()
+
+    return f"{prefix}{current_name}{suffix}"
+
+
+def to_note(tags: List[Tuple[str, str]], content: str) -> str:
+    """Formats tags and content into a string to be written to file."""
+    tag_strings = [format_tag(cat, tag) for cat, tag in tags]
+    tags_string = " ".join(tag_strings)
+    return f"{tags_string}\n\n{content}\n"
