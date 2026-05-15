@@ -1,13 +1,12 @@
 import json
+from typing import Any, Dict
 
 from src.llm.base import LLMClient, LLMResponse
 
 
 class DummyLLMClient(LLMClient):
-    def generate(self, prompt: str, max_tokens: int = 512, temperature: float = 0.0) -> LLMResponse:
-        text = ""
-        # If the harness asked for 5W extraction, return a stub JSON.
-        if "5W" in prompt or "JSON" in prompt:
+    def generate(self, model, messages: str, config: Dict[str, Any]) -> LLMResponse:
+        if "5W" in messages:
             text = json.dumps({
                 "who": ["#who/me"],
                 "what": ["#what/Test"],
@@ -18,4 +17,4 @@ class DummyLLMClient(LLMClient):
             })
         else:
             text = "A dummy response"
-        return LLMResponse(text=text, prompt_tokens=len(prompt) // 4, completion_tokens=len(text) // 4)
+        return LLMResponse(prompt=messages, text=text, date="2026-05-11")
