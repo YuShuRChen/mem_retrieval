@@ -4,6 +4,10 @@
 *.iws
 *.ipr
 
+__pycache__/
+*.py[cod]
+*$py.class
+
 # macOS
 .DS_Store
 
