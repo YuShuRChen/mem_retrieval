@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Tuple
 NA = "n/a"
 
 
-@dataclass(frozen=True)
+@dataclass
 class FiveWs:
     who: List[str] = field(default_factory=lambda: [NA])
     what: List[str] = field(default_factory=lambda: [NA])
@@ -19,6 +19,9 @@ class FiveWs:
 
     def to_dict(self) -> Dict[str, List[str]]:
         return asdict(self)
+
+    def from_dict(self, d: Dict[str, List[str]]):
+        self.__dict__.update(d)
 
 
 @dataclass

@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Union
 
-from src.llm.base import LLMClient, LLMResponse
+from src.llm.base import LLMClient
 
 
 class Base(ABC):
@@ -46,11 +46,10 @@ class Base(ABC):
         return target_p
 
     @abstractmethod
-    def remember(self, raw_text: str, analysis: Optional[LLMResponse] = None):
+    def remember(self, fields: Dict[str, Any]):
         """
         Saves the memory
-        :param raw_text: text to be remembered
-        :param analysis: result of the ingestion prompt
+        :param fields: fields needed to remember
         """
         pass
 

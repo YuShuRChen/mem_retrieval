@@ -1,17 +1,16 @@
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Tuple, Optional
+from typing import Any, Dict, List, Tuple
 
 import networkx as nx
 
-from llm.base import LLMResponse
 from src.methods.base import Base
 
-from .canonical import get_topic_id, normalize_category, normalize_tag, CATEGORIES
+from .canonical import get_topic_id, normalize_tag, CATEGORIES
 from .models import Note, FiveWs, RetrievalHit
 from .notes import parse_note, to_filename, to_note
-from .prompts import EXTRACTION_PROMPT
+from .prompts import format_response
 
 
 class TagGraph(Base):
@@ -44,28 +43,38 @@ class TagGraph(Base):
         else:
             raise FileNotFoundError(f"Ontology file not found")
 
-    def get_ingestion_prompt(self, context_text: str) -> str:
-        return EXTRACTION_PROMPT.format(context=context_text)
+    def remember(self, fields: Dict[str, Any]):
+        prompt = fields.get("prompt")
+        response = fields.get("response")
+        field_date = fields.get("file_date")
+        assert isinstance(prompt, str)
+        assert isinstance(response, str)
+        assert isinstance(field_date, date)
 
-    def remember(self, raw_text: str, analysis: Optional[LLMResponse] = None):
-        from .prompts import format_extraction_prompt
-        current_tags = self.engine.ontology.get_all_tags()
-        prompt = format_extraction_prompt(raw_text, current_tags)
-        extraction = self.llm.generate_json(prompt)
-        fws_dict = {cat: normalize_category(cat, extraction.get(cat, "n/a"))for cat in CATEGORIES}
-        fws = FiveWs(**fws_dict)
+        all_tags = self.engine.ontology.get_all_tags()
+        tags, content = format_response(response)
 
-        all_tags = []
-        for cat in CATEGORIES:
-            for val in fws_dict[cat]:
-                if val.lower() != "n/a":
-                    all_tags.append(f"#{cat}/{val}")
+        fws = {cat: [] for cat in CATEGORIES}
+        has_new_tag = False
+        for cat, tag in tags:
+            if tag not in all_tags:
+                tag, is_new = self.engine.ontology.add_tag(tag)
+                if is_new:
+                    has_new_tag = True
+                    all_tags = self.engine.ontology.get_all_tags()
+            if cat in CATEGORIES:
+                fws[cat].append(tag)
 
-        # f = format_note(new_note)
-        self._write_note(to_filename(file_date, fws, self.filename_len), to_note(tags, content))
+        if has_new_tag:
+            self._write_note("ontology.md", self.engine.ontology.to_markdown())
+
+        fws = FiveWs().from_dict(d=fws)
+
+        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(tags, f"{prompt}\n{content}"))
         self._refresh_engine()
 
     def query(self, text: str) -> List[Dict[str, str]]:
+        # TODO: Implement retrieval
         hit = self.engine.search(text, k=5)
         return [{"role": "system", "content": "Instructions..."}, {"role": "user", "content": "Context + Question"}]
 
@@ -174,6 +183,9 @@ class OntologyGraph:
         from .ontology import parse_ontology
         self.graph = parse_ontology(content)
 
+    def add_tag(self, tag: str) -> Tuple[str, bool]:
+        pass
+
     def resolve(self, tag: str) -> List[str]:
         if tag not in self.graph:
             return [tag]
@@ -188,3 +200,6 @@ class OntologyGraph:
 
     def get_all_tags(self) -> List[str]:
         return list(str(n) for n in self.graph.nodes)
+
+    def to_markdown(self) -> str:
+        pass

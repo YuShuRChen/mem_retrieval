@@ -11,9 +11,8 @@ from typing import Any, Dict, List, Optional, Union
 class LLMResponse:
     prompt: str
     text: str
-    date: str
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
+    date: str = None
+    extra_info: Any = None
 
 
 class LLMClient(ABC):

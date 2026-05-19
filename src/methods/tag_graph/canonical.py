@@ -1,5 +1,5 @@
 import re
-from typing import Dict, List, Tuple
+from typing import Tuple
 
 from .models import FiveWs, NA
 
@@ -44,37 +44,25 @@ def format_tag(cat: str, tag: str) -> str:
     return f"#{tag}"
 
 
-def normalize_category(category: str, raw_values) -> List[str]:
-    """
-    Apply canonicalization to every value in a 5W list.
-
-    - Drops `n/a` and empties.
-    - Strips any leading `#category/` the LLM may have prepended.
-    - De-dupes after canonicalization (case-insensitive collapse).
-    - For `who`, always includes `me` so methods anchors hold.
-    - Tolerates LLM glitches where a 5W field arrives as a bare string
-      (`"what": "Apple"` instead of `["Apple"]`); without this guard
-      iteration would walk the string char-by-char and emit
-      `#what/A`, `#what/P`, ...
-    """
-    if raw_values is None:
-        raw_values = []
-    elif isinstance(raw_values, str):
-        raw_values = [raw_values]
-    seen: Dict[str, str] = {}
-    for raw in raw_values:
-        if not raw or raw == NA:
-            continue
-        # if raw.startswith("#"):
-        #     raw = raw.lstrip("#").split("/", 1)[-1]
-        cv = normalize_tag(raw)
-        if cv:
-            seen.setdefault(cv.lower(), cv)
-
-    if category == "who":
-        seen.setdefault("me", "Me")
-
-    return sorted(seen.values()) if seen else [NA]
+# def normalize_category(category: str, raw_values) -> List[str]:
+#     if raw_values is None:
+#         raw_values = []
+#     elif isinstance(raw_values, str):
+#         raw_values = [raw_values]
+#     seen: Dict[str, str] = {}
+#     for raw in raw_values:
+#         if not raw or raw == NA:
+#             continue
+#         # if raw.startswith("#"):
+#         #     raw = raw.lstrip("#").split("/", 1)[-1]
+#         cv = normalize_tag(raw)
+#         if cv:
+#             seen.setdefault(cv.lower(), cv)
+#
+#     if category == "who":
+#         seen.setdefault("me", "Me")
+#
+#     return sorted(seen.values()) if seen else [NA]
 
 
 def get_topic_id(fws: FiveWs) -> str:

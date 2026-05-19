@@ -2,7 +2,7 @@ import hashlib
 import re
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 from .canonical import format_tag, parse_tag, get_topic_id, CATEGORIES, TAG_PATTERN
 from .models import Note, FiveWs, NA
@@ -43,7 +43,7 @@ def parse_note(raw: dict) -> Note:
 
 
 def to_filename(file_date: date, fws: FiveWs, max_len: int = 150) -> str:
-    groups = []
+    groups: List[List[str]] = []
     for cat in CATEGORIES:
         vals = [v.split("/")[-1] for v in getattr(fws, cat, []) if v and v != NA and v.lower() != "me"]
         if vals:
