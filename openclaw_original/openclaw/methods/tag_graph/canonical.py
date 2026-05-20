@@ -4,7 +4,7 @@ import hashlib
 import re
 from typing import Iterable, List
 
-from src.methods.tag_graph.models import FiveWs
+from .models import FiveWs
 
 CATEGORIES = ("who", "what", "when", "where", "why")
 NA = "n/a"

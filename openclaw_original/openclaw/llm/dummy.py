@@ -1,6 +1,6 @@
 import json
 
-from src.llm.base import LLMClient, LLMResponse
+from .base import LLMClient, LLMResponse
 
 
 class DummyLLMClient(LLMClient):

@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import List
 
-from src.llm.base import LLMClient
-from src.methods.models import RetrievalHit
+from ..llm.base import LLMClient
+from .models import RetrievalHit
 
 
 class Base(ABC):

@@ -5,8 +5,8 @@ from typing import Dict, List, Tuple
 
 import networkx as nx
 
-from src.methods.base import Base
-from src.methods.models import RetrievalHit
+from ..base import Base
+from ..models import RetrievalHit
 
 from .canonical import (
     CATEGORIES,

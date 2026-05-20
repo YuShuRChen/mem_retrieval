@@ -20,8 +20,8 @@ from typing import List, Set
 
 import networkx as nx
 
-from src.methods.tag_graph.graph import OntologyGraph
-from src.methods.models import RetrievalHit
+from .graph import OntologyGraph
+from ..models import RetrievalHit
 
 THRESHOLD = 0.3
 TOPIC_WALK_DIST = 2
