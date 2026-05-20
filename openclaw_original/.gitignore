@@ -1,0 +1,12 @@
+# JetBrains IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# macOS
+.DS_Store
+
+benchmark/
+data/
+references/
