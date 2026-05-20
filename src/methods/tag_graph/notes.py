@@ -26,7 +26,19 @@ def parse_note(raw: dict) -> Note:
         raise ValueError(f"Empty content in {raw['path']}")
 
     tags_strings = [m.group(0) for m in re.finditer(TAG_PATTERN, lines[0])]
-    tags = [parse_tag(s) for s in tags_strings]
+    tags = []
+    fws = {cat: [] for cat in CATEGORIES}
+    extra_tags = []
+    for s in tags_strings:
+        cat, tag = parse_tag(s)
+        tags.append(format_tag(cat, tag))
+        if cat in CATEGORIES:
+            fws[cat].append(tag)
+        else:
+            extra_tags.append(tag)
+
+    five_ws = FiveWs(**fws)
+
     if not tags:
         raise ValueError(f"No tags in {raw['path']}")
 
@@ -39,6 +51,8 @@ def parse_note(raw: dict) -> Note:
         date=file_date,
         content=body,
         tags=tags,
+        five_ws=five_ws,
+        extra_tags=extra_tags
     )
 
 

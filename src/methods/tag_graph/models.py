@@ -20,16 +20,13 @@ class FiveWs:
     def to_dict(self) -> Dict[str, List[str]]:
         return asdict(self)
 
-    def from_dict(self, d: Dict[str, List[str]]):
-        self.__dict__.update(d)
-
 
 @dataclass
 class Note:
     path: Path
     date: date
     content: str
-    tags: List[Tuple[str, str]]
+    tags: List[str]
     five_ws: FiveWs = field(default_factory=FiveWs)
     extra_tags: List[str] = field(default_factory=list)
 

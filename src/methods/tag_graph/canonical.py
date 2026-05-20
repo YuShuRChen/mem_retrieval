@@ -31,7 +31,7 @@ def normalize_tag(tag: str) -> str:
         s = s.strip().lower().replace(" ", "_")
         s = re.sub(r"[^\w-]", "", s)
         s = s.strip("_-")
-        if not s or s == "n/a":
+        if not s or s == NA:
             raise ValueError(f"Invalid tag: {tag}")
         cleaned.append(s)
     return "/".join(cleaned)

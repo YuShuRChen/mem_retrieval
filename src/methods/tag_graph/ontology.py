@@ -43,3 +43,28 @@ def parse_ontology(text: str) -> nx.DiGraph:
             stack.append((indent, full_tag))
 
     return graph
+
+
+def to_markdown(graph: nx.DiGraph) -> str:
+    lines = []
+    roots = [node for node, indegree in graph.in_degree() if indegree == 0]
+
+    def dfs(node, depth):
+        indent = "    " * depth
+
+        node_data = graph.nodes.get(node, {})
+        is_alias = node_data.get("type") == "alias"
+
+        if is_alias:
+            lines.append(f"{indent}- {node} @alias")
+        else:
+            lines.append(f"{indent}- {node}")
+            children = list(graph.successors(node))
+
+            for child in sorted(children):
+                dfs(child, depth + 1)
+
+    for root in sorted(roots):
+        dfs(root, 0)
+
+    return "\n".join(lines)
