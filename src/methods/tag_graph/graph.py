@@ -89,8 +89,6 @@ class GraphEngine:
         self.ontology.parse(ontology)
         self.kg.clear()
 
-        all_tags = self.ontology.get_all_tags()
-
         topics_map = {}
 
         for note in notes:
@@ -106,10 +104,11 @@ class GraphEngine:
             self.kg.add_node(note.path, kind="file", content=note.content, date=note.date)
             self.kg.add_edge(topic_id, note.path, kind="topic-file")
 
-            for tag in note.tags:
-                cat, tag = parse_tag(tag)
-                self.kg.add_node(tag, kind="tag")
-                self.kg.add_edge(tag, topic_id, kind="tag-topic")
+            for raw_tag in note.tags:
+                cat, parsed_tag = parse_tag(raw_tag)
+                canonical_tags = self.ontology.resolve(parsed_tag)
+                self.kg.add_node(canonical_tags, kind="tag")
+                self.kg.add_edge(canonical_tags, topic_id, kind="tag-topic")
 
         self.link_similar_topics()
 
@@ -136,7 +135,7 @@ class GraphEngine:
             for t2 in topics[i + 1:]:
                 matches = 0
                 shared_info = []
-                for w in ["who", "what", "where", "why"]:
+                for w in CATEGORIES:
                     v1 = set(self.kg.nodes[t1].get(w, ["n/a"]))
                     v2 = set(self.kg.nodes[t2].get(w, ["n/a"]))
                     if v1 == {"n/a"} or v2 == {"n/a"}:
@@ -157,11 +156,23 @@ class OntologyGraph:
         self.graph = parse_ontology(content)
 
     def add_tag(self, tag: str) -> Tuple[str, bool]:
-        normalized = normalize_tag(tag)
-        if normalized in self.graph:
-            return normalized, False
-        self.graph.add_node(normalized)
-        return normalized, True
+        normalized_tag = normalize_tag(tag)
+        if normalized_tag in self.graph:
+            return normalized_tag, False
+
+        segments = normalized_tag.split("/")
+        current_path = ""
+        for segment in segments:
+            if current_path == "":
+                current_path = segment
+            else:
+                parent = current_path
+                current_path = f"{current_path}/{segment}"
+
+                if current_path not in self.graph:
+                    self.graph.add_node(current_path, type="canonical")
+                    self.graph.add_edge(parent, current_path, relation="parent-of")
+        return normalized_tag, True
 
     def resolve(self, tag: str) -> List[str]:
         if tag not in self.graph:
