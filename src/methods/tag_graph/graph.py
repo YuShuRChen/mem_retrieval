@@ -10,6 +10,7 @@ from src.methods.base import Base
 from .canonical import get_topic_id, normalize_tag, parse_tag, CATEGORIES
 from .models import Note, FiveWs, RetrievalHit
 from .notes import parse_note, to_filename, to_note
+from .ontology import parse_ontology, to_markdown
 from .prompts import format_response
 
 
@@ -153,11 +154,14 @@ class OntologyGraph:
         self.graph = nx.DiGraph()
 
     def parse(self, content: str):
-        from .ontology import parse_ontology
         self.graph = parse_ontology(content)
 
     def add_tag(self, tag: str) -> Tuple[str, bool]:
-        pass
+        normalized = normalize_tag(tag)
+        if normalized in self.graph:
+            return normalized, False
+        self.graph.add_node(normalized)
+        return normalized, True
 
     def resolve(self, tag: str) -> List[str]:
         if tag not in self.graph:
@@ -175,4 +179,4 @@ class OntologyGraph:
         return list(str(n) for n in self.graph.nodes)
 
     def to_markdown(self) -> str:
-        pass
+        return to_markdown(self.graph)
