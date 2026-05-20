@@ -7,7 +7,7 @@ import networkx as nx
 
 from src.methods.base import Base
 
-from .canonical import get_topic_id, normalize_tag, CATEGORIES
+from .canonical import get_topic_id, normalize_tag, parse_tag, CATEGORIES
 from .models import Note, FiveWs, RetrievalHit
 from .notes import parse_note, to_filename, to_note
 from .prompts import format_response
@@ -88,15 +88,15 @@ class GraphEngine:
         self.ontology.parse(ontology)
         self.kg.clear()
 
+        all_tags = self.ontology.get_all_tags()
+
         topics_map = {}
 
         for note in notes:
-            ws, extra, conflicts = self._extract_semantics(note.tags)
-            note.five_ws = ws
-            note.extra_tags = extra
+            ws = note.five_ws
             topic_key = ws.to_key()
             if topic_key not in topics_map:
-                tid = get_topic_id(ws)
+                tid = get_topic_id(note.five_ws)
                 topics_map[topic_key] = tid
                 self.kg.add_node(tid, kind="topic", **ws.to_dict())
 
@@ -105,39 +105,12 @@ class GraphEngine:
             self.kg.add_node(note.path, kind="file", content=note.content, date=note.date)
             self.kg.add_edge(topic_id, note.path, kind="topic-file")
 
-            for cat, raw_tag in note.tags:
-                tag = normalize_tag(raw_tag)
+            for tag in note.tags:
+                cat, tag = parse_tag(tag)
                 self.kg.add_node(tag, kind="tag")
                 self.kg.add_edge(tag, topic_id, kind="tag-topic")
 
         self.link_similar_topics()
-
-    def _extract_semantics(self, tags: List[Tuple[str, str]]) -> Tuple[FiveWs, List[str], List[str]]:
-        ws_data = defaultdict(list)
-        extra_tags, conflicts = [], []
-
-        for cat, raw_tag in tags:
-            tag = normalize_tag(raw_tag)
-            qualified = f"{cat}/{tag}" if cat in CATEGORIES else tag
-            canonical_options = self.ontology.resolve(qualified)
-            if len(canonical_options) > 1:
-                conflicts.append(f"Ambiguity: {qualified} could be {', '.join(canonical_options)}")
-            resolved_tag = canonical_options[0]
-            if cat in CATEGORIES:
-                prefix = f"{cat}/"
-                value = resolved_tag[len(prefix):] if resolved_tag.startswith(prefix) else resolved_tag
-                ws_data[cat].append(value)
-            else:
-                extra_tags.append(resolved_tag)
-        final_ws = {}
-        for w in CATEGORIES:
-            if w == "who":
-                p = set(ws_data[w])
-                p.add("Me")
-                final_ws[w] = sorted(list(p))
-            else:
-                final_ws[w] = sorted(list(set(ws_data[w]))) if ws_data[w] else ["n/a"]
-        return FiveWs(**final_ws), extra_tags, conflicts
 
     def search(self, query: str, k: int) -> List[RetrievalHit]:
         from .retrieval import retrieve
