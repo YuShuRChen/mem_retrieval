@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -8,10 +7,11 @@ import networkx as nx
 from src.methods.base import Base
 
 from .canonical import get_topic_id, normalize_tag, parse_tag, CATEGORIES
-from .models import Note, FiveWs, RetrievalHit
+from .models import Note, FiveWs, RetrievalHit, NA
 from .notes import parse_note, to_filename, to_note
 from .ontology import parse_ontology, to_markdown
-from .prompts import format_response
+from .prompts import format_response, wrap_notes
+from .retrieval import retrieve
 
 
 class TagGraph(Base):
@@ -52,32 +52,34 @@ class TagGraph(Base):
         assert isinstance(response, str)
         assert isinstance(field_date, date)
 
-        all_tags = self.engine.ontology.get_all_tags()
         tags, content = format_response(response)
 
         fws = {cat: [] for cat in CATEGORIES}
         has_new_tag = False
+        final_tags = []
         for cat, tag in tags:
-            if tag not in all_tags:
-                tag, is_new = self.engine.ontology.add_tag(tag)
+            try:
+                resolved_tag = self.engine.ontology.resolve(tag)[0]  # grabbing first for now
+            except ValueError:
+                resolved_tag, is_new = self.engine.ontology.add_tag(tag)
                 if is_new:
                     has_new_tag = True
-                    all_tags = self.engine.ontology.get_all_tags()
+            final_tags.append((cat, resolved_tag))
             if cat in CATEGORIES:
-                fws[cat].append(tag)
+                fws[cat].append(resolved_tag)
 
         if has_new_tag:
             self._write_note("ontology.md", self.engine.ontology.to_markdown())
 
         fws = FiveWs(**fws)
 
-        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(tags, f"{prompt}\n{content}"))
+        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(final_tags, f"{prompt}\n{content}"))
         self._refresh_engine()
 
     def query(self, text: str) -> List[Dict[str, str]]:
-        # TODO: Implement retrieval
-        hit = self.engine.search(text, k=5)
-        return [{"role": "system", "content": "Instructions..."}, {"role": "user", "content": "Context + Question"}]
+        hits = self.engine.search(text, k=5)
+        prompt = wrap_notes(text, hits)
+        return prompt
 
 
 class GraphEngine:
@@ -107,14 +109,16 @@ class GraphEngine:
             for raw_tag in note.tags:
                 cat, parsed_tag = parse_tag(raw_tag)
                 canonical_tags = self.ontology.resolve(parsed_tag)
-                self.kg.add_node(canonical_tags, kind="tag")
-                self.kg.add_edge(canonical_tags, topic_id, kind="tag-topic")
+                if len(canonical_tags) > 1:
+                    print(f"Warning: Tag {raw_tag} resolved to multiple tags: {canonical_tags}")
+                for canonical_tag in canonical_tags:
+                    self.kg.add_node(canonical_tag, kind="tag")
+                    self.kg.add_edge(canonical_tag, topic_id, kind="tag-topic")
 
         self.link_similar_topics()
 
     def search(self, query: str, k: int) -> List[RetrievalHit]:
-        from .retrieval import retrieve
-        return retrieve(self.kg, query, self.ontology, k)
+        return retrieve(query, self.kg, self.ontology.graph, k)
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass
@@ -135,15 +139,15 @@ class GraphEngine:
             for t2 in topics[i + 1:]:
                 matches = 0
                 shared_info = []
-                for w in CATEGORIES:
-                    v1 = set(self.kg.nodes[t1].get(w, ["n/a"]))
-                    v2 = set(self.kg.nodes[t2].get(w, ["n/a"]))
-                    if v1 == {"n/a"} or v2 == {"n/a"}:
+                for cat in CATEGORIES:
+                    v1 = set(self.kg.nodes[t1].get(cat, [NA]))
+                    v2 = set(self.kg.nodes[t2].get(cat, [NA]))
+                    if v1 == {NA} or v2 == {NA}:
                         continue
                     common = v1 & v2
                     if common:
                         matches += 1
-                        shared_info.append(f"{w} ({', '.join(common)})")
+                        shared_info.append(f"{cat} ({', '.join(common)})")
                 if matches >= threshold:
                     self.kg.add_edge(t1, t2, kind="similarity", score=matches, shared=shared_info)
 
@@ -161,30 +165,22 @@ class OntologyGraph:
             return normalized_tag, False
 
         segments = normalized_tag.split("/")
-        current_path = ""
-        for segment in segments:
-            if current_path == "":
-                current_path = segment
-            else:
-                parent = current_path
-                current_path = f"{current_path}/{segment}"
-
-                if current_path not in self.graph:
-                    self.graph.add_node(current_path, type="canonical")
+        for i in range(len(segments)):
+            current_path = "/".join(segments[:i + 1])
+            if current_path not in self.graph:
+                self.graph.add_node(current_path, type="canonical")
+                if i > 0:
+                    parent = "/".join(segments[:i])
                     self.graph.add_edge(parent, current_path, relation="parent-of")
         return normalized_tag, True
 
     def resolve(self, tag: str) -> List[str]:
-        if tag not in self.graph:
+        if tag in self.graph:
             return [tag]
-        canonicals = [str(v) for u, v, d in self.graph.out_edges(tag, data=True) if d.get("relation") == "alias-of"]
-        return canonicals if canonicals else [tag]
-
-    def get_related_tags_with_distances(self, tag: str, max_dist: int = 2) -> Dict[str, int]:
-        if tag not in self.graph:
-            return {tag: 0}
-        undirected = self.graph.to_undirected()
-        return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)
+        matches = [str(node) for node in self.graph.nodes if str(node).endswith(f"/{tag}")]
+        if matches:
+            return matches
+        raise ValueError(f"Tag not found: {tag}")
 
     def get_all_tags(self) -> List[str]:
         return list(str(n) for n in self.graph.nodes)

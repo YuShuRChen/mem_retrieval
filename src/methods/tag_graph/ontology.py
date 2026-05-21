@@ -4,6 +4,8 @@ import networkx as nx
 
 from .canonical import normalize_tag
 
+INDENT_SPACE = "    "
+
 
 def parse_ontology(text: str) -> nx.DiGraph:
     """Parses an ontology defined in an indented, bulleted text format into a NetworkX graph."""
@@ -50,18 +52,19 @@ def to_markdown(graph: nx.DiGraph) -> str:
     roots = [node for node, indegree in graph.in_degree() if indegree == 0]
 
     def dfs(node, depth):
-        indent = "    " * depth
+        indent = INDENT_SPACE * depth
 
         node_data = graph.nodes.get(node, {})
         is_alias = node_data.get("type") == "alias"
+        label = node.split("/")[-1]
 
         if is_alias:
-            lines.append(f"{indent}- {node} @alias")
+            lines.append(f"{indent}- {label} @alias")
         else:
-            lines.append(f"{indent}- {node}")
+            lines.append(f"{indent}- {label}")
             children = list(graph.successors(node))
 
-            for child in sorted(children):
+            for child in sorted(children, key=str):
                 dfs(child, depth + 1)
 
     for root in sorted(roots):
