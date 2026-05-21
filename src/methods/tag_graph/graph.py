@@ -164,15 +164,12 @@ class OntologyGraph:
 
         segments = normalized_tag.split("/")
         current_path = ""
-        for segment in segments:
-            if current_path == "":
-                current_path = segment
-            else:
-                parent = current_path
-                current_path = f"{current_path}/{segment}"
-
-                if current_path not in self.graph:
-                    self.graph.add_node(current_path, type="canonical")
+        for i in range(len(segments)):
+            current_path = "/".join(segments[:i + 1])
+            if current_path not in self.graph:
+                self.graph.add_node(current_path, type="canonical")
+                if i > 0:
+                    parent = "/".join(segments[:i])
                     self.graph.add_edge(parent, current_path, relation="parent-of")
         return normalized_tag, True
 

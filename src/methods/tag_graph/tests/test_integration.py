@@ -1,0 +1,154 @@
+import unittest
+import tempfile
+import shutil
+from pathlib import Path
+from datetime import date
+import json
+from src.methods.tag_graph.graph import TagGraph
+from src.methods.tag_graph.models import NA
+
+class TestTagGraphIntegration(unittest.TestCase):
+    def setUp(self):
+        self.temp_storage = Path(tempfile.mkdtemp())
+        self.tag_graph = TagGraph(storage_dir=self.temp_storage)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_storage)
+
+    def test_basic_remember_and_graph_build(self):
+        # 1. Prepare data
+        llm_response = json.dumps({
+            "who": "Me",
+            "what": "Testing tag_graph",
+            "when": "today",
+            "where": "home",
+            "why": "to verify it works",
+            "summary": "This is a test note content."
+        })
+        fields = {
+            "prompt": "What are you doing?",
+            "response": llm_response,
+            "file_date": date(2026, 5, 20)
+        }
+
+        # 2. Call remember
+        self.tag_graph.remember(fields)
+
+        # 3. Verify File System
+        ontology_path = self.temp_storage / "ontology.md"
+        self.assertTrue(ontology_path.exists())
+        ontology_content = ontology_path.read_text()
+        self.assertIn("who/me", ontology_content.lower())
+        self.assertIn("what/testing_tag_graph", ontology_content.lower())
+
+        # Find the created note
+        notes = list(self.temp_storage.glob("2026-05-20-*.md"))
+        self.assertEqual(len(notes), 1)
+        note_content = notes[0].read_text()
+        self.assertIn("#who:me", note_content)
+        self.assertIn("#what:testing_tag_graph", note_content)
+        self.assertIn("This is a test note content.", note_content)
+
+        # 4. Verify Graph Engine
+        kg = self.tag_graph.engine.kg
+        
+        # Check nodes
+        file_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
+        topic_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
+        tag_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "tag"]
+
+        self.assertEqual(len(file_nodes), 1)
+        self.assertEqual(len(topic_nodes), 1)
+        self.assertGreaterEqual(len(tag_nodes), 5)
+
+        # Check edges
+        for tag in tag_nodes:
+            self.assertTrue(kg.has_edge(tag, topic_nodes[0]))
+        
+        self.assertTrue(kg.has_edge(topic_nodes[0], file_nodes[0]))
+
+    def test_topic_consolidation(self):
+        response_data = {
+            "who": "Me",
+            "what": "Research",
+            "when": "Morning",
+            "where": "Lab",
+            "why": "Discovery",
+            "summary": "Note 1"
+        }
+        
+        self.tag_graph.remember({
+            "prompt": "P1",
+            "response": json.dumps(response_data),
+            "file_date": date(2026, 5, 20)
+        })
+        
+        response_data["summary"] = "Note 2"
+        self.tag_graph.remember({
+            "prompt": "P2",
+            "response": json.dumps(response_data),
+            "file_date": date(2026, 5, 21)
+        })
+
+        kg = self.tag_graph.engine.kg
+        topic_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
+        file_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
+
+        self.assertEqual(len(topic_nodes), 1)
+        self.assertEqual(len(file_nodes), 2)
+        
+        successors = list(kg.successors(topic_nodes[0]))
+        for f in file_nodes:
+            self.assertIn(f, successors)
+
+    def test_similarity_linking(self):
+        self.tag_graph.remember({
+            "prompt": "P1",
+            "response": json.dumps({
+                "who": "Me", "what": "ProjectA", "when": "Monday", "where": "Home", "why": "Work", "summary": "S1"
+            }),
+            "file_date": date(2026, 5, 1)
+        })
+
+        self.tag_graph.remember({
+            "prompt": "P2",
+            "response": json.dumps({
+                "who": "Me", "what": "ProjectB", "when": "Tuesday", "where": "Home", "why": "Work", "summary": "S2"
+            }),
+            "file_date": date(2026, 5, 2)
+        })
+
+        kg = self.tag_graph.engine.kg
+        topics = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
+        self.assertEqual(len(topics), 2)
+
+        has_similarity = False
+        for u, v, data in kg.edges(data=True):
+            if data.get("kind") == "similarity":
+                if (u == topics[0] and v == topics[1]) or (u == topics[1] and v == topics[0]):
+                    has_similarity = True
+                    self.assertGreaterEqual(data["score"], 3)
+                    break
+        
+        self.assertTrue(has_similarity, "Expected a similarity edge between topics with 3 matching 5W categories")
+
+    def test_ontology_resolution(self):
+        ontology_content = "- location\n    - office\n    - home"
+        (self.temp_storage / "ontology.md").write_text(ontology_content)
+        
+        self.tag_graph._refresh_engine()
+        
+        self.tag_graph.remember({
+            "prompt": "P1",
+            "response": json.dumps({
+                "who": "Me", "what": "Work", "when": "Now", "where": "office", "why": "Duty", "summary": "S1"
+            }),
+            "file_date": date(2026, 5, 20)
+        })
+
+        kg = self.tag_graph.engine.kg
+        tag_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "tag"]
+        self.assertIn("location/office", tag_nodes)
+
+if __name__ == "__main__":
+    unittest.main()
