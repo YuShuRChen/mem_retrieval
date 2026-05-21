@@ -61,7 +61,7 @@ def to_markdown(graph: nx.DiGraph) -> str:
             lines.append(f"{indent}- {node}")
             children = list(graph.successors(node))
 
-            for child in sorted(children):
+            for child in sorted(children, key=str):
                 dfs(child, depth + 1)
 
     for root in sorted(roots):

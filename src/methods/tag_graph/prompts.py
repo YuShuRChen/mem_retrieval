@@ -1,8 +1,9 @@
 import json
 import re
-from typing import Tuple, List
+from typing import Dict, List, Tuple
 
 from .canonical import CATEGORIES
+from .models import RetrievalHit
 
 EXTRACTION_PROMPT = """
 Extract the 5Ws from the following text:
@@ -13,12 +14,21 @@ Existing Ontology Tags (Reference):
 Text: {text}
 """
 
-_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+RETRIEVAL_PROMPT = """
+You are an AI assistant equipped with a knowledge graph.
+Use the following retrieved context to answer the user's query accurately.
+If the answer is not contained within the context, acknowledge that you do not have a record of it.
+Do not invent information.
+
+<context>\n{compiled_context}\n</context>
+"""
+
+_JSON_OBJECT_RE = re.compile(r"{.*}", re.DOTALL)
 
 
 def format_extraction_prompt(text: str, tags: list[str]) -> str:
     tags_string = ", ".join(tags) if tags else "n/a"
-    return EXTRACTION_PROMPT.format(text=text, tags=tags_string)
+    return EXTRACTION_PROMPT.format(tags=tags_string, text=text)
 
 
 def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
@@ -60,3 +70,18 @@ def _extract_json(response: str) -> dict:
     if not match:
         raise ValueError(f"No JSON object found in response: {response!r}")
     return json.loads(match.group(0))
+
+
+def wrap_notes(text: str, hits: List[RetrievalHit]) -> List[Dict[str, str]]:
+    context_blocks = []
+    for hit in hits:
+        block = f"Source: {hit.path}\nRelevance: {hit.score:.2f}\n\n{hit.content}"
+        context_blocks.append(block)
+
+    if context_blocks:
+        compiled_context = "\n\n---\n\n".join(context_blocks)
+    else:
+        compiled_context = "No relevant context found in memory."
+
+    return [{"role": "system", "content": RETRIEVAL_PROMPT.format(compiled_context=compiled_context)},
+            {"role": "user", "content": text}]

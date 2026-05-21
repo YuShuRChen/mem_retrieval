@@ -16,7 +16,7 @@ match but strong content overlap still surfaces.
 import math
 import re
 from datetime import date
-from typing import List, Set
+from typing import List, Set, Dict
 
 import networkx as nx
 
@@ -48,12 +48,12 @@ def _tag_leaf_tokens(tag: str) -> Set[str]:
     return parts
 
 
-def extract_tags_from_query(query: str, ontology: OntologyGraph, kg: nx.MultiDiGraph = None) -> List[str]:
+def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGraph = None) -> List[str]:
     found: Set[str] = set()
     query_lower = query.lower()
     tokens = _query_tokens(query)
 
-    tags_pool = set(ontology.get_all_tags())
+    tags_pool = set(str(n) for n in ontology.nodes)
     if kg is not None:
         tags_pool.update(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")
 
@@ -95,7 +95,14 @@ def _topic_of_file(kg: nx.MultiDiGraph, fpath: str) -> str:
     return ""
 
 
-def retrieve(kg: nx.MultiDiGraph, query: str, ontology: OntologyGraph, k: int = 3) -> List[RetrievalHit]:
+def get_related_tags_with_distances(graph: nx.DiGraph, tag: str, max_dist: int = 2) -> Dict[str, int]:
+    if tag not in graph:
+        return {tag: 0}
+    undirected = graph.to_undirected()
+    return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)
+
+
+def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) -> List[RetrievalHit]:
     query_tags = extract_tags_from_query(query, ontology, kg)
     qtokens = _query_tokens(query)
     today = date.today()
@@ -115,7 +122,7 @@ def retrieve(kg: nx.MultiDiGraph, query: str, ontology: OntologyGraph, k: int = 
 
     # Path 1: tag-based scoring with ontology expansion
     for q_tag in query_tags:
-        related_map = ontology.get_related_tags_with_distances(q_tag, max_dist=TOPIC_WALK_DIST)
+        related_map = get_related_tags_with_distances(ontology, q_tag, max_dist=TOPIC_WALK_DIST)
         for tag, dist in related_map.items():
             if tag not in kg:
                 continue
