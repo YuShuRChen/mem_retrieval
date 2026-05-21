@@ -1,934 +1,0 @@
-# tag_graph side-by-side diff
-
-Left  = src/methods/tag_graph/  (yours)
-Right = src/methods/openclaw_original/openclaw/methods/tag_graph/  (upstream)
-
-
-============================================================================================================================================================
-## graph.py
-============================================================================================================================================================
-
-from collections import defaultdict													from collections import defaultdict													
-from datetime import date													from datetime import date													
-from pathlib import Path													from pathlib import Path													
-from typing import Any, Dict, List, Tuple												   |	from typing import Dict, List, Tuple													
-																										
-import networkx as nx													import networkx as nx													
-																										
-from src.methods.base import Base												   |	from ..base import Base													
-												   >	from ..models import RetrievalHit													
-																										
-from .canonical import get_topic_id, normalize_tag, parse_tag, CATEGORIES												   |	from .canonical import (													
-from .models import Note, FiveWs, RetrievalHit												   |	    CATEGORIES,													
-from .notes import parse_note, to_filename, to_note												   |	    topic_id as canonical_topic_id,													
-from .ontology import parse_ontology, to_markdown												   |	    normalize_category,													
-from .prompts import format_response												   |	    filename_for,													
-												   >	    normalize_tag													
-												   >	)													
-												   >	from .models import Note, FiveWs													
-												   >	from .notes import format_note, parse_note													
-												   >	from .prompts import EXTRACTION_PROMPT													
-																										
-																										
-class TagGraph(Base):													class TagGraph(Base):													
-    def __init__(self, storage_dir: Path, filename_len=150, llm=None):												   |	    def __init__(self, storage_dir: Path, llm=None):													
-        super().__init__(storage_dir, llm)													        super().__init__(storage_dir, llm)													
-        self.filename_len = filename_len												   <
-        self.engine = GraphEngine()													        self.engine = GraphEngine()													
-        self._refresh_engine()													        self._refresh_engine()													
-																										
-    def _refresh_engine(self):													    def _refresh_engine(self):													
-        all_files = self._load_storage("**/*.md")													        all_files = self._load_storage("**/*.md")													
-																										
-        ontology = None												   <
-        notes = []													        notes = []													
-												   >	        for f in all_files:													
-												   >	            if f["path"] == "ontology.md":													
-												   >	                continue													
-												   >	            notes.append(parse_note(f))													
-												   >														
-												   >	        ontology_path = self.storage_dir / "ontology.md"													
-												   >	        if not ontology_path.exists():													
-												   >	            if len(all_files) == 0:													
-												   >	                self._write_note("ontology.md", "# Ontology\n")													
-												   >	            else:													
-												   >	                raise FileNotFoundError(f"Ontology file not found: {ontology_path}")													
-																										
-        if not all_files:												   |	        ontology = ontology_path.read_text(encoding="utf-8")													
-            print("No files found. Creating an empty ontology.")												   |	        self.engine.build(notes, ontology)													
-            self._write_note("ontology.md", "")												   <
-            ontology = ""												   <
-        else:												   <
-            for f in all_files:												   <
-                filename = Path(f["path"]).name												   <
-                if filename == "ontology.md":												   <
-                    ontology = f["content"]												   <
-                else:												   <
-                    notes.append(parse_note(f))												   <
-												   <
-        if ontology is not None:												   <
-            self.engine.build(notes, ontology)												   <
-        else:												   <
-            raise FileNotFoundError(f"Ontology file not found")												   <
-												   <
-    def remember(self, fields: Dict[str, Any]):												   <
-        prompt = fields.get("prompt")												   <
-        response = fields.get("response")												   <
-        field_date = fields.get("file_date")												   <
-        assert isinstance(prompt, str)												   <
-        assert isinstance(response, str)												   <
-        assert isinstance(field_date, date)												   <
-												   <
-        all_tags = self.engine.ontology.get_all_tags()												   <
-        tags, content = format_response(response)												   <
-												   <
-        fws = {cat: [] for cat in CATEGORIES}												   <
-        has_new_tag = False												   <
-        for cat, tag in tags:												   <
-            if tag not in all_tags:												   <
-                tag, is_new = self.engine.ontology.add_tag(tag)												   <
-                if is_new:												   <
-                    has_new_tag = True												   <
-                    all_tags = self.engine.ontology.get_all_tags()												   <
-            if cat in CATEGORIES:												   <
-                fws[cat].append(tag)												   <
-												   <
-        if has_new_tag:												   <
-            self._write_note("ontology.md", self.engine.ontology.to_markdown())												   <
-												   <
-        fws = FiveWs(**fws)												   <
-																										
-        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(tags, f"{promp												   |	    def remember(self, raw_text: str, metadata: dict = None):													
-												   >	        from .prompts import format_extraction_prompt													
-												   >	        current_tags = self.engine.ontology.get_all_tags()													
-												   >	        prompt = format_extraction_prompt(raw_text, current_tags)													
-												   >	        extraction = self.llm.generate_json(prompt)													
-												   >	        fws_dict = {													
-												   >	            cat: normalize_category(cat, extraction.get(cat, "n/a"))													
-												   >	            for cat in CATEGORIES													
-												   >	        }													
-												   >	        fws = FiveWs(**fws_dict)													
-												   >														
-												   >	        all_tags = []													
-												   >	        for cat in CATEGORIES:													
-												   >	            for val in fws_dict[cat]:													
-												   >	                if val.lower() != "n/a":													
-												   >	                    all_tags.append(f"#{cat}/{val}")													
-												   >														
-												   >	        new_note = Note(													
-												   >	            path="",													
-												   >	            content=raw_text,													
-												   >	            tags=all_tags,													
-												   >	            date=date.today()													
-												   >	        )													
-												   >														
-												   >	        fname = filename_for(new_note.date, fws)													
-												   >	        formatted_text = format_note(new_note)													
-												   >	        self._write_note(fname, formatted_text)													
-        self._refresh_engine()													        self._refresh_engine()													
-																										
-    def query(self, text: str) -> List[Dict[str, str]]:												   |	    def query(self, question: str, threshold=0.7, k=5) -> List[RetrievalHit]:													
-        # TODO: Implement retrieval												   |	        return self.engine.search(question, k=k)													
-        hit = self.engine.search(text, k=5)												   <
-        return [{"role": "system", "content": "Instructions..."}, {"role": "user", "content": "C												   <
-																										
-																										
-class GraphEngine:													class GraphEngine:													
-    def __init__(self):													    def __init__(self):													
-        self.kg = nx.MultiDiGraph()													        self.kg = nx.MultiDiGraph()													
-        self.ontology = OntologyGraph()													        self.ontology = OntologyGraph()													
-																										
-    def build(self, notes: List[Note], ontology: str):													    def build(self, notes: List[Note], ontology: str):													
-        self.ontology.parse(ontology)													        self.ontology.parse(ontology)													
-        self.kg.clear()													        self.kg.clear()													
-																										
-        topics_map = {}													        topics_map = {}													
-																										
-        for note in notes:													        for note in notes:													
-            ws = note.five_ws												   |	            ws, extra, conflicts = self._extract_semantics(note.tags)													
-            topic_key = ws.to_key()												   |	            topic_key = ws.to_topic_key()													
-            if topic_key not in topics_map:													            if topic_key not in topics_map:													
-                tid = get_topic_id(note.five_ws)												   |	                tid = canonical_topic_id(ws)													
-                topics_map[topic_key] = tid													                topics_map[topic_key] = tid													
-                self.kg.add_node(tid, kind="topic", **ws.to_dict())												   |	                # `when` lives on the file node, not the topic — topic_key													
-												   >	                # excludes it, so two notes on different dates can share a													
-												   >	                # topic and we must not let one note's `when` clobber the other.													
-												   >	                topic_attrs = {k: v for k, v in ws.to_dict().items() if k != "when"}													
-												   >	                self.kg.add_node(tid, kind="topic", conflicts=list(conflicts), **topic_attrs)													
-																										
-            topic_id = topics_map[topic_key]													            topic_id = topics_map[topic_key]													
-																										
-            self.kg.add_node(note.path, kind="file", content=note.content, date=note.date)												   |	            if conflicts:													
-												   >	                existing = self.kg.nodes[topic_id].get("conflicts", [])													
-												   >	                self.kg.nodes[topic_id]["conflicts"] = list(dict.fromkeys(existing + conflicts))													
-												   >														
-												   >	            self.kg.add_node(													
-												   >	                note.path,													
-												   >	                kind="file",													
-												   >	                content=note.content,													
-												   >	                date=note.date,													
-												   >	                when=list(ws.when),													
-												   >	                extra_tags=list(extra),													
-												   >	            )													
-            self.kg.add_edge(topic_id, note.path, kind="topic-file")													            self.kg.add_edge(topic_id, note.path, kind="topic-file")													
-																										
-            for raw_tag in note.tags:													            for raw_tag in note.tags:													
-                cat, parsed_tag = parse_tag(raw_tag)												   |	                tag = normalize_tag(raw_tag)													
-                canonical_tags = self.ontology.resolve(parsed_tag)												   |	                self.kg.add_node(tag, kind="tag")													
-                self.kg.add_node(canonical_tags, kind="tag")												   |	                self.kg.add_edge(tag, topic_id, kind="tag-topic")													
-                self.kg.add_edge(canonical_tags, topic_id, kind="tag-topic")												   <
-																										
-        self.link_similar_topics()													        self.link_similar_topics()													
-																										
-												   >	    def _extract_semantics(self, tags: List[str]) -> Tuple[FiveWs, List[str], List[str]]:													
-												   >	        ws_data = defaultdict(list)													
-												   >	        extra_tags, conflicts = [], []													
-												   >														
-												   >	        for raw_tag in tags:													
-												   >	            tag = normalize_tag(raw_tag)													
-												   >	            canonical_options = self.ontology.resolve(tag)													
-												   >	            if len(canonical_options) > 1:													
-												   >	                conflicts.append(f"Ambiguity: {tag} could be {', '.join(canonical_options)}")													
-												   >	            resolved_tag = canonical_options[0]													
-												   >	            matched = False													
-												   >	            for w in CATEGORIES:													
-												   >	                prefix = f"#{w}/"													
-												   >	                if resolved_tag.startswith(prefix):													
-												   >	                    ws_data[w].append(resolved_tag[len(prefix):])													
-												   >	                    matched = True													
-												   >	                    break													
-												   >	            if not matched:													
-												   >	                extra_tags.append(resolved_tag)													
-												   >	        final_ws = {}													
-												   >	        for w in CATEGORIES:													
-												   >	            if w == "who":													
-												   >	                p = set(ws_data[w])													
-												   >	                p.add("Me")													
-												   >	                final_ws[w] = sorted(list(p))													
-												   >	            else:													
-												   >	                final_ws[w] = sorted(list(set(ws_data[w]))) if ws_data[w] else ["n/a"]													
-												   >	        return FiveWs(**final_ws), extra_tags, conflicts													
-												   >														
-    def search(self, query: str, k: int) -> List[RetrievalHit]:													    def search(self, query: str, k: int) -> List[RetrievalHit]:													
-        from .retrieval import retrieve													        from .retrieval import retrieve													
-        return retrieve(self.kg, query, self.ontology, k)													        return retrieve(self.kg, query, self.ontology, k)													
-																										
-    # def get_files_by_tag(self, tag: str) -> List[str]:													    # def get_files_by_tag(self, tag: str) -> List[str]:													
-    #     pass													    #     pass													
-    # if tag not in self.kg: return []													    # if tag not in self.kg: return []													
-    # files = set()													    # files = set()													
-    # for neighbor in self.kg.successors(tag):													    # for neighbor in self.kg.successors(tag):													
-    #     edge_data = self.kg.get_edge_data(tag, neighbor)													    #     edge_data = self.kg.get_edge_data(tag, neighbor)													
-    #     if any(d.get("kind") == "tag-topic" for d in edge_data.values()):													    #     if any(d.get("kind") == "tag-topic" for d in edge_data.values()):													
-    #         for file_node in self.kg.successors(neighbor):													    #         for file_node in self.kg.successors(neighbor):													
-    #             f_edge = self.kg.get_edge_data(neighbor, file_node)													    #             f_edge = self.kg.get_edge_data(neighbor, file_node)													
-    #             if any(d.get("kind") == "topic-file" for d in f_edge.values()):													    #             if any(d.get("kind") == "topic-file" for d in f_edge.values()):													
-    #                 files.add(file_node)													    #                 files.add(file_node)													
-    # return list(files)													    # return list(files)													
-																										
-    def link_similar_topics(self, threshold: int = 3):												   |	    def link_similar_topics(self, threshold: int = 2):													
-												   >	        # `Me` is injected into every topic's `who` by canonical.normalize_category,													
-												   >	        # so it's not a real similarity signal — strip it (and `n/a`) before													
-												   >	        # comparing, otherwise every pair scores +1 on `who` for free.													
-												   >	        NOISE = {"Me", "n/a"}													
-        topics = [n for n, d in self.kg.nodes(data=True) if d.get("kind") == "topic"]													        topics = [n for n, d in self.kg.nodes(data=True) if d.get("kind") == "topic"]													
-        for i, t1 in enumerate(topics):													        for i, t1 in enumerate(topics):													
-            for t2 in topics[i + 1:]:													            for t2 in topics[i + 1:]:													
-                matches = 0													                matches = 0													
-                shared_info = []													                shared_info = []													
-                for w in CATEGORIES:												   |	                for w in ["who", "what", "where", "why"]:													
-                    v1 = set(self.kg.nodes[t1].get(w, ["n/a"]))												   |	                    v1 = set(self.kg.nodes[t1].get(w, [])) - NOISE													
-                    v2 = set(self.kg.nodes[t2].get(w, ["n/a"]))												   |	                    v2 = set(self.kg.nodes[t2].get(w, [])) - NOISE													
-                    if v1 == {"n/a"} or v2 == {"n/a"}:												   |	                    if not v1 or not v2:													
-                        continue													                        continue													
-                    common = v1 & v2													                    common = v1 & v2													
-                    if common:													                    if common:													
-                        matches += 1													                        matches += 1													
-                        shared_info.append(f"{w} ({', '.join(common)})")												   |	                        shared_info.append(f"{w} ({', '.join(sorted(common))})")													
-                if matches >= threshold:													                if matches >= threshold:													
-                    self.kg.add_edge(t1, t2, kind="similarity", score=matches, shared=shared_inf													                    self.kg.add_edge(t1, t2, kind="similarity", score=matches, shared=shared_inf													
-																										
-																										
-class OntologyGraph:													class OntologyGraph:													
-    def __init__(self):													    def __init__(self):													
-        self.graph = nx.DiGraph()													        self.graph = nx.DiGraph()													
-																										
-    def parse(self, content: str):													    def parse(self, content: str):													
-												   >	        from .ontology import parse_ontology													
-        self.graph = parse_ontology(content)													        self.graph = parse_ontology(content)													
-																										
-    def add_tag(self, tag: str) -> Tuple[str, bool]:												   <
-        normalized_tag = normalize_tag(tag)												   <
-        if normalized_tag in self.graph:												   <
-            return normalized_tag, False												   <
-												   <
-        segments = normalized_tag.split("/")												   <
-        current_path = ""												   <
-        for segment in segments:												   <
-            if current_path == "":												   <
-                current_path = segment												   <
-            else:												   <
-                parent = current_path												   <
-                current_path = f"{current_path}/{segment}"												   <
-												   <
-                if current_path not in self.graph:												   <
-                    self.graph.add_node(current_path, type="canonical")												   <
-                    self.graph.add_edge(parent, current_path, relation="parent-of")												   <
-        return normalized_tag, True												   <
-												   <
-    def resolve(self, tag: str) -> List[str]:													    def resolve(self, tag: str) -> List[str]:													
-        if tag not in self.graph:													        if tag not in self.graph:													
-            return [tag]													            return [tag]													
-        canonicals = [str(v) for u, v, d in self.graph.out_edges(tag, data=True) if d.get("relat													        canonicals = [str(v) for u, v, d in self.graph.out_edges(tag, data=True) if d.get("relat													
-        return canonicals if canonicals else [tag]													        return canonicals if canonicals else [tag]													
-																										
-    def get_related_tags_with_distances(self, tag: str, max_dist: int = 2) -> Dict[str, int]:													    def get_related_tags_with_distances(self, tag: str, max_dist: int = 2) -> Dict[str, int]:													
-        if tag not in self.graph:													        if tag not in self.graph:													
-            return {tag: 0}													            return {tag: 0}													
-        undirected = self.graph.to_undirected()													        undirected = self.graph.to_undirected()													
-        return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)													        return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)													
-																										
-    def get_all_tags(self) -> List[str]:													    def get_all_tags(self) -> List[str]:													
-        return list(str(n) for n in self.graph.nodes)													        return list(str(n) for n in self.graph.nodes)													
-												   <
-    def to_markdown(self) -> str:												   <
-        return to_markdown(self.graph)												   <
-
-
-============================================================================================================================================================
-## canonical.py
-============================================================================================================================================================
-
-												   >	from __future__ import annotations													
-												   >														
-												   >	import hashlib													
-import re													import re													
-from typing import Tuple												   |	from typing import Iterable, List													
-																										
-from .models import FiveWs, NA												   |	from .models import FiveWs													
-																										
-CATEGORIES = ("who", "what", "when", "where", "why")													CATEGORIES = ("who", "what", "when", "where", "why")													
-												   >	NA = "n/a"													
-																										
-TAG_PATTERN = re.compile(r"#(?:([\w-]+):)?(#?[\w/-]+)")												   |	_NON_WORD = re.compile(r"[^\w-]")													
-												   <
-												   <
-def parse_tag(text: str) -> Tuple[str, str]:												   <
-    match = TAG_PATTERN.match(text)												   <
-    if not match:												   <
-        raise ValueError(f"Invalid tag: {text}")												   <
-												   <
-    cat = match.group(1)												   <
-    tag = (match.group(2)).lstrip("#")												   <
-												   <
-    if cat:												   <
-        cat = cat.lower()												   <
-        if cat in CATEGORIES:												   <
-            return cat, normalize_tag(tag)												   <
-        raise ValueError(f"Unknown category: {cat}")												   <
-    return "extra", normalize_tag(tag)												   <
-																										
-																										
-def normalize_tag(tag: str) -> str:													def normalize_tag(tag: str) -> str:													
-    segments = tag.split("/")												   |	    body = tag.lstrip("#")													
-    cleaned = []												   |	    if "/" not in body:													
-    for s in segments:												   |	        return tag													
-        s = s.strip().lower().replace(" ", "_")												   |	    cat, _, val = body.partition("/")													
-        s = re.sub(r"[^\w-]", "", s)												   |	    if cat not in CATEGORIES:													
-        s = s.strip("_-")												   |	        return tag													
-        if not s or s == NA:												   |	    cv = canonical_value(val)													
-            raise ValueError(f"Invalid tag: {tag}")												   |	    return f"#{cat}/{cv}" if cv else tag													
-        cleaned.append(s)												   |														
-    return "/".join(cleaned)												   |														
-												   |	def canonical_value(value: str) -> str:													
-												   |	    """Normalize a single tag value into the canonical form.													
-def format_tag(cat: str, tag: str) -> str:												   |														
-    tag = normalize_tag(tag)												   |	    Title-cases letters so `michael`, `Michael`, `MICHAEL` collapse to													
-    if cat in CATEGORIES:												   |	    `Michael`. Returns "" for empty / `n/a` so callers can drop it.													
-        return f"#{cat}:{tag}"												   |	    Date-shaped values like `2026-05-04` survive unchanged.													
-    return f"#{tag}"												   |	    """													
-												   |	    s = (value or "").strip()													
-												   |	    if not s or s.lower() == NA:													
-# def normalize_category(category: str, raw_values) -> List[str]:												   |	        return ""													
-#     if raw_values is None:												   |	    if s.startswith("#"):													
-#         raw_values = []												   |	        s = s.lstrip("#").split("/", 1)[-1]													
-#     elif isinstance(raw_values, str):												   |	    s = s.title().replace(" ", "_")													
-#         raw_values = [raw_values]												   |	    s = _NON_WORD.sub("", s)													
-#     seen: Dict[str, str] = {}												   |	    return s.strip("_-")													
-#     for raw in raw_values:												   |														
-#         if not raw or raw == NA:												   |														
-#             continue												   |	def format_tag(category: str, value: str) -> str:													
-#         # if raw.startswith("#"):												   |	    """Build a `#category/Value` tag from raw inputs."""													
-#         #     raw = raw.lstrip("#").split("/", 1)[-1]												   |	    cv = canonical_value(value)													
-#         cv = normalize_tag(raw)												   |	    return f"#{category}/{cv}" if cv else ""													
-#         if cv:												   |														
-#             seen.setdefault(cv.lower(), cv)												   |														
-#												   |	def normalize_category(category: str, raw_values) -> List[str]:													
-#     if category == "who":												   |	    """Apply canonicalization to every value in a 5W list.													
-#         seen.setdefault("me", "Me")												   |														
-#												   |	    - Drops `n/a` and empties.													
-#     return sorted(seen.values()) if seen else [NA]												   |	    - Strips any leading `#category/` the LLM may have prepended.													
-												   |	    - De-dupes after canonicalization (case-insensitive collapse).													
-												   |	    - For `who`, always includes `me` so methods anchors hold.													
-def get_topic_id(fws: FiveWs) -> str:												   |	    - Tolerates LLM glitches where a 5W field arrives as a bare string													
-    parts = []												   |	      (`"what": "Apple"` instead of `["Apple"]`); without this guard													
-    for cat in CATEGORIES:												   |	      iteration would walk the string char-by-char and emit													
-        vals = getattr(fws, cat, [NA])												   |	      `#what/A`, `#what/P`, ...													
-        clean_vals = sorted([v for v in vals if v and v != NA])												   |	    """													
-        if clean_vals:												   |	    if raw_values is None:													
-            parts.append(f"{cat}:{','.join(clean_vals)}")												   |	        raw_values = []													
-												   |	    elif isinstance(raw_values, str):													
-    return f"topic:{'|'.join(parts)}" if parts else "topic:none"												   |	        raw_values = [raw_values]													
-												   >	    seen: dict[str, str] = {}													
-												   >	    for raw in raw_values:													
-												   >	        if not raw or raw == NA:													
-												   >	            continue													
-												   >	        # if raw.startswith("#"):													
-												   >	        #     raw = raw.lstrip("#").split("/", 1)[-1]													
-												   >	        cv = canonical_value(raw)													
-												   >	        if cv:													
-												   >	            seen.setdefault(cv.lower(), cv)													
-												   >														
-												   >	    if category == "who":													
-												   >	        seen.setdefault("me", "Me")													
-												   >														
-												   >	    return sorted(seen.values()) if seen else [NA]													
-												   >														
-												   >														
-												   >	def topic_id(fws: FiveWs) -> str:													
-												   >	    """Stable graph node id for a topic; mirrors `topic_slug` exactly."""													
-												   >	    return f"topic:{topic_slug(fws)}"													
-												   >														
-												   >														
-												   >	def filename_for(file_date, fws: FiveWs) -> str:													
-												   >	    """`YYYY-MM-DD-<topic-slug>.md`. Deterministic per (date, topic)."""													
-												   >	    return f"{file_date.isoformat()}-{topic_slug(fws)}.md"													
-												   >														
-												   >														
-												   >	def topic_slug(fws: FiveWs) -> str:													
-												   >	    """Human-readable, deterministic slug for a 4W topic.													
-												   >														
-												   >	    Format: `<who>_<what>_<where>_<why>-<hash6>`. The hash6 suffix													
-												   >	    guarantees uniqueness when the readable prefix collides (e.g. two													
-												   >	    topics that share the lead value of every category but differ in													
-												   >	    the tail). The same FiveWs always produces the same slug.													
-												   >	    """													
-												   >	    parts: List[str] = []													
-												   >	    for w in ("who", "what", "where", "why"):													
-												   >	        vals = getattr(fws, w, (NA,))													
-												   >	        if not vals or vals == (NA,):													
-												   >	            continue													
-												   >	        for v in vals:													
-												   >	            cv = canonical_value(v)													
-												   >	            if cv and cv.lower() != "me":													
-												   >	                parts.append(cv)													
-												   >	                break													
-												   >	        else:													
-												   >	            if w == "who":													
-												   >	                parts.append("Me")													
-												   >	    readable = "_".join(parts)[:40].strip("_-") or "topic"													
-												   >	    suffix = hashlib.md5(str(fws.to_topic_key()).encode()).hexdigest()[:6]													
-												   >	    return f"{readable}-{suffix}"													
-
-
-============================================================================================================================================================
-## models.py
-============================================================================================================================================================
-
-from dataclasses import dataclass, field, asdict													from dataclasses import dataclass, field, asdict													
-from datetime import date													from datetime import date													
-from pathlib import Path												   |	from typing import Optional, Dict, Tuple, List													
-from typing import Any, Dict, List, Tuple												   <
-																										
-NA = "n/a"												   <
-																										
-												   |	@dataclass(frozen=True)													
-@dataclass												   <
-class FiveWs:													class FiveWs:													
-    who: List[str] = field(default_factory=lambda: [NA])												   |	    who: List[str] = field(default_factory=lambda: ["n/a"])													
-    what: List[str] = field(default_factory=lambda: [NA])												   |	    what: List[str] = field(default_factory=lambda: ["n/a"])													
-    when: List[str] = field(default_factory=lambda: [NA])												   |	    when: List[str] = field(default_factory=lambda: ["n/a"])													
-    where: List[str] = field(default_factory=lambda: [NA])												   |	    where: List[str] = field(default_factory=lambda: ["n/a"])													
-    why: List[str] = field(default_factory=lambda: [NA])												   |	    why: List[str] = field(default_factory=lambda: ["n/a"])													
-																										
-    def to_key(self) -> Tuple:												   |	    def to_key(self) -> tuple:													
-        return tuple(self.who), tuple(self.what), tuple(self.when), tuple(self.where), tuple(sel													        return tuple(self.who), tuple(self.what), tuple(self.when), tuple(self.where), tuple(sel													
-																										
-												   >	    def to_topic_key(self) -> tuple:													
-												   >	        return tuple(self.who), tuple(self.what), tuple(self.where), tuple(self.why)													
-												   >														
-    def to_dict(self) -> Dict[str, List[str]]:													    def to_dict(self) -> Dict[str, List[str]]:													
-        return asdict(self)													        return asdict(self)													
-																										
-																										
-@dataclass												   |	@dataclass(frozen=True)													
-class Note:													class Note:													
-    path: Path												   |	    path: str													
-    date: date												   |	    date: Optional[date]													
-    content: str													    content: str													
-    tags: List[str]													    tags: List[str]													
-    five_ws: FiveWs = field(default_factory=FiveWs)													    five_ws: FiveWs = field(default_factory=FiveWs)													
-    extra_tags: List[str] = field(default_factory=list)													    extra_tags: List[str] = field(default_factory=list)													
-												   <
-												   <
-# from dataclasses import dataclass, field												   <
-@dataclass(frozen=True)												   <
-class RetrievalHit:												   <
-    path: str												   <
-    score: float												   <
-    content: str = ""												   <
-    metadata: Dict[str, Any] = field(default_factory=dict)												   <
-
-
-============================================================================================================================================================
-## notes.py
-============================================================================================================================================================
-
-import hashlib												   <
-import re													import re													
-from datetime import date													from datetime import date													
-from pathlib import Path													from pathlib import Path													
-from typing import List, Tuple												   |	from typing import Dict, List, Optional													
-																										
-from .canonical import format_tag, parse_tag, get_topic_id, CATEGORIES, TAG_PATTERN												   |	from .models import Note													
-from .models import Note, FiveWs, NA												   <
-																										
-												   >	TAG_PATTERN = re.compile(r"#[\w/-]+")													
-DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")													DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")													
-																										
-																										
-												   >	# def _canonicalize_tag(tag: str) -> str:													
-												   >	#     body = tag.lstrip("#")													
-												   >	#     if "/" not in body:													
-												   >	#         return tag													
-												   >	#     cat, _, val = body.partition("/")													
-												   >	#     if cat not in CATEGORIES:													
-												   >	#         return tag													
-												   >	#     cv = canonical_value(val)													
-												   >	#     return f"#{cat}/{cv}" if cv else tag													
-												   >														
-												   >														
-def parse_note(raw: dict) -> Note:													def parse_note(raw: dict) -> Note:													
-    """Parses a dictionary ({"path": str, "content": str}) into a Note."""												   |	    filename = Path(raw["path"]).name													
-    filepath = Path(raw["path"])												   |	    d = DATE_PATTERN.match(filename)													
-    d = DATE_PATTERN.match(filepath.name)												   <
-    if not d:													    if not d:													
-        raise ValueError(f"Path {raw['path']} has invalid date format")												   |	        raise ValueError(f"Path {raw['path']} has invalid date format: {d}")													
-    try:													    try:													
-        file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))													        file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))													
-    except ValueError:													    except ValueError:													
-        raise ValueError(f"Invalid date in {raw['path']}")													        raise ValueError(f"Invalid date in {raw['path']}")													
-																										
-    lines = raw["content"].splitlines()													    lines = raw["content"].splitlines()													
-    if not lines:													    if not lines:													
-        raise ValueError(f"Empty content in {raw['path']}")													        raise ValueError(f"Empty content in {raw['path']}")													
-																										
-    tags_strings = [m.group(0) for m in re.finditer(TAG_PATTERN, lines[0])]												   |	    tags = TAG_PATTERN.findall(lines[0])													
-    tags = []												   <
-    fws = {cat: [] for cat in CATEGORIES}												   <
-    extra_tags = []												   <
-    for s in tags_strings:												   <
-        cat, tag = parse_tag(s)												   <
-        tags.append(format_tag(cat, tag))												   <
-        if cat in CATEGORIES:												   <
-            fws[cat].append(tag)												   <
-        else:												   <
-            extra_tags.append(tag)												   <
-												   <
-    five_ws = FiveWs(**fws)												   <
-												   <
-    if not tags:													    if not tags:													
-        raise ValueError(f"No tags in {raw['path']}")													        raise ValueError(f"No tags in {raw['path']}")													
-																										
-    body = "\n".join(lines[1:]).strip()													    body = "\n".join(lines[1:]).strip()													
-    if not body:													    if not body:													
-        raise ValueError(f"Empty body in {raw['path']}")													        raise ValueError(f"Empty body in {raw['path']}")													
-																										
-    return Note(													    return Note(													
-        path=filepath,												   |	        path=raw["path"],													
-        date=file_date,													        date=file_date,													
-        content=body,													        content=body,													
-        tags=tags,													        tags=tags,													
-        five_ws=five_ws,												   <
-        extra_tags=extra_tags												   <
-    )													    )													
-																										
-																										
-def to_filename(file_date: date, fws: FiveWs, max_len: int = 150) -> str:												   |	def format_note(note: Note) -> str:													
-    groups: List[List[str]] = []												   |	    tags = " ".join(note.tags)													
-    for cat in CATEGORIES:												   |	    return f"{tags}\n\n{note.content}\n"													
-        vals = [v.split("/")[-1] for v in getattr(fws, cat, []) if v and v != NA and v.lower() !												   <
-        if vals:												   <
-            groups.append(vals)												   <
-												   <
-    h = hashlib.md5(get_topic_id(fws).encode()).hexdigest()[:6]												   <
-    prefix = f"{file_date.isoformat()}-"												   <
-    suffix = f"-{h}.md"												   <
-    tag_len = max_len - len(prefix) - len(suffix)												   <
-												   <
-    while True:												   <
-        current_name = "-".join(["-".join(g) for g in groups]).replace("--", "-").strip("-")												   <
-        if len(current_name) <= tag_len or not groups:												   <
-            if not groups:												   <
-                current_name = "note"												   <
-            break												   <
-												   <
-        longest_group = max(groups, key=len)												   <
-        if len(longest_group) > 1:												   <
-            longest_group.pop()												   <
-        else:												   <
-            groups.pop()												   <
-												   <
-    return f"{prefix}{current_name}{suffix}"												   <
-												   <
-												   <
-def to_note(tags: List[Tuple[str, str]], content: str) -> str:												   <
-    """Formats tags and content into a string to be written to file."""												   <
-    tag_strings = [format_tag(cat, tag) for cat, tag in tags]												   <
-    tags_string = " ".join(tag_strings)												   <
-    return f"{tags_string}\n\n{content}\n"												   <
-
-
-============================================================================================================================================================
-## ontology.py
-============================================================================================================================================================
-
-import re													import re													
-												   >	from typing import Dict, List													
-																										
-import networkx as nx													import networkx as nx													
-																										
-from .canonical import normalize_tag													from .canonical import normalize_tag													
-																										
-																										
-def parse_ontology(text: str) -> nx.DiGraph:													def parse_ontology(text: str) -> nx.DiGraph:													
-    """Parses an ontology defined in an indented, bulleted text format into a NetworkX graph."""												   <
-    graph = nx.DiGraph()													    graph = nx.DiGraph()													
-    stack = []													    stack = []													
-																										
-    regex = re.compile(r'^([ \t]*)-\s*(?:(@alias)\s+)?([\w-]+)')												   <
-												   <
-    for line in text.splitlines():													    for line in text.splitlines():													
-        match = regex.match(line)												   |	        match = re.match(r'^(\s*)-\s*(#[\w/-]+|@alias\s+#[\w/-]+)', line)													
-        if not match:													        if not match:													
-            continue													            continue													
-												   |	        indent = len(match.group(1))													
-        indent = len(match.group(1).expandtabs(4))												   |	        raw_text = match.group(2)													
-        is_alias = match.group(2) is not None												   <
-        tag = normalize_tag(match.group(3).strip())												   <
-												   <
-        while stack and stack[-1][0] >= indent:													        while stack and stack[-1][0] >= indent:													
-            stack.pop()													            stack.pop()													
-																										
-        parent_tag = stack[-1][1] if stack else ""												   |	        if raw_text.startswith("@alias"):													
-												   |	            alias_tag = normalize_tag(raw_text.replace("@alias", "").strip())													
-        if is_alias:												   |	            if stack:													
-            if parent_tag:												   |	                canonical_tag = stack[-1][1]													
-                full_tag = f"{parent_tag}/{tag}"												   |	                graph.add_edge(alias_tag, canonical_tag, relation="alias-of")													
-                graph.add_node(full_tag, label=tag, type="alias")												   <
-                graph.add_edge(full_tag, parent_tag, relation="alias-of")												   <
-            else:												   <
-                raise ValueError(f"Alias found without parent: {tag}")												   <
-        else:													        else:													
-            full_tag = f"{parent_tag}/{tag}" if parent_tag else tag												   |	            tag = normalize_tag(raw_text)													
-												   |	            graph.add_node(tag)													
-            graph.add_node(full_tag, label=tag, type="canonical")												   |	            if stack:													
-            if parent_tag:												   |	                graph.add_edge(stack[-1][1], tag, relation="parent-of")													
-                graph.add_edge(parent_tag, full_tag, relation="parent-of")												   |	            stack.append((indent, tag))													
-												   <
-            stack.append((indent, full_tag))												   <
-																										
-    return graph													    return graph													
-												   <
-												   <
-def to_markdown(graph: nx.DiGraph) -> str:												   <
-    lines = []												   <
-    roots = [node for node, indegree in graph.in_degree() if indegree == 0]												   <
-												   <
-    def dfs(node, depth):												   <
-        indent = "    " * depth												   <
-												   <
-        node_data = graph.nodes.get(node, {})												   <
-        is_alias = node_data.get("type") == "alias"												   <
-												   <
-        if is_alias:												   <
-            lines.append(f"{indent}- {node} @alias")												   <
-        else:												   <
-            lines.append(f"{indent}- {node}")												   <
-            children = list(graph.successors(node))												   <
-												   <
-            for child in sorted(children):												   <
-                dfs(child, depth + 1)												   <
-												   <
-    for root in sorted(roots):												   <
-        dfs(root, 0)												   <
-												   <
-    return "\n".join(lines)												   <
-
-
-============================================================================================================================================================
-## prompts.py
-============================================================================================================================================================
-
-import json												   <
-import re												   <
-from typing import Tuple, List												   <
-												   <
-from .canonical import CATEGORIES												   <
-												   <
-EXTRACTION_PROMPT = """													EXTRACTION_PROMPT = """													
-Extract the 5Ws from the following text:													Extract the 5Ws from the following text:													
-Return strictly JSON with keys: who, what, when, where, why, summary.												   |	Return strictly JSON with keys: who, what, when, where, why, summary. 													
-Existing Ontology Tags (Reference):													Existing Ontology Tags (Reference):													
-{tags}													{tags}													
-																										
-Text: {text}													Text: {text}													
-"""													"""													
-																										
-_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)												   <
-												   <
-																										
-def format_extraction_prompt(text: str, tags: list[str]) -> str:													def format_extraction_prompt(text: str, tags: list[str]) -> str:													
-    tags_string = ", ".join(tags) if tags else "n/a"													    tags_string = ", ".join(tags) if tags else "n/a"													
-    return EXTRACTION_PROMPT.format(text=text, tags=tags_string)													    return EXTRACTION_PROMPT.format(text=text, tags=tags_string)													
-												   <
-												   <
-def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:												   <
-    """Parses the LLM's JSON response into ([(category, tag), ...], summary).												   <
-												   <
-    Each 5W key may map to a single string or a list of strings; both are												   <
-    normalised into one (cat, tag) pair per value. Missing keys are skipped.												   <
-    """												   <
-    data = _extract_json(response)												   <
-												   <
-    tags: List[Tuple[str, str]] = []												   <
-    for cat in CATEGORIES:												   <
-        raw = data.get(cat)												   <
-        if raw is None:												   <
-            continue												   <
-        values = raw if isinstance(raw, list) else [raw]												   <
-        for v in values:												   <
-            if not isinstance(v, str):												   <
-                continue												   <
-            v = v.strip()												   <
-            if v and v.lower() != "n/a":												   <
-                tags.append((cat, v))												   <
-												   <
-    summary = data.get("summary", "")												   <
-    if not isinstance(summary, str):												   <
-        summary = str(summary)												   <
-												   <
-    return tags, summary.strip()												   <
-												   <
-												   <
-def _extract_json(response: str) -> dict:												   <
-    text = response.strip()												   <
-    try:												   <
-        return json.loads(text)												   <
-    except json.JSONDecodeError:												   <
-        pass												   <
-												   <
-    match = _JSON_OBJECT_RE.search(text)												   <
-    if not match:												   <
-        raise ValueError(f"No JSON object found in response: {response!r}")												   <
-    return json.loads(match.group(0))												   <
-
-
-============================================================================================================================================================
-## retrieval.py
-============================================================================================================================================================
-
-"""Retrieval over the 5W knowledge graph.													"""Retrieval over the 5W knowledge graph.													
-																										
-Two scoring paths feed the same hit pool:													Two scoring paths feed the same hit pool:													
-																										
-1. Tag-based: query → tags (via ontology + kg pool) → walk													1. Tag-based: query → tags (via ontology + kg pool) → walk													
-   tag→topic→file edges, weighted by ontology distance.													   tag→topic→file edges, weighted by ontology distance.													
-2. Content-based: every file's content is keyword-scored against the													2. Content-based: every file's content is keyword-scored against the													
-   query directly. This is the safety net when the question													   query directly. This is the safety net when the question													
-   paraphrases the ingest-side tags ("the play" vs `#what/Glass_Menagerie`),													   paraphrases the ingest-side tags ("the play" vs `#what/Glass_Menagerie`),													
-   which is the common case in LongMemEval-style benchmarks.													   which is the common case in LongMemEval-style benchmarks.													
-																										
-Both signals add into the same per-file score so a file with weak tag													Both signals add into the same per-file score so a file with weak tag													
-match but strong content overlap still surfaces.													match but strong content overlap still surfaces.													
-"""													"""													
-																										
-import math													import math													
-import re													import re													
-from datetime import date													from datetime import date													
-from typing import List, Set													from typing import List, Set													
-																										
-import networkx as nx													import networkx as nx													
-																										
-from src.methods.tag_graph.graph import OntologyGraph												   |	from .graph import OntologyGraph													
-												   |	from ..models import RetrievalHit													
-from .models import RetrievalHit												   <
-																										
-THRESHOLD = 0.3													THRESHOLD = 0.3													
-TOPIC_WALK_DIST = 2													TOPIC_WALK_DIST = 2													
-																										
-																										
-def _query_tokens(query: str) -> Set[str]:													def _query_tokens(query: str) -> Set[str]:													
-    tokens = {re.sub(r"\W+", "", w) for w in query.lower().split()}													    tokens = {re.sub(r"\W+", "", w) for w in query.lower().split()}													
-    return {t for t in tokens if len(t) > 2}													    return {t for t in tokens if len(t) > 2}													
-																										
-																										
-def _tag_leaf_tokens(tag: str) -> Set[str]:													def _tag_leaf_tokens(tag: str) -> Set[str]:													
-    """`#what/Glass_Menagerie` → {'glass', 'menagerie', 'glass menagerie'}.													    """`#what/Glass_Menagerie` → {'glass', 'menagerie', 'glass menagerie'}.													
-																										
-    Multi-word values must be matchable both as the whole phrase (when													    Multi-word values must be matchable both as the whole phrase (when													
-    the question quotes them verbatim) and as their parts (when the													    the question quotes them verbatim) and as their parts (when the													
-    question paraphrases). Single-word values just yield themselves.													    question paraphrases). Single-word values just yield themselves.													
-    """													    """													
-    leaf = tag.split("/")[-1].lstrip("#").lower()													    leaf = tag.split("/")[-1].lstrip("#").lower()													
-    phrase = leaf.replace("_", " ").replace("-", " ").strip()													    phrase = leaf.replace("_", " ").replace("-", " ").strip()													
-    parts = {p for p in re.split(r"\s+", phrase) if len(p) > 2}													    parts = {p for p in re.split(r"\s+", phrase) if len(p) > 2}													
-    if " " in phrase:													    if " " in phrase:													
-        parts.add(phrase)													        parts.add(phrase)													
-    return parts													    return parts													
-																										
-																										
-def extract_tags_from_query(query: str, ontology: OntologyGraph, kg: nx.MultiDiGraph = None) -> 													def extract_tags_from_query(query: str, ontology: OntologyGraph, kg: nx.MultiDiGraph = None) -> 													
-    found: Set[str] = set()													    found: Set[str] = set()													
-    query_lower = query.lower()													    query_lower = query.lower()													
-    tokens = _query_tokens(query)													    tokens = _query_tokens(query)													
-																										
-    tags_pool = set(ontology.get_all_tags())													    tags_pool = set(ontology.get_all_tags())													
-    if kg is not None:													    if kg is not None:													
-        tags_pool.update(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")													        tags_pool.update(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")													
-																										
-    pool_by_lower = {t.lower(): t for t in tags_pool}													    pool_by_lower = {t.lower(): t for t in tags_pool}													
-    for m in re.findall(r"#[\w/-]+", query_lower):													    for m in re.findall(r"#[\w/-]+", query_lower):													
-        canonical = pool_by_lower.get(m)													        canonical = pool_by_lower.get(m)													
-        if canonical:													        if canonical:													
-            found.add(canonical)													            found.add(canonical)													
-																										
-    for tag in tags_pool:													    for tag in tags_pool:													
-        # `#who/Me` is sticky on every note (canonical.normalize_category													        # `#who/Me` is sticky on every note (canonical.normalize_category													
-        # injects it). Matching on it would pull the entire corpus and													        # injects it). Matching on it would pull the entire corpus and													
-        # drown real signal, so skip it on the query side.													        # drown real signal, so skip it on the query side.													
-        if tag.lower() == "#who/me":													        if tag.lower() == "#who/me":													
-            continue													            continue													
-        leaf_tokens = _tag_leaf_tokens(tag)													        leaf_tokens = _tag_leaf_tokens(tag)													
-        # Whole-phrase match for multi-word tags													        # Whole-phrase match for multi-word tags													
-        if any(" " in lt and lt in query_lower for lt in leaf_tokens):													        if any(" " in lt and lt in query_lower for lt in leaf_tokens):													
-            found.add(tag)													            found.add(tag)													
-            continue													            continue													
-        if leaf_tokens & tokens:													        if leaf_tokens & tokens:													
-            found.add(tag)													            found.add(tag)													
-																										
-    return list(found)													    return list(found)													
-																										
-																										
-def _content_overlap(query_tokens: Set[str], content: str) -> float:													def _content_overlap(query_tokens: Set[str], content: str) -> float:													
-    if not query_tokens or not content:													    if not query_tokens or not content:													
-        return 0.0													        return 0.0													
-    lc = content.lower()													    lc = content.lower()													
-    hits = sum(1 for t in query_tokens if t in lc)													    hits = sum(1 for t in query_tokens if t in lc)													
-    return hits / len(query_tokens)													    return hits / len(query_tokens)													
-																										
-																										
-def _topic_of_file(kg: nx.MultiDiGraph, fpath: str) -> str:													def _topic_of_file(kg: nx.MultiDiGraph, fpath: str) -> str:													
-    for u, _, d in kg.in_edges(fpath, data=True):													    for u, _, d in kg.in_edges(fpath, data=True):													
-        if d.get("kind") == "topic-file":													        if d.get("kind") == "topic-file":													
-            return u													            return u													
-    return ""													    return ""													
-																										
-																										
-def retrieve(kg: nx.MultiDiGraph, query: str, ontology: OntologyGraph, k: int = 3) -> List[Retri													def retrieve(kg: nx.MultiDiGraph, query: str, ontology: OntologyGraph, k: int = 3) -> List[Retri													
-    query_tags = extract_tags_from_query(query, ontology, kg)													    query_tags = extract_tags_from_query(query, ontology, kg)													
-    qtokens = _query_tokens(query)													    qtokens = _query_tokens(query)													
-    today = date.today()													    today = date.today()													
-    scores: dict = {}													    scores: dict = {}													
-																										
-    def _bucket(path: str, topic_id: str) -> dict:													    def _bucket(path: str, topic_id: str) -> dict:													
-        if path not in scores:													        if path not in scores:													
-            scores[path] = {													            scores[path] = {													
-                "score": 0.0,													                "score": 0.0,													
-                "matched_tags": [],													                "matched_tags": [],													
-                "expansion": [],													                "expansion": [],													
-                "reasons": [],													                "reasons": [],													
-                "topic_id": topic_id,													                "topic_id": topic_id,													
-                "suggestions": [],													                "suggestions": [],													
-            }													            }													
-        return scores[path]													        return scores[path]													
-																										
-    # Path 1: tag-based scoring with ontology expansion													    # Path 1: tag-based scoring with ontology expansion													
-    for q_tag in query_tags:													    for q_tag in query_tags:													
-        related_map = ontology.get_related_tags_with_distances(q_tag, max_dist=TOPIC_WALK_DIST)													        related_map = ontology.get_related_tags_with_distances(q_tag, max_dist=TOPIC_WALK_DIST)													
-        for tag, dist in related_map.items():													        for tag, dist in related_map.items():													
-            if tag not in kg:													            if tag not in kg:													
-                continue													                continue													
-            for topic_id in kg.successors(tag):													            for topic_id in kg.successors(tag):													
-                e = kg.get_edge_data(tag, topic_id)													                e = kg.get_edge_data(tag, topic_id)													
-                if not any(d.get("kind") == "tag-topic" for d in e.values()):													                if not any(d.get("kind") == "tag-topic" for d in e.values()):													
-                    continue													                    continue													
-                for fpath in kg.successors(topic_id):													                for fpath in kg.successors(topic_id):													
-                    fe = kg.get_edge_data(topic_id, fpath)													                    fe = kg.get_edge_data(topic_id, fpath)													
-                    if not any(d.get("kind") == "topic-file" for d in fe.values()):													                    if not any(d.get("kind") == "topic-file" for d in fe.values()):													
-                        continue													                        continue													
-                    s = _bucket(fpath, topic_id)													                    s = _bucket(fpath, topic_id)													
-                    s["score"] += 1.0 / (dist + 1)													                    s["score"] += 1.0 / (dist + 1)													
-                    if dist == 0:													                    if dist == 0:													
-                        s["matched_tags"].append(tag)													                        s["matched_tags"].append(tag)													
-                        s["reasons"].append(f"Direct match on {tag}")													                        s["reasons"].append(f"Direct match on {tag}")													
-                    else:													                    else:													
-                        s["expansion"].append(tag)													                        s["expansion"].append(tag)													
-                        s["reasons"].append(f"Related via {tag} (dist={dist} from {q_tag})")													                        s["reasons"].append(f"Related via {tag} (dist={dist} from {q_tag})")													
-                    for c in kg.nodes[topic_id].get("conflicts", []):													                    for c in kg.nodes[topic_id].get("conflicts", []):													
-                        s["suggestions"].append(c)													                        s["suggestions"].append(c)													
-																										
-                # Sibling-topic suggestions via similarity edges													                # Sibling-topic suggestions via similarity edges													
-                for similar_topic, s_edge in kg[topic_id].items():													                for similar_topic, s_edge in kg[topic_id].items():													
-                    for key in s_edge:													                    for key in s_edge:													
-                        if s_edge[key].get("kind") == "similarity":													                        if s_edge[key].get("kind") == "similarity":													
-                            shared = s_edge[key].get("shared", [])													                            shared = s_edge[key].get("shared", [])													
-                            suggestion = f"Related topic found ({similar_topic}) sharing: {', '.													                            suggestion = f"Related topic found ({similar_topic}) sharing: {', '.													
-                            for f in kg.successors(topic_id):													                            for f in kg.successors(topic_id):													
-                                if f in scores:													                                if f in scores:													
-                                    scores[f]["suggestions"].append(suggestion)													                                    scores[f]["suggestions"].append(suggestion)													
-																										
-    # Path 2: content overlap fallback. Every file gets scored against													    # Path 2: content overlap fallback. Every file gets scored against													
-    # the query keywords, regardless of whether its tag aligned. This is													    # the query keywords, regardless of whether its tag aligned. This is													
-    # what carries paraphrased questions where the ingest-side tag ("Glass													    # what carries paraphrased questions where the ingest-side tag ("Glass													
-    # Menagerie") never appears in the surface form of the question.													    # Menagerie") never appears in the surface form of the question.													
-    for fpath, fdata in kg.nodes(data=True):													    for fpath, fdata in kg.nodes(data=True):													
-        if fdata.get("kind") != "file":													        if fdata.get("kind") != "file":													
-            continue													            continue													
-        overlap = _content_overlap(qtokens, fdata.get("content", ""))													        overlap = _content_overlap(qtokens, fdata.get("content", ""))													
-        if overlap <= 0:													        if overlap <= 0:													
-            continue													            continue													
-        topic_id = _topic_of_file(kg, fpath)													        topic_id = _topic_of_file(kg, fpath)													
-        s = _bucket(fpath, topic_id)													        s = _bucket(fpath, topic_id)													
-        s["score"] += overlap  # full weight; can dominate when tags miss													        s["score"] += overlap  # full weight; can dominate when tags miss													
-        s["reasons"].append(f"Content overlap {overlap:.2f}")													        s["reasons"].append(f"Content overlap {overlap:.2f}")													
-																										
-    hits: List[RetrievalHit] = []													    hits: List[RetrievalHit] = []													
-    for path, data in scores.items():													    for path, data in scores.items():													
-        final_score = data["score"]													        final_score = data["score"]													
-        file_date = kg.nodes[path].get("date")													        file_date = kg.nodes[path].get("date")													
-        if file_date:													        if file_date:													
-            days_old = (today - file_date).days													            days_old = (today - file_date).days													
-            recency_factor = 1.0 / (1.0 + 0.1 * math.log(1.0 + max(0, days_old)))													            recency_factor = 1.0 / (1.0 + 0.1 * math.log(1.0 + max(0, days_old)))													
-            final_score *= recency_factor													            final_score *= recency_factor													
-            data["reasons"].append(f"Temporal weight: {recency_factor:.2f} ({days_old} days old)													            data["reasons"].append(f"Temporal weight: {recency_factor:.2f} ({days_old} days old)													
-																										
-        if final_score >= THRESHOLD:													        if final_score >= THRESHOLD:													
-            node_content = kg.nodes[path].get("content", "")												   <
-            hits.append(RetrievalHit(													            hits.append(RetrievalHit(													
-                path=path,													                path=path,													
-                score=final_score,													                score=final_score,													
-                content=node_content,												   |	                matched_tags=list(set(data["matched_tags"])),													
-                metadata={												   |	                expansion=list(set(data["expansion"])),													
-                    "matched_tags": list(set(data["matched_tags"])),												   |	                extra_tags=kg.nodes[path].get("extra_tags", []),													
-                    "expansion": list(set(data["expansion"])),												   |	                comment=f"Topic: {data['topic_id']}. " + "; ".join(data["reasons"]),													
-                    "extra_tags": kg.nodes[path].get("extra_tags", []),												   |	                topic_id=data["topic_id"],													
-                    "comment": f"Topic: {data['topic_id']}. " + "; ".join(data["reasons"]),												   |	                suggestion=" ".join(list(set(data["suggestions"]))) if data["suggestions"] else 													
-                    "topic_id": data["topic_id"],												   <
-                    "suggestion": " ".join(list(set(data["suggestions"]))) if data["suggestions"												   <
-                }												   <
-            ))													            ))													
-																										
-    hits.sort(key=lambda x: x.score, reverse=True)													    hits.sort(key=lambda x: x.score, reverse=True)													
-    return hits[:k]													    return hits[:k]													
-
