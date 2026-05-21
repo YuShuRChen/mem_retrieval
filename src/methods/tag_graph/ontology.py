@@ -54,11 +54,12 @@ def to_markdown(graph: nx.DiGraph) -> str:
 
         node_data = graph.nodes.get(node, {})
         is_alias = node_data.get("type") == "alias"
+        label = node.split("/")[-1]
 
         if is_alias:
-            lines.append(f"{indent}- {node} @alias")
+            lines.append(f"{indent}- {label} @alias")
         else:
-            lines.append(f"{indent}- {node}")
+            lines.append(f"{indent}- {label}")
             children = list(graph.successors(node))
 
             for child in sorted(children, key=str):

@@ -38,8 +38,8 @@ class TestTagGraphIntegration(unittest.TestCase):
         ontology_path = self.temp_storage / "ontology.md"
         self.assertTrue(ontology_path.exists())
         ontology_content = ontology_path.read_text()
-        self.assertIn("who/me", ontology_content.lower())
-        self.assertIn("what/testing_tag_graph", ontology_content.lower())
+        self.assertIn("me", ontology_content.lower())
+        self.assertIn("testing_tag_graph", ontology_content.lower())
 
         # Find the created note
         notes = list(self.temp_storage.glob("2026-05-20-*.md"))

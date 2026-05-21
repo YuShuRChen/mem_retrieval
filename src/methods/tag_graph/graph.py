@@ -52,26 +52,28 @@ class TagGraph(Base):
         assert isinstance(response, str)
         assert isinstance(field_date, date)
 
-        all_tags = self.engine.ontology.get_all_tags()
         tags, content = format_response(response)
 
         fws = {cat: [] for cat in CATEGORIES}
         has_new_tag = False
+        final_tags = []
         for cat, tag in tags:
-            if tag not in all_tags:
-                tag, is_new = self.engine.ontology.add_tag(tag)
+            try:
+                resolved_tag = self.engine.ontology.resolve(tag)[0]  # grabbing first for now
+            except ValueError:
+                resolved_tag, is_new = self.engine.ontology.add_tag(tag)
                 if is_new:
                     has_new_tag = True
-                    all_tags = self.engine.ontology.get_all_tags()
+            final_tags.append((cat, resolved_tag))
             if cat in CATEGORIES:
-                fws[cat].append(tag)
+                fws[cat].append(resolved_tag)
 
         if has_new_tag:
             self._write_note("ontology.md", self.engine.ontology.to_markdown())
 
         fws = FiveWs(**fws)
 
-        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(tags, f"{prompt}\n{content}"))
+        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(final_tags, f"{prompt}\n{content}"))
         self._refresh_engine()
 
     def query(self, text: str) -> List[Dict[str, str]]:
@@ -163,7 +165,6 @@ class OntologyGraph:
             return normalized_tag, False
 
         segments = normalized_tag.split("/")
-        current_path = ""
         for i in range(len(segments)):
             current_path = "/".join(segments[:i + 1])
             if current_path not in self.graph:
