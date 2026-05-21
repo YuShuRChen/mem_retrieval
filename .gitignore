@@ -14,3 +14,4 @@ __pycache__/
 benchmark/
 data/
 references/
+.claude/

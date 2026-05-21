@@ -1,13 +1,13 @@
 """Unified entry point.
 
 Reads ``config.json`` (or a path passed in) and returns a :class:`Base`-shaped
-backend instance. Three backends are routed through here:
+backend instance. Backends routed through here:
 
-- ``tag_graph``         -> :class:`src.methods.tag_graph.graph.TagGraph`
-- ``openclaw_original`` -> :class:`src.methods.openclaw_original.graph.OpenClawTagGraph`
-- ``a_mem_sys``         -> TODO: rename ``src/methods/A-mem-sys`` -> ``a_mem_sys``,
-                          install sentence-transformers/chromadb/rank-bm25/scikit-learn,
-                          and write an adapter around ``AgenticMemorySystem``.
+- ``tag_graph``  -> :class:`src.methods.tag_graph.graph.TagGraph`
+- ``openclaw``   -> :class:`src.methods.openclaw.graph.OpenClaw` (stub; remember/query NotImplemented)
+- ``a_mem_sys``  -> TODO: rename ``src/methods/A-mem-sys`` -> ``a_mem_sys``,
+                    install sentence-transformers/chromadb/rank-bm25/scikit-learn,
+                    and write an adapter around ``AgenticMemorySystem``.
 """
 import json
 from pathlib import Path
@@ -32,9 +32,9 @@ def get_backend(config_path: Optional[Union[str, Path]] = None) -> Base:
         from src.methods.tag_graph.graph import TagGraph
         return TagGraph(storage_dir=storage_dir, llm=None)
 
-    if backend_name == "openclaw_original":
-        from src.methods.openclaw_original.graph import OpenClawTagGraph
-        return OpenClawTagGraph(storage_dir=storage_dir, llm=None)
+    if backend_name == "openclaw":
+        from src.methods.openclaw.graph import OpenClaw
+        return OpenClaw(storage_dir=storage_dir, llm=None)
 
     if backend_name == "a_mem_sys":
         raise NotImplementedError(
