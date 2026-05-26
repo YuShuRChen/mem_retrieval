@@ -56,7 +56,7 @@ def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGrap
         tags_pool.update(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")
 
     pool_by_lower = {t.lower(): t for t in tags_pool}
-    for m in re.findall(r"#[\w/-]+", query_lower):
+    for m in re.findall(r"#([\w/-]+)", query_lower):
         canonical = pool_by_lower.get(m)
         if canonical:
             found.add(canonical)

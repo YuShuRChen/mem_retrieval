@@ -1,0 +1,140 @@
+import unittest
+import sys
+from pathlib import Path
+from datetime import date
+
+# Ensure project root is in sys.path
+_HERE = Path(__file__).resolve().parent
+_ROOT = _HERE.parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from src.methods.tag_graph.graph import GraphEngine
+from src.methods.tag_graph.models import Note, FiveWs, NA
+
+
+class TestGraphEngine(unittest.TestCase):
+    def test_graph_engine_build_and_search(self):
+        engine = GraphEngine()
+        # Entity-based ontology
+        ontology_text = "- work\n    - coding\n- me\n- meeting"
+
+        notes = [
+            Note(
+                path=Path("2026-05-12-note1.md"),
+                date=date(2026, 5, 12),
+                content="I was coding a new feature today.",
+                tags=[("who", "me"), ("what", "work/coding")],
+                five_ws=FiveWs(who=["me"], what=["work/coding"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            ),
+            Note(
+                path=Path("2026-05-11-note2.md"),
+                date=date(2026, 5, 11),
+                content="Met with the team for design.",
+                tags=[("who", "me"), ("what", "meeting")],
+                five_ws=FiveWs(who=["me"], what=["meeting"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            )
+        ]
+
+        engine.build(notes, ontology_text)
+
+        # Verify entity nodes exist
+        self.assertIn("work/coding", engine.kg.nodes)
+        self.assertIn("me", engine.kg.nodes)
+
+        # Search by tag or content
+        hits = engine.search("coding notes", k=1)
+        self.assertGreater(len(hits), 0)
+        self.assertEqual(str(hits[0].path), "2026-05-12-note1.md")
+
+    def test_topic_linking(self):
+        engine = GraphEngine()
+        notes = [
+            Note(
+                path=Path("note1.md"),
+                date=date(2026, 5, 1),
+                content="Part 1",
+                tags=[("who", "me"), ("what", "project_a")],
+                five_ws=FiveWs(who=["me"], what=["project_a"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            ),
+            Note(
+                path=Path("note2.md"),
+                date=date(2026, 5, 2),
+                content="Part 2",
+                tags=[("who", "me"), ("what", "project_a")],
+                five_ws=FiveWs(who=["me"], what=["project_a"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            )
+        ]
+        engine.build(notes, "- project_a\n- me")
+
+        # Should be same topic node
+        topics = [n for n, d in engine.kg.nodes(data=True) if d.get("kind") == "topic"]
+        self.assertEqual(len(topics), 1)
+
+        successors = list(engine.kg.successors(topics[0]))
+        self.assertIn(Path("note1.md"), successors)
+        self.assertIn(Path("note2.md"), successors)
+
+    def test_similarity_edges(self):
+        engine = GraphEngine()
+        # Topic 1: me, project_a, home, monday, work
+        # Topic 2: me, project_b, home, tuesday, work
+        # Matches: who(me), where(home), why(work) -> 3 matches (Threshold)
+        notes = [
+            Note(
+                path=Path("n1.md"), date=date(2026, 5, 1), content="C1",
+                tags=[("who", "me"), ("what", "project_a"), ("where", "home"), ("when", "monday"), ("why", "work")],
+                five_ws=FiveWs(who=["me"], what=["project_a"], where=["home"], when=["monday"], why=["work"]),
+                extra_tags=[]
+            ),
+            Note(
+                path=Path("n2.md"), date=date(2026, 5, 2), content="C2",
+                tags=[("who", "me"), ("what", "project_b"), ("where", "home"), ("when", "tuesday"), ("why", "work")],
+                five_ws=FiveWs(who=["me"], what=["project_b"], where=["home"], when=["tuesday"], why=["work"]),
+                extra_tags=[]
+            )
+        ]
+        engine.build(notes, "- project_a\n- project_b\n- me\n- home\n- monday\n- tuesday\n- work")
+        
+        topics = [n for n, d in engine.kg.nodes(data=True) if d.get("kind") == "topic"]
+        self.assertEqual(len(topics), 2)
+        
+        # Check for similarity edge
+        has_sim = any(d.get("kind") == "similarity" for u, v, d in engine.kg.edges(data=True))
+        self.assertTrue(has_sim)
+
+    def test_search_weighting(self):
+        engine = GraphEngine()
+        today = date.today()
+        from datetime import timedelta
+        
+        # Note 1: Recent
+        # Note 2: Old (30 days)
+        notes = [
+            Note(
+                path=Path("recent.md"), date=today, content="The gold is here.",
+                tags=[("who", "me"), ("what", "treasure")],
+                five_ws=FiveWs(who=["me"], what=["treasure"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            ),
+            Note(
+                path=Path("old.md"), date=today - timedelta(days=30), content="The gold was there.",
+                tags=[("who", "me"), ("what", "treasure")],
+                five_ws=FiveWs(who=["me"], what=["treasure"], when=[NA], where=[NA], why=[NA]),
+                extra_tags=[]
+            )
+        ]
+        engine.build(notes, "- treasure\n- me")
+        
+        hits = engine.search("gold treasure", k=2)
+        self.assertEqual(len(hits), 2)
+        # Recent should be first
+        self.assertEqual(str(hits[0].path), "recent.md")
+
+
+if __name__ == "__main__":
+    unittest.main()

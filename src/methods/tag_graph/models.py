@@ -6,13 +6,13 @@ from typing import Any, Dict, List, Tuple
 NA = "n/a"
 
 
-@dataclass
+@dataclass(frozen=True)
 class FiveWs:
-    who: List[str] = field(default_factory=lambda: [NA])
-    what: List[str] = field(default_factory=lambda: [NA])
-    when: List[str] = field(default_factory=lambda: [NA])
-    where: List[str] = field(default_factory=lambda: [NA])
-    why: List[str] = field(default_factory=lambda: [NA])
+    who: List[str]
+    what: List[str]
+    when: List[str]
+    where: List[str]
+    why: List[str]
 
     def to_key(self) -> Tuple:
         return tuple(self.who), tuple(self.what), tuple(self.when), tuple(self.where), tuple(self.why)
@@ -21,14 +21,14 @@ class FiveWs:
         return asdict(self)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Note:
     path: Path
     date: date
     content: str
-    tags: List[str]
-    five_ws: FiveWs = field(default_factory=FiveWs)
-    extra_tags: List[str] = field(default_factory=list)
+    tags: List[Tuple[str, str]]
+    five_ws: FiveWs
+    extra_tags: List[str]
 
 
 # from dataclasses import dataclass, field

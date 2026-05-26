@@ -6,7 +6,7 @@ import networkx as nx
 
 from src.methods.base import Base
 
-from .canonical import get_topic_id, normalize_tag, parse_tag, CATEGORIES
+from .canonical import get_topic_id, normalize_tag, CATEGORIES
 from .models import Note, FiveWs, RetrievalHit, NA
 from .notes import parse_note, to_filename, to_note
 from .ontology import parse_ontology, to_markdown
@@ -68,6 +68,18 @@ class TagGraph(Base):
             if cat in CATEGORIES:
                 fws[cat].append(resolved_tag)
 
+        for cat in CATEGORIES:
+            if not fws[cat] or fws[cat] == [NA]:
+                fws[cat] = [NA]
+                final_tags.append((cat, NA))
+
+        if fws["what"] == [NA]:
+            raise ValueError("The 'what' category is mandatory and cannot be empty or NA.")
+
+        others_count = sum(1 for cat in ["who", "when", "where", "why"] if fws[cat] != [NA])
+        if others_count < 2:
+            raise ValueError("At least two categories (who, when, where, why) must be filled out.")
+
         if has_new_tag:
             self._write_note("ontology.md", self.engine.ontology.to_markdown())
 
@@ -106,11 +118,12 @@ class GraphEngine:
             self.kg.add_node(note.path, kind="file", content=note.content, date=note.date)
             self.kg.add_edge(topic_id, note.path, kind="topic-file")
 
-            for raw_tag in note.tags:
-                cat, parsed_tag = parse_tag(raw_tag)
-                canonical_tags = self.ontology.resolve(parsed_tag)
+            for cat, tag in note.tags:
+                if tag == NA:
+                    continue
+                canonical_tags = self.ontology.resolve(tag)
                 if len(canonical_tags) > 1:
-                    print(f"Warning: Tag {raw_tag} resolved to multiple tags: {canonical_tags}")
+                    print(f"Warning: Tag {tag} resolved to multiple tags: {canonical_tags}")
                 for canonical_tag in canonical_tags:
                     self.kg.add_node(canonical_tag, kind="tag")
                     self.kg.add_edge(canonical_tag, topic_id, kind="tag-topic")

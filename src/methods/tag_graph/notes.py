@@ -31,7 +31,7 @@ def parse_note(raw: dict) -> Note:
     extra_tags = []
     for s in tags_strings:
         cat, tag = parse_tag(s)
-        tags.append(format_tag(cat, tag))
+        tags.append((cat, tag))
         if cat in CATEGORIES:
             fws[cat].append(tag)
         else:
@@ -41,6 +41,9 @@ def parse_note(raw: dict) -> Note:
 
     if not tags:
         raise ValueError(f"No tags in {raw['path']}")
+    for cat in CATEGORIES:
+        if not getattr(five_ws, cat):
+            raise ValueError(f"No {cat} tags in {raw['path']}")
 
     body = "\n".join(lines[1:]).strip()
     if not body:

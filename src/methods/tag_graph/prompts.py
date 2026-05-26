@@ -6,8 +6,17 @@ from .canonical import CATEGORIES
 from .models import RetrievalHit
 
 EXTRACTION_PROMPT = """
-Extract the 5Ws from the following text:
+Extract the 5Ws from the following text.
 Return strictly JSON with keys: who, what, when, where, why, summary.
+
+Instructions:
+1. The 'what' category is the most important. If there is no clear subject, you must synthesize a 1-3 word phrase describing the core action or topic. 
+2. Prefer non-empty values for 'who' and 'what' whenever possible.
+3. Use the Existing Ontology Tags below as a primary reference.
+4. If a term is ambiguous (e.g., 'apple' as a company vs fruit), use the specific hierarchical path from the ontology (e.g., 'company/apple') to ensure precision.
+5. If no existing tag matches, create a descriptive new tag. Prefer hierarchical paths (e.g., 'location/city/new_york') if appropriate.
+6. For any category that is irrelevant or unknown, return "n/a".
+
 Existing Ontology Tags (Reference):
 {tags}
 

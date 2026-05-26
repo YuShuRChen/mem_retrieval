@@ -4,6 +4,7 @@ from typing import Tuple
 from .models import FiveWs, NA
 
 CATEGORIES = ("who", "what", "when", "where", "why")
+EMPTY_TAGS = {"na", "n/a", "none", "null", "nan", ""}
 
 TAG_PATTERN = re.compile(r"#(?:([\w-]+):)?(#?[\w/-]+)")
 
@@ -25,15 +26,20 @@ def parse_tag(text: str) -> Tuple[str, str]:
 
 
 def normalize_tag(tag: str) -> str:
-    segments = tag.split("/")
+    raw = tag.strip().lower()
+    if raw in EMPTY_TAGS:
+        return NA
+
+    segments = raw.split("/")
     cleaned = []
     for s in segments:
-        s = s.strip().lower().replace(" ", "_")
+        s = s.strip().replace(" ", "_")
         s = re.sub(r"[^\w-]", "", s)
         s = s.strip("_-")
-        if not s or s == NA:
-            raise ValueError(f"Invalid tag: {tag}")
-        cleaned.append(s)
+        if s:
+            cleaned.append(s)
+    if not cleaned:
+        return NA
     return "/".join(cleaned)
 
 

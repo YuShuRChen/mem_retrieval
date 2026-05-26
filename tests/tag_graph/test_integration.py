@@ -29,7 +29,7 @@ class TestTagGraphIntegration(unittest.TestCase):
         fields = {
             "prompt": "What are you doing?",
             "response": llm_response,
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         }
 
         # 2. Call remember
@@ -43,7 +43,7 @@ class TestTagGraphIntegration(unittest.TestCase):
         self.assertIn("testing_tag_graph", ontology_content.lower())
 
         # Find the created note
-        notes = list(self.temp_storage.glob("2026-05-20-*.md"))
+        notes = list(self.temp_storage.glob(f"{date.today().isoformat()}-*.md"))
         self.assertEqual(len(notes), 1)
         note_content = notes[0].read_text()
         self.assertIn("#who:me", note_content)
@@ -69,6 +69,7 @@ class TestTagGraphIntegration(unittest.TestCase):
         self.assertTrue(kg.has_edge(topic_nodes[0], file_nodes[0]))
 
     def test_topic_consolidation(self):
+        from datetime import timedelta
         response_data = {
             "who": "Me",
             "what": "Research",
@@ -81,14 +82,14 @@ class TestTagGraphIntegration(unittest.TestCase):
         self.tag_graph.remember({
             "prompt": "P1",
             "response": json.dumps(response_data),
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         })
 
         response_data["summary"] = "Note 2"
         self.tag_graph.remember({
             "prompt": "P2",
             "response": json.dumps(response_data),
-            "file_date": date(2026, 5, 21)
+            "file_date": date.today() - timedelta(days=1)
         })
 
         kg = self.tag_graph.engine.kg
@@ -108,7 +109,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Me", "what": "ProjectA", "when": "Monday", "where": "Home", "why": "Work", "summary": "S1"
             }),
-            "file_date": date(2026, 5, 1)
+            "file_date": date.today()
         })
 
         self.tag_graph.remember({
@@ -116,7 +117,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Me", "what": "ProjectB", "when": "Tuesday", "where": "Home", "why": "Work", "summary": "S2"
             }),
-            "file_date": date(2026, 5, 2)
+            "file_date": date.today()
         })
 
         kg = self.tag_graph.engine.kg
@@ -144,7 +145,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Me", "what": "Work", "when": "Now", "where": "office", "why": "Duty", "summary": "S1"
             }),
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         })
 
         kg = self.tag_graph.engine.kg
@@ -158,7 +159,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Agent X", "what": "Secret Mission", "when": "Midnight", "where": "Underground", "why": "Classified", "summary": "The secret code is 12345."
             }),
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         })
         
         # 2. Query by tag (case insensitive, hashtag style or keyword)
@@ -178,7 +179,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Me", "what": "Notes", "when": "Today", "where": "Home", "why": "Work", "summary": "The blue elephant dances at noon."
             }),
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         })
 
         # Query for unique content that isn't in tags
@@ -198,7 +199,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "response": json.dumps({
                 "who": "Nature", "what": "lions", "when": "Always", "where": "Savanna", "why": "Survival", "summary": "Lions are kings of the jungle."
             }),
-            "file_date": date(2026, 5, 20)
+            "file_date": date.today()
         })
 
         # Query for parent tag 'animals' should find the lion note
@@ -210,6 +211,86 @@ class TestTagGraphIntegration(unittest.TestCase):
         messages = self.tag_graph.query("Are there any notes about cats?")
         context = messages[0]["content"]
         self.assertIn("Lions are kings of the jungle.", context)
+
+    def test_data_quality_constraints(self):
+        # 1. Fail: Missing 'what'
+        response_data = {
+            "who": "Me",
+            "what": "n/a",
+            "when": "Now",
+            "where": "Home",
+            "why": "Duty",
+            "summary": "This should fail because what is n/a."
+        }
+        with self.assertRaisesRegex(ValueError, "The 'what' category is mandatory"):
+            self.tag_graph.remember({
+                "prompt": "Fail 1",
+                "response": json.dumps(response_data),
+                "file_date": date.today()
+            })
+
+        # 2. Fail: 'what' is present, but only 1 other category is filled (too thin)
+        response_data["what"] = "Valid Topic"
+        response_data["when"] = "n/a"
+        response_data["where"] = "n/a"
+        response_data["why"] = "n/a"
+        # Only 'who' and 'what' are filled (count=1 other)
+        with self.assertRaisesRegex(ValueError, "At least two categories"):
+            self.tag_graph.remember({
+                "prompt": "Fail 2",
+                "response": json.dumps(response_data),
+                "file_date": date.today()
+            })
+
+        # 3. Pass: 'what' is present, plus 2 others (who and when)
+        response_data["when"] = "Today"
+        self.tag_graph.remember({
+            "prompt": "Pass me",
+            "response": json.dumps(response_data),
+            "file_date": date.today()
+        })
+
+    def test_multitag_retrieval(self):
+        # Note with multiple people in 'who'
+        response_data = {
+            "who": ["Michael", "Sarah"],
+            "what": "Design Sync",
+            "when": "Morning",
+            "where": "Office",
+            "why": "Planning",
+            "summary": "Discussed the new architecture."
+        }
+        self.tag_graph.remember({
+            "prompt": "Sync notes",
+            "response": json.dumps(response_data),
+            "file_date": date.today()
+        })
+
+        # Query for Michael should work
+        messages = self.tag_graph.query("What did Michael say?")
+        self.assertIn("Discussed the new architecture", messages[0]["content"])
+
+        # Query for Sarah should also work
+        messages = self.tag_graph.query("What did Sarah say?")
+        self.assertIn("Discussed the new architecture", messages[0]["content"])
+
+    def test_ontology_persistence_on_disk(self):
+        # Start with simple ontology
+        (self.temp_storage / "ontology.md").write_text("- project")
+        self.tag_graph._refresh_engine()
+
+        # Ingest note with NEW tag 'secret_weapon'
+        self.tag_graph.remember({
+            "prompt": "Top secret",
+            "response": json.dumps({
+                "who": "Me", "what": "secret_weapon", "when": "Now", "where": "Lab", "why": "Science", "summary": "Code Red"
+            }),
+            "file_date": date.today()
+        })
+
+        # Verify ontology.md on disk was updated
+        ontology_text = (self.temp_storage / "ontology.md").read_text()
+        self.assertIn("secret_weapon", ontology_text.lower())
 
 
 if __name__ == "__main__":
