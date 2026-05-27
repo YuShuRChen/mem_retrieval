@@ -1,12 +1,16 @@
 import json
-from typing import Any, Dict
+from typing import Dict, List, Union
 
-from src.llm.base import LLMClient, LLMResponse
+from datetime import datetime
+
+from .base import LLMClient, LLMResponse
 
 
 class DummyLLMClient(LLMClient):
-    def generate(self, model, messages: str, config: Dict[str, Any]) -> LLMResponse:
-        if "5W" in messages:
+    def generate(self, prompt: Union[str, List[Dict[str, str]]], **kwargs) -> LLMResponse:
+        full_prompt = str(prompt)
+
+        if "5W" in full_prompt:
             text = json.dumps({
                 "who": ["#who/me"],
                 "what": ["#what/Test"],
@@ -17,4 +21,4 @@ class DummyLLMClient(LLMClient):
             })
         else:
             text = "A dummy response"
-        return LLMResponse(prompt=messages, text=text, date="2026-05-11")
+        return LLMResponse(prompt=full_prompt, text=text, date=datetime.now().isoformat())

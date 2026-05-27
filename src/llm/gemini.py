@@ -1,5 +1,9 @@
+from typing import Dict, List, Union
+
 import google.generativeai as genai
-from .base import LLMClient, LLMResponse
+from datetime import datetime
+
+from .base import LLMClient, LLMResponse, format_prompt
 
 
 class Gemini(LLMClient):
@@ -7,7 +11,13 @@ class Gemini(LLMClient):
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel(model_name)
 
-    def generate(self, prompt: str, max_tokens: int = 512, temperature: float = 0.0) -> LLMResponse:
-        config = genai.GenerationConfig(max_output_tokens=max_tokens, temperature=temperature)
-        response = self.model.generate_content(prompt, generation_config=config)
-        return LLMResponse(prompt=prompt, text=response.text, extra_info=response)
+    def generate(self, prompt: Union[str, List[Dict[str, str]]],
+                 max_tokens: int = 512, temperature: float = 0.0, **kwargs) -> LLMResponse:
+        full_prompt = format_prompt(prompt)
+        config = genai.GenerationConfig(max_output_tokens=max_tokens, temperature=temperature, **kwargs)
+        response = self.model.generate_content(full_prompt, generation_config=config)
+        response_metadata = response.usage_metadata
+        prompt_tokens = response_metadata.prompt_token_count
+        completion_tokens = response_metadata.candidates_token_count
+        return LLMResponse(prompt=full_prompt, text=response.text, date=datetime.now().isoformat(),
+                           prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, extra_info=response)

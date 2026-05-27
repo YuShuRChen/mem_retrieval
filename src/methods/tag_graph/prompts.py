@@ -44,7 +44,7 @@ def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
     """Parses the LLM's JSON response into ([(category, tag), ...], summary).
 
     Each 5W key may map to a single string or a list of strings; both are
-    normalised into one (cat, tag) pair per value. Missing keys are skipped.
+    normalized into one (cat, tag) pair per value. Missing keys are skipped.
     """
     data = _extract_json(response)
 
