@@ -1,0 +1,95 @@
+"""Load LongMemEval test files into a uniform TestCase shape.
+
+LongMemEval ships three sizes (S/M/L) but they share the same JSON
+schema. Each item:
+
+  {
+    "question_id": str,
+    "question_type": str,            # single-session-user, multi-session, ...
+    "question": str,
+    "answer": str,
+    "haystack_session_ids": [str, ...],
+    "haystack_dates":       [str, ...],   # ISO yyyy-mm-dd, aligned by index
+    "haystack_sessions":    [[turn, ...], ...],   # aligned by index
+    "answer_session_ids":   [str, ...]    # subset of haystack_session_ids
+  }
+
+A `turn` is `{"role": "user"|"assistant", "content": str}`.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterator, List, Optional
+
+
+@dataclass
+class Turn:
+    role: str
+    content: str
+
+
+@dataclass
+class Session:
+    session_id: str
+    date: str  # ISO yyyy-mm-dd
+    turns: List[Turn] = field(default_factory=list)
+
+    def as_text(self) -> str:
+        return "\n".join(f"{t.role}: {t.content}" for t in self.turns)
+
+
+@dataclass
+class TestCase:
+    question_id: str
+    question_type: str
+    question: str
+    gold_answer: str
+    sessions: List[Session]
+    answer_session_ids: List[str]
+
+    def total_turns(self) -> int:
+        return sum(len(s.turns) for s in self.sessions)
+
+
+def load_dataset(path: str | Path) -> List[TestCase]:
+    p = Path(path)
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError(f"{p}: expected a JSON array of cases")
+    return [_parse_case(item) for item in raw]
+
+
+def iter_cases(path: str | Path, limit: Optional[int] = None) -> Iterator[TestCase]:
+    cases = load_dataset(path)
+    if limit is not None:
+        cases = cases[:limit]
+    yield from cases
+
+
+def _parse_case(item: dict) -> TestCase:
+    sids = item.get("haystack_session_ids") or []
+    dates = item.get("haystack_dates") or [""] * len(sids)
+    sessions_raw = item.get("haystack_sessions") or []
+
+    if not (len(sids) == len(dates) == len(sessions_raw)):
+        # Be permissive: pad shorter lists, log nothing — caller can decide.
+        n = max(len(sids), len(dates), len(sessions_raw))
+        sids = (sids + [f"_pad_{i}" for i in range(n)])[:n]
+        dates = (dates + [""] * n)[:n]
+        sessions_raw = (sessions_raw + [[]] * n)[:n]
+
+    sessions: List[Session] = []
+    for sid, date_str, turns_raw in zip(sids, dates, sessions_raw):
+        turns = [Turn(role=t.get("role", "user"), content=t.get("content", "")) for t in turns_raw]
+        sessions.append(Session(session_id=sid, date=date_str or "", turns=turns))
+
+    return TestCase(
+        question_id=item.get("question_id", ""),
+        question_type=item.get("question_type", "unknown"),
+        question=item.get("question", ""),
+        gold_answer=item.get("answer", ""),
+        sessions=sessions,
+        answer_session_ids=list(item.get("answer_session_ids") or []),
+    )
