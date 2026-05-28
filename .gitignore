@@ -1,17 +1,40 @@
-# JetBrains IDEs
+# IDEs
 .idea/
+.vscode/
 *.iml
 *.iws
 *.ipr
 
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# macOS
-.DS_Store
+# Environments & Secrets
+.venv/
+venv/
+env/
+.env
+*.key
 
+# Logs & Caches
+*.log
+.cache/
+
+# Project Data & Artifacts
 benchmark/
 data/
 references/
 .claude/
+.eval_out/
+colab_upload/
+colab_upload.zip
+
+# Local Config
+config.json
+
+# macOS
+.DS_Store

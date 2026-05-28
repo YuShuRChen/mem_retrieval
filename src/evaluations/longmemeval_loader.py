@@ -15,11 +15,16 @@ schema. Each item:
   }
 
 A `turn` is `{"role": "user"|"assistant", "content": str}`.
+
+Ported verbatim from the openclaw_mem eval harness — it is self-contained
+and the tag_graph benchmark loads the exact same dataset for apples-to-apples
+comparison with the openclaw baseline.
 """
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Iterator, List, Optional
 
@@ -38,6 +43,14 @@ class Session:
 
     def as_text(self) -> str:
         return "\n".join(f"{t.role}: {t.content}" for t in self.turns)
+
+    def as_date(self) -> Optional[date]:
+        """Parse the session date string into a date, or None if unparseable."""
+        s = (self.date or "").strip()[:10]
+        try:
+            return date.fromisoformat(s)
+        except ValueError:
+            return None
 
 
 @dataclass

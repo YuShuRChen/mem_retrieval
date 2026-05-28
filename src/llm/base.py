@@ -24,4 +24,4 @@ class LLMClient(ABC):
 def format_prompt(prompt: Union[str, List[Dict[str, str]]]) -> str:
     if isinstance(prompt, str):
         return prompt
-    return "\n\n".join(f"### {msg.get("role", "user").upper()}\n{msg.get("content", "")}" for msg in prompt)
+    return "\n\n".join(f"### {msg.get('role', 'user').upper()}\n{msg.get('content', '')}" for msg in prompt)
