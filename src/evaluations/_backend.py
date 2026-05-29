@@ -65,7 +65,8 @@ class TagGraphBackend(Backend):
     """5W tags + ontology graph traversal (our method). No embeddings."""
 
     name = "tag_graph"
-    variants = ["graph_only", "content_only", "combined"]
+    # Single retrieval path (tag traversal + content overlap). No mode split.
+    variants = ["combined"]
 
     def __init__(self, llm: str = "dummy"):
         from src.evaluations.tag_graph_adapter import make_tagger
@@ -86,7 +87,9 @@ class TagGraphBackend(Backend):
         return len(store._records)
 
     def query(self, store, text: str, k: int = 5, variant: Optional[str] = None) -> List[str]:
-        return store.query(text, k=k, mode=variant or "combined")
+        # variant is accepted for interface symmetry but ignored: tag_graph
+        # retrieves with the single tags+content path.
+        return store.query(text, k=k)
 
     def set_record_date(self, store, idx: int, date: Date) -> None:
         store._records[idx].date = date

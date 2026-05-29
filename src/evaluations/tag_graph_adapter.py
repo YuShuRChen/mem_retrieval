@@ -331,12 +331,12 @@ class TagGraphIndex:
             self._dirty = False
         return self._engine
 
-    def query(self, text: str, k: int = 5, mode: str = "combined") -> List[str]:
+    def query(self, text: str, k: int = 5) -> List[str]:
         """Return retrieved source_ids (best first, de-duplicated)."""
         if not self._records:
             return []
         engine = self._ensure_engine()
-        hits = engine.search(text, k=k, mode=mode)
+        hits = engine.search(text, k=k)
         seen, out = set(), []
         for h in hits:
             if h.path not in seen:

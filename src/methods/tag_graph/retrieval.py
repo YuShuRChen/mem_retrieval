@@ -100,17 +100,7 @@ def get_related_tags_with_distances(graph: nx.DiGraph, tag: str, max_dist: int =
     return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)
 
 
-def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3,
-             mode: str = "combined") -> List[RetrievalHit]:
-    """Retrieve top-k files for a query.
-
-    ``mode`` selects which scoring paths contribute:
-      - ``"combined"``     : tag traversal + content overlap (default)
-      - ``"graph_only"``   : tag traversal only (Path 1)
-      - ``"content_only"`` : content overlap only (Path 2)
-    """
-    if mode not in ("combined", "graph_only", "content_only"):
-        raise ValueError(f"Unknown retrieve mode: {mode!r}")
+def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) -> List[RetrievalHit]:
     query_tags = extract_tags_from_query(query, ontology, kg)
     qtokens = _query_tokens(query)
     today = date.today()
@@ -129,7 +119,7 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3,
         return scores[path]
 
     # Path 1: tag-based scoring with ontology expansion
-    for q_tag in (query_tags if mode != "content_only" else []):
+    for q_tag in query_tags:
         related_map = get_related_tags_with_distances(ontology, q_tag, max_dist=TOPIC_WALK_DIST)
         for tag, dist in related_map.items():
             if tag not in kg:
@@ -167,7 +157,7 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3,
     # the query keywords, regardless of whether its tag aligned. This is
     # what carries paraphrased questions where the ingest-side tag ("Glass
     # Menagerie") never appears in the surface form of the question.
-    for fpath, fdata in (kg.nodes(data=True) if mode != "graph_only" else []):
+    for fpath, fdata in kg.nodes(data=True):
         if fdata.get("kind") != "file":
             continue
         overlap = _content_overlap(qtokens, fdata.get("content", ""))
