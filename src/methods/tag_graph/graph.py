@@ -130,8 +130,8 @@ class GraphEngine:
 
         self.link_similar_topics()
 
-    def search(self, query: str, k: int) -> List[RetrievalHit]:
-        return retrieve(query, self.kg, self.ontology.graph, k)
+    def search(self, query: str, k: int, mode: str = "combined") -> List[RetrievalHit]:
+        return retrieve(query, self.kg, self.ontology.graph, k, mode=mode)
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass

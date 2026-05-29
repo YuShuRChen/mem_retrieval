@@ -1,0 +1,10 @@
+question_type,variant,n_cases,recall_at_1,recall_at_3,recall_at_5,mrr
+multi-session,graph_only,20,0.0,0.0,0.0,0.0
+multi-session,content_only,20,0.295,0.61,0.7217,0.8292
+multi-session,combined,20,0.295,0.61,0.7217,0.8292
+temporal-reasoning,graph_only,20,0.0,0.0,0.0,0.0
+temporal-reasoning,content_only,20,0.41,0.755,0.8567,0.8417
+temporal-reasoning,combined,20,0.41,0.755,0.8567,0.8417
+knowledge-update,graph_only,20,0.0,0.0,0.0,0.0
+knowledge-update,content_only,20,0.475,0.925,0.95,0.975
+knowledge-update,combined,20,0.475,0.925,0.95,0.975

@@ -27,7 +27,7 @@ _SVC = _HERE.parent
 if str(_SVC) not in sys.path:
     sys.path.insert(0, str(_SVC))
 
-from memory_orchestrator import MemoryOrchestrator  # noqa: E402
+from .graph_memory.memory_orchestrator import MemoryOrchestrator  # noqa: E402
 
 from .llm_client import LLMClient  # noqa: E402
 from .longmemeval_loader import Session, TestCase  # noqa: E402

@@ -44,12 +44,12 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 _HERE = Path(__file__).resolve().parent
-_SVC = _HERE.parent
+_SVC = _HERE.parent.parent  # repo root (so 'src.' imports resolve)
 if str(_SVC) not in sys.path:
     sys.path.insert(0, str(_SVC))
 
-from eval.metrics import mrr, recall_at_k
-from eval._backend import make_backend
+from src.evaluations.metrics import mrr, recall_at_k
+from src.evaluations._backend import make_backend
 
 
 def _metrics(retrieved, answer_session_ids) -> Dict[str, float]:
