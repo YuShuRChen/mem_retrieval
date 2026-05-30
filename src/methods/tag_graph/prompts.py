@@ -6,21 +6,198 @@ from .canonical import CATEGORIES
 from .models import RetrievalHit
 
 EXTRACTION_PROMPT = """
-Extract the 5Ws from the following text.
-Return strictly JSON with keys: who, what, when, where, why, summary.
+Extract memory units from the following interaction into a 5W+Extra structure.
 
-Instructions:
-1. The 'what' category is the most important. If there is no clear subject, you must synthesize a 1-3 word phrase describing the core action or topic. 
-2. Prefer non-empty values for 'who' and 'what' whenever possible.
-3. Use the Existing Ontology Tags below as a primary reference.
-4. If a term is ambiguous (e.g., 'apple' as a company vs fruit), use the specific hierarchical path from the ontology (e.g., 'company/apple') to ensure precision.
-5. If no existing tag matches, create a descriptive new tag. Prefer hierarchical paths (e.g., 'location/city/new_york') if appropriate.
-6. For any category that is irrelevant or unknown, return "n/a".
+Return strictly valid JSON with the following schema:
 
-Existing Ontology Tags (Reference):
+```json
+{{
+  "who": [],
+  "what": [],
+  "when": [],
+  "where": [],
+  "why": [],
+  "extra": [],
+  "summary": ""
+}}
+```
+
+### Purpose
+
+The goal is to generate retrieval-oriented tags for a memory graph. Tags should help future memory retrieval, clustering, and relationship discovery. Tags are not natural language descriptions.
+
+### Extraction Principles
+
+1. Extract only information explicitly supported by the interaction.
+2. Do not infer user preferences, beliefs, identity, expertise, goals, employment, education, or long-term interests unless explicitly stated.
+3. A user asking about a topic does not imply interest, ownership, expertise, intent, or preference.
+4. Explicit user facts may be extracted even when they are not the primary topic of the interaction, provided they could be useful for future retrieval.
+5. User statements are the primary source for memory extraction.
+6. Assistant responses may be used only to clarify the topic being discussed.
+7. Do not extract facts that appear only in the assistant response.
+8. Extract the topics discussed in the interaction, even when they are not user facts.
+9. Prioritize precision over recall. If uncertain, omit the tag.
+
+### Tag Rules
+
+1. Use short, atomic tags.
+2. Prefer multiple simple tags over one highly specific tag.
+3. Use hierarchical paths whenever possible.
+4. Prefer existing ontology tags before creating new ones.
+5. Use lowercase only.
+6. Use underscores instead of spaces.
+7. Prefer singular nouns.
+8. Keep hierarchy depth between 1 and 4 levels.
+9. Do not encode complete facts into tag names.
+
+Good:
+
+```text
+career/software_engineering
+specialization/backend
+programming/python
+company/google
+```
+
+Bad:
+
+```text
+user_is_a_backend_python_engineer_at_google
+```
+
+### 5W Definitions
+
+#### who
+
+People, organizations, teams, identities, or actors explicitly mentioned.
+
+Examples:
+
+```text
+user
+person/john_smith
+company/google
+organization/openai
+```
+
+#### what
+
+Topics, activities, projects, products, domains, concepts, technologies, events, or subjects discussed.
+
+Examples:
+
+```text
+programming/python
+project/openclaw
+career/software_engineering
+hobby/photography
+```
+
+If multiple distinct topics are discussed, include multiple tags.
+
+#### when
+
+Explicit dates, time periods, ages, timelines, schedules, or temporal references.
+
+Examples:
+
+```text
+year/2026
+month/may
+time/childhood
+```
+
+#### where
+
+Explicit locations, regions, countries, cities, workplaces, or geographic references.
+
+Examples:
+
+```text
+country/japan
+city/san_diego
+location/home
+```
+
+#### why
+
+Explicit motivations, reasons, goals, intentions, or causes stated in the interaction.
+
+Examples:
+
+```text
+goal/career_growth
+reason/cost_saving
+motivation/learning
+```
+
+Only include motivations that are directly stated.
+
+#### extra
+
+Specific factual details, attributes, qualifications, possessions, preferences, characteristics, or background information explicitly stated by the user that do not naturally belong in the other 5W categories.
+
+Examples:
+
+```text
+degree/business_administration
+language/japanese
+pet/cat
+device/keychron_q1
+```
+
+### Summary
+
+Write a single sentence describing the interaction.
+
+Requirements:
+
+* Describe what was discussed.
+* Do not infer user traits.
+* Do not invent facts.
+* Keep under 30 words.
+
+Good:
+
+```text
+The interaction discussed Rust programming and its learning curve.
+```
+
+Bad:
+
+```text
+The user is interested in becoming a Rust developer.
+```
+
+### Empty Categories
+
+If a category has no valid tags, return an empty array:
+
+```json
+{{
+  "who": [],
+  "what": [],
+  "when": [],
+  "where": [],
+  "why": [],
+  "extra": []
+}}
+```
+
+Do not use null.
+Do not use "n/a".
+
+### Existing Ontology Tags
+
 {tags}
 
-Text: {text}
+### Interaction
+
+User:
+{text_user}
+
+Assistant:
+{text_assistant}
 """
 
 RETRIEVAL_PROMPT = """
@@ -32,12 +209,12 @@ Do not invent information.
 <context>\n{compiled_context}\n</context>
 """
 
-_JSON_OBJECT_RE = re.compile(r"{.*}", re.DOTALL)
+_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
-def format_extraction_prompt(text: str, tags: list[str]) -> str:
-    tags_string = ", ".join(tags) if tags else "n/a"
-    return EXTRACTION_PROMPT.format(tags=tags_string, text=text)
+def format_extraction_prompt(user_text: str, assistant_text: str, tags: list[str]) -> str:
+    tags_string = ", ".join(tags) if tags else "None"
+    return EXTRACTION_PROMPT.format(tags=tags_string, text_user=user_text, text_assistant=assistant_text)
 
 
 def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
@@ -49,7 +226,8 @@ def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
     data = _extract_json(response)
 
     tags: List[Tuple[str, str]] = []
-    for cat in CATEGORIES:
+    # Process 5Ws + 'extra'
+    for cat in CATEGORIES + ("extra",):
         raw = data.get(cat)
         if raw is None:
             continue
@@ -58,6 +236,8 @@ def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
             if not isinstance(v, str):
                 continue
             v = v.strip()
+            # We don't filter for 'n/a' here because the prompt prohibits it,
+            # but we keep it for robustness.
             if v and v.lower() != "n/a":
                 tags.append((cat, v))
 
