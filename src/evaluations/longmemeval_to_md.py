@@ -19,9 +19,8 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json")
         print(f"Dataset not found at {dataset_path}")
         return
 
-    base_out_dir = Path("data/longmemeval/basic")
     dataset_name = Path(dataset_path).stem
-    dataset_out_dir = base_out_dir / dataset_name
+    dataset_out_dir = Path(f"data/longmemeval/{dataset_name}/basic")
 
     print(f"Loading dataset: {dataset_path}")
     cases = load_dataset(dataset_path)
@@ -52,7 +51,7 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json")
 
             file_path.write_text("\n".join(lines), encoding="utf-8")
 
-    print(f"Done. Files are in {base_out_dir}")
+    print(f"Done. Files are in {dataset_out_dir}")
 
 
 if __name__ == "__main__":

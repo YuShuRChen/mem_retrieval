@@ -76,10 +76,6 @@ class TagGraph(Base):
         if fws["what"] == [NA]:
             raise ValueError("The 'what' category is mandatory and cannot be empty or NA.")
 
-        others_count = sum(1 for cat in ["who", "when", "where", "why"] if fws[cat] != [NA])
-        if others_count < 2:
-            raise ValueError("At least two categories (who, when, where, why) must be filled out.")
-
         if has_new_tag:
             self._write_note("ontology.md", self.engine.ontology.to_markdown())
 

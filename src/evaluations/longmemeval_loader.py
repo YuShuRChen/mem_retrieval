@@ -42,7 +42,7 @@ class Session:
     turns: List[Turn] = field(default_factory=list)
 
     def as_text(self) -> str:
-        return "\n".join(f"{t.role}: {t.content}" for t in self.turns)
+        return "\n\n---\n\n".join(f"### {t.role.capitalize()}\n{t.content.strip()}" for t in self.turns)
 
     def as_date(self) -> Optional[date]:
         """Parse the session date string into a date, or None if unparseable."""
