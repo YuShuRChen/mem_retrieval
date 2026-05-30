@@ -171,12 +171,18 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
     hits: List[RetrievalHit] = []
     for path, data in scores.items():
         final_score = data["score"]
-        file_date = kg.nodes[path].get("date")
+        file_node = kg.nodes[path]
+        file_date = file_node.get("date")
+        file_turn = file_node.get("turn", 0)
+        
         if file_date:
             days_old = (today - file_date).days
-            recency_factor = 1.0 / (1.0 + 0.1 * math.log(1.0 + max(0, days_old)))
+            # Use turn index to break ties on the same day. 
+            # Subtraction makes higher turns look "newer" (smaller effective age).
+            effective_age = max(0.0, float(days_old) - (file_turn * 0.001))
+            recency_factor = 1.0 / (1.0 + 0.1 * math.log(1.0 + effective_age))
             final_score *= recency_factor
-            data["reasons"].append(f"Temporal weight: {recency_factor:.2f} ({days_old} days old)")
+            data["reasons"].append(f"Temporal weight: {recency_factor:.2f} (Turn {file_turn}, {days_old} days old)")
 
         if final_score >= THRESHOLD:
             node_content = kg.nodes[path].get("content", "")

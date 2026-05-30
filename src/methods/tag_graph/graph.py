@@ -52,6 +52,8 @@ class TagGraph(Base):
         assert isinstance(response, str)
         assert isinstance(field_date, date)
 
+        turn = sum(1 for _, d in self.engine.kg.nodes(data=True) if d.get("kind") == "file" and d.get("date") == field_date) + 1
+
         tags, content = format_response(response)
 
         fws = {cat: [] for cat in CATEGORIES}
@@ -81,7 +83,7 @@ class TagGraph(Base):
 
         fws = FiveWs(**fws)
 
-        self._write_note(to_filename(field_date, fws, self.filename_len), to_note(final_tags, f"{prompt}\n{content}"))
+        self._write_note(to_filename(field_date, fws, self.filename_len, turn=turn), to_note(final_tags, f"{prompt}\n{content}"))
         self._refresh_engine()
 
     def query(self, text: str) -> List[Dict[str, str]]:
@@ -111,7 +113,7 @@ class GraphEngine:
 
             topic_id = topics_map[topic_key]
 
-            self.kg.add_node(note.path, kind="file", content=note.content, date=note.date)
+            self.kg.add_node(note.path, kind="file", content=note.content, date=note.date, turn=note.turn)
             self.kg.add_edge(topic_id, note.path, kind="topic-file")
 
             for cat, tag in note.tags:

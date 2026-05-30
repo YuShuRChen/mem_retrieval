@@ -25,6 +25,7 @@ class FiveWs:
 class Note:
     path: Path
     date: date
+    turn: int
     content: str
     tags: List[Tuple[str, str]]
     five_ws: FiveWs

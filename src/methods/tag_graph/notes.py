@@ -7,7 +7,7 @@ from typing import List, Tuple
 from .canonical import format_tag, parse_tag, get_topic_id, CATEGORIES, TAG_PATTERN
 from .models import Note, FiveWs, NA
 
-DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+DATE_PATTERN = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:-(\d{3}))?")
 
 
 def parse_note(raw: dict) -> Note:
@@ -18,6 +18,7 @@ def parse_note(raw: dict) -> Note:
         raise ValueError(f"Path {raw['path']} has invalid date format")
     try:
         file_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+        turn = int(d.group(4)) if d.group(4) else 0
     except ValueError:
         raise ValueError(f"Invalid date in {raw['path']}")
 
@@ -52,6 +53,7 @@ def parse_note(raw: dict) -> Note:
     return Note(
         path=filepath,
         date=file_date,
+        turn=turn,
         content=body,
         tags=tags,
         five_ws=five_ws,
@@ -59,7 +61,7 @@ def parse_note(raw: dict) -> Note:
     )
 
 
-def to_filename(file_date: date, fws: FiveWs, max_len: int = 150) -> str:
+def to_filename(file_date: date, fws: FiveWs, max_len: int = 150, turn: int = 0) -> str:
     groups: List[List[str]] = []
     for cat in CATEGORIES:
         vals = [v.split("/")[-1] for v in getattr(fws, cat, []) if v and v != NA and v.lower() != "me"]
@@ -68,6 +70,8 @@ def to_filename(file_date: date, fws: FiveWs, max_len: int = 150) -> str:
 
     h = hashlib.md5(get_topic_id(fws).encode()).hexdigest()[:6]
     prefix = f"{file_date.isoformat()}-"
+    if turn is not None:
+        prefix += f"{turn:03d}-"
     suffix = f"-{h}.md"
     tag_len = max_len - len(prefix) - len(suffix)
 
