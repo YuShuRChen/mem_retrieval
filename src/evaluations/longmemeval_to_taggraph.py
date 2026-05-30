@@ -80,18 +80,19 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
 
         print(f"\n--- Case: {case.question_id} ({case.question_type}) ---")
 
-        # Sort sessions by date to ensure chronological ontology evolution
+        # Sort sessions chronologically
         sorted_sessions = sorted(case.sessions, key=lambda s: s.as_date() or date.min)
 
         for s_idx, session in enumerate(sorted_sessions):
-            print(f"  [{s_idx+1}/{len(sorted_sessions)}] Session: {session.session_id}...", end="", flush=True)
-
-            s_date = session.as_date() or date.today()
+            print(f"  [{s_idx + 1}/{len(sorted_sessions)}] Session: {session.session_id}...", end="", flush=True)
+            s_date = session.as_date()
+            if not s_date:
+                raise ValueError(f"Could not parse date '{session.date}' for session {session.session_id}")
 
             turns = session.turns
             turns_processed = 0
             for t_idx in range(0, len(turns), 2):
-                # ... extraction logic ...
+                # ... (inside turn loop)
                 user_turn = turns[t_idx]
                 assistant_turn = turns[t_idx + 1] if t_idx + 1 < len(turns) else None
 
@@ -108,23 +109,18 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
                 # --- Cache Check ---
                 cache_p = get_cache_path(prompt, cache_dir)
                 if cache_p.exists():
-                    print(".", end="", flush=True) # Turn hit
-                    try:
-                        cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
-                        response = LLMResponse(
-                            prompt=prompt,
-                            text=cached_data["text"],
-                            date=cached_data.get("date", ""),
-                            prompt_tokens=cached_data.get("prompt_tokens", 0),
-                            completion_tokens=cached_data.get("completion_tokens", 0)
-                        )
-                    except Exception:
-                        response = llm.generate(prompt)
+                    print(".", end="", flush=True)
+                    cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
+                    response = LLMResponse(
+                        prompt=prompt,
+                        text=cached_data["text"],
+                        date=cached_data.get("date", ""),
+                        prompt_tokens=cached_data.get("prompt_tokens", 0),
+                        completion_tokens=cached_data.get("completion_tokens", 0)
+                    )
                 else:
-                    print("+", end="", flush=True) # Turn miss
+                    print("+", end="", flush=True)
                     response = llm.generate(prompt)
-
-                    # Save to cache
                     with open(cache_p, "w", encoding="utf-8") as f:
                         json.dump({
                             "text": response.text,
@@ -134,19 +130,23 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
                         }, f, indent=2)
                 # -------------------
 
+                # --- Mandatory 'what' Fallback ---
+                resp_data = json.loads(response.text)
+                if not resp_data.get("what") or (isinstance(resp_data["what"], list) and not resp_data["what"]):
+                    resp_data["what"] = ["topic/interaction"]
+                    response.text = json.dumps(resp_data)
+                # --------------------------------
+
                 conversation_text = f"### User\n{user_text}"
                 if assistant_text:
                     conversation_text += f"\n\n---\n\n### Assistant\n{assistant_text}"
 
-                try:
-                    tg.remember({
-                        "prompt": conversation_text,
-                        "response": response.text,
-                        "file_date": s_date
-                    })
-                    turns_processed += 1
-                except Exception as e:
-                    print(f"    Error remembering turn {t_idx // 2}: {e}")
+                tg.remember({
+                    "prompt": conversation_text,
+                    "response": response.text,
+                    "file_date": s_date
+                })
+                turns_processed += 1
 
             print(f" {turns_processed} turns saved.")
 

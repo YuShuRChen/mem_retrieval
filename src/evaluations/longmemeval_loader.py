@@ -46,9 +46,19 @@ class Session:
 
     def as_date(self) -> Optional[date]:
         """Parse the session date string into a date, or None if unparseable."""
-        s = (self.date or "").strip()[:10]
+        s = (self.date or "").strip()
+        if "/" in s:
+            # Handle YYYY/MM/DD
+            parts = s.split(" ")[0].split("/")
+            if len(parts) == 3:
+                try:
+                    return date(int(parts[0]), int(parts[1]), int(parts[2]))
+                except ValueError:
+                    pass
+        
+        # Fallback to ISO YYYY-MM-DD
         try:
-            return date.fromisoformat(s)
+            return date.fromisoformat(s[:10])
         except ValueError:
             return None
 
