@@ -101,12 +101,14 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
                 if not user_text:
                     continue
 
+                # 1. Extraction with evolving ontology
                 current_tags = tg.engine.ontology.get_all_tags()
                 prompt = format_extraction_prompt(user_text, assistant_text, tags=current_tags)
 
                 # --- Cache Check ---
                 cache_p = get_cache_path(prompt, cache_dir)
                 if cache_p.exists():
+                    print(".", end="", flush=True) # Turn hit
                     try:
                         cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
                         response = LLMResponse(
@@ -119,7 +121,9 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
                     except Exception:
                         response = llm.generate(prompt)
                 else:
+                    print("+", end="", flush=True) # Turn miss
                     response = llm.generate(prompt)
+
                     # Save to cache
                     with open(cache_p, "w", encoding="utf-8") as f:
                         json.dump({
