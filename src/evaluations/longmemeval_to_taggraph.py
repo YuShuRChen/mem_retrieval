@@ -3,6 +3,7 @@ import os
 import shutil
 import json
 import hashlib
+import argparse
 from datetime import date, datetime
 from pathlib import Path
 
@@ -13,10 +14,9 @@ if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
 from src.evaluations.longmemeval_loader import load_dataset
-from src.llm.gemini import Gemini
 from src.llm.base import LLMClient, LLMResponse
 from src.methods.tag_graph.graph import TagGraph
-from src.methods.tag_graph.prompts import format_extraction_prompt, format_response
+from src.methods.tag_graph.prompts import format_extraction_prompt
 
 
 class MockGemini(LLMClient):
@@ -25,7 +25,7 @@ class MockGemini(LLMClient):
 
     def generate(self, prompt, **kwargs):
         return LLMResponse(
-            prompt=prompt,
+            prompt=str(prompt),
             text=json.dumps({
                 "who": ["person/user"],
                 "what": ["topic/mock_discussion"],
@@ -41,37 +41,74 @@ class MockGemini(LLMClient):
         )
 
 
+def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None) -> LLMClient:
+    """Factory to create the appropriate LLM client."""
+    if provider == "gemini":
+        from src.llm.gemini import Gemini
+        key = api_key or os.environ.get("GEMINI_API_KEY")
+        if not key:
+            raise ValueError("GEMINI_API_KEY missing. Provide via --api-key or environment.")
+        return Gemini(api_key=key, model_name=model)
+
+    elif provider in ["openai", "vllm", "lmstudio"]:
+        from src.llm.openai import OpenAILikeClient
+        # Default keys for local providers if not specified
+        default_key = "EMPTY" if provider in ["vllm", "lmstudio"] else None
+        key = api_key or os.environ.get("OPENAI_API_KEY") or default_key
+
+        if not key and provider == "openai":
+            raise ValueError("OPENAI_API_KEY missing. Provide via --api-key or environment.")
+
+        return OpenAILikeClient(model=model, base_url=base_url, api_key=key)
+
+    elif provider == "mock":
+        return MockGemini()
+
+    else:
+        raise ValueError(f"Unknown provider: {provider}")
+
+
 def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     """Generate a unique cache path based on the prompt hash."""
     h = hashlib.sha1(prompt.encode("utf-8")).hexdigest()
     return cache_dir / f"{h}.json"
 
 
-def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json", limit_cases: int = 1):
-    dataset_name = Path(dataset_path).stem
+def main():
+    parser = argparse.ArgumentParser(description="Convert LongMemEval sessions to TagGraph structured memory.")
+    parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json",
+                        help="Path to dataset JSON")
+    parser.add_argument("--provider", required=True, choices=["claude", "gemini", "openai", "vllm", "lmstudio", "mock"],
+                        help="LLM Provider")
+    parser.add_argument("--model", default="gemini-flash-latest", help="Model name")
+    parser.add_argument("--api-key", help="API Key (overrides environment)")
+    parser.add_argument("--url", help="Base URL for vLLM/LMStudio (e.g. http://localhost:8000/v1)")
+    parser.add_argument("--limit", type=int, default=1, help="Limit number of cases to process")
+    parser.add_argument("--no-cache", action="store_true", help="Disable prompt caching")
+
+    args = parser.parse_args()
+
+    dataset_path = Path(args.dataset)
+    dataset_name = dataset_path.stem
     base_out_dir = Path(f"data/longmemeval/{dataset_name}/tag_graph")
     cache_dir = Path(".eval_out/taggraph_cache")
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    if not Path(dataset_path).exists():
+    if not dataset_path.exists():
         print(f"Dataset not found at {dataset_path}")
         return
 
     print(f"Loading dataset: {dataset_path}")
-    cases = load_dataset(dataset_path)
+    cases = load_dataset(str(dataset_path))
 
-    # Auth
-    api_key = os.environ.get("GEMINI_API_KEY")
-    llm = Gemini(api_key=api_key) if api_key else MockGemini()
-    if isinstance(llm, MockGemini):
-        print("GEMINI_API_KEY not found. Using MockGemini.")
-    else:
-        print(f"Using real Gemini client (Cache: {cache_dir})")
+    llm = get_llm(args.provider, args.model, args.api_key, args.url)
+    print(f"Using {args.provider.upper()} ({args.model})")
 
-    print(f"Processing {limit_cases} cases...")
+    print(f"Processing {args.limit} cases...")
 
-    for case in cases[:limit_cases]:
+    for case in cases[:args.limit]:
         case_dir = base_out_dir / case.question_id
+        # Strict reset for each case
         if case_dir.exists():
             shutil.rmtree(case_dir)
         case_dir.mkdir(parents=True, exist_ok=True)
@@ -92,7 +129,6 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
             turns = session.turns
             turns_processed = 0
             for t_idx in range(0, len(turns), 2):
-                # ... (inside turn loop)
                 user_turn = turns[t_idx]
                 assistant_turn = turns[t_idx + 1] if t_idx + 1 < len(turns) else None
 
@@ -108,7 +144,7 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
 
                 # --- Cache Check ---
                 cache_p = get_cache_path(prompt, cache_dir)
-                if cache_p.exists():
+                if cache_p.exists() and not args.no_cache:
                     print(".", end="", flush=True)
                     cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
                     response = LLMResponse(
@@ -121,13 +157,14 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json",
                 else:
                     print("+", end="", flush=True)
                     response = llm.generate(prompt)
-                    with open(cache_p, "w", encoding="utf-8") as f:
-                        json.dump({
-                            "text": response.text,
-                            "date": response.date,
-                            "prompt_tokens": response.prompt_tokens,
-                            "completion_tokens": response.completion_tokens
-                        }, f, indent=2)
+                    if not args.no_cache:
+                        with open(cache_p, "w", encoding="utf-8") as f:
+                            json.dump({
+                                "text": response.text,
+                                "date": response.date,
+                                "prompt_tokens": response.prompt_tokens,
+                                "completion_tokens": response.completion_tokens
+                            }, f, indent=2)
                 # -------------------
 
                 # --- Mandatory 'what' Fallback ---
