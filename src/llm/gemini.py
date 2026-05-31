@@ -7,7 +7,7 @@ from .base import LLMClient, LLMResponse, format_prompt
 
 
 class Gemini(LLMClient):
-    def __init__(self, api_key: str, model_name: str = "gemini-flash-latest"):
+    def __init__(self, api_key: str, model_name: str = "gemini-3.5-flash"):
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel(model_name)
 
