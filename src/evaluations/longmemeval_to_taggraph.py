@@ -14,6 +14,9 @@ if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
 from src.evaluations.longmemeval_loader import load_dataset
+from src.llm.gemini import Gemini
+from src.llm.lmstudio import LMStudio
+
 from src.llm.base import LLMClient, LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import format_extraction_prompt
@@ -99,10 +102,13 @@ def main():
         return
 
     print(f"Loading dataset: {dataset_path}")
-    cases = load_dataset(str(dataset_path))
+    cases = load_dataset(dataset_path)
 
-    llm = get_llm(args.provider, args.model, args.api_key, args.url)
-    print(f"Using {args.provider.upper()} ({args.model})")
+    # Auth
+    llm = LMStudio(model_name=os.environ.get("LMSTUDIO_MODEL", "qwen2.5-coder-7b-instruct"))
+    print(f"Using LM Studio client ({llm.model}) (Cache: {cache_dir})")
+    llm = LMStudio(model_name=os.environ.get("LMSTUDIO_MODEL", "qwen2.5-coder-7b-instruct"))
+    print(f"Using LM Studio client ({llm.model}) (Cache: {cache_dir})")
 
     print(f"Processing {args.limit} cases...")
 
