@@ -17,7 +17,7 @@ if str(_REPO) not in sys.path:
 from src.evaluations.longmemeval_loader import load_dataset
 from src.llm.base import LLMClient, LLMResponse
 from src.methods.tag_graph.graph import TagGraph
-from src.methods.tag_graph.prompts import format_extraction_prompt
+from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt
 
 
 class MockGemini(LLMClient):
@@ -108,9 +108,6 @@ def main():
 
     for case in cases[:args.limit]:
         case_dir = base_out_dir / case.question_id
-        # Strict reset for each case
-        if case_dir.exists():
-            shutil.rmtree(case_dir)
         case_dir.mkdir(parents=True, exist_ok=True)
 
         tg = TagGraph(storage_dir=case_dir, llm=llm)
@@ -129,9 +126,17 @@ def main():
             turns = session.turns
             turns_processed = 0
             for t_idx in range(0, len(turns), 2):
+                turn_num = (t_idx // 2) + 1
+                
+                # Check if this turn already exists on disk
+                prefix = f"{s_date.isoformat()}-{turn_num:03d}-"
+                if list(case_dir.glob(f"{prefix}*.md")):
+                    print(".", end="", flush=True)
+                    turns_processed += 1
+                    continue
+
                 user_turn = turns[t_idx]
                 assistant_turn = turns[t_idx + 1] if t_idx + 1 < len(turns) else None
-
                 user_text = user_turn.content.strip()
                 assistant_text = assistant_turn.content.strip() if assistant_turn else ""
 
@@ -142,35 +147,56 @@ def main():
                 current_tags = tg.engine.ontology.get_all_tags()
                 prompt = format_extraction_prompt(user_text, assistant_text, tags=current_tags)
 
-                # --- Cache Check ---
+                # --- Cache Check with Self-Healing ---
                 cache_p = get_cache_path(prompt, cache_dir)
+                response = None
                 if cache_p.exists() and not args.no_cache:
-                    print(".", end="", flush=True)
-                    cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
-                    response = LLMResponse(
-                        prompt=prompt,
-                        text=cached_data["text"],
-                        date=cached_data.get("date", ""),
-                        prompt_tokens=cached_data.get("prompt_tokens", 0),
-                        completion_tokens=cached_data.get("completion_tokens", 0)
-                    )
-                else:
+                    try:
+                        cached_data = json.loads(cache_p.read_text(encoding="utf-8"))
+                        # Validate the internal JSON content
+                        extract_json(cached_data["text"])
+                        response = LLMResponse(
+                            prompt=prompt,
+                            text=cached_data["text"],
+                            date=cached_data.get("date", ""),
+                            prompt_tokens=cached_data.get("prompt_tokens", 0),
+                            completion_tokens=cached_data.get("completion_tokens", 0)
+                        )
+                        print(".", end="", flush=True)
+                    except Exception:
+                        print(f" (Healing cache: {cache_p.name[:8]})", end="", flush=True)
+                        cache_p.unlink(missing_ok=True)
+                        # response remains None, triggering live call below
+
+                if response is None:
                     print("+", end="", flush=True)
                     max_retries = 3
                     for attempt in range(max_retries):
                         try:
                             response = llm.generate(prompt)
+                            # 2. Immediate Validation (New: Retries on bad formatting!)
+                            resp_dict = extract_json(response.text)
+                            
+                            # 3. Mandatory 'what' Fallback (Ensures TagGraph validation passes)
+                            if not resp_dict.get("what"):
+                                resp_dict["what"] = ["topic/interaction"]
+                                response.text = json.dumps(resp_dict)
+                            
                             break
                         except Exception as e:
-                            error_msg = str(e)
-                            is_transient = any(msg in error_msg for msg in ["504", "DeadlineExceeded", "timeout", "429", "ResourceExhausted"])
+                            err_str = str(e).lower()
+                            # Treat JSON errors as transient to trigger a retry
+                            is_json_error = isinstance(e, (json.JSONDecodeError, ValueError))
+                            is_transient = any(msg in err_str for msg in ["504", "deadline", "rate", "429", "exhausted"]) or is_json_error
+                            
                             if is_transient and attempt < max_retries - 1:
                                 wait = 2 ** (attempt + 1)
-                                print(f"  Retrying ({attempt + 1}/{max_retries} in {wait}s)...", end="", flush=True)
+                                print(f"(R{attempt+1})", end="", flush=True)
                                 time.sleep(wait)
                             else:
-                                print(f"\n[FATAL ERROR] Session {session.session_id} Turn {t_idx//2} failed: {e}")
+                                print(f"\n[FATAL] Turn {turn_num} in session {session.session_id} failed: {e}")
                                 raise e
+                    
                     if not args.no_cache:
                         with open(cache_p, "w", encoding="utf-8") as f:
                             json.dump({
@@ -180,13 +206,6 @@ def main():
                                 "completion_tokens": response.completion_tokens
                             }, f, indent=2)
                 # -------------------
-
-                # --- Mandatory 'what' Fallback ---
-                resp_data = json.loads(response.text)
-                if not resp_data.get("what") or (isinstance(resp_data["what"], list) and not resp_data["what"]):
-                    resp_data["what"] = ["topic/interaction"]
-                    response.text = json.dumps(resp_data)
-                # --------------------------------
 
                 conversation_text = f"### User\n{user_text}"
                 if assistant_text:
