@@ -161,9 +161,11 @@ def main():
                     provider_errors = TRANSIENT_ERRORS.get(args.provider, [])
 
                     max_retries = 3
+                    temp = 0.0
                     for attempt in range(max_retries):
                         try:
-                            response = llm.generate(prompt)
+                            response = llm.generate(prompt, temperature=temp)
+                            
                             # 2. Immediate Validation (New: Retries on bad formatting!)
                             resp_dict = extract_json(response.text)
 
@@ -178,6 +180,8 @@ def main():
                             # Treat JSON errors as transient to trigger a retry
                             is_json_error = isinstance(e, (json.JSONDecodeError, ValueError))
                             is_transient = any(msg in err_str for msg in provider_errors) or is_json_error
+                            if is_json_error:
+                                temp += 0.3
                             if is_transient and attempt < max_retries - 1:
                                 wait = 2 ** (attempt + 1)
                                 print(f"(R{attempt + 1})", end="", flush=True)
