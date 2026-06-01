@@ -1,11 +1,9 @@
 import sys
 import os
-import shutil
 import json
 import hashlib
 import argparse
 import time
-from datetime import date, datetime
 from pathlib import Path
 
 # Add project root to sys.path
@@ -19,27 +17,13 @@ from src.llm.base import LLMClient, LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt
 
-
-class MockGemini(LLMClient):
-    def __init__(self):
-        self.name = "mock-gemini"
-
-    def generate(self, prompt, **kwargs):
-        return LLMResponse(
-            prompt=str(prompt),
-            text=json.dumps({
-                "who": ["person/user"],
-                "what": ["topic/mock_discussion"],
-                "when": ["time/current"],
-                "where": ["location/unknown"],
-                "why": ["intent/testing"],
-                "extra": ["detail/mock_fact"],
-                "summary": "This is a mock summary that satisfies validation."
-            }),
-            date=datetime.now().isoformat(),
-            prompt_tokens=0,
-            completion_tokens=0
-        )
+# Mapping of providers to strings that indicate transient errors (worthy of retry)
+TRANSIENT_ERRORS = {
+    "gemini": ["504", "deadlineexceeded", "resourceexhausted", "429", "rate", "timeout"],
+    "openai": ["429", "504", "ratelimit", "timeout", "connection"],
+    "vllm": ["504", "timeout", "connection", "rate"],
+    "lmstudio": ["504", "timeout", "connection"],
+}
 
 
 def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None) -> LLMClient:
@@ -62,9 +46,6 @@ def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None
 
         return OpenAILikeClient(model=model, base_url=base_url, api_key=key)
 
-    elif provider == "mock":
-        return MockGemini()
-
     else:
         raise ValueError(f"Unknown provider: {provider}")
 
@@ -77,8 +58,10 @@ def get_cache_path(prompt: str, cache_dir: Path) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(description="Convert LongMemEval sessions to TagGraph structured memory.")
-    parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json", help="Path to dataset JSON")
-    parser.add_argument("--provider", required=True, choices=["claude", "gemini", "openai", "vllm", "lmstudio", "mock"], help="LLM Provider")
+    parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json",
+                        help="Path to dataset JSON")
+    parser.add_argument("--provider", required=True, choices=["claude", "gemini", "openai", "vllm", "lmstudio", "mock"],
+                        help="LLM Provider")
     parser.add_argument("--model", default="gemini-flash-latest", help="Model name")
     parser.add_argument("--api-key", help="API Key (overrides environment)")
     parser.add_argument("--url", help="Base URL for vLLM/LMStudio (e.g. http://localhost:8000/v1)")
@@ -91,8 +74,6 @@ def main():
     dataset_name = dataset_path.stem
     model_name = args.model.replace("/", "_")
     base_out_dir = Path(f"data/longmemeval/{dataset_name}/tag_graph/{args.provider}/{model_name}")
-    cache_dir = Path(f".eval_out/taggraph_cache/{model_name}")
-    cache_dir.mkdir(parents=True, exist_ok=True)
 
     if not dataset_path.exists():
         print(f"Dataset not found at {dataset_path}")
@@ -114,22 +95,28 @@ def main():
 
         print(f"\n--- Case: {case.question_id} ({case.question_type}) ---")
 
-        # Sort sessions chronologically
-        sorted_sessions = sorted(case.sessions, key=lambda s: s.as_date() or date.min)
+        # Sort sessions by full datetime to ensure perfect chronological order
+        sorted_sessions = sorted(case.sessions, key=lambda s: s.as_datetime())
+
+        # Tracks the next available turn index for each specific date
+        day_counters = {}
 
         for s_idx, session in enumerate(sorted_sessions):
-            print(f"  [{s_idx + 1}/{len(sorted_sessions)}] Session: {session.session_id}...", end="", flush=True)
+            print(f"  [{s_idx + 1}/{len(sorted_sessions)}] Session {session.session_id}: ", end="", flush=True)
             s_date = session.as_date()
             if not s_date:
                 raise ValueError(f"Could not parse date '{session.date}' for session {session.session_id}")
 
+            s_date_str = s_date.isoformat()
             turns = session.turns
             turns_processed = 0
             for t_idx in range(0, len(turns), 2):
-                turn_num = (t_idx // 2) + 1
-                
+                # Increment the global counter for this specific day
+                day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
+                turn_num = day_counters[s_date_str]
+
                 # Check if this turn already exists on disk
-                prefix = f"{s_date.isoformat()}-{turn_num:03d}-"
+                prefix = f"{s_date_str}-{turn_num:03d}-"
                 if list(case_dir.glob(f"{prefix}*.md")):
                     print(".", end="", flush=True)
                     turns_processed += 1
@@ -148,7 +135,7 @@ def main():
                 prompt = format_extraction_prompt(user_text, assistant_text, tags=current_tags)
 
                 # --- Cache Check with Self-Healing ---
-                cache_p = get_cache_path(prompt, cache_dir)
+                cache_p = get_cache_path(prompt, case_dir)
                 response = None
                 if cache_p.exists() and not args.no_cache:
                     try:
@@ -170,33 +157,35 @@ def main():
 
                 if response is None:
                     print("+", end="", flush=True)
+                    # Get the specific list for our current provider
+                    provider_errors = TRANSIENT_ERRORS.get(args.provider, [])
+
                     max_retries = 3
                     for attempt in range(max_retries):
                         try:
                             response = llm.generate(prompt)
                             # 2. Immediate Validation (New: Retries on bad formatting!)
                             resp_dict = extract_json(response.text)
-                            
+
                             # 3. Mandatory 'what' Fallback (Ensures TagGraph validation passes)
                             if not resp_dict.get("what"):
                                 resp_dict["what"] = ["topic/interaction"]
                                 response.text = json.dumps(resp_dict)
-                            
+
                             break
                         except Exception as e:
                             err_str = str(e).lower()
                             # Treat JSON errors as transient to trigger a retry
                             is_json_error = isinstance(e, (json.JSONDecodeError, ValueError))
-                            is_transient = any(msg in err_str for msg in ["504", "deadline", "rate", "429", "exhausted"]) or is_json_error
-                            
+                            is_transient = any(msg in err_str for msg in provider_errors) or is_json_error
                             if is_transient and attempt < max_retries - 1:
                                 wait = 2 ** (attempt + 1)
-                                print(f"(R{attempt+1})", end="", flush=True)
+                                print(f"(R{attempt + 1})", end="", flush=True)
                                 time.sleep(wait)
                             else:
                                 print(f"\n[FATAL] Turn {turn_num} in session {session.session_id} failed: {e}")
                                 raise e
-                    
+
                     if not args.no_cache:
                         with open(cache_p, "w", encoding="utf-8") as f:
                             json.dump({

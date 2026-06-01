@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Iterator, List, Optional
+import re
 
 
 @dataclass
@@ -61,6 +62,22 @@ class Session:
             return date.fromisoformat(s[:10])
         except ValueError:
             return None
+
+    def as_datetime(self) -> Optional[datetime]:
+        """Parse the full date and time for accurate chronological sorting."""
+        s = (self.date or "").strip()
+        # Format usually: 2023/05/20 (Sat) 10:58
+        try:
+            match = re.search(r"(\d{4})/(\d{2})/(\d{2}).*?(\d{2}):(\d{2})", s)
+            if match:
+                y, m, d, hh, mm = map(int, match.groups())
+                return datetime(y, m, d, hh, mm)
+        except Exception:
+            pass
+
+        # Fallback to just the date at midnight
+        d = self.as_date()
+        return datetime.combine(d, datetime.min.time()) if d else None
 
 
 @dataclass
