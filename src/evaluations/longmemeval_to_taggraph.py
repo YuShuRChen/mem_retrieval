@@ -156,7 +156,22 @@ def main():
                     )
                 else:
                     print("+", end="", flush=True)
-                    response = llm.generate(prompt)
+                    max_retries = 3
+                    for attempt in range(max_retries):
+                        try:
+                            response = llm.generate(prompt)
+                            break
+                        except Exception as e:
+                            error_msg = str(e)
+                            is_transient = any(msg in error_msg for msg in ["504", "DeadlineExceeded", "timeout", "429", "ResourceExhausted"])
+                            if is_transient and attempt < max_retries - 1:
+                                import time
+                                wait = 2 ** (attempt + 1)
+                                print(f"  Retrying ({attempt + 1}/{max_retries} in {wait}s)...", end="", flush=True)
+                                time.sleep(wait)
+                            else:
+                                print(f"\n[FATAL ERROR] Session {session.session_id} Turn {t_idx//2} failed: {e}")
+                                raise e
                     if not args.no_cache:
                         with open(cache_p, "w", encoding="utf-8") as f:
                             json.dump({
