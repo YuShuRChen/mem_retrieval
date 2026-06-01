@@ -4,6 +4,7 @@ import shutil
 import json
 import hashlib
 import argparse
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -79,10 +80,8 @@ def get_cache_path(prompt: str, cache_dir: Path) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(description="Convert LongMemEval sessions to TagGraph structured memory.")
-    parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json",
-                        help="Path to dataset JSON")
-    parser.add_argument("--provider", required=True, choices=["claude", "gemini", "openai", "vllm", "lmstudio", "mock"],
-                        help="LLM Provider")
+    parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json", help="Path to dataset JSON")
+    parser.add_argument("--provider", required=True, choices=["claude", "gemini", "openai", "vllm", "lmstudio", "mock"], help="LLM Provider")
     parser.add_argument("--model", default="gemini-flash-latest", help="Model name")
     parser.add_argument("--api-key", help="API Key (overrides environment)")
     parser.add_argument("--url", help="Base URL for vLLM/LMStudio (e.g. http://localhost:8000/v1)")
@@ -93,8 +92,9 @@ def main():
 
     dataset_path = Path(args.dataset)
     dataset_name = dataset_path.stem
-    base_out_dir = Path(f"data/longmemeval/{dataset_name}/tag_graph")
-    cache_dir = Path(".eval_out/taggraph_cache")
+    model_name = args.model.replace("/", "_")
+    base_out_dir = Path(f"data/longmemeval/{dataset_name}/tag_graph/{args.provider}/{model_name}")
+    cache_dir = Path(f".eval_out/taggraph_cache/{model_name}")
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     if not dataset_path.exists():
@@ -171,7 +171,6 @@ def main():
                             error_msg = str(e)
                             is_transient = any(msg in error_msg for msg in ["504", "DeadlineExceeded", "timeout", "429", "ResourceExhausted"])
                             if is_transient and attempt < max_retries - 1:
-                                import time
                                 wait = 2 ** (attempt + 1)
                                 print(f"  Retrying ({attempt + 1}/{max_retries} in {wait}s)...", end="", flush=True)
                                 time.sleep(wait)
