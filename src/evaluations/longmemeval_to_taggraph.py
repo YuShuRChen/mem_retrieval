@@ -14,7 +14,7 @@ if str(_REPO) not in sys.path:
 
 from src.evaluations.longmemeval_loader import load_dataset
 from src.llm.gemini import Gemini
-from src.llm.lmstudio import LMStudio
+# from src.llm.lmstudio import LMStudio
 
 from src.llm.base import LLMClient, LLMResponse
 from src.methods.tag_graph.graph import TagGraph
@@ -87,7 +87,7 @@ def main():
 
     # Auth
     llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url)
-    print(f"Using {args.provider} client ({args.model}) (Cache: {cache_dir})")
+    print(f"Using {args.provider} client ({args.model})")
 
     print(f"Processing {args.limit} cases...")
 
