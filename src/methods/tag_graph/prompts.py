@@ -223,7 +223,7 @@ def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
     Each 5W key may map to a single string or a list of strings; both are
     normalized into one (cat, tag) pair per value. Missing keys are skipped.
     """
-    data = _extract_json(response)
+    data = extract_json(response)
 
     tags: List[Tuple[str, str]] = []
     # Process 5Ws + 'extra'
@@ -248,7 +248,7 @@ def format_response(response: str) -> Tuple[List[Tuple[str, str]], str]:
     return tags, summary.strip()
 
 
-def _extract_json(response: str) -> dict:
+def extract_json(response: str) -> dict:
     text = response.strip()
     try:
         return json.loads(text)
