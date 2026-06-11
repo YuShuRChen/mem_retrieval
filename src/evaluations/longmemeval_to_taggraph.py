@@ -105,10 +105,8 @@ def main():
     cases = load_dataset(dataset_path)
 
     # Auth
-    llm = LMStudio(model_name=os.environ.get("LMSTUDIO_MODEL", "qwen2.5-coder-7b-instruct"))
-    print(f"Using LM Studio client ({llm.model}) (Cache: {cache_dir})")
-    llm = LMStudio(model_name=os.environ.get("LMSTUDIO_MODEL", "qwen2.5-coder-7b-instruct"))
-    print(f"Using LM Studio client ({llm.model}) (Cache: {cache_dir})")
+    llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url)
+    print(f"Using {args.provider} client ({args.model}) (Cache: {cache_dir})")
 
     print(f"Processing {args.limit} cases...")
 
