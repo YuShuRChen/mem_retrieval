@@ -191,7 +191,14 @@ class CachingTagger:
         f = self.dir / f"{h}.json"
         if f.exists():
             try:
-                return json.loads(f.read_text(encoding="utf-8"))
+                cached = json.loads(f.read_text(encoding="utf-8"))
+                # Only honour a cache hit if it actually extracted something.
+                # An all-empty 5W is usually a transient failure (timeout /
+                # truncated-at-max_tokens / unparseable output), so treat it as
+                # a miss and re-extract — re-runs then only retry the empties
+                # while non-empty sessions stay cache hits.
+                if any(cached.get(c) for c in CATEGORIES):
+                    return cached
             except Exception:
                 pass
         out = self.inner.tag(text)

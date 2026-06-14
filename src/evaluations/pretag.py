@@ -153,11 +153,23 @@ def main(argv=None):
 
     # Skip sessions already in the cache (resumability).
     import hashlib
+    from eval.tag_graph_adapter import CATEGORIES
     def cache_path(t: str) -> Path:
         h = hashlib.sha1(f"{tagger.name}\x00{t}".encode("utf-8")).hexdigest()
         return tagger.dir / f"{h}.json"
 
-    todo = [t for t in texts if not cache_path(t).exists()]
+    def needs_tagging(t: str) -> bool:
+        f = cache_path(t)
+        if not f.exists():
+            return True
+        try:
+            cached = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            return True  # corrupt cache → re-tag
+        # all-empty 5W is usually a transient failure → retry it
+        return not any(cached.get(c) for c in CATEGORIES)
+
+    todo = [t for t in texts if needs_tagging(t)]
     print(f"Already cached: {len(texts) - len(todo)}. To tag now: {len(todo)} "
           f"(workers={args.workers}, model={tagger.name})")
     if not todo:

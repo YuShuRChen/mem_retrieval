@@ -13,6 +13,10 @@ from .ontology import parse_ontology, to_markdown
 from .prompts import format_response, wrap_notes
 from .retrieval import retrieve
 
+# Tracks (note, tag) pairs we've already warned about so the per-turn graph
+# rebuild doesn't reprint the same "unresolved tag" warning on every remember().
+_WARNED_UNRESOLVED: set = set()
+
 
 class TagGraph(Base):
     def __init__(self, storage_dir: Path, filename_len=150, llm=None):
@@ -119,7 +123,19 @@ class GraphEngine:
             for cat, tag in note.tags:
                 if tag == NA:
                     continue
-                canonical_tags = self.ontology.resolve(tag)
+                try:
+                    canonical_tags = self.ontology.resolve(tag)
+                except ValueError:
+                    # A note tag can be missing from the ontology when its leaf is
+                    # an "empty word" (none/null/na): add_tag keeps "visa/none" but
+                    # parse_ontology normalizes the "none" leaf to NA, so the round
+                    # trip drops it. Skip the tag instead of aborting the whole
+                    # ingest — such a tag carries no retrieval signal anyway.
+                    key = (str(note.path), tag)
+                    if key not in _WARNED_UNRESOLVED:
+                        _WARNED_UNRESOLVED.add(key)
+                        print(f"Warning: skipping unresolved tag {tag!r} in {note.path.name}")
+                    continue
                 if len(canonical_tags) > 1:
                     print(f"Warning: Tag {tag} resolved to multiple tags: {canonical_tags}")
                 for canonical_tag in canonical_tags:
