@@ -37,5 +37,6 @@ colab_upload.zip
 # Local Config
 config.json
 
-# macOS
+# Local Tools
+alert.sh
 .DS_Store

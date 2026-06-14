@@ -29,7 +29,7 @@ TRANSIENT_ERRORS = {
 }
 
 
-def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None) -> LLMClient:
+def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None, json_mode: bool = True) -> LLMClient:
     """Factory to create the appropriate LLM client."""
     if provider == "gemini":
         from src.llm.gemini import Gemini
@@ -47,7 +47,7 @@ def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None
         if not key and provider == "openai":
             raise ValueError("OPENAI_API_KEY missing. Provide via --api-key or environment.")
 
-        return OpenAILikeClient(model=model, base_url=base_url, api_key=key)
+        return OpenAILikeClient(model=model, base_url=base_url, api_key=key, json_mode=json_mode)
 
     else:
         raise ValueError(f"Unknown provider: {provider}")
@@ -70,6 +70,7 @@ def main():
     parser.add_argument("--url", help="Base URL for vLLM/LMStudio (e.g. http://localhost:8000/v1)")
     parser.add_argument("--limit", type=int, default=1, help="Limit number of cases to process")
     parser.add_argument("--no-cache", action="store_true", help="Disable prompt caching")
+    parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
 
     args = parser.parse_args()
 
@@ -83,21 +84,21 @@ def main():
         return
 
     print(f"Loading dataset: {dataset_path}")
-    cases = load_dataset(dataset_path)
+    cases = load_dataset(str(dataset_path))
 
     # Auth
-    llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url)
-    print(f"Using {args.provider} client ({args.model})")
+    llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url, json_mode=not args.no_json_mode)
+    print(f"Using {args.provider.upper()} ({args.model}) | JSON Mode: {not args.no_json_mode}")
 
     print(f"Processing {args.limit} cases...")
 
-    for case in cases[:args.limit]:
+    total_cases = len(cases[:args.limit])
+    for i, case in enumerate(cases[:args.limit]):
         case_dir = base_out_dir / case.question_id
         case_dir.mkdir(parents=True, exist_ok=True)
 
+        print(f"\n--- Case {i+1}/{total_cases}: {case.question_id} ({case.question_type}) ---")
         tg = TagGraph(storage_dir=case_dir, llm=llm)
-
-        print(f"\n--- Case: {case.question_id} ({case.question_type}) ---")
 
         # Sort sessions by full datetime to ensure perfect chronological order
         sorted_sessions = sorted(case.sessions, key=lambda s: s.as_datetime())
@@ -164,14 +165,19 @@ def main():
                     # Get the specific list for our current provider
                     provider_errors = TRANSIENT_ERRORS.get(args.provider, [])
 
-                    max_retries = 3
+                    max_retries = 5
                     temp = 0.0
+                    gen_max_tokens = 2048
                     for attempt in range(max_retries):
                         try:
-                            response = llm.generate(prompt, temperature=temp)
+                            response = llm.generate(prompt, temperature=temp, max_tokens=gen_max_tokens)
                             
                             # 2. Immediate Validation (New: Retries on bad formatting!)
-                            resp_dict = extract_json(response.text)
+                            try:
+                                resp_dict = extract_json(response.text)
+                            except (json.JSONDecodeError, ValueError) as e:
+                                print(f"\n[DEBUG] Raw response failed parsing: {response.text[:200]}...")
+                                raise e
 
                             # 3. Mandatory 'what' Fallback (Ensures TagGraph validation passes)
                             if not resp_dict.get("what"):
@@ -184,14 +190,32 @@ def main():
                             # Treat JSON errors as transient to trigger a retry
                             is_json_error = isinstance(e, (json.JSONDecodeError, ValueError))
                             is_transient = any(msg in err_str for msg in provider_errors) or is_json_error
+                            
                             if is_json_error:
                                 temp += 0.3
-                            if is_transient and attempt < max_retries - 1:
+                                gen_max_tokens = min(gen_max_tokens * 2, 8192)
+                                e_p = "J"
+                            elif is_transient:
+                                e_p = "T"
+                            else:
+                                e_p = "E"
+                            
+                            if (is_transient or is_json_error) and attempt < max_retries - 1:
                                 wait = 2 ** (attempt + 1)
-                                print(f"(R{attempt + 1})", end="", flush=True)
+                                print(f"(R_{e_p}{attempt + 1})", end="", flush=True)
                                 time.sleep(wait)
                             else:
+                                failure_log = case_dir / f"failure_turn_{turn_num}.log"
+                                with open(failure_log, "w", encoding="utf-8") as f:
+                                    f.write(f"=== FAILED TURN {turn_num} ===\n")
+                                    f.write(f"Error: {e}\n\n")
+                                    f.write("--- PROMPT ---\n")
+                                    f.write(prompt)
+                                    f.write("\n\n--- RESPONSE ---\n")
+                                    f.write(response.text if response else "NO RESPONSE")
+                                
                                 print(f"\n[FATAL] Turn {turn_num} in session {session.session_id} failed: {e}")
+                                print(f"Details saved to: {failure_log}")
                                 raise e
 
                     if not args.no_cache:

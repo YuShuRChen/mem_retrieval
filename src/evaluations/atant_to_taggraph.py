@@ -136,6 +136,7 @@ def main():
     parser.add_argument("--url", help="Base URL for vLLM/LMStudio/NRP")
     parser.add_argument("--limit", type=int, default=1, help="Limit number of stories to process")
     parser.add_argument("--no-cache", action="store_true", help="Disable prompt caching")
+    parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
 
     args = parser.parse_args()
 
@@ -155,35 +156,47 @@ def main():
     base_out_dir = Path(f"data/atant/{split_tag}/tag_graph/{args.provider}/{model_name}")
 
     # Auth
-    llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url)
+
+    llm = get_llm(args.provider, args.model, api_key=args.api_key, base_url=args.url, json_mode=not args.no_json_mode)
     print(f"Using {args.provider} client ({args.model}) | split={split_tag} | "
-          f"{len(stories)} stories available")
-    print(f"Processing {args.limit} stories...")
+          f"{len(stories)} stories available | JSON Mode: {not args.no_json_mode}")
+    
+    total_stories = len(stories[:args.limit])
+    print(f"Processing {total_stories} stories...")
 
     provider_errors = TRANSIENT_ERRORS.get(args.provider, [])
 
-    for story in stories[:args.limit]:
+    for i, story in enumerate(stories[:args.limit]):
+
         sid = story.get("story_id", 0)
         case_dir = base_out_dir / f"{sid:03d}_{slug(story.get('story_name'))}"
         case_dir.mkdir(parents=True, exist_ok=True)
 
+
+        print(f"\n--- Story {i+1}/{total_stories}: {sid} {story.get('story_name')} "
+              f"({story.get('category')}) ---")
         tg = TagGraph(storage_dir=case_dir, llm=llm)
 
-        print(f"\n--- Story {sid}: {story.get('story_name')} "
-              f"({story.get('category')}) ---")
 
         batches = story.get("batches", [])
         day_counters = {}          # per-date turn counter (mirrors LongMemEval)
         last_off = 0               # monotonic day offset so dates never regress
         turns_processed = 0
 
-        for b in batches:
+
+        for b_idx, b in enumerate(batches):
+            batch_time = b.get("time", "Unknown Time")
+            batch_num = b.get("batch", b_idx + 1)
+            print(f"  [{b_idx + 1}/{len(batches)}] Batch {batch_num} ({batch_time}): ", end="", flush=True)
+
             user_text = (b.get("user_input") or "").strip()
             if not user_text:
+                print("skipped (empty)")
                 continue
 
             # ---- synthesize an absolute, non-regressing date for this batch ----
-            off = parse_atant_offset(b.get("time", ""))
+            off = parse_atant_offset(batch_time)
+
             if off is None:
                 off = last_off
             off = max(off, last_off)
@@ -196,7 +209,9 @@ def main():
             turn_num = day_counters[date_str]
             prefix = f"{date_str}-{turn_num:03d}-"
             if list(case_dir.glob(f"{prefix}*.md")):
-                print(".", end="", flush=True)
+
+                print(". (cached)")
+
                 turns_processed += 1
                 continue
 
@@ -228,13 +243,19 @@ def main():
 
             if response is None:
                 print("+", end="", flush=True)
-                max_retries = 3
+                max_retries = 5
                 temp = 0.0
                 gen_max_tokens = 8192  # tag-extraction output can be large
                 for attempt in range(max_retries):
                     try:
                         response = llm.generate(prompt, temperature=temp, max_tokens=gen_max_tokens)
-                        resp_dict = extract_json(response.text)
+                        
+                        try:
+                            resp_dict = extract_json(response.text)
+                        except (json.JSONDecodeError, ValueError) as e:
+                            print(f"\n[DEBUG] Raw response failed parsing: {response.text[:200]}...")
+                            raise e
+
                         if not resp_dict.get("what"):
                             resp_dict["what"] = ["topic/interaction"]
                             response.text = json.dumps(resp_dict)
@@ -243,15 +264,32 @@ def main():
                         err_str = str(e).lower()
                         is_json_error = isinstance(e, (json.JSONDecodeError, ValueError))
                         is_transient = any(m in err_str for m in provider_errors) or is_json_error
+                        
                         if is_json_error:
                             temp += 0.3
                             gen_max_tokens = min(gen_max_tokens * 2, 32768)
-                        if is_transient and attempt < max_retries - 1:
+                            e_p = "J"
+                        elif is_transient:
+                            e_p = "T"
+                        else:
+                            e_p = "E"
+
+                        if (is_transient or is_json_error) and attempt < max_retries - 1:
                             wait = 2 ** (attempt + 1)
-                            print(f"(R{attempt + 1})", end="", flush=True)
+                            print(f"(R_{e_p}{attempt + 1})", end="", flush=True)
                             time.sleep(wait)
                         else:
-                            print(f"\n[FATAL] Story {sid} batch {b.get('batch')} failed: {e}")
+                            failure_log = case_dir / f"failure_batch_{batch_num}.log"
+                            with open(failure_log, "w", encoding="utf-8") as f:
+                                f.write(f"=== FAILED BATCH {batch_num} ===\n")
+                                f.write(f"Error: {e}\n\n")
+                                f.write("--- PROMPT ---\n")
+                                f.write(prompt)
+                                f.write("\n\n--- RESPONSE ---\n")
+                                f.write(response.text if response else "NO RESPONSE")
+
+                            print(f"\n[FATAL] Story {sid} batch {batch_num} failed: {e}")
+                            print(f"Details saved to: {failure_log}")
                             raise e
 
                 if not args.no_cache:
@@ -271,8 +309,8 @@ def main():
                 "file_date": file_date,
             })
             turns_processed += 1
+            print(" saved.")
 
-        print(f" {turns_processed} batches saved.")
         print(f"  Final ontology size: {len(tg.engine.ontology.get_all_tags())} tags.")
 
     print(f"\nDone. Exported stories to {base_out_dir}")
