@@ -73,6 +73,12 @@ def main(argv: List[str] | None = None) -> int:
                    help="skip cases whose question_id is already in --output. "
                         "Combined with per-case CSV flushing this makes long runs "
                         "crash-safe — restart with the same flags to continue.")
+    p.add_argument("--no-answer", dest="no_answer", action="store_true",
+                   help="retrieval-only: skip the answer LLM call. Ingest + "
+                        "retrieve still run (graph_memory still needs an "
+                        "extraction LLM), but only retrieval metrics "
+                        "(recall@k/mrr/precision) are meaningful — answer_f1/em "
+                        "will be 0.")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -82,7 +88,8 @@ def main(argv: List[str] | None = None) -> int:
     )
 
     llm = _build_llm(args)
-    cfg = RunnerConfig(system=args.system, k=args.k, ingest_granularity=args.ingest)
+    cfg = RunnerConfig(system=args.system, k=args.k, ingest_granularity=args.ingest,
+                       retrieval_only=args.no_answer)
 
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
