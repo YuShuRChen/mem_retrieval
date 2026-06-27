@@ -6,6 +6,7 @@ import argparse
 import time
 import subprocess
 from pathlib import Path
+from typing import Dict
 
 # Add project root to sys.path
 _HERE = Path(__file__).resolve().parent
@@ -97,6 +98,36 @@ def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     return cache_dir / f"{h}.json"
 
 
+def map_notes_to_sessions(case, case_dir: Path) -> Dict[str, str]:
+    """Deterministic prefix-matching to map note filenames to original session_ids."""
+    note_to_session = {}
+
+    # Sort sessions by full datetime (matching ingestion order)
+    sorted_sessions = sorted(case.sessions, key=lambda s: s.as_datetime())
+    day_counters = {}
+
+    for session in sorted_sessions:
+        s_date = session.as_date()
+        if not s_date:
+            continue
+        s_date_str = s_date.isoformat()
+
+        # Turn list contains pairs of [User, Assistant]
+        turns = session.turns
+        for t_idx in range(0, len(turns), 2):
+            # Increment the counter for this specific date
+            day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
+            turn_num = day_counters[s_date_str]
+            prefix = f"{s_date_str}-{turn_num:03d}-"
+
+            # Find the actual note file on disk that starts with this prefix
+            for file_path in case_dir.glob(f"{prefix}*.md"):
+                if file_path.name != "ontology.md":
+                    note_to_session[file_path.name] = session.session_id
+
+    return note_to_session
+
+
 def process_one_case(case, base_out_dir: Path, llm, provider: str,
                      no_cache: bool = False, verbose: bool = True) -> dict:
     """Ingest one LongMemEval case into its own TagGraph store.
@@ -110,6 +141,7 @@ def process_one_case(case, base_out_dir: Path, llm, provider: str,
     verbose=False so concurrent cases don't interleave into garbled output;
     the pool prints one tidy line per finished case instead.
     """
+
     def log(msg: str, end: str = "\n"):
         if verbose:
             print(msg, end=end, flush=True)
@@ -326,6 +358,7 @@ def main():
 
 if __name__ == "__main__":
     import socket
+
     _host = socket.gethostname()
     try:
         _summary = main()

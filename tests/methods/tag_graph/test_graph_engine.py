@@ -5,7 +5,7 @@ from datetime import date
 
 # Ensure project root is in sys.path
 _HERE = Path(__file__).resolve().parent
-_ROOT = _HERE.parent.parent
+_ROOT = _HERE.parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
@@ -23,6 +23,7 @@ class TestGraphEngine(unittest.TestCase):
             Note(
                 path=Path("2026-05-12-note1.md"),
                 date=date(2026, 5, 12),
+                turn=1,
                 content="I was coding a new feature today.",
                 tags=[("who", "me"), ("what", "work/coding")],
                 five_ws=FiveWs(who=["me"], what=["work/coding"], when=[NA], where=[NA], why=[NA]),
@@ -31,6 +32,7 @@ class TestGraphEngine(unittest.TestCase):
             Note(
                 path=Path("2026-05-11-note2.md"),
                 date=date(2026, 5, 11),
+                turn=1,
                 content="Met with the team for design.",
                 tags=[("who", "me"), ("what", "meeting")],
                 five_ws=FiveWs(who=["me"], what=["meeting"], when=[NA], where=[NA], why=[NA]),
@@ -55,6 +57,7 @@ class TestGraphEngine(unittest.TestCase):
             Note(
                 path=Path("note1.md"),
                 date=date(2026, 5, 1),
+                turn=1,
                 content="Part 1",
                 tags=[("who", "me"), ("what", "project_a")],
                 five_ws=FiveWs(who=["me"], what=["project_a"], when=[NA], where=[NA], why=[NA]),
@@ -63,6 +66,7 @@ class TestGraphEngine(unittest.TestCase):
             Note(
                 path=Path("note2.md"),
                 date=date(2026, 5, 2),
+                turn=2,
                 content="Part 2",
                 tags=[("who", "me"), ("what", "project_a")],
                 five_ws=FiveWs(who=["me"], what=["project_a"], when=[NA], where=[NA], why=[NA]),
@@ -86,13 +90,13 @@ class TestGraphEngine(unittest.TestCase):
         # Matches: who(me), where(home), why(work) -> 3 matches (Threshold)
         notes = [
             Note(
-                path=Path("n1.md"), date=date(2026, 5, 1), content="C1",
+                path=Path("n1.md"), date=date(2026, 5, 1), turn=1, content="C1",
                 tags=[("who", "me"), ("what", "project_a"), ("where", "home"), ("when", "monday"), ("why", "work")],
                 five_ws=FiveWs(who=["me"], what=["project_a"], where=["home"], when=["monday"], why=["work"]),
                 extra_tags=[]
             ),
             Note(
-                path=Path("n2.md"), date=date(2026, 5, 2), content="C2",
+                path=Path("n2.md"), date=date(2026, 5, 2), turn=1, content="C2",
                 tags=[("who", "me"), ("what", "project_b"), ("where", "home"), ("when", "tuesday"), ("why", "work")],
                 five_ws=FiveWs(who=["me"], what=["project_b"], where=["home"], when=["tuesday"], why=["work"]),
                 extra_tags=[]
@@ -116,13 +120,13 @@ class TestGraphEngine(unittest.TestCase):
         # Note 2: Old (30 days)
         notes = [
             Note(
-                path=Path("recent.md"), date=today, content="The gold is here.",
+                path=Path("recent.md"), date=today, turn=1, content="The gold is here.",
                 tags=[("who", "me"), ("what", "treasure")],
                 five_ws=FiveWs(who=["me"], what=["treasure"], when=[NA], where=[NA], why=[NA]),
                 extra_tags=[]
             ),
             Note(
-                path=Path("old.md"), date=today - timedelta(days=30), content="The gold was there.",
+                path=Path("old.md"), date=today - timedelta(days=30), turn=1, content="The gold was there.",
                 tags=[("who", "me"), ("what", "treasure")],
                 five_ws=FiveWs(who=["me"], what=["treasure"], when=[NA], where=[NA], why=[NA]),
                 extra_tags=[]

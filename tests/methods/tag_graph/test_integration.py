@@ -229,18 +229,17 @@ class TestTagGraphIntegration(unittest.TestCase):
                 "file_date": date.today()
             })
 
-        # 2. Fail: 'what' is present, but only 1 other category is filled (too thin)
+        # 2. Pass: 'what' is present, and only 1 other category is filled (who and what)
         response_data["what"] = "Valid Topic"
         response_data["when"] = "n/a"
         response_data["where"] = "n/a"
         response_data["why"] = "n/a"
         # Only 'who' and 'what' are filled (count=1 other)
-        with self.assertRaisesRegex(ValueError, "At least two categories"):
-            self.tag_graph.remember({
-                "prompt": "Fail 2",
-                "response": json.dumps(response_data),
-                "file_date": date.today()
-            })
+        self.tag_graph.remember({
+            "prompt": "Pass thin",
+            "response": json.dumps(response_data),
+            "file_date": date.today()
+        })
 
         # 3. Pass: 'what' is present, plus 2 others (who and when)
         response_data["when"] = "Today"

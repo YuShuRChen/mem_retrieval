@@ -22,7 +22,7 @@ import networkx as nx
 
 from .models import RetrievalHit
 
-THRESHOLD = 0.3
+THRESHOLD = 0.0
 TOPIC_WALK_DIST = 2
 
 

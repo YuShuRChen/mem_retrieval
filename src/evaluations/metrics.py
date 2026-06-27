@@ -54,7 +54,7 @@ _PUNCT_TABLE = str.maketrans("", "", string.punctuation)
 
 
 def _normalize_answer(s: str) -> str:
-    s = s.lower()
+    s = str(s).lower()
     s = re.sub(r"\b(a|an|the)\b", " ", s)
     s = s.translate(_PUNCT_TABLE)
     s = re.sub(r"\s+", " ", s).strip()

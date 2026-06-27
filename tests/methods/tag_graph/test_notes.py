@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import date
 # Ensure project root is in sys.path
 _HERE = Path(__file__).resolve().parent
-_ROOT = _HERE.parent.parent
+_ROOT = _HERE.parent.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
