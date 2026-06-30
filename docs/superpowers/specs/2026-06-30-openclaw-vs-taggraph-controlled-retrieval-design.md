@@ -153,14 +153,48 @@ A copy of `bench/longmemeval.ts` with two changes to the per-instance loop:
 This controlled retrieval study is the **core**, but a workshop submission also needs:
 - **LLM-judge QA accuracy** (LongMemEval protocol) replacing the current weak
   `token_f1 / exact_match` in `offline_eval.py`. *(separate milestone)*
-- **Standard baselines:** at minimum **BM25** and **plain dense over the same notes**.
 - **Second benchmark:** **LoCoMo** (needs pre-extraction; not yet done) for generalization.
 - **Extraction-quality ablation:** gpt-oss vs qwen3-small vs gemma notes — *we already have
   these*, this is the differentiating analysis.
 - **Per-type finding** stated as a conditional claim, not a single average.
 
-Recommended order: this spec (controlled retrieval) → LLM-judge metric → BM25/dense baselines
-→ extraction ablation → LoCoMo.
+### 7.1 Baseline retrievers (in scope — two concrete units)
+
+Both engines under study are full *systems*; we add two clean reference points so reviewers
+can locate the numbers on a known spectrum:
+
+```
+  BM25 (lexical floor)  <  plain dense (bare semantic)  <  openclaw (semantic + engineering)
+                                       ?
+                          TagGraph (graph/tag) lands where on this line?
+```
+
+Both baselines index the **exact same note corpus** and use the **same session-level
+scoring** (note hit → U1 mapping → dedup → recall@1/5/10, MRR, depth=40→k) as §4–§6, so they
+slot directly into the U3 comparison table. They are **pure Python, in-repo, no openclaw
+dependency**.
+
+**U4 — BM25 baseline** (`references/evaluations/baselines/bm25_baseline.py`)
+- Sparse lexical retrieval over the per-case notes (one "document" = one note, `ontology.md`
+  excluded). Use `bm25s` (or `rank_bm25`) with default Okapi-BM25 params; fixed tokenizer
+  (lowercase, simple split) recorded in the report.
+- Per case: rank all notes for the question, take top `depth=40`, map→session, dedup, score.
+- Output: `report.json` in the same schema U3 consumes. Cost: seconds (no GPU, no embedding).
+- Role: the **floor**. Any method that cannot beat BM25 is not contributing retrieval value.
+
+**U5 — plain-dense baseline** (`references/evaluations/baselines/dense_baseline.py`)
+- The bare semantic control: **1 note = 1 vector** (no chunking, no query expansion, no
+  sqlite-vec engineering), cosine top-k. Use the **same embedding model as openclaw
+  (`nomic-embed-text-v1.5` via LM Studio)** so the only difference vs openclaw is openclaw's
+  engineering layer (chunking, `query-expansion.ts`, hybrid FTS).
+- Reuse/caches embeddings where possible; per case: embed notes + question, cosine rank,
+  top `depth=40`, map→session, dedup, score. Same `report.json` schema.
+- Role: isolates **"does openclaw's engineering beat naive embedding?"** If U5 ≈ openclaw,
+  openclaw's value is not in the retrieval algorithm; if openclaw ≫ U5, its chunking/query
+  handling is a real contribution.
+
+Recommended order: this spec's controlled retrieval (TagGraph vs openclaw) → **U4 BM25 + U5
+dense baselines** → LLM-judge metric → extraction ablation → LoCoMo.
 
 ---
 
