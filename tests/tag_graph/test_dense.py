@@ -29,6 +29,30 @@ class DenseScorerTest(unittest.TestCase):
         scorer.index({"a.md": "cat", "b.md": "dog", "c.md": "car"})
         self.assertEqual(set(scorer.rank("dog")), {"a.md", "b.md", "c.md"})
 
+    def test_nonfinite_embedding_does_not_produce_nan_ranking(self):
+        import numpy as np
+        def bad_embed(texts):
+            # Return inf vector for "bad_note", normal for others and queries
+            out = []
+            for text in texts:
+                if "bad_note" in text:
+                    out.append([float("inf"), 0.0])
+                else:
+                    out.append([0.0, 1.0])
+            return out
+
+        scorer = DenseScorer(bad_embed)
+        scorer.index({"bad.md": "bad_note content", "good.md": "good content"})
+
+        ranked = scorer.rank("query text")  # query embeds to [0, 1]
+
+        # All paths must be returned
+        self.assertEqual(set(ranked), {"bad.md", "good.md"})
+
+        # Matrix must be finite after normalization (NaN/inf should be sanitized)
+        self.assertFalse(np.isnan(scorer._mat).any())
+        self.assertTrue(np.isfinite(scorer._mat).all())
+
 
 if __name__ == "__main__":
     unittest.main()

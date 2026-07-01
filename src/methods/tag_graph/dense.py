@@ -39,7 +39,10 @@ class DenseScorer:
 def _normalize(mat: np.ndarray) -> np.ndarray:
     norms = np.linalg.norm(mat, axis=-1, keepdims=True)
     norms[norms == 0] = 1.0
-    return mat / norms
+    with np.errstate(invalid='ignore', divide='ignore'):
+        result = mat / norms
+    np.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0, copy=False)
+    return result
 
 
 def make_lmstudio_embedder(
