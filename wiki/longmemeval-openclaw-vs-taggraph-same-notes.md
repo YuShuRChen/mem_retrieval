@@ -62,6 +62,8 @@ TagGraph's *best* type (single-session-user, 64.3) still sits below openclaw's *
 - **Single embedding model** (`nomic-embed-text-v1.5`) and **single extraction variant** (`gpt-oss`). The extraction-quality ablation (qwen3-small / gemma) and an embedder robustness check are future runs.
 - **openclaw pays an embedding cost** (~16 s/case ingest); TagGraph is embedding-free. The efficiency gap is real and part of the eventual story.
 - BM25 and plain-dense baselines are not yet in — they'd place both engines on a known spectrum.
+- **The comparison is fair, verified.** A final whole-feature review reproduced every number from source and confirmed metric parity (same depth-40→dedup→slice-to-k, same recall definition, shared `map_notes_to_sessions`); the 30 empty-map cases score 0 symmetrically on both engines. The one residual asymmetry (openclaw excludes `ontology.md` from its index; TagGraph may spend a depth-40 slot on it) can only *mildly disadvantage TagGraph* — the gap is not an artifact.
+- **Root cause of the gap: TagGraph retrieval is pure-lexical** (`tag_graph/retrieval.py`: tag-token match + keyword substring overlap, **no embeddings**) vs openclaw's dense cosine. On a paraphrase-heavy benchmark, dense > lexical is the *expected* IR result — this rejects H1 (extraction loss) and localizes the deficit to the lexical retrieval, which motivates a **hybrid (graph structure + dense)** follow-up rather than abandoning structure.
 
 ---
 
