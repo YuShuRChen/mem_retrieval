@@ -1,0 +1,47 @@
+OVERNIGHT START Tue Jun 30 23:23:36 PDT 2026
+### hybrid_gpt-oss start Tue Jun 30 23:23:36 PDT 2026
+### hybrid_gpt-oss exit=0 Wed Jul  1 01:01:21 PDT 2026
+### dense_gpt-oss start Wed Jul  1 01:01:21 PDT 2026
+### dense_gpt-oss exit=0 Wed Jul  1 02:38:03 PDT 2026
+### hybrid_qwen3-small start Wed Jul  1 02:38:03 PDT 2026
+### hybrid_qwen3-small exit=0 Wed Jul  1 04:22:00 PDT 2026
+### dense_qwen3-small start Wed Jul  1 04:22:00 PDT 2026
+### dense_qwen3-small exit=0 Wed Jul  1 06:05:11 PDT 2026
+### lexical_qwen3-small start Wed Jul  1 06:05:11 PDT 2026
+### lexical_qwen3-small exit=0 Wed Jul  1 06:07:30 PDT 2026
+### hybrid_gemma start Wed Jul  1 06:07:30 PDT 2026
+### hybrid_gemma exit=0 Wed Jul  1 06:14:36 PDT 2026
+### dense_gemma start Wed Jul  1 06:14:36 PDT 2026
+### dense_gemma exit=0 Wed Jul  1 06:21:40 PDT 2026
+### lexical_gemma start Wed Jul  1 06:21:40 PDT 2026
+### lexical_gemma exit=0 Wed Jul  1 06:21:46 PDT 2026
+### hybrid_oracle_gpt-oss start Wed Jul  1 06:21:46 PDT 2026
+### hybrid_oracle_gpt-oss exit=0 Wed Jul  1 06:27:56 PDT 2026
+### dense_oracle_gpt-oss start Wed Jul  1 06:27:56 PDT 2026
+### dense_oracle_gpt-oss exit=0 Wed Jul  1 06:34:04 PDT 2026
+### lexical_oracle_gpt-oss start Wed Jul  1 06:34:04 PDT 2026
+### lexical_oracle_gpt-oss exit=0 Wed Jul  1 06:34:06 PDT 2026
+
+================= OVERNIGHT SUMMARY (recall@1 / recall@5 / MRR) =================
+offline_eval_dense_gemma.csv                         N= 39  r@1=0.641  r@5=0.718  mrr=0.679
+offline_eval_dense_gpt-oss.csv                       N=500  r@1=0.478  r@5=0.797  mrr=0.797
+offline_eval_dense_oracle_gpt-oss.csv                N=500  r@1=0.644  r@5=0.999  mrr=1.000
+offline_eval_dense_qwen3-small.csv                   N=500  r@1=0.518  r@5=0.846  mrr=0.850
+offline_eval_depth40_gpt-oss.csv                     N=500  r@1=0.121  r@5=0.418  mrr=0.345
+offline_eval_depth40_qwen3-small.csv                 N=500  r@1=0.091  r@5=0.389  mrr=0.321
+offline_eval_gemma_d40.csv                           N= 39  r@1=0.359  r@5=0.615  mrr=0.470
+offline_eval_gemma_d5.csv                            N= 39  r@1=0.359  r@5=0.538  mrr=0.442
+offline_eval_gpt-oss.csv                             N=500  r@1=0.121  r@5=0.360  mrr=0.299
+offline_eval_hybrid_gemma.csv                        N= 39  r@1=0.692  r@5=0.744  mrr=0.712
+offline_eval_hybrid_gpt-oss.csv                      N=500  r@1=0.406  r@5=0.744  mrr=0.733
+offline_eval_hybrid_oracle_gpt-oss.csv               N=500  r@1=0.644  r@5=0.999  mrr=1.000
+offline_eval_hybrid_qwen3-small.csv                  N=500  r@1=0.402  r@5=0.787  mrr=0.745
+offline_eval_lexical_gemma.csv                       N= 39  r@1=0.359  r@5=0.615  mrr=0.470
+offline_eval_lexical_gpt-oss.csv                     N=  3  r@1=0.000  r@5=0.333  mrr=0.187
+offline_eval_lexical_oracle_gpt-oss.csv              N=500  r@1=0.612  r@5=0.929  mrr=0.952
+offline_eval_lexical_qwen3-small.csv                 N=500  r@1=0.091  r@5=0.389  mrr=0.321
+offline_eval_oracle_gpt-oss.csv                      N=500  r@1=0.612  r@5=0.901  mrr=0.952
+offline_eval_qwen3-small.csv                         N=500  r@1=0.091  r@5=0.328  mrr=0.264
+
+Reference: openclaw(notes,gpt-oss) r@5=0.825 ; TagGraph lexical(gpt-oss,depth40) r@5=0.418
+OVERNIGHT DONE Wed Jul  1 06:34:06 PDT 2026

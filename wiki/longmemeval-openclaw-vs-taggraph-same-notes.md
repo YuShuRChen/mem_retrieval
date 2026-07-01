@@ -68,7 +68,70 @@ TagGraph's *best* type (single-session-user, 64.3) still sits below openclaw's *
 ---
 
 ## 5. Next
-- Extraction ablation: rerun on `qwen3-small` (500) and `gemma` (39) notes — does the openclaw≫TagGraph gap hold as extraction quality drops?
-- Add BM25 + plain-dense baselines (design §7.1, U4/U5).
+- ~~Extraction ablation (qwen3-small / gemma)~~ — done, see §6.
+- ~~plain-dense baseline~~ — done (`--retrieval dense`), see §6.
 - Diagnose the 40 `temporal-reasoning` and 18 `single-session-assistant` openclaw misses.
 - Neo4j GraphRAG as a third engine (design title; pending stack decision).
+- BM25 baseline still open.
+
+---
+
+## 6. Hybrid (RRF) + plain-dense + extraction ablation — N=500 (2026-07-01)
+
+Ran `offline_eval.py --retrieval {dense,hybrid}` (nomic via LM Studio, depth=40) over the same
+notes, across three extraction models. `dense` = 1 note → 1 vector, cosine (the bare-semantic
+baseline, note-level). `hybrid` = RRF(K=60) of TagGraph's lexical ranking + the dense ranking.
+
+### Overall recall@5
+
+| extraction | lexical (TagGraph) | **dense** | **hybrid (RRF)** | openclaw (chunk-dense) |
+|---|---|---|---|---|
+| gpt-oss (500) | 41.8 | **79.7** | 74.4 | 82.5 |
+| qwen3-small (500) | 38.9 | **84.6** | 78.7 | — |
+| gemma (39) | 61.5 | 71.8 | **74.4** | — |
+| oracle·gpt-oss (500) | 92.9 | **99.9** | 99.9 | — |
+
+### gpt-oss per question_type (recall@5)
+
+| question_type | openclaw | dense | hybrid | lexical |
+|---|---|---|---|---|
+| single-session-user | 97.1 | 95.7 | 94.3 | 64.3 |
+| single-session-preference | 93.3 | 90.0 | 70.0 | 43.3 |
+| multi-session | 94.3 | 88.9 | 81.9 | 39.3 |
+| knowledge-update | 89.7 | 90.4 | 85.9 | 51.3 |
+| temporal-reasoning | 62.6 | 58.6 | 56.4 | 30.0 |
+| single-session-assistant | 67.9 | 67.9 | 60.7 | 33.9 |
+| **overall** | **82.5** | **79.7** | **74.4** | **41.8** |
+
+### Findings
+
+1. **Plain note-dense ≈ openclaw.** Our naive "1 note = 1 vector" dense reaches 79.7 vs openclaw's
+   chunk-level 82.5 — ~97% of it, and it *beats* openclaw on `knowledge-update` (90.4 vs 89.7).
+   So openclaw's extra engineering (chunking, query expansion, sqlite-vec) buys only ~3 pt here;
+   **the embedding, not the engine, does the work.** (This is the §7.1 plain-dense baseline result.)
+2. **Naive RRF hybrid HURTS on the big sets.** hybrid < dense on gpt-oss (74.4 vs 79.7) and
+   qwen3-small (78.7 vs 84.6), and on **every** question_type. Fusing a strong ranker (dense) with a
+   weak one (lexical, 41.8) at equal RRF weight regresses toward the weak one: a wrong note the
+   lexical ranker likes gets an RRF boost that displaces a correct dense hit. **§7.3 success
+   criterion FAILED** — hybrid beat openclaw neither overall nor on the weak types (temporal 56.4 <
+   62.6; assistant 60.7 < 67.9).
+3. **The one exception is gemma** (weakest extraction, N=39): hybrid 74.4 > dense 71.8 — when the
+   dense signal is itself weaker, the lexical signal adds rather than subtracts. Suggestive but small-N.
+4. **Extraction quality matters for dense, not the ranking order:** qwen3-small notes give the best
+   dense recall (84.6 > gpt-oss 79.7 > gemma 71.8), but dense > hybrid > lexical holds throughout.
+
+### Interpretation & next lever
+
+The hoped-for "structure rescues TagGraph via hybrid" did **not** happen with equal-weight RRF —
+because the lexical ranker is too weak to be an equal partner. This is an honest negative result for
+naive RRF, with a clear diagnosis and the design's pre-registered fallbacks (§7.3):
+- **Weighted / dense-primary fusion** (down-weight or gate the lexical list) — likely recovers dense's
+  79.7 and *maybe* edges past it where lexical genuinely helps.
+- **Lexical-as-reranker on dense candidates** (variant b) rather than symmetric fusion.
+- **Graph-expansion** (variant c) targeted only at `temporal-reasoning` / `single-session-assistant`,
+  the two types where dense itself is weakest.
+
+The bigger strategic read: on pure retrieval recall, **the contribution is unlikely to be "structure
+beats/complements dense at recall."** The more defensible stories now are (a) **efficiency** — note-dense
+matches openclaw without its engineering; (b) **QA answer-accuracy / token-cost** (§7.4), where structure
+may pay off even at lower recall; (c) the **temporal/assistant** niche where all dense variants are weak.
