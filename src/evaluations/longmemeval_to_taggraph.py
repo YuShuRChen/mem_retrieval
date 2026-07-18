@@ -48,12 +48,50 @@ from src.methods.tag_graph.prompts import (
     format_pruning_prompt
 )
 
-# Mapping of providers to strings that indicate transient errors (worthy of retry)
+HTTP_TRANSIENT_CODES = ("429", "500", "502", "503", "504")
+
+TRANSIENT_PHRASES = (
+    "rate limit",
+    "ratelimit",
+    "timeout",
+    "connection error",
+    "apiconnectionerror",
+    "apitimeouterror",
+    "retryerror",
+    "no healthy upstream",
+    "service unavailable",
+    "bad gateway",
+    "internal server error",
+    "deadlineexceeded",
+    "resourceexhausted",
+)
+
+
+def is_transient_error_text(text: str) -> bool:
+    text = text.lower()
+
+    if any(phrase in text for phrase in TRANSIENT_PHRASES):
+        return True
+
+    return any(
+        re.search(rf"\b{code}\b", text)
+        for code in HTTP_TRANSIENT_CODES
+    )
+
+
+def is_transient_exception(exc: Exception) -> bool:
+    if isinstance(exc, (json.JSONDecodeError, ValueError, TypeError)):
+        return False
+    return is_transient_error_text(
+        f"{exc} {type(exc).__name__}"
+    )
+
+
 TRANSIENT_ERRORS = {
-    "gemini": ["504", "deadlineexceeded", "resourceexhausted", "429", "rate", "timeout", "retryerror"],
-    "openai": ["429", "504", "ratelimit", "timeout", "connection", "retryerror"],
-    "vllm": ["504", "timeout", "connection", "rate", "retryerror"],
-    "lmstudio": ["504", "timeout", "connection", "retryerror"],
+    "gemini": [],
+    "openai": [],
+    "vllm": [],
+    "lmstudio": [],
 }
 
 
@@ -80,7 +118,7 @@ def get_llm(provider: str, model: str, api_key: str = None, base_url: str = None
         if base_url is None and provider == "openai":
             base_url = "https://ellm.nrp-nautilus.io/v1"
 
-        return OpenAILikeClient(model=model, base_url=base_url, api_key=key, json_mode=json_mode, timeout=300.0)
+        return OpenAILikeClient(model=model, base_url=base_url, api_key=key, json_mode=json_mode, timeout=120.0)
 
     elif provider == "mock":
         from src.llm.dummy import DummyLLMClient
@@ -326,6 +364,15 @@ def validate_concept_response_generator(source_text: str, history_context: str, 
     return validator
 
 
+def transliterate_tag(tag: str) -> str:
+    if not isinstance(tag, str):
+        return tag
+    # Decompose unicode characters (e.g. é -> e + accent mark)
+    nfkd_form = unicodedata.normalize('NFKD', tag)
+    # Encode as ASCII, ignoring non-ASCII characters, then decode back to string
+    return nfkd_form.encode('ASCII', 'ignore').decode('ASCII')
+
+
 def validate_mapping_response_generator(candidates: list):
     def validator(data: dict, soft: bool = False) -> None:
         if not isinstance(data, dict):
@@ -335,10 +382,13 @@ def validate_mapping_response_generator(candidates: list):
         if not isinstance(mappings, list):
             raise ValueError("Mapping response requires a mappings list")
 
-        # Normalize category names in-place
+        # Normalize category names and transliterate tags in-place
         for mapping in mappings:
-            if isinstance(mapping, dict) and "category" in mapping:
-                mapping["category"] = normalize_category_name(mapping["category"])
+            if isinstance(mapping, dict):
+                if "category" in mapping:
+                    mapping["category"] = normalize_category_name(mapping["category"])
+                if "tag" in mapping and isinstance(mapping["tag"], str):
+                    mapping["tag"] = transliterate_tag(mapping["tag"])
 
         if not validate_mapping_coverage(mappings, candidates):
             raise ValueError(
@@ -375,6 +425,14 @@ def validate_pruning_response_generator(proposed_mappings: list):
                     f"Pruning response requires list: {category}"
                 )
 
+            # Transliterate tags in-place
+            cleaned_list = []
+            for tag in data[category]:
+                if isinstance(tag, str):
+                    tag = transliterate_tag(tag)
+                cleaned_list.append(tag)
+            data[category] = cleaned_list
+
             for tag in data[category]:
                 validate_tag_path(tag)
                 validate_category_tag(category, tag)
@@ -395,7 +453,7 @@ def generate_with_retry_and_cache(
     cache_path: Path,
     no_cache: bool,
     provider_errors: list,
-    max_retries: int = 15,
+    max_retries: int = 6,
     initial_temp: float = 0.0,
     max_tokens: int = 4096,
     validator: Callable[[dict], None] = None,
@@ -421,13 +479,13 @@ def generate_with_retry_and_cache(
             return cleaned_text, True
         except Exception:
             cache_path.unlink(missing_ok=True)
-
     temp = initial_temp
     gen_max_tokens = max_tokens
     validation_failures = 0
     max_validation_retries = 3
+    network_failures = 0
 
-    for attempt in range(max_retries):
+    while True:
         try:
             response = llm.generate(prompt, temperature=temp, max_tokens=gen_max_tokens)
             parsed = extract_json(response.text)
@@ -448,7 +506,6 @@ def generate_with_retry_and_cache(
             return cleaned_text, False
         except Exception as e:
             prefix = f"[{context_log}] " if context_log else ""
-            log_fn(f"  {prefix}[LLM ATTEMPT FAILED] Attempt {attempt+1}/{max_retries} failed: {e}")
             err_str = f"{e} {type(e).__name__}".lower()
             
             # Detect terminal auth/quota errors and fail immediately
@@ -460,18 +517,25 @@ def generate_with_retry_and_cache(
             
             if is_json_err:
                 validation_failures += 1
+                log_fn(f"  {prefix}[VALIDATION ATTEMPT FAILED] Attempt {validation_failures}/{max_validation_retries} failed: {e}")
                 if validation_failures >= max_validation_retries:
                     raise e
                 # Dynamically increase temperature to encourage valid formatting
                 temp = min(1.0, initial_temp + 0.3 * validation_failures)
                 if max_tokens >= 8192:
                     gen_max_tokens = min(gen_max_tokens * 2, 32768)
+            else:
+                network_failures += 1
+                log_fn(f"  {prefix}[LLM ATTEMPT FAILED] Attempt {network_failures}/{max_retries} failed: {e}")
+                if network_failures >= max_retries:
+                    raise e
                     
-            is_transient = any(msg in err_str for msg in provider_errors) or is_json_err
+            is_transient = is_json_err or is_transient_error_text(err_str)
             
-            if is_transient and attempt < max_retries - 1:
-                # Cap retry sleep at 60 seconds to tolerate longer gateway restarts
-                wait_time = min(60, 2 ** (attempt + 1))
+            if is_transient:
+                import random
+                # Cap retry sleep at 60 seconds and add random jitter (0 to 10 seconds)
+                wait_time = min(60, 2 ** (network_failures + validation_failures)) + random.uniform(0, 10)
                 time.sleep(wait_time)
             else:
                 raise e
@@ -650,6 +714,33 @@ def validate_extraction(result: dict) -> dict:
         result[category] = cleaned
 
     return result
+
+
+def process_one_case_with_retries(case, base_out_dir: Path, llm, provider: str,
+                                  no_cache: bool = False, verbose: bool = True,
+                                  case_idx: int = None, total_cases: int = None,
+                                  worker_id: int = None) -> dict:
+    for case_attempt in range(1, 4):
+        try:
+            return process_one_case(case, base_out_dir, llm, provider,
+                                    no_cache, verbose, case_idx, total_cases, worker_id)
+        except Exception as exc:
+            if case_attempt >= 3 or not is_transient_exception(exc):
+                raise
+
+            if worker_id is not None:
+                with dashboard_lock:
+                    worker_statuses[worker_id] = (
+                        f"[{case_idx}/{total_cases}] {case.question_id} - "
+                        f"provider failure; case retry "
+                        f"{case_attempt + 1}/3"
+                    )
+                    draw_dashboard()
+            else:
+                print(f"[{case_idx}/{total_cases}] {case.question_id} - provider failure; case retry {case_attempt + 1}/3. Waiting...", flush=True)
+
+            import random
+            time.sleep(60 * case_attempt + random.uniform(0, 15))
 
 
 # Thread-safe global progress state for the dashboard
@@ -1019,9 +1110,9 @@ def main():
         # Sequential path keeps the detailed inline progress output.
         for idx, case in enumerate(cases_to_run, start=1):
             try:
-                process_one_case(case, base_out_dir, llm, args.provider,
-                                 no_cache=args.no_cache, verbose=True,
-                                 case_idx=idx, total_cases=total_cases_count)
+                process_one_case_with_retries(case, base_out_dir, llm, args.provider,
+                                              no_cache=args.no_cache, verbose=True,
+                                              case_idx=idx, total_cases=total_cases_count)
             except Exception as e:
                 import traceback
                 print("\n[CASE FAILED] Traceback:")
@@ -1039,8 +1130,8 @@ def main():
         def worker_wrapper(case, idx, total):
             w_id = worker_id_queue.get()
             try:
-                return process_one_case(case, base_out_dir, llm, args.provider,
-                                        args.no_cache, False, idx, total, w_id)
+                return process_one_case_with_retries(case, base_out_dir, llm, args.provider,
+                                                     args.no_cache, False, idx, total, w_id)
             finally:
                 worker_id_queue.put(w_id)
                 
