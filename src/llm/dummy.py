@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Dict, List, Union
 
 from datetime import datetime
@@ -9,16 +10,65 @@ from .base import LLMClient, LLMResponse
 class DummyLLMClient(LLMClient):
     def generate(self, prompt: Union[str, List[Dict[str, str]]], **kwargs) -> LLMResponse:
         full_prompt = str(prompt)
+        normalized_prompt = re.sub(r"\s+", " ", full_prompt.upper())
 
-        if "5W" in full_prompt:
+        if "COMMUNICATED IN THE CURRENT USER TURN" in normalized_prompt:
+            parts = full_prompt.split("Current user turn:\n")
+            if len(parts) < 2:
+                parts = full_prompt.split("Current user turn:")
+            user_text = parts[-1].strip() if len(parts) > 1 else ""
+            words = re.findall(r'[a-zA-Z]+', user_text)
+            evidence = words[0] if words else (user_text.strip()[:5] if user_text else "default")
             text = json.dumps({
-                "who": ["#who/me"],
-                "what": ["#what/Test"],
-                "when": ["2026-05-11"],
-                "where": ["n/a"],
-                "why": ["n/a"],
-                "summary": "A dummy memory",
+                "concepts": [
+                    {
+                        "type": "fact",
+                        "content": "user upgraded internet speed to 500 mbps",
+                        "evidence": evidence
+                    }
+                ]
+            })
+        elif "COMMUNICATED IN THE CURRENT ASSISTANT TURN" in normalized_prompt:
+            parts = full_prompt.split("Current assistant turn:\n")
+            if len(parts) < 2:
+                parts = full_prompt.split("Current assistant turn:")
+            assist_text = parts[-1].strip() if len(parts) > 1 else ""
+            words = re.findall(r'[a-zA-Z]+', assist_text)
+            evidence = words[0] if words else (assist_text.strip()[:5] if assist_text else "default")
+            text = json.dumps({
+                "concepts": [
+                    {
+                        "type": "recommendation",
+                        "content": "assistant recommended networkx",
+                        "evidence": evidence
+                    }
+                ]
+            })
+        elif "MAP EVERY SUPPLIED MEMORY CANDIDATE" in normalized_prompt:
+            ids = re.findall(r'"id":\s*"(\w+)"', full_prompt)
+            seen_ids = []
+            for cid in ids:
+                if cid not in seen_ids and (cid.startswith("u") or cid.startswith("a")):
+                    seen_ids.append(cid)
+            mappings = []
+            for cid in seen_ids:
+                tag = "software/networkx" if cid.startswith("a") else "internet/speed"
+                mappings.append({
+                    "candidate_id": cid,
+                    "category": "what",
+                    "tag": tag
+                })
+            text = json.dumps({"mappings": mappings})
+        elif "CONVERT THE PROPOSED CONCEPT-TO-TAG" in normalized_prompt or "CONVERT THE PROPOSED" in normalized_prompt:
+            text = json.dumps({
+                "who": [],
+                "what": ["internet/speed", "software/networkx"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": []
             })
         else:
             text = "A dummy response"
+            
         return LLMResponse(prompt=full_prompt, text=text, date=datetime.now().isoformat())

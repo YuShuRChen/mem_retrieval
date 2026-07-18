@@ -23,7 +23,7 @@ class TagGraph(Base):
         super().__init__(storage_dir, llm)
         self.filename_len = filename_len
         self.engine = GraphEngine()
-        self._refresh_engine()
+        self._dirty = True
 
     def _refresh_engine(self):
         all_files = self._load_storage("**/*.md")
@@ -56,7 +56,11 @@ class TagGraph(Base):
         assert isinstance(response, str)
         assert isinstance(field_date, date)
 
-        turn = sum(1 for _, d in self.engine.kg.nodes(data=True) if d.get("kind") == "file" and d.get("date") == field_date) + 1
+        prefix = f"{field_date.isoformat()}-"
+        turn = sum(
+            1 for f in self._load_storage("**/*.md")
+            if Path(f["path"]).name.startswith(prefix)
+        ) + 1
 
         tags, content = format_response(response)
 
@@ -79,18 +83,18 @@ class TagGraph(Base):
                 fws[cat] = [NA]
                 final_tags.append((cat, NA))
 
-        if fws["what"] == [NA]:
-            raise ValueError("The 'what' category is mandatory and cannot be empty or NA.")
-
         if has_new_tag:
             self._write_note("ontology.md", self.engine.ontology.to_markdown())
 
         fws = FiveWs(**fws)
 
         self._write_note(to_filename(field_date, fws, self.filename_len, turn=turn), to_note(final_tags, f"{prompt}\n{content}"))
-        self._refresh_engine()
+        self._dirty = True
 
     def query(self, text: str) -> List[Dict[str, str]]:
+        if self._dirty:
+            self._refresh_engine()
+            self._dirty = False
         hits = self.engine.search(text, k=5)
         prompt = wrap_notes(text, hits)
         return prompt
@@ -167,9 +171,9 @@ class GraphEngine:
                 matches = 0
                 shared_info = []
                 for cat in CATEGORIES:
-                    v1 = set(self.kg.nodes[t1].get(cat, [NA]))
-                    v2 = set(self.kg.nodes[t2].get(cat, [NA]))
-                    if v1 == {NA} or v2 == {NA}:
+                    v1 = {tag for tag in self.kg.nodes[t1].get(cat, [NA]) if "system/" not in tag.lower()}
+                    v2 = {tag for tag in self.kg.nodes[t2].get(cat, [NA]) if "system/" not in tag.lower()}
+                    if not v1 or not v2 or v1 == {NA} or v2 == {NA}:
                         continue
                     common = v1 & v2
                     if common:

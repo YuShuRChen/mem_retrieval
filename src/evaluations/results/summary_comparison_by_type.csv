@@ -1,0 +1,505 @@
+dataset,case_type,model,config,count,recall_at_1,recall_at_3,recall_at_5,mrr
+atant_core,Career,gemma,adaptive_graph,32,0.4688,0.8438,0.8750,0.6432
+atant_core,Career,gemma,tag_graph_basic,32,0.5938,0.9062,1.0000,0.7682
+atant_core,Career,gemma,tag_graph_stopwords,32,0.7500,0.9375,0.9688,0.8464
+atant_core,Career,gemma,tag_graph_tfidf,32,0.7188,0.9062,1.0000,0.8255
+atant_core,Career,gpt-oss,adaptive_graph,32,0.3750,0.8125,0.9375,0.6078
+atant_core,Career,gpt-oss,tag_graph_basic,32,0.5938,0.9688,1.0000,0.7786
+atant_core,Career,gpt-oss,tag_graph_stopwords,32,0.6875,1.0000,1.0000,0.8438
+atant_core,Career,gpt-oss,tag_graph_tfidf,32,0.6562,1.0000,1.0000,0.8229
+atant_core,Career,qwen3-small,adaptive_graph,32,0.4688,0.8438,0.9375,0.6625
+atant_core,Career,qwen3-small,tag_graph_basic,32,0.6875,0.9375,1.0000,0.8177
+atant_core,Career,qwen3-small,tag_graph_stopwords,32,0.7812,0.9688,0.9688,0.8698
+atant_core,Career,qwen3-small,tag_graph_tfidf,32,0.7812,0.9375,1.0000,0.8646
+atant_core,Daily Life,gemma,adaptive_graph,41,0.4634,0.8049,0.9024,0.6386
+atant_core,Daily Life,gemma,tag_graph_basic,41,0.6098,0.9512,1.0000,0.7752
+atant_core,Daily Life,gemma,tag_graph_stopwords,41,0.6829,0.9512,1.0000,0.8211
+atant_core,Daily Life,gemma,tag_graph_tfidf,41,0.6585,0.9268,0.9756,0.7915
+atant_core,Daily Life,gpt-oss,adaptive_graph,41,0.4146,0.8537,0.9512,0.6317
+atant_core,Daily Life,gpt-oss,tag_graph_basic,41,0.5610,0.8537,1.0000,0.7386
+atant_core,Daily Life,gpt-oss,tag_graph_stopwords,41,0.6098,0.8780,1.0000,0.7732
+atant_core,Daily Life,gpt-oss,tag_graph_tfidf,41,0.6829,0.9756,1.0000,0.8272
+atant_core,Daily Life,qwen3-small,adaptive_graph,41,0.4390,0.8049,0.9512,0.6467
+atant_core,Daily Life,qwen3-small,tag_graph_basic,41,0.7561,0.9756,1.0000,0.8638
+atant_core,Daily Life,qwen3-small,tag_graph_stopwords,41,0.7561,1.0000,1.0000,0.8740
+atant_core,Daily Life,qwen3-small,tag_graph_tfidf,41,0.7317,1.0000,1.0000,0.8618
+atant_core,Health,gemma,adaptive_graph,31,0.4516,0.9032,0.9677,0.6613
+atant_core,Health,gemma,tag_graph_basic,31,0.5161,0.9355,0.9677,0.7177
+atant_core,Health,gemma,tag_graph_stopwords,31,0.5161,0.9032,0.9677,0.7204
+atant_core,Health,gemma,tag_graph_tfidf,31,0.4839,0.9355,0.9677,0.7016
+atant_core,Health,gpt-oss,adaptive_graph,31,0.4194,0.8710,0.9355,0.6398
+atant_core,Health,gpt-oss,tag_graph_basic,31,0.5161,0.9032,0.9355,0.6855
+atant_core,Health,gpt-oss,tag_graph_stopwords,31,0.5161,0.9032,0.9355,0.7016
+atant_core,Health,gpt-oss,tag_graph_tfidf,31,0.5161,0.9032,0.9032,0.6774
+atant_core,Health,qwen3-small,adaptive_graph,31,0.3226,0.9032,0.9677,0.6005
+atant_core,Health,qwen3-small,tag_graph_basic,31,0.4516,0.9355,0.9677,0.6747
+atant_core,Health,qwen3-small,tag_graph_stopwords,31,0.4516,0.9032,0.9677,0.6774
+atant_core,Health,qwen3-small,tag_graph_tfidf,31,0.4194,0.9032,0.9677,0.6559
+atant_core,Learning,gemma,adaptive_graph,36,0.3333,0.6667,0.8333,0.5250
+atant_core,Learning,gemma,tag_graph_basic,36,0.6389,0.8889,0.9722,0.7708
+atant_core,Learning,gemma,tag_graph_stopwords,36,0.6111,0.8889,0.9722,0.7556
+atant_core,Learning,gemma,tag_graph_tfidf,36,0.6667,0.8056,0.8889,0.7431
+atant_core,Learning,gpt-oss,adaptive_graph,36,0.3333,0.6944,0.8611,0.5403
+atant_core,Learning,gpt-oss,tag_graph_basic,36,0.5833,0.9167,0.9722,0.7532
+atant_core,Learning,gpt-oss,tag_graph_stopwords,36,0.5833,0.9167,0.9722,0.7486
+atant_core,Learning,gpt-oss,tag_graph_tfidf,36,0.5833,0.8333,0.9722,0.7310
+atant_core,Learning,qwen3-small,adaptive_graph,36,0.3889,0.6944,0.8333,0.5690
+atant_core,Learning,qwen3-small,tag_graph_basic,36,0.7500,0.8889,0.9722,0.8343
+atant_core,Learning,qwen3-small,tag_graph_stopwords,36,0.7222,0.8889,0.9722,0.8125
+atant_core,Learning,qwen3-small,tag_graph_tfidf,36,0.6389,0.8333,0.9167,0.7509
+atant_core,Life Events,gemma,adaptive_graph,107,0.2523,0.6916,0.8505,0.4910
+atant_core,Life Events,gemma,tag_graph_basic,107,0.3551,0.8318,0.9159,0.5935
+atant_core,Life Events,gemma,tag_graph_stopwords,107,0.3925,0.8037,0.8785,0.6061
+atant_core,Life Events,gemma,tag_graph_tfidf,107,0.3645,0.8411,0.8879,0.6042
+atant_core,Life Events,gpt-oss,adaptive_graph,107,0.2430,0.7103,0.8505,0.4893
+atant_core,Life Events,gpt-oss,tag_graph_basic,107,0.4299,0.8505,0.9346,0.6391
+atant_core,Life Events,gpt-oss,tag_graph_stopwords,107,0.4673,0.8318,0.9065,0.6492
+atant_core,Life Events,gpt-oss,tag_graph_tfidf,107,0.4299,0.8598,0.9159,0.6461
+atant_core,Life Events,qwen3-small,adaptive_graph,107,0.2430,0.6916,0.8505,0.4826
+atant_core,Life Events,qwen3-small,tag_graph_basic,107,0.4299,0.8785,0.9159,0.6444
+atant_core,Life Events,qwen3-small,tag_graph_stopwords,107,0.4486,0.8598,0.8785,0.6433
+atant_core,Life Events,qwen3-small,tag_graph_tfidf,107,0.3925,0.8505,0.8972,0.6224
+atant_core,Relationships,gemma,adaptive_graph,57,0.2982,0.7018,0.8596,0.5231
+atant_core,Relationships,gemma,tag_graph_basic,57,0.4561,0.7895,0.8772,0.6292
+atant_core,Relationships,gemma,tag_graph_stopwords,57,0.4912,0.7544,0.8596,0.6327
+atant_core,Relationships,gemma,tag_graph_tfidf,57,0.4561,0.7544,0.8772,0.6175
+atant_core,Relationships,gpt-oss,adaptive_graph,57,0.2982,0.6842,0.8421,0.4988
+atant_core,Relationships,gpt-oss,tag_graph_basic,57,0.4561,0.7719,0.8421,0.6199
+atant_core,Relationships,gpt-oss,tag_graph_stopwords,57,0.4912,0.7719,0.8772,0.6444
+atant_core,Relationships,gpt-oss,tag_graph_tfidf,57,0.4035,0.7368,0.8421,0.5830
+atant_core,Relationships,qwen3-small,adaptive_graph,57,0.2807,0.7719,0.8596,0.5243
+atant_core,Relationships,qwen3-small,tag_graph_basic,57,0.5789,0.8246,0.8947,0.7050
+atant_core,Relationships,qwen3-small,tag_graph_stopwords,57,0.5965,0.7895,0.8772,0.7064
+atant_core,Relationships,qwen3-small,tag_graph_tfidf,57,0.5263,0.8421,0.8947,0.6722
+atant_stress_round_2,Career,gemma,adaptive_graph,64,0.7656,0.9062,0.9375,0.8352
+atant_stress_round_2,Career,gemma,tag_graph_basic,64,0.7656,0.9375,0.9375,0.8464
+atant_stress_round_2,Career,gemma,tag_graph_stopwords,64,0.7656,0.9219,0.9219,0.8385
+atant_stress_round_2,Career,gemma,tag_graph_tfidf,64,0.7500,0.9219,0.9375,0.8339
+atant_stress_round_2,Career,gpt-oss,adaptive_graph,64,0.7344,0.8906,0.9375,0.8156
+atant_stress_round_2,Career,gpt-oss,tag_graph_basic,64,0.7500,0.9375,0.9375,0.8359
+atant_stress_round_2,Career,gpt-oss,tag_graph_stopwords,64,0.7500,0.9062,0.9062,0.8203
+atant_stress_round_2,Career,gpt-oss,tag_graph_tfidf,64,0.7188,0.9219,0.9375,0.8164
+atant_stress_round_2,Career,qwen3-small,adaptive_graph,64,0.7656,0.8750,0.9219,0.8279
+atant_stress_round_2,Career,qwen3-small,tag_graph_basic,64,0.6875,0.9219,0.9219,0.7995
+atant_stress_round_2,Career,qwen3-small,tag_graph_stopwords,64,0.7188,0.9219,0.9219,0.8151
+atant_stress_round_2,Career,qwen3-small,tag_graph_tfidf,64,0.6719,0.9062,0.9219,0.7870
+atant_stress_round_2,Daily Life,gemma,adaptive_graph,63,0.6508,0.8889,0.9524,0.7743
+atant_stress_round_2,Daily Life,gemma,tag_graph_basic,63,0.6508,0.9048,0.9365,0.7751
+atant_stress_round_2,Daily Life,gemma,tag_graph_stopwords,63,0.6984,0.8730,0.8889,0.7870
+atant_stress_round_2,Daily Life,gemma,tag_graph_tfidf,63,0.6984,0.9365,0.9365,0.8095
+atant_stress_round_2,Daily Life,gpt-oss,adaptive_graph,63,0.5873,0.9365,0.9524,0.7413
+atant_stress_round_2,Daily Life,gpt-oss,tag_graph_basic,63,0.5714,0.9206,0.9365,0.7315
+atant_stress_round_2,Daily Life,gpt-oss,tag_graph_stopwords,63,0.5714,0.9048,0.9048,0.7275
+atant_stress_round_2,Daily Life,gpt-oss,tag_graph_tfidf,63,0.6190,0.9365,0.9365,0.7646
+atant_stress_round_2,Daily Life,qwen3-small,adaptive_graph,63,0.6349,0.8889,0.9365,0.7651
+atant_stress_round_2,Daily Life,qwen3-small,tag_graph_basic,63,0.6508,0.8889,0.9365,0.7696
+atant_stress_round_2,Daily Life,qwen3-small,tag_graph_stopwords,63,0.6825,0.8571,0.9048,0.7757
+atant_stress_round_2,Daily Life,qwen3-small,tag_graph_tfidf,63,0.6667,0.9365,0.9365,0.7937
+atant_stress_round_2,Health,gemma,adaptive_graph,57,0.5439,0.8070,0.8772,0.6766
+atant_stress_round_2,Health,gemma,tag_graph_basic,57,0.5439,0.8070,0.8421,0.6658
+atant_stress_round_2,Health,gemma,tag_graph_stopwords,57,0.6140,0.8246,0.8421,0.7053
+atant_stress_round_2,Health,gemma,tag_graph_tfidf,57,0.5263,0.8246,0.8421,0.6614
+atant_stress_round_2,Health,gpt-oss,adaptive_graph,57,0.5789,0.7544,0.8421,0.6705
+atant_stress_round_2,Health,gpt-oss,tag_graph_basic,57,0.5088,0.7544,0.8421,0.6430
+atant_stress_round_2,Health,gpt-oss,tag_graph_stopwords,57,0.5439,0.8070,0.8596,0.6693
+atant_stress_round_2,Health,gpt-oss,tag_graph_tfidf,57,0.5614,0.7895,0.8596,0.6833
+atant_stress_round_2,Health,qwen3-small,adaptive_graph,57,0.5789,0.7719,0.8596,0.6851
+atant_stress_round_2,Health,qwen3-small,tag_graph_basic,57,0.4912,0.8246,0.8596,0.6561
+atant_stress_round_2,Health,qwen3-small,tag_graph_stopwords,57,0.5965,0.8421,0.8596,0.7140
+atant_stress_round_2,Health,qwen3-small,tag_graph_tfidf,57,0.5439,0.8246,0.8596,0.6825
+atant_stress_round_2,Learning,gemma,adaptive_graph,56,0.6429,0.8750,0.9286,0.7625
+atant_stress_round_2,Learning,gemma,tag_graph_basic,56,0.6071,0.9107,0.9286,0.7485
+atant_stress_round_2,Learning,gemma,tag_graph_stopwords,56,0.6429,0.9107,0.9286,0.7664
+atant_stress_round_2,Learning,gemma,tag_graph_tfidf,56,0.6429,0.9286,0.9286,0.7708
+atant_stress_round_2,Learning,gpt-oss,adaptive_graph,56,0.6250,0.9107,0.9821,0.7839
+atant_stress_round_2,Learning,gpt-oss,tag_graph_basic,56,0.5714,0.9107,0.9643,0.7417
+atant_stress_round_2,Learning,gpt-oss,tag_graph_stopwords,56,0.6429,0.9286,0.9643,0.7768
+atant_stress_round_2,Learning,gpt-oss,tag_graph_tfidf,56,0.6071,0.9107,0.9643,0.7625
+atant_stress_round_2,Learning,qwen3-small,adaptive_graph,56,0.5714,0.8750,1.0000,0.7387
+atant_stress_round_2,Learning,qwen3-small,tag_graph_basic,56,0.5536,0.8929,0.9643,0.7262
+atant_stress_round_2,Learning,qwen3-small,tag_graph_stopwords,56,0.5536,0.8929,0.9643,0.7262
+atant_stress_round_2,Learning,qwen3-small,tag_graph_tfidf,56,0.5536,0.9107,0.9643,0.7336
+atant_stress_round_2,Life Events,gemma,adaptive_graph,63,0.6667,0.8730,0.9683,0.7868
+atant_stress_round_2,Life Events,gemma,tag_graph_basic,63,0.6667,0.9365,0.9683,0.7955
+atant_stress_round_2,Life Events,gemma,tag_graph_stopwords,63,0.7302,0.8889,0.9048,0.8056
+atant_stress_round_2,Life Events,gemma,tag_graph_tfidf,63,0.7302,0.9365,0.9683,0.8299
+atant_stress_round_2,Life Events,gpt-oss,adaptive_graph,63,0.6508,0.9206,0.9683,0.7854
+atant_stress_round_2,Life Events,gpt-oss,tag_graph_basic,63,0.6508,0.9365,0.9683,0.7921
+atant_stress_round_2,Life Events,gpt-oss,tag_graph_stopwords,63,0.6667,0.8889,0.8889,0.7725
+atant_stress_round_2,Life Events,gpt-oss,tag_graph_tfidf,63,0.6667,0.9365,0.9683,0.8026
+atant_stress_round_2,Life Events,qwen3-small,adaptive_graph,63,0.6825,0.8730,0.9365,0.7815
+atant_stress_round_2,Life Events,qwen3-small,tag_graph_basic,63,0.7143,0.9048,0.9683,0.8106
+atant_stress_round_2,Life Events,qwen3-small,tag_graph_stopwords,63,0.7143,0.8889,0.8889,0.7884
+atant_stress_round_2,Life Events,qwen3-small,tag_graph_tfidf,63,0.7302,0.9048,0.9683,0.8238
+atant_stress_round_2,Relationships,gemma,adaptive_graph,64,0.6562,0.8906,0.9375,0.7758
+atant_stress_round_2,Relationships,gemma,tag_graph_basic,64,0.6250,0.8906,0.9062,0.7453
+atant_stress_round_2,Relationships,gemma,tag_graph_stopwords,64,0.6719,0.8594,0.8906,0.7622
+atant_stress_round_2,Relationships,gemma,tag_graph_tfidf,64,0.6406,0.8594,0.9062,0.7531
+atant_stress_round_2,Relationships,gpt-oss,adaptive_graph,64,0.5781,0.9219,0.9531,0.7380
+atant_stress_round_2,Relationships,gpt-oss,tag_graph_basic,64,0.5938,0.8594,0.8906,0.7232
+atant_stress_round_2,Relationships,gpt-oss,tag_graph_stopwords,64,0.6719,0.8281,0.8750,0.7531
+atant_stress_round_2,Relationships,gpt-oss,tag_graph_tfidf,64,0.6250,0.8594,0.8906,0.7440
+atant_stress_round_2,Relationships,qwen3-small,adaptive_graph,64,0.5469,0.8750,0.9375,0.7068
+atant_stress_round_2,Relationships,qwen3-small,tag_graph_basic,64,0.5469,0.8594,0.8750,0.6958
+atant_stress_round_2,Relationships,qwen3-small,tag_graph_stopwords,64,0.6406,0.8125,0.8438,0.7258
+atant_stress_round_2,Relationships,qwen3-small,tag_graph_tfidf,64,0.6406,0.8594,0.8750,0.7505
+atant_stress_round_3,Career,gemma,adaptive_graph,64,0.6406,0.8906,0.9531,0.7701
+atant_stress_round_3,Career,gemma,tag_graph_basic,64,0.7031,0.8594,0.9375,0.7982
+atant_stress_round_3,Career,gemma,tag_graph_stopwords,64,0.7812,0.8594,0.8906,0.8255
+atant_stress_round_3,Career,gemma,tag_graph_tfidf,64,0.7500,0.9062,0.9375,0.8352
+atant_stress_round_3,Career,gpt-oss,adaptive_graph,64,0.6562,0.9062,0.9844,0.7922
+atant_stress_round_3,Career,gpt-oss,tag_graph_basic,64,0.6250,0.9375,0.9688,0.7812
+atant_stress_round_3,Career,gpt-oss,tag_graph_stopwords,64,0.6875,0.8906,0.9219,0.7917
+atant_stress_round_3,Career,gpt-oss,tag_graph_tfidf,64,0.6562,0.9375,0.9688,0.8039
+atant_stress_round_3,Career,qwen3-small,adaptive_graph,64,0.6719,0.9062,0.9844,0.7966
+atant_stress_round_3,Career,qwen3-small,tag_graph_basic,64,0.7188,0.9219,0.9688,0.8294
+atant_stress_round_3,Career,qwen3-small,tag_graph_stopwords,64,0.7188,0.8750,0.9219,0.8026
+atant_stress_round_3,Career,qwen3-small,tag_graph_tfidf,64,0.7500,0.9219,0.9688,0.8469
+atant_stress_round_3,Daily Life,gemma,adaptive_graph,66,0.7424,0.9242,0.9394,0.8212
+atant_stress_round_3,Daily Life,gemma,tag_graph_basic,66,0.7273,0.9091,0.9091,0.8182
+atant_stress_round_3,Daily Life,gemma,tag_graph_stopwords,66,0.7727,0.8939,0.8939,0.8308
+atant_stress_round_3,Daily Life,gemma,tag_graph_tfidf,66,0.7424,0.9091,0.9091,0.8232
+atant_stress_round_3,Daily Life,gpt-oss,adaptive_graph,66,0.7576,0.9242,0.9394,0.8338
+atant_stress_round_3,Daily Life,gpt-oss,tag_graph_basic,66,0.8485,0.8939,0.9242,0.8763
+atant_stress_round_3,Daily Life,gpt-oss,tag_graph_stopwords,66,0.8333,0.8939,0.9091,0.8624
+atant_stress_round_3,Daily Life,gpt-oss,tag_graph_tfidf,66,0.8333,0.9091,0.9242,0.8699
+atant_stress_round_3,Daily Life,qwen3-small,adaptive_graph,66,0.6515,0.8788,0.9394,0.7687
+atant_stress_round_3,Daily Life,qwen3-small,tag_graph_basic,66,0.7576,0.8939,0.8939,0.8232
+atant_stress_round_3,Daily Life,qwen3-small,tag_graph_stopwords,66,0.7879,0.8788,0.8788,0.8308
+atant_stress_round_3,Daily Life,qwen3-small,tag_graph_tfidf,66,0.7727,0.8939,0.8939,0.8283
+atant_stress_round_3,Health,gemma,adaptive_graph,64,0.7031,0.9062,0.9688,0.8057
+atant_stress_round_3,Health,gemma,tag_graph_basic,64,0.6719,0.8750,0.8906,0.7721
+atant_stress_round_3,Health,gemma,tag_graph_stopwords,64,0.6875,0.8281,0.8438,0.7591
+atant_stress_round_3,Health,gemma,tag_graph_tfidf,64,0.6719,0.8750,0.8906,0.7747
+atant_stress_round_3,Health,gpt-oss,adaptive_graph,64,0.6875,0.9219,0.9844,0.8109
+atant_stress_round_3,Health,gpt-oss,tag_graph_basic,64,0.7500,0.9062,0.9219,0.8268
+atant_stress_round_3,Health,gpt-oss,tag_graph_stopwords,64,0.7812,0.8750,0.8906,0.8268
+atant_stress_round_3,Health,gpt-oss,tag_graph_tfidf,64,0.7812,0.9062,0.9219,0.8424
+atant_stress_round_3,Health,qwen3-small,adaptive_graph,64,0.6562,0.8906,0.9844,0.7807
+atant_stress_round_3,Health,qwen3-small,tag_graph_basic,64,0.7188,0.8906,0.9062,0.8060
+atant_stress_round_3,Health,qwen3-small,tag_graph_stopwords,64,0.7812,0.8750,0.8906,0.8294
+atant_stress_round_3,Health,qwen3-small,tag_graph_tfidf,64,0.7344,0.8906,0.9062,0.8112
+atant_stress_round_3,Learning,gemma,adaptive_graph,64,0.6875,0.8594,0.9062,0.7706
+atant_stress_round_3,Learning,gemma,tag_graph_basic,64,0.6562,0.8906,0.9062,0.7669
+atant_stress_round_3,Learning,gemma,tag_graph_stopwords,64,0.6406,0.8438,0.8594,0.7331
+atant_stress_round_3,Learning,gemma,tag_graph_tfidf,64,0.6719,0.8594,0.8750,0.7565
+atant_stress_round_3,Learning,gpt-oss,adaptive_graph,64,0.6562,0.8906,0.9375,0.7740
+atant_stress_round_3,Learning,gpt-oss,tag_graph_basic,64,0.7031,0.8594,0.8906,0.7839
+atant_stress_round_3,Learning,gpt-oss,tag_graph_stopwords,64,0.6875,0.8438,0.8750,0.7656
+atant_stress_round_3,Learning,gpt-oss,tag_graph_tfidf,64,0.6719,0.8906,0.8906,0.7734
+atant_stress_round_3,Learning,qwen3-small,adaptive_graph,64,0.6250,0.8906,0.9219,0.7492
+atant_stress_round_3,Learning,qwen3-small,tag_graph_basic,64,0.6719,0.8750,0.8906,0.7695
+atant_stress_round_3,Learning,qwen3-small,tag_graph_stopwords,64,0.6562,0.8438,0.8750,0.7526
+atant_stress_round_3,Learning,qwen3-small,tag_graph_tfidf,64,0.6406,0.8750,0.8906,0.7539
+atant_stress_round_3,Life Events,gemma,adaptive_graph,56,0.6250,0.9286,0.9286,0.7708
+atant_stress_round_3,Life Events,gemma,tag_graph_basic,56,0.6786,0.8929,0.8929,0.7798
+atant_stress_round_3,Life Events,gemma,tag_graph_stopwords,56,0.7679,0.8929,0.8929,0.8304
+atant_stress_round_3,Life Events,gemma,tag_graph_tfidf,56,0.6964,0.8929,0.8929,0.7946
+atant_stress_round_3,Life Events,gpt-oss,adaptive_graph,56,0.6071,0.8929,0.9286,0.7530
+atant_stress_round_3,Life Events,gpt-oss,tag_graph_basic,56,0.6786,0.8750,0.9107,0.7798
+atant_stress_round_3,Life Events,gpt-oss,tag_graph_stopwords,56,0.7857,0.9107,0.9107,0.8482
+atant_stress_round_3,Life Events,gpt-oss,tag_graph_tfidf,56,0.7143,0.8929,0.9107,0.8051
+atant_stress_round_3,Life Events,qwen3-small,adaptive_graph,56,0.6250,0.8571,0.8929,0.7500
+atant_stress_round_3,Life Events,qwen3-small,tag_graph_basic,56,0.6607,0.8750,0.8929,0.7693
+atant_stress_round_3,Life Events,qwen3-small,tag_graph_stopwords,56,0.7500,0.8929,0.8929,0.8185
+atant_stress_round_3,Life Events,qwen3-small,tag_graph_tfidf,56,0.6964,0.8929,0.8929,0.7946
+atant_stress_round_3,Relationships,gemma,adaptive_graph,72,0.8194,0.9583,0.9722,0.8900
+atant_stress_round_3,Relationships,gemma,tag_graph_basic,72,0.8056,0.9306,0.9444,0.8646
+atant_stress_round_3,Relationships,gemma,tag_graph_stopwords,72,0.8056,0.9306,0.9306,0.8634
+atant_stress_round_3,Relationships,gemma,tag_graph_tfidf,72,0.8194,0.9306,0.9444,0.8738
+atant_stress_round_3,Relationships,gpt-oss,adaptive_graph,72,0.7639,0.9583,0.9722,0.8553
+atant_stress_round_3,Relationships,gpt-oss,tag_graph_basic,72,0.7639,0.9167,0.9444,0.8426
+atant_stress_round_3,Relationships,gpt-oss,tag_graph_stopwords,72,0.7639,0.9028,0.9028,0.8264
+atant_stress_round_3,Relationships,gpt-oss,tag_graph_tfidf,72,0.7778,0.9444,0.9444,0.8495
+atant_stress_round_3,Relationships,qwen3-small,adaptive_graph,72,0.7083,0.9583,0.9722,0.8299
+atant_stress_round_3,Relationships,qwen3-small,tag_graph_basic,72,0.7083,0.9306,0.9444,0.8137
+atant_stress_round_3,Relationships,qwen3-small,tag_graph_stopwords,72,0.6944,0.9028,0.9028,0.7894
+atant_stress_round_3,Relationships,qwen3-small,tag_graph_tfidf,72,0.7222,0.9306,0.9444,0.8229
+atant_stress_round_4,Career,gemma,adaptive_graph,64,0.7656,0.9688,0.9844,0.8633
+atant_stress_round_4,Career,gemma,tag_graph_basic,64,0.7969,0.9688,0.9688,0.8750
+atant_stress_round_4,Career,gemma,tag_graph_stopwords,64,0.7969,0.9688,0.9688,0.8802
+atant_stress_round_4,Career,gemma,tag_graph_tfidf,64,0.8594,0.9688,0.9688,0.9089
+atant_stress_round_4,Career,gpt-oss,adaptive_graph,64,0.7344,0.9375,0.9844,0.8383
+atant_stress_round_4,Career,gpt-oss,tag_graph_basic,64,0.7969,0.9375,0.9531,0.8659
+atant_stress_round_4,Career,gpt-oss,tag_graph_stopwords,64,0.8438,0.9531,0.9531,0.8932
+atant_stress_round_4,Career,gpt-oss,tag_graph_tfidf,64,0.8594,0.9375,0.9531,0.8997
+atant_stress_round_4,Career,qwen3-small,adaptive_graph,64,0.7500,0.9688,0.9844,0.8581
+atant_stress_round_4,Career,qwen3-small,tag_graph_basic,64,0.8125,0.9688,0.9688,0.8854
+atant_stress_round_4,Career,qwen3-small,tag_graph_stopwords,64,0.8281,0.9688,0.9688,0.8958
+atant_stress_round_4,Career,qwen3-small,tag_graph_tfidf,64,0.8281,0.9688,0.9688,0.8932
+atant_stress_round_4,Daily Life,gemma,adaptive_graph,63,0.7302,0.9365,1.0000,0.8415
+atant_stress_round_4,Daily Life,gemma,tag_graph_basic,63,0.7619,0.8889,0.8889,0.8201
+atant_stress_round_4,Daily Life,gemma,tag_graph_stopwords,63,0.7937,0.8889,0.8889,0.8386
+atant_stress_round_4,Daily Life,gemma,tag_graph_tfidf,63,0.7619,0.8889,0.8889,0.8201
+atant_stress_round_4,Daily Life,gpt-oss,adaptive_graph,63,0.7778,0.9524,1.0000,0.8675
+atant_stress_round_4,Daily Life,gpt-oss,tag_graph_basic,63,0.8095,0.9206,0.9206,0.8624
+atant_stress_round_4,Daily Life,gpt-oss,tag_graph_stopwords,63,0.8413,0.9048,0.9048,0.8704
+atant_stress_round_4,Daily Life,gpt-oss,tag_graph_tfidf,63,0.8095,0.9206,0.9206,0.8651
+atant_stress_round_4,Daily Life,qwen3-small,adaptive_graph,63,0.7143,0.9683,1.0000,0.8378
+atant_stress_round_4,Daily Life,qwen3-small,tag_graph_basic,63,0.8254,0.9206,0.9206,0.8704
+atant_stress_round_4,Daily Life,qwen3-small,tag_graph_stopwords,63,0.8413,0.8889,0.8889,0.8624
+atant_stress_round_4,Daily Life,qwen3-small,tag_graph_tfidf,63,0.8254,0.9206,0.9206,0.8677
+atant_stress_round_4,Health,gemma,adaptive_graph,64,0.8750,0.9375,1.0000,0.9169
+atant_stress_round_4,Health,gemma,tag_graph_basic,64,0.7969,0.8906,0.9062,0.8469
+atant_stress_round_4,Health,gemma,tag_graph_stopwords,64,0.8125,0.8906,0.8906,0.8516
+atant_stress_round_4,Health,gemma,tag_graph_tfidf,64,0.8281,0.8906,0.9062,0.8625
+atant_stress_round_4,Health,gpt-oss,adaptive_graph,64,0.8750,0.9375,1.0000,0.9143
+atant_stress_round_4,Health,gpt-oss,tag_graph_basic,64,0.8438,0.9062,0.9219,0.8781
+atant_stress_round_4,Health,gpt-oss,tag_graph_stopwords,64,0.8281,0.9062,0.9062,0.8672
+atant_stress_round_4,Health,gpt-oss,tag_graph_tfidf,64,0.8438,0.9062,0.9219,0.8781
+atant_stress_round_4,Health,qwen3-small,adaptive_graph,64,0.8281,0.9531,1.0000,0.8930
+atant_stress_round_4,Health,qwen3-small,tag_graph_basic,64,0.7812,0.8906,0.9062,0.8365
+atant_stress_round_4,Health,qwen3-small,tag_graph_stopwords,64,0.8125,0.8906,0.8906,0.8516
+atant_stress_round_4,Health,qwen3-small,tag_graph_tfidf,64,0.7969,0.8906,0.9062,0.8469
+atant_stress_round_4,Learning,gemma,adaptive_graph,61,0.7049,0.9508,1.0000,0.8276
+atant_stress_round_4,Learning,gemma,tag_graph_basic,61,0.6721,0.8852,0.8852,0.7650
+atant_stress_round_4,Learning,gemma,tag_graph_stopwords,61,0.7377,0.8689,0.8689,0.7978
+atant_stress_round_4,Learning,gemma,tag_graph_tfidf,61,0.7213,0.8852,0.8852,0.7951
+atant_stress_round_4,Learning,gpt-oss,adaptive_graph,61,0.7049,0.9508,1.0000,0.8303
+atant_stress_round_4,Learning,gpt-oss,tag_graph_basic,61,0.6885,0.8525,0.8689,0.7664
+atant_stress_round_4,Learning,gpt-oss,tag_graph_stopwords,61,0.7541,0.8525,0.8525,0.8005
+atant_stress_round_4,Learning,gpt-oss,tag_graph_tfidf,61,0.7541,0.8525,0.8689,0.8046
+atant_stress_round_4,Learning,qwen3-small,adaptive_graph,61,0.7049,0.9344,1.0000,0.8227
+atant_stress_round_4,Learning,qwen3-small,tag_graph_basic,61,0.6721,0.8525,0.8525,0.7541
+atant_stress_round_4,Learning,qwen3-small,tag_graph_stopwords,61,0.7541,0.8525,0.8525,0.8033
+atant_stress_round_4,Learning,qwen3-small,tag_graph_tfidf,61,0.7541,0.8525,0.8525,0.8005
+atant_stress_round_4,Life Events,gemma,adaptive_graph,56,0.6607,0.9286,0.9821,0.7935
+atant_stress_round_4,Life Events,gemma,tag_graph_basic,56,0.6607,0.9107,0.9107,0.7738
+atant_stress_round_4,Life Events,gemma,tag_graph_stopwords,56,0.7500,0.8929,0.8929,0.8125
+atant_stress_round_4,Life Events,gemma,tag_graph_tfidf,56,0.6607,0.9107,0.9107,0.7738
+atant_stress_round_4,Life Events,gpt-oss,adaptive_graph,56,0.6786,0.9107,0.9821,0.8000
+atant_stress_round_4,Life Events,gpt-oss,tag_graph_basic,56,0.7679,0.8929,0.8929,0.8244
+atant_stress_round_4,Life Events,gpt-oss,tag_graph_stopwords,56,0.8036,0.8750,0.8750,0.8333
+atant_stress_round_4,Life Events,gpt-oss,tag_graph_tfidf,56,0.7679,0.8929,0.8929,0.8244
+atant_stress_round_4,Life Events,qwen3-small,adaptive_graph,56,0.6250,0.9286,0.9821,0.7756
+atant_stress_round_4,Life Events,qwen3-small,tag_graph_basic,56,0.7500,0.9107,0.9107,0.8155
+atant_stress_round_4,Life Events,qwen3-small,tag_graph_stopwords,56,0.7500,0.8929,0.8929,0.8125
+atant_stress_round_4,Life Events,qwen3-small,tag_graph_tfidf,56,0.7500,0.9107,0.9107,0.8185
+atant_stress_round_4,Relationships,gemma,adaptive_graph,72,0.8056,0.9167,0.9306,0.8623
+atant_stress_round_4,Relationships,gemma,tag_graph_basic,72,0.8472,0.9028,0.9028,0.8750
+atant_stress_round_4,Relationships,gemma,tag_graph_stopwords,72,0.8472,0.8750,0.8750,0.8588
+atant_stress_round_4,Relationships,gemma,tag_graph_tfidf,72,0.8333,0.9028,0.9028,0.8681
+atant_stress_round_4,Relationships,gpt-oss,adaptive_graph,72,0.7778,0.9167,0.9306,0.8477
+atant_stress_round_4,Relationships,gpt-oss,tag_graph_basic,72,0.8472,0.9306,0.9306,0.8889
+atant_stress_round_4,Relationships,gpt-oss,tag_graph_stopwords,72,0.8472,0.9028,0.9028,0.8727
+atant_stress_round_4,Relationships,gpt-oss,tag_graph_tfidf,72,0.8333,0.9306,0.9306,0.8819
+atant_stress_round_4,Relationships,qwen3-small,adaptive_graph,72,0.7639,0.9167,0.9306,0.8368
+atant_stress_round_4,Relationships,qwen3-small,tag_graph_basic,72,0.7917,0.9028,0.9028,0.8449
+atant_stress_round_4,Relationships,qwen3-small,tag_graph_stopwords,72,0.7917,0.8750,0.8750,0.8287
+atant_stress_round_4,Relationships,qwen3-small,tag_graph_tfidf,72,0.8056,0.9028,0.9028,0.8542
+atant_stress_round_5,Career,gemma,adaptive_graph,64,0.8125,0.9531,0.9688,0.8807
+atant_stress_round_5,Career,gemma,tag_graph_basic,64,0.7969,0.9531,0.9531,0.8698
+atant_stress_round_5,Career,gemma,tag_graph_stopwords,64,0.8125,0.9219,0.9219,0.8620
+atant_stress_round_5,Career,gemma,tag_graph_tfidf,64,0.8125,0.9531,0.9531,0.8776
+atant_stress_round_5,Career,gpt-oss,adaptive_graph,64,0.8125,0.9219,0.9688,0.8729
+atant_stress_round_5,Career,gpt-oss,tag_graph_basic,64,0.7812,0.8906,0.9062,0.8313
+atant_stress_round_5,Career,gpt-oss,tag_graph_stopwords,64,0.7969,0.8906,0.8906,0.8359
+atant_stress_round_5,Career,gpt-oss,tag_graph_tfidf,64,0.7969,0.8906,0.9062,0.8391
+atant_stress_round_5,Career,qwen3-small,adaptive_graph,64,0.7969,0.9219,0.9688,0.8677
+atant_stress_round_5,Career,qwen3-small,tag_graph_basic,64,0.7656,0.9219,0.9219,0.8359
+atant_stress_round_5,Career,qwen3-small,tag_graph_stopwords,64,0.7812,0.9062,0.9062,0.8385
+atant_stress_round_5,Career,qwen3-small,tag_graph_tfidf,64,0.7812,0.9219,0.9219,0.8438
+atant_stress_round_5,Daily Life,gemma,adaptive_graph,72,0.8194,0.9722,1.0000,0.9028
+atant_stress_round_5,Daily Life,gemma,tag_graph_basic,72,0.8056,0.9444,0.9444,0.8750
+atant_stress_round_5,Daily Life,gemma,tag_graph_stopwords,72,0.8611,0.9306,0.9306,0.8958
+atant_stress_round_5,Daily Life,gemma,tag_graph_tfidf,72,0.8333,0.9444,0.9444,0.8889
+atant_stress_round_5,Daily Life,gpt-oss,adaptive_graph,72,0.8333,0.9722,1.0000,0.9074
+atant_stress_round_5,Daily Life,gpt-oss,tag_graph_basic,72,0.8056,0.9444,0.9444,0.8681
+atant_stress_round_5,Daily Life,gpt-oss,tag_graph_stopwords,72,0.8611,0.9306,0.9306,0.8935
+atant_stress_round_5,Daily Life,gpt-oss,tag_graph_tfidf,72,0.8333,0.9444,0.9444,0.8866
+atant_stress_round_5,Daily Life,qwen3-small,adaptive_graph,72,0.7778,0.9861,1.0000,0.8831
+atant_stress_round_5,Daily Life,qwen3-small,tag_graph_basic,72,0.8194,0.9583,0.9583,0.8843
+atant_stress_round_5,Daily Life,qwen3-small,tag_graph_stopwords,72,0.8611,0.9444,0.9444,0.8981
+atant_stress_round_5,Daily Life,qwen3-small,tag_graph_tfidf,72,0.8750,0.9583,0.9583,0.9120
+atant_stress_round_5,Health,gemma,adaptive_graph,64,0.7344,0.9062,0.9844,0.8305
+atant_stress_round_5,Health,gemma,tag_graph_basic,64,0.7188,0.8594,0.8594,0.7865
+atant_stress_round_5,Health,gemma,tag_graph_stopwords,64,0.7188,0.8594,0.8594,0.7865
+atant_stress_round_5,Health,gemma,tag_graph_tfidf,64,0.7656,0.8594,0.8594,0.8125
+atant_stress_round_5,Health,gpt-oss,adaptive_graph,64,0.7031,0.9062,0.9844,0.8148
+atant_stress_round_5,Health,gpt-oss,tag_graph_basic,64,0.6719,0.8594,0.8594,0.7630
+atant_stress_round_5,Health,gpt-oss,tag_graph_stopwords,64,0.7031,0.8438,0.8438,0.7708
+atant_stress_round_5,Health,gpt-oss,tag_graph_tfidf,64,0.7188,0.8594,0.8594,0.7865
+atant_stress_round_5,Health,qwen3-small,adaptive_graph,64,0.6875,0.9219,0.9844,0.8083
+atant_stress_round_5,Health,qwen3-small,tag_graph_basic,64,0.7500,0.8750,0.8750,0.8073
+atant_stress_round_5,Health,qwen3-small,tag_graph_stopwords,64,0.7656,0.8750,0.8750,0.8151
+atant_stress_round_5,Health,qwen3-small,tag_graph_tfidf,64,0.7500,0.8750,0.8750,0.8073
+atant_stress_round_5,Learning,gemma,adaptive_graph,64,0.6875,0.8594,0.9531,0.7911
+atant_stress_round_5,Learning,gemma,tag_graph_basic,64,0.7188,0.9062,0.9219,0.8078
+atant_stress_round_5,Learning,gemma,tag_graph_stopwords,64,0.7969,0.9062,0.9062,0.8464
+atant_stress_round_5,Learning,gemma,tag_graph_tfidf,64,0.7188,0.9062,0.9219,0.8078
+atant_stress_round_5,Learning,gpt-oss,adaptive_graph,64,0.7500,0.9062,0.9531,0.8305
+atant_stress_round_5,Learning,gpt-oss,tag_graph_basic,64,0.7656,0.9219,0.9219,0.8438
+atant_stress_round_5,Learning,gpt-oss,tag_graph_stopwords,64,0.7969,0.9219,0.9219,0.8594
+atant_stress_round_5,Learning,gpt-oss,tag_graph_tfidf,64,0.7812,0.9219,0.9219,0.8516
+atant_stress_round_5,Learning,qwen3-small,adaptive_graph,64,0.7188,0.8438,0.9531,0.8021
+atant_stress_round_5,Learning,qwen3-small,tag_graph_basic,64,0.7656,0.8750,0.9062,0.8255
+atant_stress_round_5,Learning,qwen3-small,tag_graph_stopwords,64,0.7500,0.8906,0.9062,0.8190
+atant_stress_round_5,Learning,qwen3-small,tag_graph_tfidf,64,0.7656,0.8750,0.9062,0.8255
+atant_stress_round_5,Life Events,gemma,adaptive_graph,62,0.8548,0.9516,1.0000,0.9118
+atant_stress_round_5,Life Events,gemma,tag_graph_basic,62,0.8226,0.9194,0.9194,0.8683
+atant_stress_round_5,Life Events,gemma,tag_graph_stopwords,62,0.8065,0.9032,0.9032,0.8495
+atant_stress_round_5,Life Events,gemma,tag_graph_tfidf,62,0.8226,0.9194,0.9194,0.8683
+atant_stress_round_5,Life Events,gpt-oss,adaptive_graph,62,0.7742,0.9516,1.0000,0.8715
+atant_stress_round_5,Life Events,gpt-oss,tag_graph_basic,62,0.7419,0.9194,0.9194,0.8280
+atant_stress_round_5,Life Events,gpt-oss,tag_graph_stopwords,62,0.7581,0.9194,0.9194,0.8333
+atant_stress_round_5,Life Events,gpt-oss,tag_graph_tfidf,62,0.7581,0.9194,0.9194,0.8360
+atant_stress_round_5,Life Events,qwen3-small,adaptive_graph,62,0.8065,0.9355,1.0000,0.8863
+atant_stress_round_5,Life Events,qwen3-small,tag_graph_basic,62,0.8387,0.9355,0.9355,0.8790
+atant_stress_round_5,Life Events,qwen3-small,tag_graph_stopwords,62,0.7742,0.9032,0.9032,0.8333
+atant_stress_round_5,Life Events,qwen3-small,tag_graph_tfidf,62,0.8226,0.9355,0.9355,0.8737
+atant_stress_round_5,Relationships,gemma,adaptive_graph,72,0.8611,0.9722,1.0000,0.9106
+atant_stress_round_5,Relationships,gemma,tag_graph_basic,72,0.8750,0.9583,0.9583,0.9144
+atant_stress_round_5,Relationships,gemma,tag_graph_stopwords,72,0.8750,0.9306,0.9306,0.9005
+atant_stress_round_5,Relationships,gemma,tag_graph_tfidf,72,0.8889,0.9583,0.9583,0.9213
+atant_stress_round_5,Relationships,gpt-oss,adaptive_graph,72,0.8750,0.9861,1.0000,0.9218
+atant_stress_round_5,Relationships,gpt-oss,tag_graph_basic,72,0.8750,0.9722,0.9722,0.9213
+atant_stress_round_5,Relationships,gpt-oss,tag_graph_stopwords,72,0.8750,0.9583,0.9583,0.9144
+atant_stress_round_5,Relationships,gpt-oss,tag_graph_tfidf,72,0.8889,0.9722,0.9722,0.9282
+atant_stress_round_5,Relationships,qwen3-small,adaptive_graph,72,0.8750,0.9861,1.0000,0.9241
+atant_stress_round_5,Relationships,qwen3-small,tag_graph_basic,72,0.8889,0.9722,0.9722,0.9282
+atant_stress_round_5,Relationships,qwen3-small,tag_graph_stopwords,72,0.8889,0.9583,0.9583,0.9213
+atant_stress_round_5,Relationships,qwen3-small,tag_graph_tfidf,72,0.9028,0.9722,0.9722,0.9352
+longmem_oracle,knowledge-update,gemma,adaptive_graph,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gemma,tag_graph_basic,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gemma,tag_graph_stopwords,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gemma,tag_graph_tfidf,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gpt-oss,adaptive_graph,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gpt-oss,tag_graph_basic,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gpt-oss,tag_graph_stopwords,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,gpt-oss,tag_graph_tfidf,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,qwen3-small,adaptive_graph,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,qwen3-small,tag_graph_basic,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,qwen3-small,tag_graph_stopwords,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,knowledge-update,qwen3-small,tag_graph_tfidf,78,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gemma,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gemma,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gemma,tag_graph_stopwords,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gemma,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gpt-oss,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gpt-oss,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gpt-oss,tag_graph_stopwords,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,gpt-oss,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,qwen3-small,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,qwen3-small,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,qwen3-small,tag_graph_stopwords,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,multi-session,qwen3-small,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gemma,adaptive_graph,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gemma,tag_graph_basic,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gemma,tag_graph_stopwords,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gemma,tag_graph_tfidf,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gpt-oss,adaptive_graph,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gpt-oss,tag_graph_basic,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gpt-oss,tag_graph_stopwords,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,gpt-oss,tag_graph_tfidf,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,qwen3-small,adaptive_graph,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,qwen3-small,tag_graph_basic,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,qwen3-small,tag_graph_stopwords,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-assistant,qwen3-small,tag_graph_tfidf,56,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gemma,adaptive_graph,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gemma,tag_graph_basic,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gemma,tag_graph_stopwords,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gemma,tag_graph_tfidf,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gpt-oss,adaptive_graph,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gpt-oss,tag_graph_basic,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gpt-oss,tag_graph_stopwords,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,gpt-oss,tag_graph_tfidf,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,qwen3-small,adaptive_graph,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,qwen3-small,tag_graph_basic,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,qwen3-small,tag_graph_stopwords,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-preference,qwen3-small,tag_graph_tfidf,30,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gemma,adaptive_graph,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gemma,tag_graph_basic,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gemma,tag_graph_stopwords,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gemma,tag_graph_tfidf,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gpt-oss,adaptive_graph,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gpt-oss,tag_graph_basic,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gpt-oss,tag_graph_stopwords,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,gpt-oss,tag_graph_tfidf,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,qwen3-small,adaptive_graph,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,qwen3-small,tag_graph_basic,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,qwen3-small,tag_graph_stopwords,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,single-session-user,qwen3-small,tag_graph_tfidf,70,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gemma,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gemma,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gemma,tag_graph_stopwords,133,0.9850,0.9850,0.9850,0.9850
+longmem_oracle,temporal-reasoning,gemma,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gpt-oss,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gpt-oss,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,gpt-oss,tag_graph_stopwords,133,0.9925,0.9925,0.9925,0.9925
+longmem_oracle,temporal-reasoning,gpt-oss,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,qwen3-small,adaptive_graph,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,qwen3-small,tag_graph_basic,133,1.0000,1.0000,1.0000,1.0000
+longmem_oracle,temporal-reasoning,qwen3-small,tag_graph_stopwords,133,0.9850,0.9850,0.9850,0.9850
+longmem_oracle,temporal-reasoning,qwen3-small,tag_graph_tfidf,133,1.0000,1.0000,1.0000,1.0000
+longmem_s_cleaned,knowledge-update,gemma,adaptive_graph,78,0.9103,0.9744,0.9872,0.9434
+longmem_s_cleaned,knowledge-update,gemma,tag_graph_basic,78,0.5128,0.7949,0.8077,0.6357
+longmem_s_cleaned,knowledge-update,gemma,tag_graph_stopwords,78,0.7564,0.9615,0.9615,0.8483
+longmem_s_cleaned,knowledge-update,gemma,tag_graph_tfidf,78,0.7564,0.9615,0.9615,0.8504
+longmem_s_cleaned,knowledge-update,gpt-oss,adaptive_graph,78,0.9231,0.9359,0.9487,0.9327
+longmem_s_cleaned,knowledge-update,gpt-oss,tag_graph_basic,78,0.2436,0.5128,0.5769,0.3771
+longmem_s_cleaned,knowledge-update,gpt-oss,tag_graph_stopwords,78,0.3590,0.6154,0.6923,0.4853
+longmem_s_cleaned,knowledge-update,gpt-oss,tag_graph_tfidf,78,0.4103,0.6667,0.7308,0.5389
+longmem_s_cleaned,knowledge-update,qwen3-small,adaptive_graph,78,0.6538,0.6923,0.7051,0.6741
+longmem_s_cleaned,knowledge-update,qwen3-small,tag_graph_basic,78,0.2051,0.4359,0.4744,0.3237
+longmem_s_cleaned,knowledge-update,qwen3-small,tag_graph_stopwords,78,0.3333,0.5256,0.5641,0.4370
+longmem_s_cleaned,knowledge-update,qwen3-small,tag_graph_tfidf,78,0.3718,0.5256,0.5641,0.4562
+longmem_s_cleaned,multi-session,gemma,adaptive_graph,133,0.8045,0.8797,0.9023,0.8436
+longmem_s_cleaned,multi-session,gemma,tag_graph_basic,133,0.3910,0.5940,0.6617,0.4940
+longmem_s_cleaned,multi-session,gemma,tag_graph_stopwords,133,0.6316,0.8045,0.8421,0.7208
+longmem_s_cleaned,multi-session,gemma,tag_graph_tfidf,133,0.6617,0.8195,0.8496,0.7395
+longmem_s_cleaned,multi-session,gpt-oss,adaptive_graph,133,0.8421,0.9098,0.9323,0.8771
+longmem_s_cleaned,multi-session,gpt-oss,tag_graph_basic,133,0.1729,0.4662,0.5564,0.3168
+longmem_s_cleaned,multi-session,gpt-oss,tag_graph_stopwords,133,0.2782,0.5639,0.6842,0.4303
+longmem_s_cleaned,multi-session,gpt-oss,tag_graph_tfidf,133,0.3459,0.5789,0.6992,0.4758
+longmem_s_cleaned,multi-session,qwen3-small,adaptive_graph,133,0.8045,0.9098,0.9398,0.8593
+longmem_s_cleaned,multi-session,qwen3-small,tag_graph_basic,133,0.2105,0.4060,0.4436,0.2989
+longmem_s_cleaned,multi-session,qwen3-small,tag_graph_stopwords,133,0.3308,0.5940,0.6842,0.4608
+longmem_s_cleaned,multi-session,qwen3-small,tag_graph_tfidf,133,0.3459,0.6316,0.7143,0.4832
+longmem_s_cleaned,single-session-assistant,gemma,adaptive_graph,56,1.0000,1.0000,1.0000,1.0000
+longmem_s_cleaned,single-session-assistant,gemma,tag_graph_basic,56,0.3214,0.4821,0.5000,0.4003
+longmem_s_cleaned,single-session-assistant,gemma,tag_graph_stopwords,56,0.5714,0.8393,0.8929,0.7060
+longmem_s_cleaned,single-session-assistant,gemma,tag_graph_tfidf,56,0.5893,0.8571,0.8929,0.7193
+longmem_s_cleaned,single-session-assistant,gpt-oss,adaptive_graph,56,0.6786,0.6786,0.6786,0.6786
+longmem_s_cleaned,single-session-assistant,gpt-oss,tag_graph_basic,56,0.1250,0.2679,0.3393,0.1976
+longmem_s_cleaned,single-session-assistant,gpt-oss,tag_graph_stopwords,56,0.3036,0.4821,0.5000,0.3905
+longmem_s_cleaned,single-session-assistant,gpt-oss,tag_graph_tfidf,56,0.2857,0.4821,0.4821,0.3810
+longmem_s_cleaned,single-session-assistant,qwen3-small,adaptive_graph,56,0.9643,0.9821,0.9821,0.9732
+longmem_s_cleaned,single-session-assistant,qwen3-small,tag_graph_basic,56,0.0357,0.1786,0.2143,0.1062
+longmem_s_cleaned,single-session-assistant,qwen3-small,tag_graph_stopwords,56,0.2143,0.4464,0.5357,0.3458
+longmem_s_cleaned,single-session-assistant,qwen3-small,tag_graph_tfidf,56,0.2143,0.4643,0.5893,0.3577
+longmem_s_cleaned,single-session-preference,gemma,adaptive_graph,30,0.4000,0.5667,0.6000,0.4806
+longmem_s_cleaned,single-session-preference,gemma,tag_graph_basic,30,0.3000,0.5000,0.5333,0.3972
+longmem_s_cleaned,single-session-preference,gemma,tag_graph_stopwords,30,0.3667,0.5333,0.6000,0.4539
+longmem_s_cleaned,single-session-preference,gemma,tag_graph_tfidf,30,0.4667,0.6667,0.6667,0.5556
+longmem_s_cleaned,single-session-preference,gpt-oss,adaptive_graph,30,0.3667,0.6000,0.6667,0.4778
+longmem_s_cleaned,single-session-preference,gpt-oss,tag_graph_basic,30,0.1667,0.3333,0.3667,0.2417
+longmem_s_cleaned,single-session-preference,gpt-oss,tag_graph_stopwords,30,0.2667,0.3667,0.4333,0.3278
+longmem_s_cleaned,single-session-preference,gpt-oss,tag_graph_tfidf,30,0.2333,0.4000,0.4667,0.3167
+longmem_s_cleaned,single-session-preference,qwen3-small,adaptive_graph,30,0.3667,0.5333,0.5667,0.4472
+longmem_s_cleaned,single-session-preference,qwen3-small,tag_graph_basic,30,0.0667,0.2000,0.2333,0.1361
+longmem_s_cleaned,single-session-preference,qwen3-small,tag_graph_stopwords,30,0.1000,0.2667,0.3333,0.1817
+longmem_s_cleaned,single-session-preference,qwen3-small,tag_graph_tfidf,30,0.1333,0.3667,0.4333,0.2522
+longmem_s_cleaned,single-session-user,gemma,adaptive_graph,70,0.8714,0.9857,0.9857,0.9238
+longmem_s_cleaned,single-session-user,gemma,tag_graph_basic,70,0.4714,0.6857,0.7286,0.5821
+longmem_s_cleaned,single-session-user,gemma,tag_graph_stopwords,70,0.6571,0.9000,0.9143,0.7702
+longmem_s_cleaned,single-session-user,gemma,tag_graph_tfidf,70,0.6143,0.9286,0.9429,0.7607
+longmem_s_cleaned,single-session-user,gpt-oss,adaptive_graph,70,0.8857,0.9857,0.9857,0.9286
+longmem_s_cleaned,single-session-user,gpt-oss,tag_graph_basic,70,0.2429,0.4571,0.5571,0.3552
+longmem_s_cleaned,single-session-user,gpt-oss,tag_graph_stopwords,70,0.3000,0.5571,0.6571,0.4379
+longmem_s_cleaned,single-session-user,gpt-oss,tag_graph_tfidf,70,0.3429,0.5857,0.6714,0.4717
+longmem_s_cleaned,single-session-user,qwen3-small,adaptive_graph,70,0.8714,0.9714,0.9714,0.9167
+longmem_s_cleaned,single-session-user,qwen3-small,tag_graph_basic,70,0.2000,0.3714,0.4714,0.3052
+longmem_s_cleaned,single-session-user,qwen3-small,tag_graph_stopwords,70,0.3143,0.6000,0.6714,0.4498
+longmem_s_cleaned,single-session-user,qwen3-small,tag_graph_tfidf,70,0.2714,0.5857,0.6714,0.4302
+longmem_s_cleaned,temporal-reasoning,gemma,adaptive_graph,133,0.7068,0.8120,0.8271,0.7594
+longmem_s_cleaned,temporal-reasoning,gemma,tag_graph_basic,133,0.2932,0.5714,0.6165,0.4311
+longmem_s_cleaned,temporal-reasoning,gemma,tag_graph_stopwords,133,0.5188,0.7594,0.7820,0.6310
+longmem_s_cleaned,temporal-reasoning,gemma,tag_graph_tfidf,133,0.5263,0.7519,0.7669,0.6328
+longmem_s_cleaned,temporal-reasoning,gpt-oss,adaptive_graph,133,0.5113,0.6391,0.6617,0.5808
+longmem_s_cleaned,temporal-reasoning,gpt-oss,tag_graph_basic,133,0.1654,0.3383,0.3985,0.2499
+longmem_s_cleaned,temporal-reasoning,gpt-oss,tag_graph_stopwords,133,0.2331,0.4286,0.5188,0.3336
+longmem_s_cleaned,temporal-reasoning,gpt-oss,tag_graph_tfidf,133,0.2331,0.4361,0.5263,0.3373
+longmem_s_cleaned,temporal-reasoning,qwen3-small,adaptive_graph,133,0.7594,0.8947,0.9098,0.8242
+longmem_s_cleaned,temporal-reasoning,qwen3-small,tag_graph_basic,133,0.1504,0.3609,0.4586,0.2622
+longmem_s_cleaned,temporal-reasoning,qwen3-small,tag_graph_stopwords,133,0.3158,0.5564,0.6015,0.4336
+longmem_s_cleaned,temporal-reasoning,qwen3-small,tag_graph_tfidf,133,0.3383,0.5489,0.6316,0.4523

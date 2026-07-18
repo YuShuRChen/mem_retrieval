@@ -6,5 +6,5 @@ api = HfApi()
 api.upload_large_folder(
     repo_id="yctree/mem_retrieval",
     repo_type="dataset",
-    folder_path="data/"
+    folder_path="references/data/"
 )

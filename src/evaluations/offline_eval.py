@@ -84,6 +84,8 @@ def main():
     parser.add_argument("--model", default=None, help="LLM model name for QA")
     parser.add_argument("--api-key", default=None, help="API key for the LLM")
     parser.add_argument("--url", default=None, help="Base URL for local/custom OpenAI endpoint")
+    parser.add_argument("--method", default="tag_graph", choices=["tag_graph", "adaptive_graph"],
+                        help="Graph retrieval method to evaluate")
     
     args = parser.parse_args()
     
@@ -94,7 +96,7 @@ def main():
     if args.output == "src/evaluations/results/offline_eval.csv":
         model_name = preextracted_root.name
         if model_name:
-            output_path = output_path.parent / f"offline_eval_{model_name}.csv"
+            output_path = output_path.parent / f"offline_eval_{args.method}_{model_name}.csv"
     
     if not dataset_path.exists():
         print(f"Dataset path not found: {dataset_path}")
@@ -145,8 +147,12 @@ def main():
         retrieved_files = []
         
         try:
-            # 1. Initialize TagGraph for the case (read-only, no LLM required for setup)
-            tg = TagGraph(storage_dir=case_dir, llm=None)
+            # 1. Initialize the selected graph method for the case (read-only, no LLM required for setup)
+            if args.method == "adaptive_graph":
+                from src.methods.adaptive_graph.graph import AdaptiveGraph
+                tg = AdaptiveGraph(storage_dir=case_dir, llm=None)
+            else:
+                tg = TagGraph(storage_dir=case_dir, llm=None)
             
             # 2. Build note -> session_id map
             note_to_session = map_notes_to_sessions(case, case_dir)
