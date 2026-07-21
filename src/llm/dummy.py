@@ -9,7 +9,7 @@ from .base import LLMClient, LLMResponse
 
 class DummyLLMClient(LLMClient):
     def generate(self, prompt: Union[str, List[Dict[str, str]]], **kwargs) -> LLMResponse:
-        full_prompt = str(prompt)
+        full_prompt = str(prompt).replace("\r\n", "\n")
         normalized_prompt = re.sub(r"\s+", " ", full_prompt.upper())
 
         if "COMMUNICATED IN THE CURRENT USER TURN" in normalized_prompt:
@@ -17,8 +17,10 @@ class DummyLLMClient(LLMClient):
             if len(parts) < 2:
                 parts = full_prompt.split("Current user turn:")
             user_text = parts[-1].strip() if len(parts) > 1 else ""
-            words = re.findall(r'[a-zA-Z]+', user_text)
-            evidence = words[0] if words else (user_text.strip()[:5] if user_text else "default")
+            if "Current assistant turn:" in user_text:
+                user_text = user_text.split("Current assistant turn:")[0].strip()
+            words = re.findall(r'\w+', user_text)
+            evidence = words[0] if words else "default"
             text = json.dumps({
                 "concepts": [
                     {
@@ -33,8 +35,8 @@ class DummyLLMClient(LLMClient):
             if len(parts) < 2:
                 parts = full_prompt.split("Current assistant turn:")
             assist_text = parts[-1].strip() if len(parts) > 1 else ""
-            words = re.findall(r'[a-zA-Z]+', assist_text)
-            evidence = words[0] if words else (assist_text.strip()[:5] if assist_text else "default")
+            words = re.findall(r'\w+', assist_text)
+            evidence = words[0] if words else "default"
             text = json.dumps({
                 "concepts": [
                     {

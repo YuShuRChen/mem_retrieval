@@ -467,7 +467,7 @@ Output:
 {{
   "type": "claim",
   "content": "solution successfully transports all items",
-  "evidence": "successfully transport all three items"
+  "evidence": "successfully transports all three items"
 }}
 
 Assistant statement:
@@ -765,7 +765,7 @@ Every tag must follow these rules:
 
 2. Use underscores instead of spaces.
 
-3. Use only letters, numbers, underscores, hyphens, and slash separators.
+3. Use only letters, numbers, underscores, hyphens, periods, and slash separators.
 
 4. Use between 2 and 4 slash-separated components.
 
@@ -1545,7 +1545,7 @@ Every returned tag must:
 1. be lowercase;
 2. use underscores instead of spaces;
 3. contain between 2 and 4 slash-separated components;
-4. use only letters, numbers, underscores, hyphens, and slashes;
+4. use only letters, numbers, underscores, hyphens, periods, and slashes;
 5. not begin or end with a slash;
 6. not contain repeated slashes;
 7. not begin with `#`;

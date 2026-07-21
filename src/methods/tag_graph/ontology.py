@@ -12,7 +12,7 @@ def parse_ontology(text: str) -> nx.DiGraph:
     graph = nx.DiGraph()
     stack = []
 
-    regex = re.compile(r'^([ \t]*)-\s*(?:(@alias)\s+)?([\w-]+)')
+    regex = re.compile(r'^([ \t]*)-\s*(?:(@alias)\s+)?([\w.-]+)')
 
     for line in text.splitlines():
         match = regex.match(line)

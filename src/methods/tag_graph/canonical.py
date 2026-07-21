@@ -6,7 +6,7 @@ from .models import FiveWs, NA
 CATEGORIES = ("who", "what", "when", "where", "why")
 EMPTY_TAGS = {"na", "n/a", "none", "null", "nan", ""}
 
-TAG_PATTERN = re.compile(r"#(?:([\w-]+):)?(#?[\w/-]+)")
+TAG_PATTERN = re.compile(r"#(?:([\w-]+):)?(#?[\w/.-]+)")
 
 
 def parse_tag(text: str) -> Tuple[str, str]:
@@ -34,8 +34,8 @@ def normalize_tag(tag: str) -> str:
     cleaned = []
     for s in segments:
         s = s.strip().replace(" ", "_")
-        s = re.sub(r"[^\w-]", "", s)
-        s = s.strip("_-")
+        s = re.sub(r"[^\w.-]", "", s)
+        s = s.strip("_.-")
         if s:
             cleaned.append(s)
     if not cleaned:
