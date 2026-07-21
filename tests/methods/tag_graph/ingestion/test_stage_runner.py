@@ -1,0 +1,484 @@
+import unittest
+import json
+from pathlib import Path
+from typing import Optional
+from unittest.mock import patch
+
+from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
+from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker, FatalRunError
+from src.methods.tag_graph.ingestion.errors import IngestionResponseError
+from src.llm.errors import LLMAuthenticationError, LLMResponseParseError, LLMRateLimitError
+from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
+from src.llm.base import LLMResponse
+
+class FakeCache:
+    def __init__(self):
+        self.store = {}
+        self.deleted = set()
+        self.updated = {}
+
+    def path_for(self, prompt: str) -> Path:
+        return Path(f"/fake/dir/{prompt}.json")
+
+    def get(self, prompt: str):
+        return self.store.get(prompt)
+
+    def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
+        from src.evaluations.ingestion_cache import CachedLLMResponse
+        resp = CachedLLMResponse(
+            text=text,
+            date=date,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens
+        )
+        self.store[prompt] = resp
+        return self.path_for(prompt)
+
+    def update_text(self, prompt: str, text: str):
+        if prompt in self.store:
+            self.store[prompt].text = text
+            self.updated[prompt] = text
+
+    def delete(self, prompt: str):
+        self.store.pop(prompt, None)
+        self.deleted.add(prompt)
+
+
+class FakeArtifactWriter:
+    def __init__(self, fail_write=False):
+        self.failures = []
+        self.fail_write = fail_write
+
+    def save_failed_response(self, *, cache_path: Path, attempt: int, text: str):
+        if self.fail_write:
+            raise IOError("Disk Full")
+        self.failures.append((cache_path, attempt, text))
+        return cache_path.with_name(f"{cache_path.name}.failed-{attempt}-123.txt")
+
+
+class TestStageRunner(unittest.TestCase):
+    def setUp(self):
+        self.cache = FakeCache()
+        self.artifact_writer = FakeArtifactWriter()
+        self.tracker = StructuralFailureTracker(failure_limit=3)
+        self.logs = []
+        self.log_fn = lambda msg: self.logs.append(msg)
+
+    def test_live_first_attempt_success(self):
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3,
+            validation_attempts=3
+        )
+        
+        called_validation_soft = []
+        def val(data, soft=False):
+            called_validation_soft.append(soft)
+
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=val
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(result.parsed, {"concepts": []})
+        self.assertFalse(result.cached)
+        self.assertEqual(client.call_count, 1)
+        self.assertEqual(called_validation_soft, [False])
+        self.assertEqual(self.tracker.count("concepts"), 0)
+        self.assertIn("test", self.cache.store)
+
+    def test_valid_cache_hit(self):
+        self.cache.put("test", text='{"concepts": []}', date="d", prompt_tokens=1, completion_tokens=2)
+        client = ScriptedLLMClient([])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        called_validation_soft = []
+        def val(data, soft=False):
+            called_validation_soft.append(soft)
+
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=val
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertTrue(result.cached)
+        self.assertEqual(client.call_count, 0)
+        self.assertEqual(called_validation_soft, [True])
+
+    def test_invalid_cache_json_triggers_regeneration(self):
+        # Cache text is invalid json
+        from src.evaluations.ingestion_cache import CachedLLMResponse
+        self.cache.store["test"] = CachedLLMResponse("invalid json", "d", 1, 2)
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertFalse(result.cached)
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertIn("test", self.cache.deleted)
+        self.assertEqual(client.call_count, 1)
+
+    def test_cached_response_missing_expected_key(self):
+        self.cache.put("test", text='{"metadata": 1}', date="d", prompt_tokens=1, completion_tokens=2)
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertFalse(result.cached)
+        self.assertIn("test", self.cache.deleted)
+
+    @patch("time.sleep", return_value=None)
+    def test_cached_response_failing_semantic_validation(self, mock_sleep):
+        self.cache.put("test", text='{"concepts": []}', date="d", prompt_tokens=1, completion_tokens=2)
+        client = ScriptedLLMClient(['{"concepts": []}'] * 4)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            validation_attempts=3
+        )
+        
+        def val(data, soft=False):
+            raise ValueError("Semantic error")
+
+        with self.assertRaises(ValueError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=val
+            )
+        
+        self.assertFalse(self.cache.get("test"))
+
+    @patch("time.sleep", return_value=None)
+    def test_structural_failure_then_success(self, mock_sleep):
+        client = ScriptedLLMClient([
+            '{"wrong_key": []}',
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(client.call_count, 2)
+        # Verify scaling parameters updated
+        last_call_kwargs = client.calls[-1]["kwargs"]
+        self.assertEqual(last_call_kwargs.get("temperature"), 0.3)
+        self.assertEqual(last_call_kwargs.get("max_tokens"), 8192)
+        # Verify artifact recorded
+        self.assertEqual(len(self.artifact_writer.failures), 1)
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    @patch("time.sleep", return_value=None)
+    def test_three_exhausted_structural_attempts(self, mock_sleep):
+        client = ScriptedLLMClient(['{"wrong_key": []}'] * 4)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            validation_attempts=3
+        )
+        
+        with self.assertRaises(IngestionResponseError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None
+            )
+            
+        self.assertEqual(client.call_count, 3)
+        self.assertEqual(len(self.artifact_writer.failures), 3)
+        self.assertEqual(self.tracker.count("concepts"), 1)
+
+    @patch("time.sleep", return_value=None)
+    def test_structural_threshold_trip(self, mock_sleep):
+        tracker = StructuralFailureTracker(failure_limit=1)
+        client = ScriptedLLMClient(['{"wrong_key": []}'] * 3)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=tracker,
+            log_fn=self.log_fn,
+            validation_attempts=1
+        )
+        
+        with self.assertRaises(FatalRunError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None
+            )
+            
+        self.assertTrue(tracker.is_fatal)
+        self.assertEqual(tracker.count("concepts"), 1)
+
+    @patch("time.sleep", return_value=None)
+    def test_semantic_validation_failure_then_success(self, mock_sleep):
+        client = ScriptedLLMClient([
+            '{"concepts": []}',
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        called_validation_soft = []
+        def val(data, soft=False):
+            called_validation_soft.append(soft)
+            if len(called_validation_soft) == 1:
+                raise ValueError("Semantic error")
+
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=val
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(client.call_count, 2)
+        self.assertEqual(called_validation_soft, [False, False])
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    @patch("time.sleep", return_value=None)
+    def test_exhausted_semantic_failures(self, mock_sleep):
+        client = ScriptedLLMClient(['{"concepts": []}'] * 4)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            validation_attempts=3
+        )
+        
+        def val(data, soft=False):
+            raise ValueError("Semantic error")
+
+        with self.assertRaises(ValueError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=val
+            )
+            
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    @patch("time.sleep", return_value=None)
+    def test_provider_transient_failure_then_success(self, mock_sleep):
+        client = ScriptedLLMClient([
+            LLMRateLimitError("Rate limit"),
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3
+        )
+        
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    def test_provider_retry_exhaustion(self):
+        client = ScriptedLLMClient([LLMRateLimitError("Rate limit")] * 8)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3
+        )
+        
+        with self.assertRaises(LLMRateLimitError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None
+            )
+            
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    def test_authentication_error(self):
+        client = ScriptedLLMClient([LLMAuthenticationError("Invalid API key")])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        with self.assertRaises(FatalRunError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None
+            )
+            
+        self.assertTrue(self.tracker.is_fatal)
+
+    def test_fatal_tracker_already_set(self):
+        self.tracker.fatal_event.set()
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        with self.assertRaises(FatalRunError):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None
+            )
+
+    @patch("time.sleep", return_value=None)
+    def test_artifact_write_failure(self, mock_sleep):
+        self.artifact_writer.fail_write = True
+        client = ScriptedLLMClient([
+            '{"wrong_key": []}',
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertTrue(any("[WARNING] Failed to write raw failure response" in l for l in self.logs))
+
+    def test_logger_context_prefix(self):
+        client2 = ScriptedLLMClient([
+            LLMRateLimitError("Transient rate limit"),
+            '{"concepts": []}'
+        ])
+        runner2 = IngestionStageRunner(
+            llm=client2,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        runner2.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None,
+            context_log="worker-1"
+        )
+        
+        self.assertTrue(any("[worker-1] [LLM ATTEMPT FAILED]" in l for l in self.logs))
+
+    def test_stage_isolation(self):
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn
+        )
+        
+        self.tracker.record_structural_failure("mappings")
+        runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None
+        )
+        
+        self.assertEqual(self.tracker.count("mappings"), 1)
+        self.assertEqual(self.tracker.count("concepts"), 0)

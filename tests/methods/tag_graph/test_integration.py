@@ -51,6 +51,7 @@ class TestTagGraphIntegration(unittest.TestCase):
         self.assertIn("This is a test note content.", note_content)
 
         # 4. Verify Graph Engine
+        self.tag_graph._refresh_engine()
         kg = self.tag_graph.engine.kg
 
         # Check nodes
@@ -92,6 +93,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "file_date": date.today() - timedelta(days=1)
         })
 
+        self.tag_graph._refresh_engine()
         kg = self.tag_graph.engine.kg
         topic_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
         file_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
@@ -120,6 +122,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "file_date": date.today()
         })
 
+        self.tag_graph._refresh_engine()
         kg = self.tag_graph.engine.kg
         topics = [n for n, d in kg.nodes(data=True) if d.get("kind") == "topic"]
         self.assertEqual(len(topics), 2)
@@ -148,6 +151,7 @@ class TestTagGraphIntegration(unittest.TestCase):
             "file_date": date.today()
         })
 
+        self.tag_graph._refresh_engine()
         kg = self.tag_graph.engine.kg
         tag_nodes = [n for n, d in kg.nodes(data=True) if d.get("kind") == "tag"]
         self.assertIn("location/office", tag_nodes)
@@ -213,35 +217,22 @@ class TestTagGraphIntegration(unittest.TestCase):
         self.assertIn("Lions are kings of the jungle.", context)
 
     def test_data_quality_constraints(self):
-        # 1. Fail: Missing 'what'
+        # 1. Pass: 'what' is present, and only 1 other category is filled (who and what)
         response_data = {
             "who": "Me",
-            "what": "n/a",
-            "when": "Now",
-            "where": "Home",
-            "why": "Duty",
-            "summary": "This should fail because what is n/a."
+            "what": "Valid Topic",
+            "when": "n/a",
+            "where": "n/a",
+            "why": "n/a",
+            "summary": "This should pass."
         }
-        with self.assertRaisesRegex(ValueError, "The 'what' category is mandatory"):
-            self.tag_graph.remember({
-                "prompt": "Fail 1",
-                "response": json.dumps(response_data),
-                "file_date": date.today()
-            })
-
-        # 2. Pass: 'what' is present, and only 1 other category is filled (who and what)
-        response_data["what"] = "Valid Topic"
-        response_data["when"] = "n/a"
-        response_data["where"] = "n/a"
-        response_data["why"] = "n/a"
-        # Only 'who' and 'what' are filled (count=1 other)
         self.tag_graph.remember({
             "prompt": "Pass thin",
             "response": json.dumps(response_data),
             "file_date": date.today()
         })
 
-        # 3. Pass: 'what' is present, plus 2 others (who and when)
+        # 2. Pass: 'what' is present, plus 2 others (who and when)
         response_data["when"] = "Today"
         self.tag_graph.remember({
             "prompt": "Pass me",

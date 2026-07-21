@@ -1,0 +1,27 @@
+[
+  {
+    "question_id": "test_case_1",
+    "question_type": "multi-session",
+    "question": "Where did the user buy a ticket?",
+    "answer": "Phoebe Bridgers",
+    "haystack_session_ids": ["session_a", "session_b", "session_c"],
+    "haystack_dates": [
+      "2023/05/20 (Sat) 10:58",
+      "2023/05/20 (Sat) 14:30",
+      "2023/05/21 (Sun) 09:00"
+    ],
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I bought a concert ticket to see Phoebe Bridgers."},
+        {"role": "assistant", "content": "That is cool!"}
+      ],
+      [
+        {"role": "user", "content": "Thanks for helping me today."}
+      ],
+      [
+        {"role": "user", "content": "I am checking in for my flight to LA."}
+      ]
+    ],
+    "answer_session_ids": ["session_a"]
+  }
+]

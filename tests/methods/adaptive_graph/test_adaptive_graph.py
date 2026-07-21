@@ -54,6 +54,7 @@ class TestAdaptiveGraph(unittest.TestCase):
         })
 
         # Run query
+        self.graph._refresh_engine()
         hits = self.graph.engine.search("Phoebe Bridgers ticket", k=3)
 
         # Verify hits structure and ranking

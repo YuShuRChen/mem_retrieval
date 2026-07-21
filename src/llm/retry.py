@@ -1,0 +1,143 @@
+import json
+import re
+import time
+import random
+from typing import Callable, Union, List, Dict
+from src.llm.base import LLMClient, LLMResponse
+from src.llm.errors import (
+    LLMError,
+    LLMTransientError,
+    LLMAuthenticationError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+    LLMConnectionError,
+    LLMResponseParseError,
+)
+
+HTTP_TRANSIENT_CODES = ("429", "500", "502", "503", "504")
+
+TRANSIENT_PHRASES = (
+    "rate limit",
+    "ratelimit",
+    "timeout",
+    "connection error",
+    "apiconnectionerror",
+    "apitimeouterror",
+    "retryerror",
+    "no healthy upstream",
+    "service unavailable",
+    "bad gateway",
+    "internal server error",
+    "deadlineexceeded",
+    "resourceexhausted",
+)
+
+
+def is_transient_error_text(text: str) -> bool:
+    text = text.lower()
+    if any(phrase in text for phrase in TRANSIENT_PHRASES):
+        return True
+    return any(
+        re.search(rf"\b{code}\b", text)
+        for code in HTTP_TRANSIENT_CODES
+    )
+
+
+def is_authentication_error_text(text: str) -> bool:
+    text = text.lower()
+    auth_phrases = (
+        "unauthorized",
+        "unauthenticated",
+        "invalid api key",
+        "invalid_api_key",
+        "insufficient_quota",
+        "insufficient quota",
+    )
+    if any(phrase in text for phrase in auth_phrases):
+        return True
+    if re.search(r"\b401\b", text):
+        return True
+    return False
+
+
+def classify_provider_exception(exc: Exception) -> str:
+    # Local validation or custom stage errors are non-retryable
+    if isinstance(exc, (json.JSONDecodeError, ValueError, TypeError, LLMResponseParseError)):
+        return "non_retryable"
+
+    exc_type_name = type(exc).__name__
+    
+    # Specific SDK Exceptions
+    if exc_type_name in ("APITimeoutError", "APITimeout", "DeadlineExceeded"):
+        return "transient"
+    if exc_type_name in ("APIConnectionError", "APIConnection"):
+        return "transient"
+    if exc_type_name in ("RateLimitError", "RateLimit", "ResourceExhausted"):
+        return "transient"
+    if exc_type_name in ("InternalServerError", "InternalServer"):
+        return "transient"
+
+    err_str = f"{exc} {exc_type_name}".lower()
+
+    if is_authentication_error_text(err_str):
+        return "authentication"
+
+    if is_transient_error_text(err_str):
+        return "transient"
+
+    return "non_retryable"
+
+
+def generate_with_provider_retry(
+    llm: LLMClient,
+    prompt: Union[str, List[Dict[str, str]]],
+    *,
+    temperature: float = 0.0,
+    max_tokens: int = 4096,
+    max_attempts: int = 6,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    random_fn: Callable[[], float] = None,
+    on_retry: Callable[[int, int, Exception, float], None] = None,
+) -> LLMResponse:
+    if max_attempts <= 0:
+        raise ValueError("max_attempts must be greater than 0")
+
+    if random_fn is None:
+        random_fn = random.random
+
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            return llm.generate(prompt, temperature=temperature, max_tokens=max_tokens)
+        except Exception as exc:
+            classification = classify_provider_exception(exc)
+            
+            wrapped_exc = exc
+            exc_type_name = type(exc).__name__
+            err_str = f"{exc} {exc_type_name}".lower()
+
+            if classification == "authentication":
+                wrapped_exc = LLMAuthenticationError(str(exc))
+                raise wrapped_exc from exc
+
+            if classification == "non_retryable" or attempt >= max_attempts:
+                if classification == "transient":
+                    if "timeout" in err_str or "deadline" in err_str:
+                        wrapped_exc = LLMTimeoutError(str(exc))
+                    elif "rate limit" in err_str or "ratelimit" in err_str or "429" in err_str or "resource" in err_str:
+                        wrapped_exc = LLMRateLimitError(str(exc))
+                    elif "connection" in err_str:
+                        wrapped_exc = LLMConnectionError(str(exc))
+                    else:
+                        wrapped_exc = LLMTransientError(str(exc))
+                raise wrapped_exc from exc
+
+            base_wait = min(60.0, float(2 ** attempt))
+            jitter = random_fn() * 10.0
+            wait_seconds = base_wait + jitter
+
+            if on_retry:
+                on_retry(attempt, max_attempts, exc, wait_seconds)
+
+            sleep_fn(wait_seconds)
