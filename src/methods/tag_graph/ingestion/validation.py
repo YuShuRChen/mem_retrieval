@@ -312,6 +312,14 @@ def validate_concept_response_generator(source_text: str, history_context: str, 
             if original_count > 0 and len(valid_concepts) == 0:
                 # If any failed due to malformation or unsupported/hallucination content
                 if malformed_concepts > 0 or unsupported_concepts > 0:
+                    print("VALIDATOR ERROR CHECK:")
+                    for c in concepts:
+                        ev = coerce_text_field(c.get("evidence"))
+                        print("  evidence:", repr(ev))
+                        print("  source_text:", repr(source_text))
+                        print("  history_context:", repr(history_context))
+                        print("  check_evidence_in_source(evidence, source):", check_evidence_in_source(ev, source_text))
+                        print("  check_evidence_in_source(evidence, history):", check_evidence_in_source(ev, history_context))
                     raise ValueError(
                         "All generated concepts failed validation (malformed or unsupported concepts)"
                     )

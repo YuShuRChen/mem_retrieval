@@ -1,0 +1,54 @@
+[
+  {
+    "question_id": "case-lme-001",
+    "question_type": "multi-session-user",
+    "question": "What color is the Tesla and where is Jon planning to visit?",
+    "answer": "The Tesla is blue and Jon is planning to visit Seattle.",
+    "haystack_session_ids": ["session-b", "session-a", "session-c"],
+    "haystack_dates": [
+      "2026/07/21 (Tue) 14:00",
+      "2026/07/21 (Tue) 10:00",
+      "2026/07/22 (Wed) 09:00"
+    ],
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I am planning to visit Seattle next week."},
+        {"role": "assistant", "content": "Seattle is lovely. What plans do you have?"}
+      ],
+      [
+        {"role": "user", "content": "Hey, I bought a new car today."},
+        {"role": "assistant", "content": "Congratulations! What kind of car did you get?"},
+        {"role": "user", "content": ""},
+        {"role": "assistant", "content": ""},
+        {"role": "user", "content": "It's a blue Tesla."},
+        {"role": "assistant", "content": "Great choice."}
+      ],
+      [
+        {"role": "user", "content": "I am back from my trip."}
+      ]
+    ],
+    "answer_session_ids": ["session-a", "session-b"]
+  },
+  {
+    "question_id": "case-lme-002",
+    "question_type": "single-session-user",
+    "question": "What city was mentioned in LME-002 and what did I buy?",
+    "answer": "Portland and books",
+    "haystack_session_ids": ["session-d", "session-e"],
+    "haystack_dates": [
+      "2026/07/23 (Thu) 11:00",
+      "2026/07/24 (Fri) 10:00"
+    ],
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I am visiting Portland."},
+        {"role": "assistant", "content": "Portland is nice."}
+      ],
+      [
+        {"role": "user", "content": "I bought some books there."},
+        {"role": "assistant", "content": "What books did you get?"}
+      ]
+    ],
+    "answer_session_ids": ["session-d", "session-e"]
+  }
+]

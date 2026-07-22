@@ -1,0 +1,15 @@
+{
+  "benchmark": "locomo",
+  "case_id": "conv-30",
+  "ingestion_mode": "four-pass",
+  "rendering_mode": "speaker_caption",
+  "input_modality": "caption-augmented-text",
+  "pipeline_version": "four_pass_hierarchical_v1",
+  "prompt_hashes": {
+    "user": "5d65f9fe02bf689b",
+    "mapping": "9629d96f9b266e70",
+    "pruning": "d73e20ddb49f2868"
+  },
+  "provider": "mock",
+  "model": "mock-model"
+}

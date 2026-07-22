@@ -1,0 +1,152 @@
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping, Optional, Any
+
+
+@dataclass(frozen=True)
+class IngestionManifest:
+    manifest_version: int
+    benchmark: str
+    case_id: str
+    ingestion_mode: str
+    rendering_mode: Optional[str]
+    input_modality: str
+    pipeline_version: str
+    prompt_hashes: Mapping[str, str]
+    provider: Optional[str]
+    model: Optional[str]
+    config_fingerprint: Optional[str] = None
+
+
+def upgrade_legacy_manifest(
+    raw: Mapping[str, Any],
+) -> IngestionManifest:
+    """Upgrade legacy unversioned manifests dynamically to the latest versioned contract."""
+    if not raw:
+        raise ValueError("Empty or missing manifest data")
+
+    # Core fields validation
+    for field in ["benchmark", "case_id", "ingestion_mode"]:
+        if not raw.get(field):
+            raise ValueError(f"Manifest missing required field: {field}")
+
+    manifest_version = raw.get("manifest_version", 1)
+    if manifest_version > 2:
+        raise ValueError(f"Unsupported manifest version: {manifest_version}. Maximum supported version is 2.")
+    
+    # Prompt hashes alignment
+    hashes = raw.get("prompt_hashes", {})
+    if not isinstance(hashes, dict):
+        hashes = {}
+        
+    return IngestionManifest(
+        manifest_version=manifest_version,
+        benchmark=raw.get("benchmark", ""),
+        case_id=raw.get("case_id", ""),
+        ingestion_mode=raw.get("ingestion_mode", ""),
+        rendering_mode=raw.get("rendering_mode"),
+        input_modality=raw.get("input_modality", "text"),
+        pipeline_version=raw.get("pipeline_version", "unknown"),
+        prompt_hashes=hashes,
+        provider=raw.get("provider"),
+        model=raw.get("model"),
+        config_fingerprint=raw.get("config_fingerprint"),
+    )
+
+
+def read_ingestion_manifest(path: Path) -> IngestionManifest:
+    """Load and upgrade an ingestion manifest file."""
+    if not path.exists():
+        raise FileNotFoundError(f"Manifest file not found: {path}")
+    try:
+        content = path.read_text(encoding="utf-8")
+        raw = json.loads(content)
+    except Exception as e:
+        raise ValueError(f"Failed to parse manifest JSON at {path}: {e}") from e
+    return upgrade_legacy_manifest(raw)
+
+
+def write_ingestion_manifest(
+    manifest: IngestionManifest,
+    path: Path,
+) -> None:
+    """Serialize and write an IngestionManifest to disk atomically in deterministic JSON order."""
+    data = {
+        "manifest_version": manifest.manifest_version,
+        "benchmark": manifest.benchmark,
+        "case_id": manifest.case_id,
+        "ingestion_mode": manifest.ingestion_mode,
+        "rendering_mode": manifest.rendering_mode,
+        "input_modality": manifest.input_modality,
+        "pipeline_version": manifest.pipeline_version,
+        "prompt_hashes": manifest.prompt_hashes,
+        "provider": manifest.provider,
+        "model": manifest.model,
+        "config_fingerprint": manifest.config_fingerprint,
+    }
+    content = json.dumps(data, indent=2) + "\n"
+    # Atomic write using temporary file replacement
+    temp_path = path.with_suffix(".tmp")
+    temp_path.write_text(content, encoding="utf-8")
+    temp_path.replace(path)
+
+
+def compute_config_fingerprint(config: Any) -> str:
+    """Computes a deterministic hash fingerprint for any configuration object."""
+    import hashlib
+    if hasattr(config, "__dict__"):
+        d = {k: str(v) for k, v in sorted(config.__dict__.items()) if not k.startswith("_")}
+    elif isinstance(config, dict):
+        d = {k: str(v) for k, v in sorted(config.items())}
+    else:
+        d = {"val": str(config)}
+    s = json.dumps(d, sort_keys=True)
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()[:16]
+
+
+def validate_manifest_for_resume(
+    existing: IngestionManifest,
+    *,
+    expected_benchmark: str,
+    expected_mode: str,
+    expected_case_id: Optional[str] = None,
+    expected_provider: Optional[str] = None,
+    expected_model: Optional[str] = None,
+    expected_pipeline_version: str = "four_pass_hierarchical_v1",
+    expected_hashes: Optional[Mapping[str, str]] = None,
+    expected_config_fingerprint: Optional[str] = None,
+) -> None:
+    """Validate that the existing manifest matches the expected ingestion configuration."""
+    if existing.benchmark != expected_benchmark:
+        raise ValueError(
+            f"Resume rejected: mismatching benchmark (existing: {existing.benchmark}, expected: {expected_benchmark})"
+        )
+    if existing.ingestion_mode != expected_mode:
+        raise ValueError(
+            f"Resume rejected: mismatching ingestion mode (existing: {existing.ingestion_mode}, expected: {expected_mode})"
+        )
+    if expected_case_id is not None and existing.case_id != expected_case_id:
+        raise ValueError(
+            f"Resume rejected: mismatching case ID (existing: {existing.case_id}, expected: {expected_case_id})"
+        )
+    if expected_provider is not None and existing.provider != expected_provider:
+        raise ValueError(
+            f"Resume rejected: mismatching provider (existing: {existing.provider}, expected: {expected_provider})"
+        )
+    if expected_model is not None and existing.model != expected_model:
+        raise ValueError(
+            f"Resume rejected: mismatching model (existing: {existing.model}, expected: {expected_model})"
+        )
+    if existing.pipeline_version != expected_pipeline_version:
+        raise ValueError(
+            f"Resume rejected: mismatching pipeline version (existing: {existing.pipeline_version}, expected: {expected_pipeline_version})"
+        )
+    if expected_hashes is not None and existing.prompt_hashes != expected_hashes:
+        raise ValueError(
+            f"Resume rejected: mismatching prompt hashes (existing: {existing.prompt_hashes}, expected: {expected_hashes})"
+        )
+    if expected_config_fingerprint is not None and existing.config_fingerprint != expected_config_fingerprint:
+        raise ValueError(
+            f"Resume rejected: mismatching configuration fingerprint (existing: {existing.config_fingerprint}, expected: {expected_config_fingerprint})"
+        )

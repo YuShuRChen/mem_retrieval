@@ -1,0 +1,21 @@
+- business
+    - marketing
+    - start
+- hobby
+    - dancing
+- location
+    - clothing_store
+    - dance_studio
+- media
+    - photo
+- occupation
+    - banker
+- people
+    - gina
+    - jon
+- reason
+    - stress_relief
+- sentiment
+    - success
+- social
+    - congrats

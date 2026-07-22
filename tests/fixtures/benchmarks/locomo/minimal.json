@@ -1,0 +1,69 @@
+[
+  {
+    "sample_id": "conv-30",
+    "qa": [
+      {
+        "question": "When did Jon lose his job as a banker?",
+        "answer": "19 January, 2023",
+        "evidence": ["D1:2"],
+        "category": 2
+      },
+      {
+        "question": "How do Jon and Gina both like to destress?",
+        "answer": "by dancing",
+        "evidence": ["D1:7", "D1:6"],
+        "category": 4
+      }
+    ],
+    "conversation": {
+      "speaker_a": "Jon",
+      "speaker_b": "Gina",
+      "session_1_date_time": "4:04 pm on 20 January, 2023",
+      "session_1": [
+        {
+          "speaker": "Gina",
+          "dia_id": "D1:1",
+          "text": "Hey Jon! Good to see you. What's up? Anything new?"
+        },
+        {
+          "speaker": "Jon",
+          "dia_id": "D1:2",
+          "text": "Hey Gina! Good to see you too. Lost my job as a banker yesterday, so I'm gonna take a shot at starting my own business."
+        },
+        {
+          "speaker": "Gina",
+          "dia_id": "D1:3",
+          "text": "Sorry about your job Jon, but starting your own business sounds awesome! What business are you thinking of?"
+        },
+        {
+          "speaker": "Jon",
+          "dia_id": "D1:6",
+          "text": "I've been into dancing since I was a kid and it's been my passion and escape. I wanna start a dance studio so I can teach others the joy that dancing brings me."
+        },
+        {
+          "speaker": "Gina",
+          "dia_id": "D1:7",
+          "text": "Wow Jon, same here! Dance is pretty much my go-to for stress relief. Got any fave styles?"
+        }
+      ],
+      "session_2_date_time": "2:32 pm on 29 January, 2023",
+      "session_2": [
+        {
+          "speaker": "Gina",
+          "blip_caption": "a photo of a clothing store with a variety of clothes on display",
+          "dia_id": "D2:1",
+          "re-download": true,
+          "text": "Hey Jon! Long time no see! Things have been hectic lately. I just launched an ad campaign for my clothing store in hopes of growing the business. Starting my own store and taking risks is both scary and rewarding. I'm excited to see where it takes me!"
+        },
+        {
+          "speaker": "Jon",
+          "dia_id": "D2:2",
+          "text": "Hey Gina! Whoa, your store looks great! All your hard work really paid off - congrats!"
+        }
+      ]
+    },
+    "event_summary": {},
+    "observation": {},
+    "session_summary": {}
+  }
+]

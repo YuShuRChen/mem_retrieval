@@ -29,6 +29,12 @@ from pathlib import Path
 from typing import Iterator, List, Optional
 import re
 
+from src.evaluations.benchmarks.longmemeval import (
+    _load_records,
+    _parse_session_date,
+    _parse_session_datetime,
+)
+
 
 @dataclass
 class Turn:
@@ -47,37 +53,11 @@ class Session:
 
     def as_date(self) -> Optional[date]:
         """Parse the session date string into a date, or None if unparseable."""
-        s = (self.date or "").strip()
-        if "/" in s:
-            # Handle YYYY/MM/DD
-            parts = s.split(" ")[0].split("/")
-            if len(parts) == 3:
-                try:
-                    return date(int(parts[0]), int(parts[1]), int(parts[2]))
-                except ValueError:
-                    pass
-        
-        # Fallback to ISO YYYY-MM-DD
-        try:
-            return date.fromisoformat(s[:10])
-        except ValueError:
-            return None
+        return _parse_session_date(self.date)
 
     def as_datetime(self) -> Optional[datetime]:
         """Parse the full date and time for accurate chronological sorting."""
-        s = (self.date or "").strip()
-        # Format usually: 2023/05/20 (Sat) 10:58
-        try:
-            match = re.search(r"(\d{4})/(\d{2})/(\d{2}).*?(\d{2}):(\d{2})", s)
-            if match:
-                y, m, d, hh, mm = map(int, match.groups())
-                return datetime(y, m, d, hh, mm)
-        except Exception:
-            pass
-
-        # Fallback to just the date at midnight
-        d = self.as_date()
-        return datetime.combine(d, datetime.min.time()) if d else None
+        return _parse_session_datetime(self.date)
 
 
 @dataclass
@@ -95,9 +75,7 @@ class TestCase:
 
 def load_dataset(path: str | Path) -> List[TestCase]:
     p = Path(path)
-    raw = json.loads(p.read_text(encoding="utf-8"))
-    if not isinstance(raw, list):
-        raise ValueError(f"{p}: expected a JSON array of cases")
+    raw = _load_records(p)
     return [_parse_case(item) for item in raw]
 
 

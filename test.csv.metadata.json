@@ -1,0 +1,11 @@
+{
+  "benchmark": "longmemeval",
+  "ingestion_mode": "unknown",
+  "rendering_mode": "default",
+  "input_modality": "text",
+  "pipeline_version": null,
+  "provider": null,
+  "model": null,
+  "source": "unknown",
+  "prompt_hashes": {}
+}

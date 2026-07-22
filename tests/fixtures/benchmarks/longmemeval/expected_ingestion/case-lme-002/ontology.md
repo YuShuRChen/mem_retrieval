@@ -1,0 +1,4 @@
+- shopping
+    - purchase
+- travel
+    - destination

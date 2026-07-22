@@ -1,0 +1,6 @@
+{
+  "text": "{\"mappings\": [{\"candidate_id\": \"u1\", \"category\": \"where\", \"tag\": \"travel/destination\"}], \"_metrics\": {\"proposed\": 1, \"retained\": 1, \"discarded\": 0, \"expected_candidates\": 1, \"lost_candidates\": 0, \"lost_candidate_ids\": []}}",
+  "date": "2026-07-21",
+  "prompt_tokens": 10,
+  "completion_tokens": 10
+}

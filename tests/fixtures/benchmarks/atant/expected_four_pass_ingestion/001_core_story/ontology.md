@@ -1,0 +1,10 @@
+- hobby
+    - chess
+        - defeat
+        - practice
+- location
+    - club
+- people
+    - bob
+- purchase
+    - chessboard

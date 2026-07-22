@@ -1,0 +1,182 @@
+import argparse
+import sys
+from pathlib import Path
+from typing import Optional, Sequence
+
+# Setup sys.path for direct execution support
+if __name__ == "__main__" and __package__ is None:
+    repo_root = str(Path(__file__).resolve().parent.parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    __package__ = "src.evaluations"
+
+from .benchmark_bootstrap import get_builtin_adapter
+from .benchmarking.evaluation_profiles import get_benchmark_capabilities
+from .cli_contracts import CaseSelection, CacheMode, IngestionOptions
+from .ingestion_runtime import ingest_benchmark
+
+
+from .benchmarking.llm_factory import SUPPORTED_PROVIDERS
+
+def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Unified Ingestion CLI for Benchmarks.")
+    parser.add_argument("--benchmark", required=True, choices=["longmemeval", "atant", "locomo"],
+                        help="Benchmark name to ingest")
+    parser.add_argument("--dataset", required=True, help="Path to the dataset file")
+    parser.add_argument("--output-root", required=True, help="Root directory for saving pre-extracted cases")
+    parser.add_argument("--split", default=None, help="Benchmark dataset split")
+    parser.add_argument("--limit", type=int, default=None, help="Limit number of cases to process")
+    parser.add_argument("--start-index", type=int, default=None, help="Slicing start index")
+    parser.add_argument("--end-index", type=int, default=None, help="Slicing end index")
+    parser.add_argument("--provider", required=True, choices=SUPPORTED_PROVIDERS,
+                        help="LLM provider name")
+    parser.add_argument("--model", default=None, help="LLM model name")
+    parser.add_argument("--workers", type=int, default=1, help="Number of parallel workers")
+    parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
+                        help="Ingestion mode/algorithm")
+    parser.add_argument("--rendering-mode", default=None, help="Interaction rendering mode/policy")
+
+    cache_group = parser.add_mutually_exclusive_group()
+    cache_group.add_argument("--no-cache", action="store_true", help="Disable cache reading and writing")
+    cache_group.add_argument("--refresh-cache", action="store_true", help="Write new responses without reading cached ones")
+
+    parser.add_argument("--provider-attempts", type=int, default=3, help="Max provider request retries")
+    parser.add_argument("--validation-attempts", type=int, default=3, help="Max concept schema parsing retries")
+    parser.add_argument("--case-attempts", type=int, default=3, help="Max whole-case retries")
+
+    parser.add_argument("--api-key", default=None, help="LLM API key overrides")
+    parser.add_argument("--url", default=None, help="LLM base URL overrides")
+    parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
+
+    return parser.parse_args(args_list)
+
+
+def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunSummary":
+    """Validates capabilities, bootstraps adapter, and dispatches to ingestion_runtime."""
+    # 1. Early capability rejection
+    caps = get_benchmark_capabilities(options.benchmark)
+    if not caps.supports_production_ingestion:
+        limitations_msg = f" Limitations: {', '.join(caps.limitations)}." if caps.limitations else ""
+        raise ValueError(
+            f"{options.benchmark.upper()} production ingestion is not enabled because speaker and "
+            f"multimodal prompt rendering remain unresolved.{limitations_msg}"
+        )
+
+    mode = options.ingestion_mode or caps.default_ingestion_mode
+    if mode not in caps.ingestion_modes:
+        raise ValueError(
+            f"Requested ingestion mode '{mode}' is unsupported for benchmark '{options.benchmark}'. "
+            f"Supported: {caps.ingestion_modes}"
+        )
+
+    rendering_mode = options.rendering_mode or caps.default_rendering_mode
+    if rendering_mode not in caps.rendering_modes:
+        raise ValueError(
+            f"Requested rendering mode '{rendering_mode}' is unsupported for benchmark '{options.benchmark}'. "
+            f"Supported: {caps.rendering_modes}"
+        )
+
+    input_type = "caption-augmented text" if rendering_mode == "speaker_caption" else "text"
+    print(f"Rendering mode: {rendering_mode}")
+    print(f"Input type: {input_type}")
+
+    # 2. Get builtin adapter
+    adapter = get_builtin_adapter(options.benchmark)
+
+    # 3. Dispatch to runtime
+    return ingest_benchmark(
+        adapter=adapter,
+        dataset_path=options.dataset_path,
+        output_root=options.output_root,
+        selection=options.selection,
+        ingestion_mode=mode,
+        provider=options.provider,
+        model=options.model,
+        workers=options.workers,
+        cache_mode=options.cache_mode,
+        provider_attempts=options.provider_attempts,
+        validation_attempts=options.validation_attempts,
+        case_attempts=options.case_attempts,
+        runtime_options={**runtime_options, "rendering_mode": rendering_mode}
+    )
+
+
+def main(args_list: Optional[Sequence[str]] = None) -> None:
+    args = parse_ingestion_args(args_list)
+
+    # Validation checks
+    dataset_path = Path(args.dataset)
+    if not dataset_path.exists():
+        print(f"Dataset path not found: {dataset_path}")
+        sys.exit(1)
+
+    if args.workers < 1:
+        print(f"Workers count must be >= 1, requested: {args.workers}")
+        sys.exit(1)
+
+    if args.provider_attempts < 1 or args.validation_attempts < 1 or args.case_attempts < 1:
+        print("Retry attempts must be >= 1")
+        sys.exit(1)
+
+    # Cache mode resolution
+    if args.no_cache:
+        cache_mode = CacheMode.DISABLED
+    elif args.refresh_cache:
+        cache_mode = CacheMode.REFRESH
+    else:
+        cache_mode = CacheMode.DEFAULT
+
+    # Build options contracts
+    selection = CaseSelection(
+        split=args.split,
+        start_index=args.start_index,
+        end_index=args.end_index,
+        limit=args.limit
+    )
+
+    # Expose defaults matching benchmark
+    model = args.model
+    if not model:
+        if args.benchmark == "longmemeval":
+            model = "gemini-flash-latest"
+        elif args.benchmark == "atant":
+            model = "gpt-oss"
+        else:
+            model = "unknown"
+
+    options = IngestionOptions(
+        benchmark=args.benchmark,
+        dataset_path=dataset_path,
+        output_root=Path(args.output_root),
+        split=args.split,
+        selection=selection,
+        provider=args.provider,
+        model=model,
+        workers=args.workers,
+        ingestion_mode=args.ingestion_mode,
+        cache_mode=cache_mode,
+        provider_attempts=args.provider_attempts,
+        validation_attempts=args.validation_attempts,
+        case_attempts=args.case_attempts,
+        rendering_mode=args.rendering_mode
+    )
+
+    runtime_options = {
+        "api_key": args.api_key,
+        "url": args.url,
+        "no_json_mode": args.no_json_mode
+    }
+
+    try:
+        summary = run_ingestion(options, runtime_options)
+        print(f"\nIngestion successfully completed. Total: {summary.total_cases}, Success: {summary.succeeded_cases}, Failed: {summary.failed_cases}")
+    except ValueError as e:
+        print(f"\n[Validation Error] {e}")
+        sys.exit(1)
+    except Exception as e:
+        print(f"\n[Fatal Error] Ingestion failed: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

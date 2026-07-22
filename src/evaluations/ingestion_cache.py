@@ -59,7 +59,10 @@ class CasePromptCache:
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens
         }
-        p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        temp_path = p.with_suffix(".tmp")
+        temp_path.write_text(content, encoding="utf-8")
+        temp_path.replace(p)
         return p
 
     def delete(self, prompt: str) -> None:
@@ -76,6 +79,9 @@ class CasePromptCache:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             data["text"] = cleaned_text
-            p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            content = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+            temp_path = p.with_suffix(".tmp")
+            temp_path.write_text(content, encoding="utf-8")
+            temp_path.replace(p)
         except Exception:
             pass

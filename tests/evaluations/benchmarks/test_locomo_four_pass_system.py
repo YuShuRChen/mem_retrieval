@@ -1,0 +1,246 @@
+import unittest
+import tempfile
+import shutil
+import json
+import hashlib
+from pathlib import Path
+from datetime import date
+
+from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction, RetrievedNote, RelevanceAnnotation
+from src.evaluations.benchmarking.ingestion_runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+from src.evaluations.locomo_runtime import make_locomo_pipeline_factory, make_locomo_store_factory, validate_and_write_locomo_manifest, get_locomo_four_pass_hashes
+from src.evaluations.benchmarking.locomo_rendering import LocomoInteractionRenderer
+from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
+from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+from src.llm.errors import LLMRateLimitError
+
+
+class FakeRunner:
+    def __init__(self, responses, fail_on_idx=None, fail_exc=None):
+        self.responses = list(responses)
+        self.idx = 0
+        self.calls = []
+        self.fail_on_idx = fail_on_idx
+        self.fail_exc = fail_exc
+        self.fail_count = 0
+        self.model = "mock-model"
+
+    def generate(self, prompt, **kwargs):
+        self.calls.append({"prompt": prompt, "kwargs": kwargs})
+        if self.fail_on_idx is not None and self.idx == self.fail_on_idx and self.fail_count < 1:
+            self.fail_count += 1
+            raise self.fail_exc
+            
+        resp_text = self.responses[self.idx]
+        self.idx += 1
+        class FakeResponse:
+            text = resp_text
+            date = "2026-07-22"
+            prompt_tokens = 100
+            completion_tokens = 50
+        return FakeResponse()
+
+
+class TestLocomoFourPassSystem(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = Path(tempfile.mkdtemp())
+        self.repo_root = Path(__file__).resolve().parent.parent.parent.parent
+        self.fixture_path = self.repo_root / "tests/fixtures/benchmarks/locomo/minimal.json"
+        self.adapter = LocomoAdapter()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_four_pass_clean_system_golden_comparison(self):
+        # 1. Load cases
+        cases = self.adapter.load_cases(self.fixture_path)
+        self.assertEqual(len(cases), 1)
+        case = cases[0]
+
+        # 2. Load expected calls & responses
+        golden_dir = self.repo_root / "tests/fixtures/benchmarks/locomo/expected_four_pass_ingestion"
+        with open(golden_dir / "expected_calls.json", "r", encoding="utf-8") as f:
+            expected_calls = json.load(f)
+
+        responses = [c["response"] for c in expected_calls]
+        client = FakeRunner(responses)
+
+        from src.evaluations.locomo_runtime import run_locomo_ingestion
+        run_locomo_ingestion(
+            cases_to_run=[case],
+            base_out_dir=self.temp_dir,
+            llm=client,
+            provider="mock",
+            workers=1,
+            rendering_mode="speaker_caption",
+            no_cache=True
+        )
+
+        # 3. Check prompt text, call order and hashes parity
+        self.assertEqual(len(client.calls), len(expected_calls))
+        for call, expected in zip(client.calls, expected_calls):
+            self.assertEqual(call["prompt"], expected["prompt"])
+            h = hashlib.sha256(call["prompt"].encode("utf-8")).hexdigest()[:16]
+            self.assertEqual(h, expected["hash"])
+
+        # 4. Check output directory files against committed golden fixtures
+        case_dir = self.temp_dir / "000_conv-30"
+        expected_case_dir = golden_dir / "conv-30"
+
+        # Compare manifest key fields
+        manifest_file = "ingestion_manifest.json"
+        self.assertTrue((case_dir / manifest_file).exists())
+        generated_manifest = json.loads((case_dir / manifest_file).read_text(encoding="utf-8"))
+        expected_manifest = json.loads((expected_case_dir / manifest_file).read_text(encoding="utf-8"))
+        for k in ["benchmark", "case_id", "ingestion_mode", "prompt_hashes"]:
+            if k in expected_manifest:
+                self.assertEqual(generated_manifest.get(k), expected_manifest[k])
+
+        # Compare ontology
+        self.assertTrue((case_dir / "ontology.md").exists())
+        self.assertEqual(
+            (case_dir / "ontology.md").read_text(encoding="utf-8").strip(),
+            (expected_case_dir / "ontology.md").read_text(encoding="utf-8").strip()
+        )
+
+        # Compare notes
+        for note_file in case_dir.glob("*.md"):
+            if note_file.name == "ontology.md":
+                continue
+            expected_note = expected_case_dir / note_file.name
+            self.assertTrue(expected_note.exists(), f"Missing golden note: {note_file.name}")
+            self.assertEqual(
+                note_file.read_text(encoding="utf-8").strip(),
+                expected_note.read_text(encoding="utf-8").strip()
+            )
+
+    def test_resume_skip_behavior(self):
+        cases = self.adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        golden_dir = self.repo_root / "tests/fixtures/benchmarks/locomo/expected_four_pass_ingestion"
+        with open(golden_dir / "expected_calls.json", "r", encoding="utf-8") as f:
+            expected_calls = json.load(f)
+
+        responses = [c["response"] for c in expected_calls]
+        client = FakeRunner(responses)
+
+        tracker = StructuralFailureTracker(failure_limit=8)
+        case_dir = self.temp_dir / "conv-30"
+        case_dir.mkdir()
+
+        # Copy existing notes and manifest to simulate resume condition
+        expected_case_dir = golden_dir / "conv-30"
+        for f in expected_case_dir.glob("*"):
+            shutil.copy(f, case_dir / f.name)
+
+        renderer = LocomoInteractionRenderer(mode="speaker_caption")
+        runner = BenchmarkIngestionRunner(
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            store_factory=make_locomo_store_factory(),
+            interaction_renderer=renderer,
+            config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
+        )
+
+        # Re-run: should skip all 7 interactions because notes already exist
+        result = runner.ingest_case(case, output_dir=case_dir)
+        self.assertEqual(result.processed_count, 7)
+        self.assertEqual(result.skipped_count, 7)
+        self.assertEqual(len(client.calls), 0)  # No LLM requests made
+
+    def test_validation_error_and_rate_limit_retry(self):
+        # Validation failure then success, and Rate Limit error recovery
+        cases = self.adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        # For Turn 1, Pass 1:
+        # 1st call: validation failure (empty concepts)
+        # 2nd call: rate limit error
+        # 3rd call: success
+        responses = [
+            '{"concepts": []}',  # Try 1: Invalid coverage/empty
+            '{"concepts": [{"type": "who", "content": "Gina", "evidence": "Gina"}, {"type": "who", "content": "Jon", "evidence": "Jon"}]}', # Try 2 (throws on index 1, retries and succeeds)
+            '{"mappings": [{"candidate_id": "u1", "category": "who", "tag": "people/gina"}, {"candidate_id": "u2", "category": "who", "tag": "people/jon"}]}',
+            '{"who": ["people/gina", "people/jon"], "what": [], "when": [], "where": [], "why": [], "extra": []}',
+        ]
+        
+        # Turn 2..7 mock responses (stubbed)
+        for _ in range(6):
+            responses.extend([
+                '{"concepts": []}',  # zero concepts skips passes 3 & 4
+            ])
+
+        client = FakeRunner(responses, fail_on_idx=1, fail_exc=LLMRateLimitError("rate limit exceeded"))
+        tracker = StructuralFailureTracker(failure_limit=8)
+        case_dir = self.temp_dir / "conv-30"
+        case_dir.mkdir()
+
+        renderer = LocomoInteractionRenderer(mode="speaker_caption")
+        runner = BenchmarkIngestionRunner(
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            store_factory=make_locomo_store_factory(),
+            interaction_renderer=renderer,
+            config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
+        )
+
+        result = runner.ingest_case(case, output_dir=case_dir)
+        self.assertEqual(result.processed_count, 7)
+
+    def test_retrieval_evaluation_runner_metrics(self):
+        # 42. Compare retrieval evaluation output on the generated directory with the legacy baseline
+        from src.evaluations.benchmarking.evaluation_runner import BenchmarkEvaluationRunner
+        
+        cases = self.adapter.load_cases(self.fixture_path)
+        queries = self.adapter.load_queries(self.fixture_path)
+        self.assertEqual(len(queries), 2)
+
+        # Copy expected notes to temp dir to run evaluation on them
+        golden_dir = self.repo_root / "tests/fixtures/benchmarks/locomo/expected_four_pass_ingestion"
+        case_dir = self.temp_dir / "conv-30"
+        case_dir.mkdir()
+        for f in (golden_dir / "conv-30").glob("*"):
+            shutil.copy(f, case_dir / f.name)
+
+        # Mock retriever factory returning Gina note for Gina destress query
+        class FakeRetriever:
+            def search(self, query_text, depth=None):
+                # Return Gina turn 5 note for destress
+                if "Gina" in query_text or "destress" in query_text:
+                    p = case_dir / "2023-01-20-005-dancing-stress_relief-d4163b.md"
+                    return [RetrievedNote(filename=p.name, path=p, rank=1, score=1.0, text="")]
+                # Return Jon banker turn 2 note for banking query
+                p = case_dir / "2023-01-20-002-banker-start-440205.md"
+                return [RetrievedNote(filename=p.name, path=p, rank=1, score=1.0, text="")]
+
+        def ret_factory(case_dir):
+            return FakeRetriever()
+
+        from src.evaluations.benchmarking.evaluation_runner import EvaluationConfig
+        config = EvaluationConfig(
+            retrieval_depth=5,
+            result_limit=None,
+            metric_cutoffs=(1, 3, 5),
+            deduplicate_by_source_id=False,
+            answer_context_limit=5
+        )
+
+        eval_runner = BenchmarkEvaluationRunner(
+            adapter=self.adapter,
+            retriever_factory=ret_factory,
+            answer_generator=None,
+            answer_scorer=None,
+            config=config
+        )
+
+        res = eval_runner.evaluate_case(case=cases[0], queries=queries, case_dir=case_dir)
+        self.assertEqual(res.case_id, "conv-30")
+        self.assertEqual(len(res.queries), 2)
+
+        # Query 1: banker query. Evidence: ["D1:2"]. FakeRetriever returned D1:2 at rank 1. Recall@1 should be 1.0!
+        q1 = res.queries[0]
+        self.assertEqual(q1.recall_at[1], 1.0)
+
+        # Query 2: destress query. Evidence: ["D1:7", "D1:6"]. FakeRetriever returned D1:7 at rank 1. Recall@1 should be 0.5 (1/2 matched)!
+        q2 = res.queries[1]
+        self.assertEqual(q2.recall_at[1], 0.5)

@@ -51,37 +51,11 @@ class RefreshCache:
         self.cache.delete(prompt)
 
 
-def build_history_context(
-    previous_user_text: str,
-    previous_assistant_text: str,
-) -> str:
-    """Construct previous turn conversation history context."""
-    if previous_user_text or previous_assistant_text:
-        return f"User: {previous_user_text}\nAssistant: {previous_assistant_text}"
-    return "None"
-
-
-def build_conversation_text(
-    user_text: str,
-    assistant_text: str,
-) -> str:
-    """Format turn text to markdown for TagGraph saving."""
-    out = f"### User\n{user_text}"
-    if assistant_text:
-        out += f"\n\n---\n\n### Assistant\n{assistant_text}"
-    return out
-
-
-def prepare_taggraph_response(
-    tags: dict[str, list[str]],
-) -> str:
-    """Prepare raw categorized JSON tags to write to TagGraph."""
-    flat_tags = {
-        category: tags.get(category, [])
-        for category in ("who", "what", "when", "where", "why", "extra")
-    }
-    flat_tags["summary"] = ""
-    return json.dumps(flat_tags, indent=2)
+from src.evaluations.benchmarking.ingestion_formatting import (
+    build_history_context,
+    build_conversation_text,
+    prepare_taggraph_response,
+)
 
 
 def apply_candidate_free_policy(
@@ -159,6 +133,8 @@ def create_case_ingestion_pipeline(
     structural_failure_tracker,
     no_cache: bool = False,
     refresh_cache: bool = False,
+    provider_attempts: int = 6,
+    validation_attempts: int = 3,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(case_dir)
@@ -175,8 +151,8 @@ def create_case_ingestion_pipeline(
         artifact_writer=artifact_writer,
         structural_failure_tracker=structural_failure_tracker,
         log_fn=log_fn,
-        provider_attempts=6,
-        validation_attempts=3
+        provider_attempts=provider_attempts,
+        validation_attempts=validation_attempts
     )
     return FourPassIngestionPipeline(
         runner=runner,

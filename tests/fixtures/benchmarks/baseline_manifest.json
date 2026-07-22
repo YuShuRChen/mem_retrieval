@@ -1,0 +1,47 @@
+{
+  "benchmarks": {
+    "longmemeval": {
+      "dataset_path": "tests/fixtures/benchmarks/longmemeval/minimal.json",
+      "expected_ingestion_path": "tests/fixtures/benchmarks/longmemeval/expected_ingestion/",
+      "expected_evaluation_path": "tests/fixtures/benchmarks/longmemeval/expected_evaluation/",
+      "prompt_templates": [
+        "USER_CONCEPT_PROMPT",
+        "ASSISTANT_CONCEPT_PROMPT",
+        "CONCEPT_MAPPING_PROMPT",
+        "PRUNING_PROMPT"
+      ],
+      "active_retrieval_metrics": [
+        "Recall@1",
+        "Recall@3",
+        "Recall@5",
+        "MRR",
+        "Answer F1",
+        "Exact Match"
+      ],
+      "mock_llm_mode": "ScriptedLLMClient with explicit response sequence"
+    },
+    "atant": {
+      "dataset_path": "tests/fixtures/benchmarks/atant/minimal.jsonl",
+      "expected_ingestion_path": "tests/fixtures/benchmarks/atant/expected_ingestion/",
+      "prompt_templates": [
+        "EXTRACTION_PROMPT"
+      ],
+      "active_retrieval_metrics": [],
+      "mock_llm_mode": "ScriptedLLMClient with single-pass JSON tags"
+    },
+    "locomo": {
+      "dataset_path": "tests/fixtures/benchmarks/locomo/minimal.json",
+      "active_retrieval_metrics": [
+        "Recall@K",
+        "MRR"
+      ]
+    }
+  },
+  "verification_status": {
+    "phase_0_complete": true,
+    "loaders_verified": true,
+    "system_regression_frozen": true,
+    "ontology_persistence_fixed": true,
+    "keyerror_braces_fixed": true
+  }
+}

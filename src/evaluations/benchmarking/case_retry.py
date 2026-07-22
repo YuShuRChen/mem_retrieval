@@ -1,0 +1,59 @@
+import time
+from dataclasses import dataclass
+from typing import Callable
+
+from .contracts import IngestionCaseResult
+
+
+@dataclass(frozen=True)
+class CaseRetryConfig:
+    max_attempts: int = 3
+    initial_wait_seconds: float = 60.0
+    backoff_multiplier: float = 2.0
+    max_wait_seconds: float = 120.0
+
+    def __post_init__(self):
+        if self.max_attempts < 1:
+            raise ValueError("max_attempts must be at least 1")
+        if self.initial_wait_seconds <= 0:
+            raise ValueError("initial_wait_seconds must be positive")
+        if self.backoff_multiplier <= 0:
+            raise ValueError("backoff_multiplier must be positive")
+        if self.max_wait_seconds <= 0:
+            raise ValueError("max_wait_seconds must be positive")
+
+
+def run_case_with_retry(
+    operation: Callable[[], IngestionCaseResult],
+    *,
+    case_id: str,
+    config: CaseRetryConfig,
+    is_transient_fn: Callable[[Exception], bool],
+    sleep_fn: Callable[[float], None] = time.sleep,
+    on_attempt: Callable[[int, int], None] = None,
+    on_retry: Callable[[int, Exception, float], None] = None,
+) -> IngestionCaseResult:
+    """Run a single case ingestion with exponential backoff on transient errors."""
+    attempt = 0
+    while True:
+        attempt += 1
+        if on_attempt:
+            # Propagate callback errors to caller if they fail
+            on_attempt(attempt, config.max_attempts)
+            
+        try:
+            return operation()
+        except Exception as exc:
+            is_transient = is_transient_fn(exc)
+            if not is_transient or attempt >= config.max_attempts:
+                raise exc
+                
+            wait_time = min(
+                config.max_wait_seconds,
+                config.initial_wait_seconds * (config.backoff_multiplier ** (attempt - 1))
+            )
+            
+            if on_retry:
+                on_retry(attempt, exc, wait_time)
+                
+            sleep_fn(wait_time)

@@ -17,8 +17,10 @@ from src.evaluations.longmemeval_to_taggraph import map_notes_to_sessions
 
 class TestEvalUtils(unittest.TestCase):
     def test_map_notes_to_sessions_with_benchmark_data(self):
-        # 1. Load the real benchmark dataset
+        # 1. Load the real benchmark dataset, fall back to minimal fixture if missing
         dataset_path = _ROOT / "benchmark/longmemeval/longmemeval_s_cleaned.json"
+        if not dataset_path.exists():
+            dataset_path = _ROOT / "tests/fixtures/benchmarks/longmemeval/minimal.json"
         self.assertTrue(dataset_path.exists(), f"Dataset not found at {dataset_path}")
         
         cases = load_dataset(dataset_path)

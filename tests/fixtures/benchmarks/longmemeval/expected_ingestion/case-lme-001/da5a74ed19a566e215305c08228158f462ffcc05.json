@@ -1,0 +1,6 @@
+{
+  "text": "{\"concepts\": [{\"type\": \"fact\", \"content\": \"back from trip\", \"evidence\": \"I am back from my trip.\"}]}",
+  "date": "2026-07-21",
+  "prompt_tokens": 10,
+  "completion_tokens": 10
+}

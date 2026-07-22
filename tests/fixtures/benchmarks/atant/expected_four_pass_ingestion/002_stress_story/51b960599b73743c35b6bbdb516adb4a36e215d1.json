@@ -1,0 +1,6 @@
+{
+  "text": "{\"concepts\": [{\"type\": \"fact\", \"content\": \"traveling\", \"evidence\": \"traveling\"}, {\"type\": \"fact\", \"content\": \"to Paris\", \"evidence\": \"to Paris\"}]}",
+  "date": "2026-07-22",
+  "prompt_tokens": 100,
+  "completion_tokens": 50
+}

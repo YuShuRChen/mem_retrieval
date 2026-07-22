@@ -1,0 +1,6 @@
+{
+  "text": "{\"extra\": [], \"who\": [\"people/bob\"], \"what\": [\"hobby/chess\"], \"where\": [], \"why\": [], \"when\": [], \"_metrics\": {\"proposed\": 2, \"retained\": 2, \"discarded\": 0}}",
+  "date": "2026-07-22",
+  "prompt_tokens": 100,
+  "completion_tokens": 50
+}

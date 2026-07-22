@@ -36,7 +36,7 @@ Extract memory units from the following interaction into a 5W+Extra structure.
 Return strictly valid JSON with the following schema:
 
 ```json
-{
+{{
   "who": [],
   "what": [],
   "when": [],
@@ -44,7 +44,7 @@ Return strictly valid JSON with the following schema:
   "why": [],
   "extra": [],
   "summary": ""
-}
+}}
 ```
 
 ### Purpose
@@ -105,7 +105,7 @@ _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 def format_extraction_prompt(user_text: str, assistant_text: str, tags: list[str], history_context: str = "") -> str:
     filtered_tags = filter_ontology_for_ingestion(user_text, assistant_text, tags)
-    tags_string = ", ".join(filtered_tags) if filtered_tags else "None"
+    tags_string = ", ".join(sorted(filtered_tags)) if filtered_tags else "None"
     
     if history_context:
         history_str = f"### Dialog History (For Context Only)\n\n<dialog_history>\n{history_context.strip()}\n</dialog_history>"

@@ -1,0 +1,5 @@
+- location
+    - paris
+- travel
+    - trip
+        - review

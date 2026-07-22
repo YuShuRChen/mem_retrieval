@@ -57,10 +57,12 @@ class TagGraph(Base):
         assert isinstance(field_date, date)
 
         prefix = f"{field_date.isoformat()}-"
-        turn = sum(
-            1 for f in self._load_storage("**/*.md")
-            if Path(f["path"]).name.startswith(prefix)
-        ) + 1
+        turn = fields.get("note_ordinal")
+        if turn is None:
+            turn = sum(
+                1 for f in self._load_storage("**/*.md")
+                if Path(f["path"]).name.startswith(prefix)
+            ) + 1
 
         tags, content = format_response(response)
 
@@ -148,8 +150,8 @@ class GraphEngine:
 
         self.link_similar_topics()
 
-    def search(self, query: str, k: int) -> List[RetrievalHit]:
-        return retrieve(query, self.kg, self.ontology.graph, k)
+    def search(self, query: str, k: int, use_tfidf: bool = True) -> List[RetrievalHit]:
+        return retrieve(query, self.kg, self.ontology.graph, k, use_tfidf=use_tfidf)
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass

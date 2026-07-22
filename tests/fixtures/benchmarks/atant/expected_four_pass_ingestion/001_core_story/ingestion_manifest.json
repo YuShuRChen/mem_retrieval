@@ -1,0 +1,10 @@
+{
+  "benchmark": "atant",
+  "case_id": "1",
+  "ingestion_mode": "four-pass",
+  "prompt_hashes": {
+    "user": "5d65f9fe02bf689b",
+    "mapping": "9629d96f9b266e70",
+    "pruning": "d73e20ddb49f2868"
+  }
+}

@@ -1,0 +1,6 @@
+- automotive
+    - general
+    - model
+    - purchase
+- travel
+    - destination

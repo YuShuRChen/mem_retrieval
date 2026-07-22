@@ -104,7 +104,7 @@ def get_related_tags_with_distances(ontology: nx.DiGraph, root_tag: str, max_dis
     return visited
 
 
-def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) -> List[RetrievalHit]:
+def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3, use_tfidf: bool = True) -> List[RetrievalHit]:
     files = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
     N = len(files)
 
@@ -185,23 +185,24 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
                                     scores[f]["suggestions"].append(suggestion)
 
     # Path 2: TF-IDF weighted content overlap fallback
-    for fpath in files:
-        tokens = file_tokens[fpath]
-        matched_tokens = qtokens & tokens
-        if not matched_tokens:
-            continue
+    if use_tfidf:
+        for fpath in files:
+            tokens = file_tokens[fpath]
+            matched_tokens = qtokens & tokens
+            if not matched_tokens:
+                continue
 
-        matched_idf_sum = sum(idf.get(t, 1.0) for t in matched_tokens)
-        total_idf_sum = sum(idf.get(t, 1.0) for t in qtokens)
-        overlap = matched_idf_sum / total_idf_sum if total_idf_sum > 0 else 0.0
+            matched_idf_sum = sum(idf.get(t, 1.0) for t in matched_tokens)
+            total_idf_sum = sum(idf.get(t, 1.0) for t in qtokens)
+            overlap = matched_idf_sum / total_idf_sum if total_idf_sum > 0 else 0.0
 
-        if overlap <= 0:
-            continue
+            if overlap <= 0:
+                continue
 
-        topic_id = _topic_of_file(kg, fpath)
-        s = _bucket(fpath, topic_id)
-        s["score"] += overlap
-        s["reasons"].append(f"TF-IDF overlap {overlap:.2f}")
+            topic_id = _topic_of_file(kg, fpath)
+            s = _bucket(fpath, topic_id)
+            s["score"] += overlap
+            s["reasons"].append(f"TF-IDF overlap {overlap:.2f}")
 
     hits: List[RetrievalHit] = []
     for path, data in scores.items():

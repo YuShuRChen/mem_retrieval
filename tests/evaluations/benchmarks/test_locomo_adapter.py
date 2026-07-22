@@ -1,0 +1,208 @@
+import ast
+import tempfile
+import shutil
+import unittest
+from pathlib import Path
+from datetime import date, datetime
+
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
+from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
+from src.evaluations.benchmarking.errors import BenchmarkDataError
+from src.evaluations.benchmarking.registry import register_adapter, has_adapter, clear_registry
+from src.evaluations.benchmarks.locomo import LocomoAdapter, _synthesize_interaction_datetime, parse_locomo_date
+
+
+class TestLocomoAdapter(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = Path(tempfile.mkdtemp())
+        self.repo_root = Path(__file__).resolve().parent.parent.parent.parent
+        self.fixture_path = self.repo_root / "tests/fixtures/benchmarks/locomo/minimal.json"
+        self.adapter = LocomoAdapter()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_protocol_and_identity(self):
+        # Conforms to protocol
+        self.assertTrue(isinstance(self.adapter, BenchmarkAdapter))
+        self.assertEqual(self.adapter.name, "locomo")
+
+        # Registration works
+        clear_registry()
+        register_adapter(self.adapter)
+        self.assertTrue(has_adapter("locomo"))
+        clear_registry()
+
+    def test_dataset_loading_failures(self):
+        # Missing file
+        with self.assertRaises(FileNotFoundError):
+            self.adapter.load_cases(self.temp_dir / "nonexistent.json")
+
+        # Malformed JSON
+        bad_json = self.temp_dir / "bad.json"
+        bad_json.write_text("{invalid json", encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError):
+            self.adapter.load_cases(bad_json)
+
+        # Invalid root shape
+        bad_root = self.temp_dir / "bad_root.json"
+        bad_root.write_text('{"conv-30": {}}', encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError):
+            self.adapter.load_cases(bad_root)
+
+    def test_load_cases_limits_and_splits(self):
+        # Limit 0 returns empty
+        self.assertEqual(len(self.adapter.load_cases(self.fixture_path, limit=0)), 0)
+
+        # Limit negative raises ValueError
+        with self.assertRaises(ValueError):
+            self.adapter.load_cases(self.fixture_path, limit=-1)
+
+        # Unsupported split raises ValueError
+        with self.assertRaises(ValueError):
+            self.adapter.load_cases(self.fixture_path, split="train")
+
+        # Valid load
+        cases = self.adapter.load_cases(self.fixture_path, limit=1)
+        self.assertEqual(len(cases), 1)
+        self.assertEqual(cases[0].case_id, "conv-30")
+        self.assertEqual(cases[0].display_name, "conv-30")
+
+    def test_case_boundaries_and_utterances(self):
+        cases = self.adapter.load_cases(self.fixture_path)
+        self.assertEqual(len(cases), 1)
+        case = cases[0]
+
+        # 5 session turns in session_1 + 2 turns in session_2 = 7 interactions
+        self.assertEqual(len(case.interactions), 7)
+        self.assertEqual(case.metadata["session_count"], 2)
+
+        # Verify raw texts and empty assistant strings
+        first_turn = case.interactions[0]
+        self.assertEqual(first_turn.user_text, "Hey Jon! Good to see you. What's up? Anything new?")
+        self.assertEqual(first_turn.assistant_text, "")
+        self.assertEqual(first_turn.metadata["speaker"], "Gina")
+        self.assertEqual(first_turn.source_id, "D1:1")
+        self.assertEqual(first_turn.session_id, "session_1")
+
+    def test_timestamp_synthesis_and_ordinals(self):
+        dt = _synthesize_interaction_datetime(
+            session_date=date(2023, 1, 20),
+            session_index=1,
+            utterance_index=3
+        )
+        # 2023-01-20 at 01:03:00
+        self.assertEqual(dt, datetime(2023, 1, 20, 1, 3, 0))
+
+        cases = self.adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        # Verify monotonic non-decreasing synthetics and note date ordering
+        self.assertEqual(case.interactions[0].note_date, date(2023, 1, 20))
+        self.assertEqual(case.interactions[0].note_ordinal, 1)
+
+        self.assertEqual(case.interactions[1].note_date, date(2023, 1, 20))
+        self.assertEqual(case.interactions[1].note_ordinal, 2)
+
+        self.assertEqual(case.interactions[5].note_date, date(2023, 1, 29))
+        self.assertEqual(case.interactions[5].note_ordinal, 1)
+
+    def test_multimodal_metadata(self):
+        cases = self.adapter.load_cases(self.fixture_path)
+        turn = cases[0].interactions[5] # Turn 6 (dia_id D2:1) is the first turn in session 2
+        
+        self.assertEqual(turn.source_id, "D2:1")
+        self.assertTrue(turn.metadata["multimodal"])
+        self.assertEqual(turn.metadata["blip_caption"], "a photo of a clothing store with a variety of clothes on display")
+        self.assertEqual(turn.metadata["media_type"], "image")
+        self.assertEqual(turn.metadata["media_id"], "D2:1")
+        # Ensure caption prefix/phrase is NOT in user_text
+        self.assertNotIn("a photo of a clothing store", turn.user_text)
+
+    def test_queries_loading_and_categories(self):
+        queries = self.adapter.load_queries(self.fixture_path)
+        self.assertEqual(len(queries), 2)
+
+        q1, q2 = queries[0], queries[1]
+
+        # Question 1: Single-evidence
+        self.assertEqual(q1.query_id, "conv-30_q1")
+        self.assertEqual(q1.case_id, "conv-30")
+        self.assertEqual(q1.question, "When did Jon lose his job as a banker?")
+        self.assertEqual(q1.gold_answer, "19 January, 2023")
+        self.assertEqual(q1.question_type, "2")
+        self.assertEqual(q1.relevance.evidence_ids, ("D1:2",))
+        self.assertEqual(q1.relevance.source_ids, ("D1:2",))
+        self.assertEqual(q1.metadata["session_references"], ("session_1",))
+
+        # Question 2: Multi-evidence
+        self.assertEqual(q2.query_id, "conv-30_q2")
+        self.assertEqual(q2.question, "How do Jon and Gina both like to destress?")
+        self.assertEqual(q2.gold_answer, "by dancing")
+        self.assertEqual(q2.question_type, "4")
+        self.assertEqual(q2.relevance.evidence_ids, ("D1:7", "D1:6"))
+        self.assertEqual(q2.relevance.source_ids, ("D1:7", "D1:6"))
+        self.assertEqual(q2.metadata["session_references"], ("session_1",))
+
+    def test_relevance_judgment_and_gold_count(self):
+        queries = self.adapter.load_queries(self.fixture_path)
+        q1, q2 = queries[0], queries[1]
+
+        # Gold relevance counts
+        self.assertEqual(self.adapter.gold_relevance_count(q1), 1)
+        self.assertEqual(self.adapter.gold_relevance_count(q2), 2)
+
+        # Relevance matching
+        n_match = RetrievedNote(filename="D1-2.md", path=Path("D1-2.md"), rank=1, score=0.9, source_id="D1:2", text="matched note")
+        n_mismatch = RetrievedNote(filename="D1-1.md", path=Path("D1-1.md"), rank=1, score=0.9, source_id="D1:1", text="unrelated note")
+        n_none = RetrievedNote(filename="none.md", path=Path("none.md"), rank=1, score=0.9, source_id=None, text="no source")
+
+        self.assertTrue(self.adapter.is_relevant(q1, n_match))
+        self.assertFalse(self.adapter.is_relevant(q1, n_mismatch))
+        self.assertFalse(self.adapter.is_relevant(q1, n_none))
+
+    def test_output_naming(self):
+        cases = self.adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        name = self.adapter.output_case_name(case)
+        self.assertEqual(name, "000_conv-30")
+
+        # Punctuation/Unicode sanitization check (instantiate new case since BenchmarkCase is frozen)
+        case_alt = BenchmarkCase(
+            benchmark="locomo",
+            case_id="My Case/ID! \u2605",
+            display_name="test",
+            metadata={"source_index": 0}
+        )
+        name_sanitized = self.adapter.output_case_name(case_alt)
+        self.assertEqual(name_sanitized, "000_My_Case_ID___")
+
+    def test_dependency_boundaries(self):
+        # 33. LoCoMo adapter does not import any concrete ingestion/LLM/benchmark siblings
+        target_file = self.repo_root / "src/evaluations/benchmarks/locomo.py"
+        with open(target_file, "r", encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+
+        forbidden = (
+            "src.evaluations.benchmarks.longmemeval",
+            "src.evaluations.benchmarks.atant",
+            "src.evaluations.longmemeval_to_taggraph",
+            "src.evaluations.atant_to_taggraph",
+            "src.methods.tag_graph.graph",
+            "src.evaluations.benchmarking.ingestion_runner",
+            "src.methods.tag_graph.ingestion.pipeline",
+            "src.llm",
+            "src.evaluations.ingestion_cache",
+        )
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertNotIn(alias.name, forbidden)
+            elif isinstance(node, ast.ImportFrom):
+                if node.module:
+                    self.assertNotIn(node.module, forbidden)
+                    for alias in node.names:
+                        full_import = f"{node.module}.{alias.name}"
+                        self.assertNotIn(full_import, forbidden)
