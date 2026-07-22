@@ -58,6 +58,7 @@ class IngestionStageRunner:
         log_fn: Callable[[str], None] = print,
         provider_attempts: int = 6,
         validation_attempts: int = 3,
+        sleep_fn: Callable[[float], None] = None,
     ):
         self.llm = llm
         self.cache = cache
@@ -66,6 +67,7 @@ class IngestionStageRunner:
         self.log_fn = log_fn
         self.provider_attempts = provider_attempts
         self.validation_attempts = validation_attempts
+        self.sleep_fn = sleep_fn or time.sleep
 
     def run(
         self,
@@ -124,6 +126,7 @@ class IngestionStageRunner:
                     temperature=temp,
                     max_tokens=gen_max_tokens,
                     max_attempts=self.provider_attempts,
+                    sleep_fn=self.sleep_fn,
                     on_retry=lambda attempt, max_attempts, exc, wait_seconds: self.log_fn(
                         f"  {prefix}[LLM ATTEMPT FAILED] Attempt {attempt}/{max_attempts} failed: {exc}"
                     )
@@ -204,4 +207,4 @@ class IngestionStageRunner:
 
                 import random
                 wait_time = min(60, 2 ** (network_failures + validation_failures)) + random.uniform(0, 10)
-                time.sleep(wait_time)
+                self.sleep_fn(wait_time)

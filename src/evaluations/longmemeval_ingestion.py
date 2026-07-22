@@ -9,7 +9,29 @@ from src.evaluations.ingestion_cache import CasePromptCache
 from src.evaluations.ingestion_artifacts import IngestionArtifactWriter
 
 
-class NoReadCache:
+class NullCache:
+    """True no-cache: does not read and does not write."""
+    def __init__(self, cache: CasePromptCache):
+        self.cache = cache
+
+    def path_for(self, prompt: str) -> Path:
+        return self.cache.path_for(prompt)
+
+    def get(self, prompt: str):
+        return None
+
+    def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
+        return self.cache.path_for(prompt)
+
+    def update_text(self, prompt: str, text: str):
+        pass
+
+    def delete(self, prompt: str):
+        pass
+
+
+class RefreshCache:
+    """Refresh cache: ignores existing entries, but writes new responses to disk."""
     def __init__(self, cache: CasePromptCache):
         self.cache = cache
 
@@ -136,11 +158,14 @@ def create_case_ingestion_pipeline(
     log_fn: Callable[[str], None],
     structural_failure_tracker,
     no_cache: bool = False,
+    refresh_cache: bool = False,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(case_dir)
     if no_cache:
-        cache = NoReadCache(cache)
+        cache = NullCache(cache)
+    elif refresh_cache:
+        cache = RefreshCache(cache)
         
     artifact_writer = IngestionArtifactWriter(case_dir)
 

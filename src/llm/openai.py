@@ -1,9 +1,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Union
 
-from openai import (OpenAI, APIStatusError, APITimeoutError, APIConnectionError,
-                    RateLimitError, InternalServerError)
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from openai import OpenAI, APIStatusError
 
 from .base import LLMClient, LLMResponse, format_prompt
 
@@ -23,15 +21,14 @@ class OpenAILikeClient(LLMClient):
         #   None  -> don't send the flag (use for qwen3-big, which 500s on it and
         #            always reasons — give it a large max_tokens instead)
         # timeout: cap each request so a half-dead NRP replica can't hang a worker
-        # forever (SDK default is 600s). max_retries=0 -> let tenacity own retries.
+        # forever (SDK default is 600s). max_retries=0 -> retries are managed by the
+        # outer retry module.
         self._client = OpenAI(base_url=base_url, api_key=api_key,
                               timeout=timeout, max_retries=0)
         self.model = model
         self.json_mode = json_mode
         self.enable_thinking = enable_thinking
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10),
-           retry=retry_if_exception_type((APITimeoutError, APIConnectionError, RateLimitError, InternalServerError)))
     def generate(self, prompt: Union[str, List[Dict[str, str]]],
                  max_tokens: int = 2048, temperature: float = 0.0, **kwargs) -> LLMResponse:
         # Simple string prompt to OpenAI message format

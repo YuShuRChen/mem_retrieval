@@ -295,3 +295,168 @@ class TestCacheManagement(unittest.TestCase):
         # Old invalid cache was removed and new one written
         self.assertTrue(self.cache_path.exists())
         self.assertIn("concepts", self.cache_path.read_text(encoding="utf-8"))
+
+
+class TestWrapperNoCache(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = Path(tempfile.mkdtemp())
+        self.cache_dir = self.temp_dir
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_extract_user_concepts_no_cache(self):
+        from src.evaluations.longmemeval_to_taggraph import extract_user_concepts
+        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.prompts import format_user_concept_prompt
+
+        # Pre-populate cache
+        prompt = format_user_concept_prompt("hello", "")
+        cache = CasePromptCache(self.cache_dir)
+        cache.put(
+            prompt,
+            text='{"concepts": [{"id": "u1", "type": "fact", "content": "cached_fact", "evidence": "hello"}]}',
+            date="2026-07-21",
+            prompt_tokens=10,
+            completion_tokens=10
+        )
+
+        # 1. Call with no_cache=True.
+        # It should NOT read cache, should make a client call, and return cached=False.
+        client1 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "content": "new_fact", "evidence": "hello"}]}'])
+        res1, cached1 = extract_user_concepts(
+            llm=client1,
+            user_text="hello",
+            history_context="",
+            case_dir=self.cache_dir,
+            no_cache=True,
+            provider_errors=[]
+        )
+        self.assertFalse(cached1)
+        self.assertEqual(res1[0]["content"], "new_fact")
+        self.assertEqual(client1.call_count, 1)
+
+        # Verify that the cache file on disk has NOT been overwritten (still holds cached_fact)
+        disk_val1 = cache.get(prompt)
+        self.assertIn("cached_fact", disk_val1.text)
+
+        # 2. Call with refresh_cache=True.
+        # It should ignore the cache, make a client call, return cached=False, and overwrite the cache file.
+        client2 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "content": "refreshed_fact", "evidence": "hello"}]}'])
+        res2, cached2 = extract_user_concepts(
+            llm=client2,
+            user_text="hello",
+            history_context="",
+            case_dir=self.cache_dir,
+            no_cache=False,
+            refresh_cache=True,
+            provider_errors=[]
+        )
+        self.assertFalse(cached2)
+        self.assertEqual(res2[0]["content"], "refreshed_fact")
+        self.assertEqual(client2.call_count, 1)
+
+        # Verify that the cache file on disk has indeed been overwritten with the refreshed_fact
+        disk_val2 = cache.get(prompt)
+        self.assertIn("refreshed_fact", disk_val2.text)
+
+    def test_extract_assistant_concepts_no_cache(self):
+        from src.evaluations.longmemeval_to_taggraph import extract_assistant_concepts
+        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.prompts import format_assistant_concept_prompt
+
+        prompt = format_assistant_concept_prompt("user_hi", "assistant_hello")
+        cache = CasePromptCache(self.cache_dir)
+        cache.put(
+            prompt,
+            text='{"concepts": [{"id": "a1", "type": "fact", "content": "cached_fact", "evidence": "assistant_hello"}]}',
+            date="2026-07-21",
+            prompt_tokens=10,
+            completion_tokens=10
+        )
+
+        client = ScriptedLLMClient(['{"concepts": [{"id": "a1", "type": "fact", "content": "new_fact", "evidence": "assistant_hello"}]}'])
+        res, cached = extract_assistant_concepts(
+            llm=client,
+            user_text="user_hi",
+            assistant_text="assistant_hello",
+            case_dir=self.cache_dir,
+            no_cache=True,
+            provider_errors=[]
+        )
+        self.assertFalse(cached)
+        self.assertEqual(res[0]["content"], "new_fact")
+        self.assertEqual(client.call_count, 1)
+
+        # Verify cache remains untouched
+        disk_val = cache.get(prompt)
+        self.assertIn("cached_fact", disk_val.text)
+
+    def test_map_concepts_to_proposed_tags_no_cache(self):
+        from src.evaluations.longmemeval_to_taggraph import map_concepts_to_proposed_tags
+        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
+
+        candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+        prompt = format_concept_mapping_prompt(candidates, ["activity/swimming"], "I like swimming", "")
+        cache = CasePromptCache(self.cache_dir)
+        cache.put(
+            prompt,
+            text='{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]}',
+            date="2026-07-21",
+            prompt_tokens=10,
+            completion_tokens=10
+        )
+
+        client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/new_swimming"}], "_metrics": {"proposed": 1, "retained": 1, "expected_candidates": 1}}'])
+        res, cached = map_concepts_to_proposed_tags(
+            llm=client,
+            candidates=candidates,
+            current_tags=["activity/swimming"],
+            user_text="I like swimming",
+            assistant_text="",
+            case_dir=self.cache_dir,
+            no_cache=True,
+            provider_errors=[]
+        )
+        self.assertFalse(cached)
+        self.assertEqual(res[0]["tag"], "activity/new_swimming")
+        self.assertEqual(client.call_count, 1)
+
+        # Verify cache remains untouched
+        disk_val = cache.get(prompt)
+        self.assertIn("activity/swimming", disk_val.text)
+        self.assertNotIn("activity/new_swimming", disk_val.text)
+
+    def test_prune_and_canonicalize_tags_no_cache(self):
+        from src.evaluations.longmemeval_to_taggraph import prune_and_canonicalize_tags
+        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.prompts import format_pruning_prompt
+
+        proposed_mappings = [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]
+        prompt = format_pruning_prompt(proposed_mappings, ["activity/swimming"])
+        cache = CasePromptCache(self.cache_dir)
+        cache.put(
+            prompt,
+            text='{"who": [], "what": ["activity/swimming"], "when": [], "where": [], "why": [], "extra": []}',
+            date="2026-07-21",
+            prompt_tokens=10,
+            completion_tokens=10
+        )
+
+        client = ScriptedLLMClient(['{"who": [], "what": ["activity/new_swimming"], "when": [], "where": [], "why": [], "extra": []}'])
+        res, cached = prune_and_canonicalize_tags(
+            llm=client,
+            proposed_mappings=proposed_mappings,
+            current_tags=["activity/swimming"],
+            case_dir=self.cache_dir,
+            no_cache=True,
+            provider_errors=[]
+        )
+        self.assertFalse(cached)
+        self.assertEqual(res["what"], ["activity/new_swimming"])
+        self.assertEqual(client.call_count, 1)
+
+        # Verify cache remains untouched
+        disk_val = cache.get(prompt)
+        self.assertEqual(json.loads(disk_val.text)["what"], ["activity/swimming"])

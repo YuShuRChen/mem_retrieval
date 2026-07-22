@@ -34,3 +34,44 @@ class TestLLMErrors(unittest.TestCase):
         finally:
             sys.modules.clear()
             sys.modules.update(orig_modules)
+
+
+class TestOpenAIExceptionHandling(unittest.TestCase):
+    def test_openai_api_status_error_handling(self):
+        from unittest.mock import MagicMock
+        from openai import APIStatusError
+        from src.llm.openai import OpenAILikeClient
+        from src.llm.retry import classify_provider_exception
+
+        # Create a mock response
+        mock_response = MagicMock()
+        mock_response.status_code = 429
+        mock_response.text = "Rate limited by upstream"
+
+        # Instantiate APIStatusError
+        status_error = APIStatusError(
+            message="Rate limit exceeded",
+            response=mock_response,
+            body={"error": "too many requests"}
+        )
+
+        client = OpenAILikeClient("test-model")
+        # Mock self._client.chat.completions.create to raise status_error
+        client._client = MagicMock()
+        client._client.chat.completions.create.side_effect = status_error
+
+        # 1. Verify the client method raises APIStatusError with details surfaced
+        with self.assertRaises(APIStatusError) as ctx:
+            client.generate("hello")
+
+        # check status code and body are surfaced
+        self.assertIn("429", str(ctx.exception))
+        self.assertIn("too many requests", str(ctx.exception))
+
+        # 2. Verify that classify_provider_exception correctly classifies it as a transient error
+        self.assertEqual(classify_provider_exception(ctx.exception), "transient")
+
+        # 3. Verify normal exceptions (e.g. ValueError) are not wrapped into APIStatusError
+        client._client.chat.completions.create.side_effect = ValueError("Some validation error")
+        with self.assertRaises(ValueError):
+            client.generate("hello")

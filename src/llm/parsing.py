@@ -29,20 +29,7 @@ def find_json_objects(text: str) -> list[dict]:
         except json.JSONDecodeError:
             continue
 
-    # Fallback to the legacy regex only if no objects found via raw_decode
-    if not parsed_dicts:
-        try:
-            from src.methods.tag_graph.prompts import _JSON_OBJECT_RE
-            match = _JSON_OBJECT_RE.search(text_stripped)
-            if match:
-                try:
-                    val = json.loads(match.group(0))
-                    if isinstance(val, dict):
-                        parsed_dicts.append(val)
-                except json.JSONDecodeError:
-                    pass
-        except ImportError:
-            pass
+    pass
 
     return parsed_dicts
 

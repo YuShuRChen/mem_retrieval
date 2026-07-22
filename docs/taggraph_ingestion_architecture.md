@@ -85,8 +85,8 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 
 ### LLM Layer (`src/llm/`)
 * **`errors.py`**: Classifies generic LLM errors (retries, rate limits, transport failures).
-* **`parsing.py`**: Extracts valid JSON objects from response strings.
-* **`retry.py`**: Executes provider-level backoff and transient retry loops.
+* **`parsing.py`**: Extracts valid JSON objects from response strings. Completely independent of the `tag_graph` patterns.
+* **`retry.py`**: Executes provider-level backoff and transient retry loops. Owns all provider retry logic exclusively (provider-client decorators are removed). Injectable sleeping is supported.
 
 ### Ingestion Layer (`src/methods/tag_graph/ingestion/`)
 * **`prompts.py`**: Owns exact byte-for-byte prompt templates and formatters.
@@ -105,7 +105,7 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 * **`longmemeval_to_taggraph.py`**: Orchestrates parallel worker threads, dataset traversal, and writes notes to TagGraph.
 
 ## Policy Boundaries
-* **Cache Keys**: Prompt SHA-1 hashes define cache path filenames.
+* **Caching Policies**: Supports `CasePromptCache` (normal read/write), `NullCache` (true no-cache: neither read nor write), and `RefreshCache` (force refresh: ignores existing cache, but writes new successful responses to disk). Cache keys remain SHA-1 hashes of the prompt bytes.
 * **Structural Circuit Breaker**: Tracks consecutive structural errors (missing keys, invalid JSON) and raises a fatal event across workers.
 * **Validation Regeneration**: Retries stage-level execution up to 3 times on semantic validation failures.
 * **Candidate-Free Ingests**: If no candidates are extracted, it fallbacks to `system/no_memory_worthy_content` rather than aborting.

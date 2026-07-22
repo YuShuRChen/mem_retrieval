@@ -6,11 +6,9 @@ _REPO = _HERE.parent.parent
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-import unicodedata
 import os
 import re
 import json
-import hashlib
 import argparse
 import time
 import subprocess
@@ -41,19 +39,10 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(_REPO / ".env")
 
 from src.evaluations.longmemeval_loader import load_dataset
-from src.llm.gemini import Gemini
 # from src.llm.lmstudio import LMStudio
 
-from src.llm.base import LLMClient, LLMResponse
-from src.llm.errors import LLMResponseParseError
+from src.llm.base import LLMClient
 from src.methods.tag_graph.graph import TagGraph
-from src.methods.tag_graph.prompts import (
-    extract_json,
-    format_user_concept_prompt,
-    format_assistant_concept_prompt,
-    format_concept_mapping_prompt,
-    format_pruning_prompt
-)
 
 HTTP_TRANSIENT_CODES = ("429", "500", "502", "503", "504")
 
@@ -187,27 +176,7 @@ def map_notes_to_sessions(case, case_dir: Path) -> Dict[str, str]:
     return note_to_session
 
 
-from src.methods.tag_graph.ingestion.validation import (
-    normalize_match_segment,
-    check_evidence_in_source,
-    remove_format_characters,
-    normalize_category_name,
-    coerce_tag_list,
-    normalize_pruned_response_dict,
-    validate_tag_path,
-    validate_category_tag,
-    validate_mapping_coverage,
-    coerce_text_field,
-    transliterate_tag,
-    validate_concept_response_generator,
-    validate_mapping_response_generator,
-    validate_pruning_response_generator,
-    validate_extraction,
-    extract_json_with_key,
-    ALLOWED_CATEGORIES,
-    FORBIDDEN_EMPTY_TAGS,
-    _TAG_COMPONENT_RE
-)
+from src.methods.tag_graph.ingestion.validation import extract_json_with_key, remove_format_characters
 
 
 from src.methods.tag_graph.ingestion.circuit_breaker import (
@@ -219,19 +188,25 @@ from src.methods.tag_graph.ingestion.circuit_breaker import (
 structural_failure_tracker = StructuralFailureTracker(failure_limit=8)
 fatal_run_event = structural_failure_tracker.fatal_event
 
-class IngestionTrackerDict(dict):
+from collections.abc import MutableMapping, Mapping
+
+class IngestionTrackerDict(MutableMapping):
     def __init__(self, tracker):
-        super().__init__()
         self._tracker = tracker
 
     def __getitem__(self, key):
+        if key not in self._tracker.STAGES:
+            raise KeyError(key)
         return self._tracker.count(key)
 
     def __setitem__(self, key, value):
         with self._tracker._lock:
             if key not in self._tracker.STAGES:
-                raise ValueError(f"Invalid stage: {key}")
+                raise KeyError(key)
             self._tracker._counts[key] = value
+
+    def __delitem__(self, key):
+        raise NotImplementedError("Cannot delete keys from IngestionTrackerDict")
 
     def __iter__(self):
         return iter(self._tracker.STAGES)
@@ -239,14 +214,10 @@ class IngestionTrackerDict(dict):
     def __len__(self):
         return len(self._tracker.STAGES)
 
-    def keys(self):
-        return self._tracker.STAGES
-
-    def values(self):
-        return [self._tracker.count(k) for k in self._tracker.STAGES]
-
-    def items(self):
-        return [(k, self._tracker.count(k)) for k in self._tracker.STAGES]
+    def __eq__(self, other):
+        if not isinstance(other, Mapping):
+            return NotImplemented
+        return dict(self.items()) == dict(other.items())
 
 consecutive_structural_failures = IngestionTrackerDict(structural_failure_tracker)
 
@@ -261,27 +232,7 @@ def reset_consecutive_structural_failures(expected_key):
     structural_failure_tracker.reset(stage)
 
 
-def extract_json_with_key(response: str, expected_key: Union[str, list, tuple] = None) -> dict:
-    from src.llm.parsing import find_json_objects
-    from src.llm.errors import LLMResponseParseError
 
-    parsed_dicts = find_json_objects(response)
-
-    if not parsed_dicts:
-        raise LLMResponseParseError("No valid JSON object found in response")
-
-    if expected_key:
-        for val in parsed_dicts:
-            if isinstance(expected_key, (list, tuple)):
-                if any(k in val for k in expected_key):
-                    return val
-            elif expected_key in val:
-                return val
-
-        expected = list(expected_key) if isinstance(expected_key, (list, tuple)) else [expected_key]
-        raise StructuralResponseError(f"No JSON object contained expected key(s): {expected}")
-
-    return parsed_dicts[0]
 
 
 def generate_with_retry_and_cache(
@@ -345,13 +296,20 @@ from src.methods.tag_graph.ingestion.concepts import (
 
 def extract_user_concepts(
         llm, user_text: str, history_context: str, case_dir: Path, no_cache: bool, provider_errors: list,
-        context_log: str = "", log_fn: Callable[[str], None] = print
+        context_log: str = "", log_fn: Callable[[str], None] = print, refresh_cache: bool = False
 ) -> Tuple[list, bool]:
+    # Compatibility shim for external callers. New code should import
+    # src.methods.tag_graph.ingestion.concepts.extract_user_concepts.
     from src.evaluations.ingestion_cache import CasePromptCache
+    from src.evaluations.longmemeval_ingestion import NullCache, RefreshCache
     from src.evaluations.ingestion_artifacts import IngestionArtifactWriter
     from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
     cache = CasePromptCache(case_dir)
+    if no_cache:
+        cache = NullCache(cache)
+    elif refresh_cache:
+        cache = RefreshCache(cache)
     artifact_writer = IngestionArtifactWriter(case_dir)
 
     runner = IngestionStageRunner(
@@ -377,13 +335,20 @@ def extract_user_concepts(
 
 def extract_assistant_concepts(
         llm, user_text: str, assistant_text: str, case_dir: Path, no_cache: bool, provider_errors: list,
-        context_log: str = "", log_fn: Callable[[str], None] = print
+        context_log: str = "", log_fn: Callable[[str], None] = print, refresh_cache: bool = False
 ) -> Tuple[list, bool]:
+    # Compatibility shim for external callers. New code should import
+    # src.methods.tag_graph.ingestion.concepts.extract_assistant_concepts.
     from src.evaluations.ingestion_cache import CasePromptCache
+    from src.evaluations.longmemeval_ingestion import NullCache, RefreshCache
     from src.evaluations.ingestion_artifacts import IngestionArtifactWriter
     from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
     cache = CasePromptCache(case_dir)
+    if no_cache:
+        cache = NullCache(cache)
+    elif refresh_cache:
+        cache = RefreshCache(cache)
     artifact_writer = IngestionArtifactWriter(case_dir)
 
     runner = IngestionStageRunner(
@@ -415,13 +380,20 @@ from src.methods.tag_graph.ingestion.mapping import (
 def map_concepts_to_proposed_tags(
         llm, candidates: list, current_tags: list, user_text: str, assistant_text: str,
         case_dir: Path, no_cache: bool, provider_errors: list,
-        context_log: str = "", log_fn: Callable[[str], None] = print
+        context_log: str = "", log_fn: Callable[[str], None] = print, refresh_cache: bool = False
 ) -> Tuple[list, bool]:
+    # Compatibility shim for external callers. New code should import
+    # src.methods.tag_graph.ingestion.mapping.map_concepts.
     from src.evaluations.ingestion_cache import CasePromptCache
+    from src.evaluations.longmemeval_ingestion import NullCache, RefreshCache
     from src.evaluations.ingestion_artifacts import IngestionArtifactWriter
     from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
     cache = CasePromptCache(case_dir)
+    if no_cache:
+        cache = NullCache(cache)
+    elif refresh_cache:
+        cache = RefreshCache(cache)
     artifact_writer = IngestionArtifactWriter(case_dir)
 
     runner = IngestionStageRunner(
@@ -468,13 +440,20 @@ from src.methods.tag_graph.ingestion.pruning import prune_mappings
 def prune_and_canonicalize_tags(
         llm, proposed_mappings: list, current_tags: list,
         case_dir: Path, no_cache: bool, provider_errors: list,
-        context_log: str = "", log_fn: Callable[[str], None] = print
+        context_log: str = "", log_fn: Callable[[str], None] = print, refresh_cache: bool = False
 ) -> Tuple[dict, bool]:
+    # Compatibility shim for external callers. New code should import
+    # src.methods.tag_graph.ingestion.pruning.prune_mappings.
     from src.evaluations.ingestion_cache import CasePromptCache
+    from src.evaluations.longmemeval_ingestion import NullCache, RefreshCache
     from src.evaluations.ingestion_artifacts import IngestionArtifactWriter
     from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
     cache = CasePromptCache(case_dir)
+    if no_cache:
+        cache = NullCache(cache)
+    elif refresh_cache:
+        cache = RefreshCache(cache)
     artifact_writer = IngestionArtifactWriter(case_dir)
 
     runner = IngestionStageRunner(
@@ -514,13 +493,14 @@ def prune_and_canonicalize_tags(
 
 
 def process_one_case_with_retries(case, base_out_dir: Path, llm, provider: str,
-                                  no_cache: bool = False, verbose: bool = True,
+                                  no_cache: bool = False, refresh_cache: bool = False,
+                                  verbose: bool = True,
                                   case_idx: int = None, total_cases: int = None,
                                   worker_id: int = None) -> dict:
     for case_attempt in range(1, 4):
         try:
             return process_one_case(case, base_out_dir, llm, provider,
-                                    no_cache, verbose, case_idx, total_cases, worker_id)
+                                    no_cache, refresh_cache, verbose, case_idx, total_cases, worker_id)
         except Exception as exc:
             if case_attempt >= 3 or not is_transient_exception(exc):
                 raise
@@ -590,7 +570,8 @@ def draw_dashboard():
 
 
 def process_one_case(case, base_out_dir: Path, llm, provider: str,
-                     no_cache: bool = False, verbose: bool = True,
+                     no_cache: bool = False, refresh_cache: bool = False,
+                     verbose: bool = True,
                      case_idx: int = None, total_cases: int = None,
                      worker_id: int = None) -> dict:
     case_dir = base_out_dir / case.question_id
@@ -598,7 +579,7 @@ def process_one_case(case, base_out_dir: Path, llm, provider: str,
     log_file_path = case_dir / "ingestion.log"
     log_file = open(log_file_path, "a", encoding="utf-8")
     try:
-        return _process_one_case_impl(case, base_out_dir, llm, provider, no_cache, verbose, case_idx, total_cases,
+        return _process_one_case_impl(case, base_out_dir, llm, provider, no_cache, refresh_cache, verbose, case_idx, total_cases,
                                       worker_id, log_file)
     finally:
         log_file.close()
@@ -609,9 +590,9 @@ def process_one_case(case, base_out_dir: Path, llm, provider: str,
 
 
 def _process_one_case_impl(case, base_out_dir: Path, llm, provider: str,
-                           no_cache: bool, verbose: bool,
-                           case_idx: int, total_cases: int,
-                           worker_id: int, log_file) -> dict:
+                           no_cache: bool, refresh_cache: bool = False, verbose: bool = True,
+                           case_idx: int = None, total_cases: int = None,
+                           worker_id: int = None, log_file = None) -> dict:
     case_dir = base_out_dir / case.question_id
 
     def update_status(status_msg: str):
@@ -650,7 +631,8 @@ def _process_one_case_impl(case, base_out_dir: Path, llm, provider: str,
         case_dir=case_dir,
         log_fn=log_fn,
         structural_failure_tracker=structural_failure_tracker,
-        no_cache=no_cache
+        no_cache=no_cache,
+        refresh_cache=refresh_cache
     )
 
     log(f"\n--- Case: {case.question_id} ({case.question_type}) ---")
@@ -850,7 +832,9 @@ def main():
     parser.add_argument("--api-key", help="API Key (overrides environment)")
     parser.add_argument("--url", help="Base URL for vLLM/LMStudio (e.g. http://localhost:8000/v1)")
     parser.add_argument("--limit", type=int, default=1, help="Limit number of cases to process")
-    parser.add_argument("--no-cache", action="store_true", help="Disable prompt caching")
+    cache_group = parser.add_mutually_exclusive_group()
+    cache_group.add_argument("--no-cache", action="store_true", help="Disable prompt caching (do not read and do not write)")
+    cache_group.add_argument("--refresh-cache", action="store_true", help="Ignore existing cache entries, but write new responses back to the cache")
     parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
     parser.add_argument("--extraction-version", default="four_pass_hierarchical_v1",
                         help="Version of the extraction method/prompts to isolate outputs")
@@ -898,7 +882,7 @@ def main():
         for idx, case in enumerate(cases_to_run, start=1):
             try:
                 process_one_case_with_retries(case, base_out_dir, llm, args.provider,
-                                              no_cache=args.no_cache, verbose=True,
+                                              no_cache=args.no_cache, refresh_cache=args.refresh_cache, verbose=True,
                                               case_idx=idx, total_cases=total_cases_count)
             except FatalRunError as e:
                 print(f"\n[FATAL RUN ERROR] Ingestion aborted: {e}")
@@ -921,7 +905,7 @@ def main():
             w_id = worker_id_queue.get()
             try:
                 return process_one_case_with_retries(case, base_out_dir, llm, args.provider,
-                                                     args.no_cache, False, idx, total, w_id)
+                                                     args.no_cache, args.refresh_cache, False, idx, total, w_id)
             finally:
                 worker_id_queue.put(w_id)
 

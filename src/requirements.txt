@@ -3,3 +3,7 @@ uvicorn[standard]>=0.30
 pydantic>=2.7
 networkx>=3.0
 nltk>=3.8
+openai
+google-generativeai
+google-api-core
+tqdm

@@ -139,3 +139,14 @@ class TestArchitectureAndCompatibility(unittest.TestCase):
         self.assertEqual(consecutive_structural_failures["concepts"], 0)
         self.assertEqual(structural_failure_tracker.count("concepts"), 0)
 
+        # Dictionary-like operations checks
+        self.assertEqual(consecutive_structural_failures.get("concepts"), 0)
+        self.assertEqual(consecutive_structural_failures.get("nonexistent", 999), 999)
+        self.assertTrue("concepts" in consecutive_structural_failures)
+        self.assertFalse("nonexistent" in consecutive_structural_failures)
+        
+        # Test equality
+        expected_dict = {"concepts": 0, "mappings": 0, "pruning": 0}
+        self.assertEqual(dict(consecutive_structural_failures.items()), expected_dict)
+        self.assertEqual(consecutive_structural_failures, expected_dict)
+

@@ -95,10 +95,13 @@ def generate_with_provider_retry(
     temperature: float = 0.0,
     max_tokens: int = 4096,
     max_attempts: int = 6,
-    sleep_fn: Callable[[float], None] = time.sleep,
+    sleep_fn: Callable[[float], None] = None,
     random_fn: Callable[[], float] = None,
     on_retry: Callable[[int, int, Exception, float], None] = None,
 ) -> LLMResponse:
+    if sleep_fn is None:
+        sleep_fn = time.sleep
+
     if max_attempts <= 0:
         raise ValueError("max_attempts must be greater than 0")
 

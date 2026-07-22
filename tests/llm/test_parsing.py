@@ -85,3 +85,22 @@ class TestStageSpecificSelection(unittest.TestCase):
         text = 'not json at all'
         with self.assertRaises(LLMResponseParseError):
             extract_json_with_key(text, "concepts")
+
+
+class TestLLMDependencyBoundaries(unittest.TestCase):
+    def test_llm_boundaries(self):
+        import sys
+        # Check that none of the loaded src.llm submodules imported from src.methods or src.evaluations
+        for mod_name in list(sys.modules.keys()):
+            if mod_name.startswith("src.llm"):
+                mod = sys.modules[mod_name]
+                for name, value in getattr(mod, "__dict__", {}).items():
+                    if hasattr(value, "__name__"):
+                        self.assertFalse(
+                            value.__name__.startswith("src.methods"),
+                            f"LLM module {mod_name} violates boundary by importing {value.__name__}"
+                        )
+                        self.assertFalse(
+                            value.__name__.startswith("src.evaluations"),
+                            f"LLM module {mod_name} violates boundary by importing {value.__name__}"
+                        )
