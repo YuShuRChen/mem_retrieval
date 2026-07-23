@@ -115,6 +115,8 @@ class QueryEvaluationResult:
     relevance_flags: tuple[bool, ...] = field(default_factory=tuple)
 
     error: str | None = None
+    retrieval_error: str | None = None
+    answer_error: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
 @dataclass(frozen=True)

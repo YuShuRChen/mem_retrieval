@@ -57,3 +57,24 @@ def run_case_with_retry(
                 on_retry(attempt, exc, wait_time)
                 
             sleep_fn(wait_time)
+
+
+def is_transient_exception(exc: Exception) -> bool:
+    from src.llm.errors import LLMTransientError, LLMAuthenticationError
+    import json
+    
+    # 1. Reject authentication and permanent LLM errors
+    if isinstance(exc, LLMAuthenticationError):
+        return False
+    # 2. Allow typed LLM transient errors
+    if isinstance(exc, LLMTransientError):
+        return True
+    # 3. Reject local programming/structural/validation errors
+    if isinstance(exc, (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError, FileNotFoundError)):
+        return False
+    # 4. Check for known transient string match in connection/IO errors
+    if isinstance(exc, (IOError, OSError, ConnectionError, RuntimeError)):
+        exc_str = str(exc).lower()
+        transient_phrases = ["rate limit", "503", "504", "timeout", "resource exhausted", "connection error", "service unavailable"]
+        return any(phrase in exc_str for phrase in transient_phrases)
+    return False

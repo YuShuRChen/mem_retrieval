@@ -5,6 +5,20 @@ from src.llm.dummy import DummyLLMClient
 
 SUPPORTED_PROVIDERS = ("gemini", "openai", "vllm", "lmstudio", "mock")
 
+def get_default_model(provider: str) -> Optional[str]:
+    """Get the default model name for a provider."""
+    provider_norm = provider.lower()
+    if provider_norm == "mock" or provider_norm == "dummy":
+        return "dummy"
+    elif provider_norm == "gemini":
+        return "gemini-3.5-flash"
+    elif provider_norm == "openai":
+        return "gpt-4o-mini"
+    elif provider_norm == "lmstudio":
+        return "qwen2.5-coder-7b-instruct"
+    return None
+
+
 def get_llm(
     provider: str,
     model: Optional[str] = None,
@@ -18,13 +32,16 @@ def get_llm(
     if provider_norm == "mock" or provider_norm == "dummy":
         return DummyLLMClient()
         
-    elif provider_norm == "gemini":
+    resolved_model = model or get_default_model(provider)
+    if not resolved_model and provider_norm == "vllm":
+        raise ValueError("Provider 'vllm' requires an explicit model name. Please supply --model.")
+
+    if provider_norm == "gemini":
         from src.llm.gemini import Gemini
         key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not key:
             raise ValueError("GEMINI_API_KEY missing. Provide via --api-key or environment.")
-        model_name = model or "gemini-3.5-flash"
-        return Gemini(api_key=key, model_name=model_name)
+        return Gemini(api_key=key, model_name=resolved_model)
         
     elif provider_norm in ["openai", "vllm", "lmstudio"]:
         from src.llm.openai import OpenAILikeClient
@@ -38,16 +55,13 @@ def get_llm(
         # Determine defaults
         if provider_norm == "lmstudio":
             resolved_url = base_url or "http://localhost:1234/v1"
-            model_name = model or "qwen2.5-coder-7b-instruct"
         elif provider_norm == "vllm":
             resolved_url = base_url
-            model_name = model
         else:
             resolved_url = base_url or "https://ellm.nrp-nautilus.io/v1"
-            model_name = model or "gpt-4o-mini"
             
         return OpenAILikeClient(
-            model=model_name,
+            model=resolved_model,
             base_url=resolved_url,
             api_key=key or "EMPTY",
             json_mode=json_mode,

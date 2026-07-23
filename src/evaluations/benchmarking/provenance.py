@@ -64,6 +64,16 @@ def resolve_corpus_provenance(
                 if m.prompt_hashes != first_hashes:
                     raise ValueError(f"Mixed prompt hashes detected in case directories: {m.prompt_hashes} vs {first_hashes}")
 
+    # Validate configuration fingerprint consistency across manifests
+    first_fingerprint = None
+    for m in manifests:
+        if m.config_fingerprint:
+            if first_fingerprint is None:
+                first_fingerprint = m.config_fingerprint
+            else:
+                if m.config_fingerprint != first_fingerprint:
+                    raise ValueError(f"Mixed configuration fingerprints detected in case directories: {m.config_fingerprint} vs {first_fingerprint}")
+
     benchmarks = {m.benchmark for m in manifests}
     modes = {m.ingestion_mode for m in manifests}
     rendering_modes = {m.rendering_mode for m in manifests}
@@ -84,19 +94,46 @@ def resolve_corpus_provenance(
     if policy.require_same_model and len(models) > 1:
         raise ValueError(f"Mixed models detected in case directories: {models}")
 
-    resolved_mode = sorted(list(modes))[0] if len(modes) >= 1 else None
-    resolved_rendering_mode = sorted(list(rendering_modes))[0] if len(rendering_modes) >= 1 else None
-    resolved_modality = sorted(list(input_modalities))[0] if len(input_modalities) >= 1 else None
+    # Safely sort and resolve values, filtering out None first
+    non_none_modes = {m for m in modes if m is not None}
+    resolved_mode = sorted(list(non_none_modes))[0] if non_none_modes else None
+    if len(non_none_modes) > 1:
+        resolved_mode = "mixed"
+
+    non_none_rendering = {r for r in rendering_modes if r is not None}
+    resolved_rendering_mode = sorted(list(non_none_rendering))[0] if non_none_rendering else None
+    if len(non_none_rendering) > 1:
+        resolved_rendering_mode = "mixed"
+
+    non_none_modalities = {m for m in input_modalities if m is not None}
+    resolved_modality = sorted(list(non_none_modalities))[0] if non_none_modalities else None
+    if len(non_none_modalities) > 1:
+        resolved_modality = "mixed"
+
+    non_none_pipelines = {p for p in pipeline_versions if p is not None}
+    resolved_pipeline = sorted(list(non_none_pipelines))[0] if non_none_pipelines else None
+    if len(non_none_pipelines) > 1:
+        resolved_pipeline = "mixed"
+
+    non_none_models = {m for m in models if m is not None}
+    resolved_model = sorted(list(non_none_models))[0] if non_none_models else None
+    if len(non_none_models) > 1:
+        resolved_model = "mixed"
+
+    non_none_providers = {p for p in providers if p is not None}
+    resolved_provider = sorted(list(non_none_providers))[0] if non_none_providers else None
+    if len(non_none_providers) > 1:
+        resolved_provider = "mixed"
 
     if explicit_ingestion_mode is not None:
-        if resolved_mode is not None and resolved_mode != explicit_ingestion_mode:
+        if resolved_mode is not None and resolved_mode != "mixed" and resolved_mode != explicit_ingestion_mode:
             raise ValueError(
                 f"Explicit ingestion mode '{explicit_ingestion_mode}' conflicts with manifest mode '{resolved_mode}'"
             )
         resolved_mode = explicit_ingestion_mode
 
     if explicit_rendering_mode is not None:
-        if resolved_rendering_mode is not None and resolved_rendering_mode != explicit_rendering_mode:
+        if resolved_rendering_mode is not None and resolved_rendering_mode != "mixed" and resolved_rendering_mode != explicit_rendering_mode:
             raise ValueError(
                 f"Explicit rendering mode '{explicit_rendering_mode}' conflicts with manifest mode '{resolved_rendering_mode}'"
             )
@@ -113,10 +150,10 @@ def resolve_corpus_provenance(
     else:
         source = "manifest" if manifests else "CLI"
 
-    if resolved_rendering_mode is None:
+    if resolved_rendering_mode is None or resolved_rendering_mode == "mixed":
         resolved_rendering_mode = "default" if benchmark != "locomo" else "speaker_caption"
 
-    if resolved_modality is None:
+    if resolved_modality is None or resolved_modality == "mixed":
         resolved_modality = "text" if resolved_rendering_mode != "speaker_caption" else "caption-augmented-text"
 
     prompt_hashes = {}
@@ -126,10 +163,10 @@ def resolve_corpus_provenance(
     return CorpusProvenance(
         benchmark=benchmark,
         ingestion_mode=resolved_mode,
-        pipeline_version=sorted(list(pipeline_versions))[0] if pipeline_versions else None,
+        pipeline_version=resolved_pipeline,
         prompt_hashes=prompt_hashes,
-        model=sorted(list(models))[0] if models else None,
-        provider=sorted(list(providers))[0] if providers else None,
+        model=resolved_model,
+        provider=resolved_provider,
         source=source,
         rendering_mode=resolved_rendering_mode,
         input_modality=resolved_modality

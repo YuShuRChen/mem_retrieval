@@ -15,7 +15,7 @@ import time
 import subprocess
 import threading
 import queue
-from typing import Dict, Tuple, Callable, Union, List
+from typing import Dict, Tuple, Callable, Union, List, Optional
 
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -115,8 +115,24 @@ def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     return CasePromptCache(cache_dir).path_for(prompt)
 
 
-def map_notes_to_sessions(case, case_dir: Path) -> Dict[str, str]:
+def map_notes_to_sessions(case, case_dir: Path, note_identity_version: Optional[str] = None) -> Dict[str, str]:
     """Deterministic prefix-matching to map note filenames to original session_ids."""
+    if note_identity_version is None:
+        # Try to read from manifest
+        manifest_path = case_dir / "ingestion_manifest.json"
+        if manifest_path.exists():
+            try:
+                import json
+                with open(manifest_path, "r", encoding="utf-8") as f:
+                    manifest_data = json.load(f)
+                    note_identity_version = manifest_data.get("note_identity_version")
+            except Exception:
+                pass
+    
+    # If still None, we default to compact_v0 for backwards compatibility
+    if note_identity_version is None:
+        note_identity_version = "compact_v0"
+
     note_to_session = {}
 
     # Sort sessions by full datetime (matching ingestion order)
@@ -132,6 +148,13 @@ def map_notes_to_sessions(case, case_dir: Path) -> Dict[str, str]:
         # Turn list contains pairs of [User, Assistant]
         turns = session.turns
         for t_idx in range(0, len(turns), 2):
+            user_turn = turns[t_idx] if t_idx < len(turns) else ""
+            user_text = getattr(user_turn, "content", user_turn) or ""
+            if not isinstance(user_text, str):
+                user_text = str(user_text)
+            if note_identity_version == "compact_v0" and (not user_text or not user_text.strip()):
+                continue
+
             # Increment the counter for this specific date
             day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
             turn_num = day_counters[s_date_str]

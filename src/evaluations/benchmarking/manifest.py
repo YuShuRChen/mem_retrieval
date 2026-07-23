@@ -17,6 +17,7 @@ class IngestionManifest:
     provider: Optional[str]
     model: Optional[str]
     config_fingerprint: Optional[str] = None
+    note_identity_version: Optional[str] = None
 
 
 def upgrade_legacy_manifest(
@@ -52,6 +53,7 @@ def upgrade_legacy_manifest(
         provider=raw.get("provider"),
         model=raw.get("model"),
         config_fingerprint=raw.get("config_fingerprint"),
+        note_identity_version=raw.get("note_identity_version"),
     )
 
 
@@ -84,6 +86,7 @@ def write_ingestion_manifest(
         "provider": manifest.provider,
         "model": manifest.model,
         "config_fingerprint": manifest.config_fingerprint,
+        "note_identity_version": manifest.note_identity_version,
     }
     content = json.dumps(data, indent=2) + "\n"
     # Atomic write using temporary file replacement
@@ -93,16 +96,29 @@ def write_ingestion_manifest(
 
 
 def compute_config_fingerprint(config: Any) -> str:
-    """Computes a deterministic hash fingerprint for any configuration object."""
+    """Computes a deterministic hash fingerprint using recursive canonical JSON, excluding secrets."""
     import hashlib
-    if hasattr(config, "__dict__"):
-        d = {k: str(v) for k, v in sorted(config.__dict__.items()) if not k.startswith("_")}
-    elif isinstance(config, dict):
-        d = {k: str(v) for k, v in sorted(config.items())}
-    else:
-        d = {"val": str(config)}
-    s = json.dumps(d, sort_keys=True)
-    return hashlib.sha256(s.encode("utf-8")).hexdigest()[:16]
+
+    def canonicalize(val: Any) -> Any:
+        if hasattr(val, "__dict__"):
+            val = val.__dict__
+        if isinstance(val, dict):
+            cleaned = {}
+            for k, v in val.items():
+                k_lower = str(k).lower()
+                if not k.startswith("_") and not any(s in k_lower for s in ("key", "token", "secret", "url", "api")):
+                    cleaned[str(k)] = canonicalize(v)
+            return cleaned
+        elif isinstance(val, (list, tuple, set)):
+            return [canonicalize(item) for item in val]
+        elif isinstance(val, (int, float, bool)) or val is None:
+            return val
+        else:
+            return str(val)
+
+    canonical_structure = canonicalize(config)
+    serialized = json.dumps(canonical_structure, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:16]
 
 
 def validate_manifest_for_resume(
@@ -116,6 +132,7 @@ def validate_manifest_for_resume(
     expected_pipeline_version: str = "four_pass_hierarchical_v1",
     expected_hashes: Optional[Mapping[str, str]] = None,
     expected_config_fingerprint: Optional[str] = None,
+    expected_note_identity_version: Optional[str] = None,
 ) -> None:
     """Validate that the existing manifest matches the expected ingestion configuration."""
     if existing.benchmark != expected_benchmark:
@@ -149,4 +166,8 @@ def validate_manifest_for_resume(
     if expected_config_fingerprint is not None and existing.config_fingerprint != expected_config_fingerprint:
         raise ValueError(
             f"Resume rejected: mismatching configuration fingerprint (existing: {existing.config_fingerprint}, expected: {expected_config_fingerprint})"
+        )
+    if expected_note_identity_version is not None and existing.note_identity_version != expected_note_identity_version:
+        raise ValueError(
+            f"Resume rejected: mismatching note-identity version (existing: {existing.note_identity_version}, expected: {expected_note_identity_version})"
         )

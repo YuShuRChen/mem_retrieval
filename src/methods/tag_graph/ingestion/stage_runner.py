@@ -4,6 +4,23 @@ from typing import Callable, Union, List, Tuple, Protocol, Optional
 from pathlib import Path
 from dataclasses import dataclass
 
+def _safe_call_cache(method: Callable, *args, **kwargs):
+    import inspect
+    try:
+        sig = inspect.signature(method)
+    except Exception:
+        return method(*args, **kwargs)
+    
+    has_var_keyword = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+    if has_var_keyword:
+        return method(*args, **kwargs)
+        
+    valid_kwargs = {}
+    for k, v in kwargs.items():
+        if k in sig.parameters:
+            valid_kwargs[k] = v
+    return method(*args, **valid_kwargs)
+
 class StageResponseCache(Protocol):
     def get(self, prompt: str):
         ...
@@ -85,11 +102,11 @@ class IngestionStageRunner:
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
 
         prefix = f"[{context_log}] " if context_log else ""
-        cache_path = self.cache.path_for(prompt)
+        cache_path = _safe_call_cache(self.cache.path_for, prompt, stage=stage)
 
         # 1. Cache-hit flow
         if use_cache:
-            cached_resp = self.cache.get(prompt)
+            cached_resp = _safe_call_cache(self.cache.get, prompt, stage=stage)
             if cached_resp is not None:
                 try:
                     parsed = extract_json_with_key(cached_resp.text, expected_keys)
@@ -97,11 +114,11 @@ class IngestionStageRunner:
                         validator(parsed, soft=True)
                     cleaned_text = json.dumps(parsed, ensure_ascii=False)
                     if cleaned_text != cached_resp.text:
-                        self.cache.update_text(prompt, cleaned_text)
+                        _safe_call_cache(self.cache.update_text, prompt, cleaned_text, stage=stage)
                     self.structural_failure_tracker.reset(stage)
                     return StageRunResult(text=cleaned_text, parsed=parsed, cached=True)
                 except Exception:
-                    self.cache.delete(prompt)
+                    _safe_call_cache(self.cache.delete, prompt, stage=stage)
 
         temp = initial_temperature
         gen_max_tokens = max_tokens
@@ -140,12 +157,14 @@ class IngestionStageRunner:
 
                 cleaned_text = json.dumps(parsed, ensure_ascii=False)
                 if use_cache:
-                    self.cache.put(
+                    _safe_call_cache(
+                        self.cache.put,
                         prompt,
                         text=cleaned_text,
                         date=response.date,
                         prompt_tokens=response.prompt_tokens,
-                        completion_tokens=response.completion_tokens
+                        completion_tokens=response.completion_tokens,
+                        stage=stage
                     )
                 self.structural_failure_tracker.reset(stage)
                 return StageRunResult(text=cleaned_text, parsed=parsed, cached=False)

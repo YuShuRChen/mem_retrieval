@@ -154,6 +154,8 @@ def make_locomo_pipeline_factory(
     refresh_cache: bool = False,
     provider_attempts: int = 6,
     validation_attempts: int = 3,
+    provider: Optional[str] = None,
+    rendering_mode: Optional[str] = "speaker_caption",
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create a case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -164,7 +166,11 @@ def make_locomo_pipeline_factory(
         no_cache=no_cache,
         refresh_cache=refresh_cache,
         provider_attempts=provider_attempts,
-        validation_attempts=validation_attempts
+        validation_attempts=validation_attempts,
+        provider=provider,
+        model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+        pipeline_version="four_pass_hierarchical_v1",
+        rendering_mode=rendering_mode,
     )
 
 
@@ -208,6 +214,7 @@ def validate_and_write_locomo_manifest(
         "model": model,
         "rendering_mode": rendering_mode,
         "prompt_hashes": prompt_hashes,
+        "note_identity_version": "compact_v0",
     }
     from src.evaluations.benchmarking.manifest import compute_config_fingerprint, read_ingestion_manifest, validate_manifest_for_resume
     expected_fingerprint = compute_config_fingerprint(config_data)
@@ -231,6 +238,7 @@ def validate_and_write_locomo_manifest(
                         expected_pipeline_version="four_pass_hierarchical_v1",
                         expected_hashes=prompt_hashes,
                         expected_config_fingerprint=expected_fingerprint,
+                        expected_note_identity_version="compact_v0",
                     )
                     if manifest.rendering_mode != rendering_mode:
                         raise ValueError(
@@ -374,7 +382,9 @@ def run_locomo_ingestion(
                         no_cache=no_cache,
                         refresh_cache=refresh_cache,
                         provider_attempts=provider_attempts,
-                        validation_attempts=validation_attempts
+                        validation_attempts=validation_attempts,
+                        provider=provider,
+                        rendering_mode=rendering_mode,
                     ),
                     store_factory=make_locomo_store_factory(),
                     interaction_renderer=renderer,
@@ -392,6 +402,7 @@ def run_locomo_ingestion(
                     "model": getattr(llm, "model_name", getattr(llm, "model", "unknown")),
                     "rendering_mode": rendering_mode,
                     "prompt_hashes": get_locomo_four_pass_hashes(),
+                    "note_identity_version": "compact_v0",
                 }
                 config_fingerprint = compute_config_fingerprint(config_data)
 
@@ -407,6 +418,7 @@ def run_locomo_ingestion(
                     provider=provider,
                     model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
                     config_fingerprint=config_fingerprint,
+                    note_identity_version="compact_v0",
                 )
                 write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
@@ -420,7 +432,7 @@ def run_locomo_ingestion(
                 result.metrics["ontology_size"] = len(tags)
                 return result
 
-            from src.evaluations.longmemeval_runtime import is_transient_exception
+            from src.evaluations.benchmarking.case_retry import is_transient_exception
             retry_config = CaseRetryConfig(
                 max_attempts=case_attempts,
             )

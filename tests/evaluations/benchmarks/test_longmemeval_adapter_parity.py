@@ -83,7 +83,7 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
         (case_dir / "2026-07-22-001-back.md").write_text("session-b turn 1", encoding="utf-8")
         
         # Run legacy mapping
-        legacy_map = map_notes_to_sessions(leg_case, case_dir)
+        legacy_map = map_notes_to_sessions(leg_case, case_dir, note_identity_version="reserved_slots_v1")
         
         # Run canonical mapping
         canonical_map = map_notes_to_sessions_canonical(ad_case, case_dir)

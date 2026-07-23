@@ -47,6 +47,7 @@ class NoteSourceIndex:
 
 def build_note_source_index(
     case: BenchmarkCase,
+    note_identity_version: Optional[str] = None,
 ) -> NoteSourceIndex:
     """Builds a NoteSourceIndex from a canonical BenchmarkCase."""
     counters = {}
@@ -55,8 +56,13 @@ def build_note_source_index(
     seen_interaction_ids = set()
 
     for inter in case.interactions:
-        # Resolve note ordinal using the shared note ordinal resolver
-        ordinal = resolve_note_ordinal(inter, counters)
+        if note_identity_version == "compact_v0":
+            # For compact_v0, we ignore note_ordinal and number sequentially
+            ordinal = counters.get(inter.note_date, 0) + 1
+            counters[inter.note_date] = ordinal
+        else:
+            # For reserved_slots_v1, we resolve using note_ordinal
+            ordinal = resolve_note_ordinal(inter, counters)
         prefix = format_note_prefix(inter.note_date, ordinal)
 
         # Collision check

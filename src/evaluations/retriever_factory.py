@@ -16,7 +16,7 @@ def create_retriever_factory(
     method_normalized = method.strip().lower()
     
     # Supported methods mapping
-    supported = ("tag_graph", "tag_graph_tfidf", "adaptive_graph", "openclaw")
+    supported = ("tag_graph", "tag_graph_tfidf", "adaptive_graph")
     if method_normalized not in supported:
         raise ValueError(f"Unknown retrieval method: {method}. Supported: {supported}")
 

@@ -12,15 +12,43 @@ class CachedLLMResponse:
     completion_tokens: Optional[int]
 
 class CasePromptCache:
-    def __init__(self, case_dir: Path):
+    def __init__(
+        self,
+        case_dir: Path,
+        *,
+        provider: Optional[str] = None,
+        model: Optional[str] = None,
+        pipeline_version: Optional[str] = None,
+        rendering_mode: Optional[str] = None,
+    ):
         self.case_dir = case_dir
+        self.provider = provider
+        self.model = model
+        self.pipeline_version = pipeline_version
+        self.rendering_mode = rendering_mode
 
-    def path_for(self, prompt: str) -> Path:
-        h = hashlib.sha1(prompt.encode("utf-8")).hexdigest()
+    def path_for(self, prompt: str, stage: Optional[str] = None) -> Path:
+        if (
+            self.provider is None
+        ):
+            h = hashlib.sha1(prompt.encode("utf-8")).hexdigest()
+            return self.case_dir / f"{h}.json"
+
+        payload = {
+            "provider": self.provider or "unknown",
+            "model": self.model or "unknown",
+            "pipeline_version": self.pipeline_version or "unknown",
+            "stage": stage or "unknown",
+            "rendering_mode": self.rendering_mode or "unknown",
+            "prompt": prompt,
+        }
+        # Serialize canonically using sorted keys and standard delimiters
+        serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        h = hashlib.sha1(serialized.encode("utf-8")).hexdigest()
         return self.case_dir / f"{h}.json"
 
-    def get(self, prompt: str) -> Optional[CachedLLMResponse]:
-        p = self.path_for(prompt)
+    def get(self, prompt: str, stage: Optional[str] = None) -> Optional[CachedLLMResponse]:
+        p = self.path_for(prompt, stage=stage)
         if not p.exists():
             return None
         try:
@@ -49,8 +77,9 @@ class CasePromptCache:
         date: Optional[str],
         prompt_tokens: Optional[int],
         completion_tokens: Optional[int],
+        stage: Optional[str] = None,
     ) -> Path:
-        p = self.path_for(prompt)
+        p = self.path_for(prompt, stage=stage)
         # Ensure directory exists
         p.parent.mkdir(parents=True, exist_ok=True)
         data = {
@@ -65,15 +94,15 @@ class CasePromptCache:
         temp_path.replace(p)
         return p
 
-    def delete(self, prompt: str) -> None:
-        p = self.path_for(prompt)
+    def delete(self, prompt: str, stage: Optional[str] = None) -> None:
+        p = self.path_for(prompt, stage=stage)
         try:
             p.unlink(missing_ok=True)
         except Exception:
             pass
 
-    def update_text(self, prompt: str, cleaned_text: str) -> None:
-        p = self.path_for(prompt)
+    def update_text(self, prompt: str, cleaned_text: str, stage: Optional[str] = None) -> None:
+        p = self.path_for(prompt, stage=stage)
         if not p.exists():
             return
         try:

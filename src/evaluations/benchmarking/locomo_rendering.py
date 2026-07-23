@@ -32,14 +32,23 @@ class LocomoInteractionRenderer:
 
         # Construct rendered prompt user text, history, and conversation note
         if self.mode == "raw_text":
-            prompt_user_text = text
-            history_entry = text
-            conversation_text = f"### User\n{text}"
+            if not text and blip:
+                prompt_user_text = "[Image shared without textual description]"
+                history_entry = "[Image shared without textual description]"
+                conversation_text = "### User\n[Image shared without textual description]"
+            else:
+                prompt_user_text = text
+                history_entry = text
+                conversation_text = f"### User\n{text}"
         elif self.mode == "speaker_text":
             if text:
                 prompt_user_text = f"{speaker}: {text}"
                 history_entry = f"{speaker}: {text}"
                 conversation_text = f"## {speaker}\n\n{text}"
+            elif blip:
+                prompt_user_text = f"{speaker} shared an image."
+                history_entry = f"{speaker} shared an image."
+                conversation_text = f"## {speaker}\n\n{speaker} shared an image."
             else:
                 prompt_user_text = ""
                 history_entry = ""
@@ -66,7 +75,7 @@ class LocomoInteractionRenderer:
         meta = {
             "renderer": self.name,
             "rendering_mode": self.mode,
-            "input_modality": "caption-augmented-text" if blip else "text",
+            "input_modality": "caption-augmented-text" if (blip and self.mode == "speaker_caption") else "text",
             "has_caption": bool(blip),
             "media_id": media_id,
         }

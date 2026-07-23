@@ -70,8 +70,8 @@ class TestLongMemEvalEvaluationCharacterization(unittest.TestCase):
         # recall_at_1 = 0.5 (since session-a is in case.answer_session_ids but session-b is not retrieved)
         self.assertEqual(q_res_1.reciprocal_rank, 1.0)
         self.assertEqual(q_res_1.recall_at[1], 0.5)
-        self.assertEqual(q_res_1.recall_at[3], 0.5)
-        self.assertEqual(q_res_1.recall_at[5], 0.5)
+        self.assertEqual(q_res_1.recall_at[3], 1.0)
+        self.assertEqual(q_res_1.recall_at[5], 1.0)
         self.assertEqual(q_res_1.predicted_answer, "A dummy response")
         self.assertEqual(q_res_1.answer_f1, 0.0) # compared to 'A' or whatever the gold answer was
         self.assertEqual(q_res_1.answer_exact_match, 0.0)

@@ -75,7 +75,28 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             f"Requested rendering mode '{rendering_mode}' is unsupported for benchmark '{options.benchmark}'. "
             f"Supported: {caps.rendering_modes}"
         )
+    if mode == "legacy":
+        from src.evaluations.cli_contracts import CacheMode
+        unsupported = []
+        if options.selection.start_index is not None:
+            unsupported.append("--start-index")
+        if options.selection.end_index is not None:
+            unsupported.append("--end-index")
+        if options.workers != 1:
+            unsupported.append("--workers")
+        if options.cache_mode == CacheMode.REFRESH:
+            unsupported.append("--refresh-cache")
+        if options.provider_attempts != 3:
+            unsupported.append("--provider-attempts")
+        if options.validation_attempts != 3:
+            unsupported.append("--validation-attempts")
+        if options.case_attempts != 3:
+            unsupported.append("--case-attempts")
 
+        if unsupported:
+            raise ValueError(
+                f"ATANT legacy ingestion mode does not support the following options: {', '.join(unsupported)}"
+            )
     input_type = "caption-augmented text" if rendering_mode == "speaker_caption" else "text"
     print(f"Rendering mode: {rendering_mode}")
     print(f"Input type: {input_type}")
@@ -134,15 +155,14 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         limit=args.limit
     )
 
-    # Expose defaults matching benchmark
+    # Resolve model defaults by provider instead of benchmark
     model = args.model
     if not model:
-        if args.benchmark == "longmemeval":
-            model = "gemini-flash-latest"
-        elif args.benchmark == "atant":
-            model = "gpt-oss"
-        else:
-            model = "unknown"
+        from src.evaluations.benchmarking.llm_factory import get_default_model
+        model = get_default_model(args.provider)
+        if not model:
+            print(f"Error: Provider '{args.provider}' does not have a stable default model. Please supply --model.")
+            sys.exit(1)
 
     options = IngestionOptions(
         benchmark=args.benchmark,

@@ -80,14 +80,16 @@ def write_result_csv(
     path: Path,
     columns: Sequence[str],
 ) -> None:
-    """Writes row dictionaries to a CSV file matching the specified column ordering."""
+    """Writes row dictionaries to a CSV file matching the specified column ordering atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
+    temp_path = path.with_suffix(".tmp")
+    with temp_path.open("w", encoding="utf-8", newline="") as f:
         # Use DictWriter to enforce the exact columns list and handle ordering
         writer = csv.DictWriter(f, fieldnames=list(columns), extrasaction="ignore")
         writer.writeheader()
         for r in rows:
             writer.writerow(r)
+    temp_path.replace(path)
 
 
 def write_result_json(
@@ -95,7 +97,7 @@ def write_result_json(
     *,
     path: Path,
 ) -> None:
-    """Writes detailed results to a JSON file."""
+    """Writes detailed results to a JSON file atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
     serialized = []
     for case_res in results:
@@ -122,5 +124,7 @@ def write_result_json(
             case_dict["queries"].append(q_dict)
         serialized.append(case_dict)
 
-    with path.open("w", encoding="utf-8") as f:
+    temp_path = path.with_suffix(".tmp")
+    with temp_path.open("w", encoding="utf-8") as f:
         json.dump(serialized, f, indent=2, sort_keys=True)
+    temp_path.replace(path)

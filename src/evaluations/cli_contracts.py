@@ -78,3 +78,4 @@ class EvaluationOptions:
     retrieval_only: bool
     ingestion_mode: Optional[str]
     rendering_mode: Optional[str] = None
+    note_identity_version: Optional[str] = None

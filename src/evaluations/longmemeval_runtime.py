@@ -21,30 +21,9 @@ from src.evaluations.longmemeval_ingestion import create_case_ingestion_pipeline
 from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
 from src.evaluations.benchmarking.diagnostics import analyze_case_directory
 from src.evaluations.benchmarking.metrics_aggregation import add_ingestion_metrics
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry
+from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
-
-
-def is_transient_exception(exc: Exception) -> bool:
-    from src.llm.errors import LLMTransientError, LLMAuthenticationError
-    import json
-    
-    # 1. Reject authentication and permanent LLM errors
-    if isinstance(exc, LLMAuthenticationError):
-        return False
-    # 2. Allow typed LLM transient errors
-    if isinstance(exc, LLMTransientError):
-        return True
-    # 3. Reject local programming/structural/validation errors
-    if isinstance(exc, (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError, FileNotFoundError)):
-        return False
-    # 4. Check for known transient string match in connection/IO errors
-    if isinstance(exc, (IOError, OSError, ConnectionError, RuntimeError)):
-        exc_str = str(exc).lower()
-        transient_phrases = ["rate limit", "503", "504", "timeout", "resource exhausted", "connection error", "service unavailable"]
-        return any(phrase in exc_str for phrase in transient_phrases)
-    return False
 
 
 class LongMemEvalProgressReporter(IngestionProgressReporter):
@@ -204,6 +183,7 @@ def make_longmemeval_pipeline_factory(
     refresh_cache: bool = False,
     provider_attempts: int = 6,
     validation_attempts: int = 3,
+    provider: Optional[str] = None,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create a case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -214,7 +194,11 @@ def make_longmemeval_pipeline_factory(
         no_cache=no_cache,
         refresh_cache=refresh_cache,
         provider_attempts=provider_attempts,
-        validation_attempts=validation_attempts
+        validation_attempts=validation_attempts,
+        provider=provider,
+        model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+        pipeline_version="four_pass_hierarchical_v1",
+        rendering_mode="default",
     )
 
 
@@ -334,7 +318,8 @@ def run_longmemeval_ingestion(
                         no_cache=no_cache,
                         refresh_cache=refresh_cache,
                         provider_attempts=provider_attempts,
-                        validation_attempts=validation_attempts
+                        validation_attempts=validation_attempts,
+                        provider=provider,
                     ),
                     store_factory=make_longmemeval_store_factory(),
                     config=BenchmarkIngestionConfig(
@@ -364,6 +349,7 @@ def run_longmemeval_ingestion(
                     "model": expected_model,
                     "rendering_mode": "default",
                     "prompt_hashes": prompt_hashes,
+                    "note_identity_version": "reserved_slots_v1",
                 }
                 from src.evaluations.benchmarking.manifest import compute_config_fingerprint
                 expected_fingerprint = compute_config_fingerprint(config_data)
@@ -386,6 +372,7 @@ def run_longmemeval_ingestion(
                             expected_pipeline_version="four_pass_hierarchical_v1",
                             expected_hashes=prompt_hashes,
                             expected_config_fingerprint=expected_fingerprint,
+                            expected_note_identity_version="reserved_slots_v1",
                         )
 
                 # Write ingestion manifest JSON using IngestionManifest contract
@@ -402,6 +389,7 @@ def run_longmemeval_ingestion(
                     provider=provider,
                     model=expected_model,
                     config_fingerprint=expected_fingerprint,
+                    note_identity_version="reserved_slots_v1",
                 )
                 write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 

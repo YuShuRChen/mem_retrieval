@@ -96,7 +96,12 @@ def materialize_retrieved_note(
     rank: int,
 ) -> RetrievedNote:
     """Resolves note file path, checks for directory traversal, reads text and source ID."""
-    path = (case_dir / Path(raw.filename).name).resolve()
+    if Path(raw.filename).name != raw.filename:
+        raise ValueError(
+            f"Invalid retrieved filename '{raw.filename}': path traversal or subdirectory paths are not allowed."
+        )
+        
+    path = (case_dir / raw.filename).resolve()
 
     # Path traversal validation
     try:
@@ -126,33 +131,41 @@ def aggregate_case_evaluation_metrics(
     queries: Sequence[QueryEvaluationResult],
     cutoffs: Sequence[int]
 ) -> dict[str, Any]:
-    """Aggregate average metrics across all successful query evaluations in case."""
-    valid_queries = [q for q in queries if q.error is None]
-    if not valid_queries:
-        return {}
+    """Aggregate average metrics across successful retrieval and answer queries in case."""
+    retrieval_queries = [
+        q for q in queries
+        if getattr(q, "retrieval_error", None) is None and (getattr(q, "error", None) is None or getattr(q, "answer_error", None) is not None)
+    ]
+    answer_queries = [
+        q for q in queries
+        if getattr(q, "answer_error", None) is None and getattr(q, "error", None) is None
+    ]
 
-    num = len(valid_queries)
-    avg_mrr = sum(q.reciprocal_rank for q in valid_queries) / num
+    metrics = {}
 
-    metrics = {"mrr": avg_mrr}
+    if retrieval_queries:
+        num_ret = len(retrieval_queries)
+        avg_mrr = sum(q.reciprocal_rank for q in retrieval_queries) / num_ret
+        metrics["mrr"] = avg_mrr
 
-    for cutoff in cutoffs:
-        avg_hit = sum(q.hit_at.get(cutoff, 0.0) for q in valid_queries) / num
-        metrics[f"hit_at_{cutoff}"] = avg_hit
+        for cutoff in cutoffs:
+            avg_hit = sum(q.hit_at.get(cutoff, 0.0) for q in retrieval_queries) / num_ret
+            metrics[f"hit_at_{cutoff}"] = avg_hit
 
-        recalls = [q.recall_at.get(cutoff) for q in valid_queries if q.recall_at.get(cutoff) is not None]
-        if recalls:
-            metrics[f"recall_at_{cutoff}"] = sum(recalls) / len(recalls)
-        else:
-            metrics[f"recall_at_{cutoff}"] = None
+            recalls = [q.recall_at.get(cutoff) for q in retrieval_queries if q.recall_at.get(cutoff) is not None]
+            if recalls:
+                metrics[f"recall_at_{cutoff}"] = sum(recalls) / len(recalls)
+            else:
+                metrics[f"recall_at_{cutoff}"] = None
 
-    f1s = [q.answer_f1 for q in valid_queries if q.answer_f1 is not None]
-    if f1s:
-        metrics["answer_f1"] = sum(f1s) / len(f1s)
+    if answer_queries:
+        f1s = [q.answer_f1 for q in answer_queries if q.answer_f1 is not None]
+        if f1s:
+            metrics["answer_f1"] = sum(f1s) / len(f1s)
 
-    ems = [q.answer_exact_match for q in valid_queries if q.answer_exact_match is not None]
-    if ems:
-        metrics["answer_exact_match"] = sum(ems) / len(ems)
+        ems = [q.answer_exact_match for q in answer_queries if q.answer_exact_match is not None]
+        if ems:
+            metrics["answer_exact_match"] = sum(ems) / len(ems)
 
     return metrics
 
@@ -212,6 +225,7 @@ class BenchmarkEvaluationRunner:
                 for c in self.config.metric_cutoffs
             }
 
+            err_msg = f"{type(e).__name__}: {e}"
             return QueryEvaluationResult(
                 benchmark=self.adapter.name,
                 case_id=case.case_id,
@@ -227,8 +241,10 @@ class BenchmarkEvaluationRunner:
                 answer_exact_match=None,
                 retrieved_notes=(),
                 relevance_flags=(),
-                error=f"{type(e).__name__}: {e}",
-                metadata=query.metadata
+                error=err_msg,
+                retrieval_error=err_msg,
+                answer_error=err_msg,
+                metadata=self.adapter.result_metadata(query)
             )
 
     def _evaluate_query_impl(
@@ -347,6 +363,8 @@ class BenchmarkEvaluationRunner:
             retrieved_notes=tuple(notes),
             relevance_flags=relevance_flags,
             error=error_str,
+            retrieval_error=None,
+            answer_error=error_str,
             metadata=metadata
         )
 
@@ -356,9 +374,31 @@ class BenchmarkEvaluationRunner:
         case: BenchmarkCase,
         queries: Sequence[BenchmarkQuery],
         case_dir: Path,
-    ) -> EvaluationCaseResult:
+        note_identity_version: Optional[str] = None,
+     ) -> EvaluationCaseResult:
         """Evaluates a batch of queries against a case directory."""
-        source_index = build_note_source_index(case)
+        manifest_version = None
+        manifest_path = case_dir / "ingestion_manifest.json"
+        if manifest_path.exists():
+            try:
+                from .manifest import read_ingestion_manifest
+                manifest = read_ingestion_manifest(manifest_path)
+                manifest_version = manifest.note_identity_version
+            except Exception:
+                pass
+
+        if note_identity_version is not None and manifest_version is not None:
+            if note_identity_version != manifest_version:
+                raise ValueError(
+                    f"Conflict: note-identity version override '{note_identity_version}' "
+                    f"does not match manifest version '{manifest_version}'."
+                )
+
+        resolved_version = note_identity_version or manifest_version
+        if case.benchmark == "longmemeval" and resolved_version is None:
+            resolved_version = "compact_v0"
+
+        source_index = build_note_source_index(case, note_identity_version=resolved_version)
         try:
             retriever = self.retriever_factory(case_dir=case_dir)
             retriever_err = None
@@ -391,7 +431,9 @@ class BenchmarkEvaluationRunner:
                     answer_exact_match=None,
                     retrieved_notes=(),
                     relevance_flags=(),
-                    error=str(retriever_err),
+                    error=f"{type(retriever_err).__name__}: {retriever_err}",
+                    retrieval_error=f"{type(retriever_err).__name__}: {retriever_err}",
+                    answer_error=f"{type(retriever_err).__name__}: {retriever_err}",
                     metadata=self.adapter.result_metadata(q)
                 )
             else:

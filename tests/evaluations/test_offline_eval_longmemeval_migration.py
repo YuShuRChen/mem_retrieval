@@ -38,8 +38,8 @@ class TestOfflineEvalLongMemEvalMigration(unittest.TestCase):
 
         # 1. Assert exactly the same console output summaries
         self.assertIn("Recall@1:        0.5000", res.stdout)
-        self.assertIn("Recall@3:        0.5000", res.stdout)
-        self.assertIn("Recall@5:        0.5000", res.stdout)
+        self.assertIn("Recall@3:        0.7500", res.stdout)
+        self.assertIn("Recall@5:        0.7500", res.stdout)
         self.assertIn("MRR:             1.0000", res.stdout)
         self.assertIn("Answer F1:       0.0000", res.stdout)
         self.assertIn("Exact Match:     0.0000", res.stdout)
@@ -58,7 +58,7 @@ class TestOfflineEvalLongMemEvalMigration(unittest.TestCase):
         self.assertEqual(rows[0]["recall_at_1"], "0.5")
         self.assertEqual(rows[0]["mrr"], "1.0")
         self.assertEqual(rows[0]["file_1"], "2026-07-21-003-destination-121898.md")
-        self.assertEqual(rows[0]["session_1"], "session-a")
+        self.assertEqual(rows[0]["session_1"], "session-b")
         
         # Row 2 check
         self.assertEqual(rows[1]["question_id"], "case-lme-002")

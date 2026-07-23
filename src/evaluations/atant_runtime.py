@@ -16,8 +16,7 @@ from src.evaluations.benchmarking.ingestion_runner import (
 )
 from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
 from src.evaluations.longmemeval_ingestion import create_case_ingestion_pipeline
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry
-from src.evaluations.longmemeval_to_taggraph import is_transient_exception
+from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
 class AtantProgressReporter(IngestionProgressReporter):
@@ -149,6 +148,7 @@ def make_atant_pipeline_factory(
     refresh_cache: bool = False,
     provider_attempts: int = 6,
     validation_attempts: int = 3,
+    provider: Optional[str] = None,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create an ATANT case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -159,7 +159,11 @@ def make_atant_pipeline_factory(
         no_cache=no_cache,
         refresh_cache=refresh_cache,
         provider_attempts=provider_attempts,
-        validation_attempts=validation_attempts
+        validation_attempts=validation_attempts,
+        provider=provider,
+        model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+        pipeline_version="four_pass_hierarchical_v1",
+        rendering_mode="default",
     )
 
 
@@ -188,6 +192,7 @@ def validate_and_write_manifest(
         "model": model,
         "rendering_mode": "default",
         "prompt_hashes": prompt_hashes if ingestion_mode == "four-pass" else {},
+        "note_identity_version": "compact_v0",
     }
     from src.evaluations.benchmarking.manifest import compute_config_fingerprint
     expected_fingerprint = compute_config_fingerprint(config_data)
@@ -212,6 +217,7 @@ def validate_and_write_manifest(
                         expected_pipeline_version="four_pass_hierarchical_v1" if ingestion_mode == "four-pass" else "legacy",
                         expected_hashes=prompt_hashes if ingestion_mode == "four-pass" else None,
                         expected_config_fingerprint=expected_fingerprint,
+                        expected_note_identity_version="compact_v0",
                     )
                 existing_mode = manifest.ingestion_mode
             except Exception as e:
@@ -240,6 +246,7 @@ def validate_and_write_manifest(
             provider=provider,
             model=model,
             config_fingerprint=expected_fingerprint,
+            note_identity_version="compact_v0",
         )
         case_dir.mkdir(parents=True, exist_ok=True)
         write_ingestion_manifest(manifest, manifest_path)
@@ -368,7 +375,8 @@ def run_atant_four_pass_ingestion(
                         no_cache=no_cache,
                         refresh_cache=refresh_cache,
                         provider_attempts=provider_attempts,
-                        validation_attempts=validation_attempts
+                        validation_attempts=validation_attempts,
+                        provider=provider,
                     ),
                     store_factory=make_atant_store_factory(),
                     config=BenchmarkIngestionConfig(

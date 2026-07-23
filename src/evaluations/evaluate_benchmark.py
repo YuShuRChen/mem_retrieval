@@ -53,6 +53,8 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
                         help="Explicit override for corpus ingestion mode provenance")
     parser.add_argument("--rendering-mode", default=None, help="Explicit override for corpus rendering mode provenance")
+    parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1"],
+                        help="Explicit override for corpus note numbering identity policy")
 
     return parser.parse_args(args_list)
 
@@ -174,7 +176,12 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
         if not case_queries:
             continue
         c_dir = resolve_case_directory(options.preextracted_root, case, adapter)
-        res = runner.evaluate_case(case=case, queries=case_queries, case_dir=c_dir)
+        res = runner.evaluate_case(
+            case=case,
+            queries=case_queries,
+            case_dir=c_dir,
+            note_identity_version=options.note_identity_version
+        )
         results.append(res)
 
     return results, profile, provenance
@@ -225,7 +232,8 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         answer_context_limit=answer_context_limit,
         retrieval_only=args.retrieval_only,
         ingestion_mode=args.ingestion_mode,
-        rendering_mode=args.rendering_mode
+        rendering_mode=args.rendering_mode,
+        note_identity_version=args.note_identity_version
     )
 
     runtime_options = {
@@ -273,7 +281,9 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
             "source": provenance.source,
             "prompt_hashes": provenance.prompt_hashes,
         }
-        provenance_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")
+        temp_prov_path = provenance_path.with_suffix(".tmp")
+        temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")
+        temp_prov_path.replace(provenance_path)
         print(f"Provenance metadata sidecar written to {provenance_path}")
 
         if options.output_json:

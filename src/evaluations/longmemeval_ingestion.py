@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Callable, Dict, List, Any
+from typing import Callable, Dict, List, Any, Optional
 
 from src.methods.tag_graph.ingestion.contracts import TurnIngestionResult, TurnInput
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
@@ -14,19 +14,19 @@ class NullCache:
     def __init__(self, cache: CasePromptCache):
         self.cache = cache
 
-    def path_for(self, prompt: str) -> Path:
-        return self.cache.path_for(prompt)
+    def path_for(self, prompt: str, **kwargs) -> Path:
+        return self.cache.path_for(prompt, stage=kwargs.get("stage"))
 
-    def get(self, prompt: str):
+    def get(self, prompt: str, **kwargs):
         return None
 
-    def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
-        return self.cache.path_for(prompt)
+    def put(self, prompt: str, **kwargs):
+        return self.cache.path_for(prompt, stage=kwargs.get("stage"))
 
-    def update_text(self, prompt: str, text: str):
+    def update_text(self, prompt: str, text: str, **kwargs):
         pass
 
-    def delete(self, prompt: str):
+    def delete(self, prompt: str, **kwargs):
         pass
 
 
@@ -35,20 +35,27 @@ class RefreshCache:
     def __init__(self, cache: CasePromptCache):
         self.cache = cache
 
-    def path_for(self, prompt: str) -> Path:
-        return self.cache.path_for(prompt)
+    def path_for(self, prompt: str, **kwargs) -> Path:
+        return self.cache.path_for(prompt, stage=kwargs.get("stage"))
 
-    def get(self, prompt: str):
+    def get(self, prompt: str, **kwargs):
         return None
 
-    def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
-        return self.cache.put(prompt, text=text, date=date, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
+    def put(self, prompt: str, **kwargs):
+        return self.cache.put(
+            prompt,
+            text=kwargs.get("text"),
+            date=kwargs.get("date"),
+            prompt_tokens=kwargs.get("prompt_tokens"),
+            completion_tokens=kwargs.get("completion_tokens"),
+            stage=kwargs.get("stage"),
+        )
 
-    def update_text(self, prompt: str, text: str):
-        self.cache.update_text(prompt, text)
+    def update_text(self, prompt: str, text: str, **kwargs):
+        self.cache.update_text(prompt, text, stage=kwargs.get("stage"))
 
-    def delete(self, prompt: str):
-        self.cache.delete(prompt)
+    def delete(self, prompt: str, **kwargs):
+        self.cache.delete(prompt, stage=kwargs.get("stage"))
 
 
 from src.evaluations.benchmarking.ingestion_formatting import (
@@ -135,9 +142,19 @@ def create_case_ingestion_pipeline(
     refresh_cache: bool = False,
     provider_attempts: int = 6,
     validation_attempts: int = 3,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    pipeline_version: Optional[str] = "four_pass_hierarchical_v1",
+    rendering_mode: Optional[str] = "default",
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
-    cache = CasePromptCache(case_dir)
+    cache = CasePromptCache(
+        case_dir,
+        provider=provider,
+        model=model or getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+        pipeline_version=pipeline_version,
+        rendering_mode=rendering_mode,
+    )
     if no_cache:
         cache = NullCache(cache)
     elif refresh_cache:

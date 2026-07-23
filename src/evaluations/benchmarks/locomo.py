@@ -137,8 +137,10 @@ class LocomoAdapter:
                     dia_id = turn.get("dia_id")
                     dia_id_str = str(dia_id) if dia_id is not None else f"turn_{turn_idx}"
 
-                    # Qualified ID policy
-                    interaction_id = f"{s_key}:{dia_id_str}" if dia_counts[dia_id_str] > 1 else dia_id_str
+                    # Reject duplicate native evidence IDs
+                    if dia_counts[dia_id_str] > 1:
+                        raise ValueError(f"Duplicate native evidence ID detected: '{dia_id_str}' in session '{s_key}'")
+                    interaction_id = dia_id_str
                     source_id = dia_id_str
 
                     speaker = turn.get("speaker", "Unknown")

@@ -47,6 +47,13 @@ class TestEvalUtils(unittest.TestCase):
                     
                     turns = session.turns
                     for t_idx in range(0, len(turns), 2):
+                        user_turn = turns[t_idx] if t_idx < len(turns) else ""
+                        user_text = getattr(user_turn, "content", user_turn) or ""
+                        if not isinstance(user_text, str):
+                            user_text = str(user_text)
+                        if not user_text or not user_text.strip():
+                            continue
+
                         day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
                         turn_num = day_counters[s_date_str]
                         prefix = f"{s_date_str}-{turn_num:03d}-"

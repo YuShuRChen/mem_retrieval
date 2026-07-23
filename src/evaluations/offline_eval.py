@@ -61,6 +61,8 @@ def main():
     parser.add_argument("--url", default=None, help="Base URL for local/custom OpenAI endpoint")
     parser.add_argument("--method", default="tag_graph_tfidf", choices=["tag_graph", "tag_graph_tfidf", "adaptive_graph"],
                         help="Graph retrieval method to evaluate")
+    parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1"],
+                        help="Explicit override for note-identity version")
     
     args = parser.parse_args()
     
@@ -96,6 +98,8 @@ def main():
         args_list.extend(["--api-key", args.api_key])
     if args.url:
         args_list.extend(["--url", args.url])
+    if args.note_identity_version:
+        args_list.extend(["--note-identity-version", args.note_identity_version])
 
     # Run the unified main
     unified_main(args_list)
