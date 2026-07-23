@@ -7,20 +7,7 @@ from .benchmarking.evaluation_profiles import get_profile, BenchmarkEvaluationPr
 from .benchmarking.evaluation_runner import BenchmarkEvaluationRunner
 from .retriever_factory import create_retriever_factory
 from .answer_generation import PromptedAnswerGenerator, build_answer_prompt
-
-
-def register_builtin_adapters() -> None:
-    """Idempotently registers built-in benchmark adapters."""
-    from .benchmarks.longmemeval import LongMemEvalAdapter
-    from .benchmarks.atant import AtantAdapter
-    from .benchmarks.locomo import LocomoAdapter
-
-    if not has_adapter("longmemeval"):
-        register_adapter(LongMemEvalAdapter())
-    if not has_adapter("atant"):
-        register_adapter(AtantAdapter())
-    if not has_adapter("locomo"):
-        register_adapter(LocomoAdapter())
+from .benchmark_bootstrap import register_builtin_adapters
 
 
 def group_queries_by_case(
@@ -61,6 +48,7 @@ def evaluate_selected_cases(
     limit: Optional[int] = None,
     split: Optional[str] = None,
     llm: Any = None,
+    note_identity_version: Optional[str] = None,
 ) -> List[EvaluationCaseResult]:
     """Orchestrates case loading, query grouping, runner initialization, and case evaluations."""
     # 1. Register builtin adapters
@@ -76,7 +64,25 @@ def evaluate_selected_cases(
     queries = adapter.load_queries(dataset_path, split=split)
     queries_by_case = group_queries_by_case(queries)
 
-    # 4. Initialize answer generator if LLM is provided
+    # 4. Resolve case directories and validate provenance
+    case_dirs = []
+    valid_cases = []
+    for case in cases:
+        case_queries = queries_by_case.get(case.case_id, [])
+        if not case_queries:
+            continue
+        c_dir = resolve_case_directory(preextracted_root, case, adapter)
+        if c_dir.is_dir():
+            case_dirs.append(c_dir)
+            valid_cases.append(case)
+
+    from .benchmarking.provenance import resolve_corpus_provenance
+    resolve_corpus_provenance(
+        case_dirs=case_dirs,
+        benchmark=benchmark,
+    )
+
+    # 5. Initialize answer generator if LLM is provided
     answer_generator = None
     if llm is not None:
         answer_generator = PromptedAnswerGenerator(
@@ -87,10 +93,10 @@ def evaluate_selected_cases(
     from .benchmarking.answer_metrics import DefaultAnswerScorer
     answer_scorer = DefaultAnswerScorer()
 
-    # 5. Create retriever factory
+    # 6. Create retriever factory
     retriever_factory = create_retriever_factory(method=method, method_options=method_options)
 
-    # 6. Instantiate coordinator runner
+    # 7. Instantiate coordinator runner
     runner = BenchmarkEvaluationRunner(
         adapter=adapter,
         retriever_factory=retriever_factory,
@@ -100,21 +106,18 @@ def evaluate_selected_cases(
     )
 
     results = []
-    for case in cases:
+    for case in valid_cases:
         case_queries = queries_by_case.get(case.case_id, [])
         if not case_queries:
             continue
 
         case_dir = resolve_case_directory(preextracted_root, case, adapter)
 
-        if not case_dir.is_dir():
-            print(f"\n[Warning] Case directory not found: {case_dir}. Skipping.")
-            continue
-
         res = runner.evaluate_case(
             case=case,
             queries=case_queries,
-            case_dir=case_dir
+            case_dir=case_dir,
+            note_identity_version=note_identity_version
         )
         results.append(res)
 

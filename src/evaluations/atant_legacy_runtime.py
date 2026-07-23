@@ -7,7 +7,11 @@ from typing import Any, List, Optional
 from src.llm.base import LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt
-from src.evaluations.longmemeval_to_taggraph import get_llm, get_cache_path, TRANSIENT_ERRORS
+from src.evaluations.benchmarking.llm_factory import get_llm
+
+def get_cache_path(prompt: str, cache_dir: Path) -> Path:
+    from src.evaluations.ingestion_cache import CasePromptCache
+    return CasePromptCache(cache_dir).path_for(prompt)
 from src.evaluations.benchmarks.atant import _BASE, parse_atant_offset, slug, load_stories
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 
@@ -164,7 +168,7 @@ def run_atant_legacy_ingestion(
 ) -> CaseRunSummary:
     """Orchestrates ATANT legacy single-pass ingestion."""
     llm = get_llm(provider, model, api_key=api_key, base_url=base_url, json_mode=not no_json_mode)
-    provider_errors = TRANSIENT_ERRORS.get(provider, [])
+    provider_errors = []
     
     stories = load_stories(dataset_path, split)
     if not stories:

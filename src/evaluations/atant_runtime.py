@@ -149,6 +149,7 @@ def make_atant_pipeline_factory(
     provider_attempts: int = 6,
     validation_attempts: int = 3,
     provider: Optional[str] = None,
+    sleep_fn: Optional[Callable[[float], None]] = None,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create an ATANT case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -164,6 +165,7 @@ def make_atant_pipeline_factory(
         model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
         pipeline_version="four_pass_hierarchical_v1",
         rendering_mode="default",
+        sleep_fn=sleep_fn,
     )
 
 
@@ -410,7 +412,6 @@ def run_atant_four_pass_ingestion(
                 result.metrics["ontology_size"] = len(tags)
                 return result
 
-            from src.evaluations.longmemeval_runtime import is_transient_exception
             retry_config = CaseRetryConfig(
                 max_attempts=case_attempts,
             )

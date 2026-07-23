@@ -22,7 +22,22 @@ _REPO = _HERE.parent.parent
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-from src.evaluations.longmemeval_to_taggraph import get_llm, get_cache_path, TRANSIENT_ERRORS, is_transient_exception, notify
+from src.evaluations.benchmarking.llm_factory import get_llm
+from src.evaluations.benchmarking.case_retry import is_transient_exception
+
+def get_cache_path(prompt: str, cache_dir: Path) -> Path:
+    from src.evaluations.ingestion_cache import CasePromptCache
+    return CasePromptCache(cache_dir).path_for(prompt)
+
+def notify(message: str) -> None:
+    """Send a macOS text notification via the SendText Shortcut."""
+    import subprocess
+    try:
+        subprocess.run(["shortcuts", "run", "SendText"],
+                       input=message.encode("utf-8"),
+                       timeout=30, check=False, capture_output=True)
+    except Exception:
+        pass
 from src.llm.base import LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt

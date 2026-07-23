@@ -134,7 +134,7 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     # Print startup evaluation summary (section 38)
     print(f"\nEvaluating benchmark: {options.benchmark}")
     print(f"  Pre-extracted root: {options.preextracted_root}")
-    print(f"  Corpus provenance:  mode={provenance.ingestion_mode}, rendering_mode={provenance.rendering_mode}, source={provenance.source}")
+    print(f"  Corpus provenance:  mode={provenance.ingestion_mode}, rendering_mode={provenance.rendering_mode}, source={provenance.source}, note_identity={provenance.note_identity_version}")
     print(f"  Retrieval method:   {options.method}")
     print(f"  Selected case list: {len(valid_cases)} valid case dirs found ({len(cases_to_run)} selected)")
     print(f"  Retrieval-only:     {retrieval_only_flag}")
@@ -280,6 +280,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
             "model": provenance.model,
             "source": provenance.source,
             "prompt_hashes": provenance.prompt_hashes,
+            "note_identity_version": provenance.note_identity_version,
         }
         temp_prov_path = provenance_path.with_suffix(".tmp")
         temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")

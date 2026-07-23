@@ -126,12 +126,19 @@ def map_notes_to_sessions(case, case_dir: Path, note_identity_version: Optional[
                 with open(manifest_path, "r", encoding="utf-8") as f:
                     manifest_data = json.load(f)
                     note_identity_version = manifest_data.get("note_identity_version")
-            except Exception:
-                pass
+            except Exception as e:
+                raise ValueError(
+                    f"Invalid ingestion manifest for case: {e}"
+                ) from e
     
     # If still None, we default to compact_v0 for backwards compatibility
     if note_identity_version is None:
         note_identity_version = "compact_v0"
+
+    if note_identity_version not in ("compact_v0", "reserved_slots_v1"):
+        raise ValueError(
+            f"Unsupported note-identity version '{note_identity_version}'."
+        )
 
     note_to_session = {}
 

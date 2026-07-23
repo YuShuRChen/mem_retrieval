@@ -384,8 +384,10 @@ class BenchmarkEvaluationRunner:
                 from .manifest import read_ingestion_manifest
                 manifest = read_ingestion_manifest(manifest_path)
                 manifest_version = manifest.note_identity_version
-            except Exception:
-                pass
+            except Exception as e:
+                raise ValueError(
+                    f"Invalid ingestion manifest for case {case.case_id}: {e}"
+                ) from e
 
         if note_identity_version is not None and manifest_version is not None:
             if note_identity_version != manifest_version:
@@ -397,6 +399,12 @@ class BenchmarkEvaluationRunner:
         resolved_version = note_identity_version or manifest_version
         if case.benchmark == "longmemeval" and resolved_version is None:
             resolved_version = "compact_v0"
+
+        if resolved_version is not None and resolved_version not in ("compact_v0", "reserved_slots_v1"):
+            raise ValueError(
+                f"Unsupported note-identity version '{resolved_version}' for case {case.case_id}. "
+                f"Allowed values are 'compact_v0', 'reserved_slots_v1'."
+            )
 
         source_index = build_note_source_index(case, note_identity_version=resolved_version)
         try:

@@ -146,6 +146,7 @@ def create_case_ingestion_pipeline(
     model: Optional[str] = None,
     pipeline_version: Optional[str] = "four_pass_hierarchical_v1",
     rendering_mode: Optional[str] = "default",
+    sleep_fn: Optional[Callable[[float], None]] = None,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(
@@ -169,7 +170,8 @@ def create_case_ingestion_pipeline(
         structural_failure_tracker=structural_failure_tracker,
         log_fn=log_fn,
         provider_attempts=provider_attempts,
-        validation_attempts=validation_attempts
+        validation_attempts=validation_attempts,
+        sleep_fn=sleep_fn
     )
     return FourPassIngestionPipeline(
         runner=runner,

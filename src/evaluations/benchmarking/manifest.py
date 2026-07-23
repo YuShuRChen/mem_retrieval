@@ -109,7 +109,18 @@ def compute_config_fingerprint(config: Any) -> str:
                 if not k.startswith("_") and not any(s in k_lower for s in ("key", "token", "secret", "url", "api")):
                     cleaned[str(k)] = canonicalize(v)
             return cleaned
-        elif isinstance(val, (list, tuple, set)):
+        elif isinstance(val, set):
+            items = [canonicalize(item) for item in val]
+            return sorted(
+                items,
+                key=lambda item: json.dumps(
+                    item,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                ),
+            )
+        elif isinstance(val, (list, tuple)):
             return [canonicalize(item) for item in val]
         elif isinstance(val, (int, float, bool)) or val is None:
             return val

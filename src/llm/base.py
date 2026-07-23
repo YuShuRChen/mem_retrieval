@@ -16,6 +16,15 @@ class LLMResponse:
 
 
 class LLMClient(ABC):
+    @property
+    def model_name(self) -> str:
+        if hasattr(self, "_model_name"):
+            return self._model_name
+        model_val = getattr(self, "model", None)
+        if isinstance(model_val, str):
+            return model_val
+        return "unknown"
+
     @abstractmethod
     def generate(self, prompt: Union[str, List[Dict[str, str]]], **kwargs) -> LLMResponse:
         pass

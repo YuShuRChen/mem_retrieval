@@ -11,6 +11,7 @@ class CorpusCompatibilityPolicy:
     require_same_rendering_mode: bool = True
     require_same_pipeline_version: bool = False
     require_same_model: bool = False
+    require_same_note_identity_version: bool = True
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class CorpusProvenance:
     source: str = "unknown"
     rendering_mode: Optional[str] = None
     input_modality: Optional[str] = None
+    note_identity_version: Optional[str] = None
 
 
 def resolve_corpus_provenance(
@@ -81,6 +83,7 @@ def resolve_corpus_provenance(
     models = {m.model for m in manifests}
     providers = {m.provider for m in manifests}
     input_modalities = {m.input_modality for m in manifests}
+    note_identity_versions = {m.note_identity_version for m in manifests}
 
     # Apply policy validations
     if policy.require_same_benchmark and len(benchmarks) > 1:
@@ -93,37 +96,23 @@ def resolve_corpus_provenance(
         raise ValueError(f"Mixed pipeline versions detected in case directories: {pipeline_versions}")
     if policy.require_same_model and len(models) > 1:
         raise ValueError(f"Mixed models detected in case directories: {models}")
+    if policy.require_same_note_identity_version and len(note_identity_versions) > 1:
+        raise ValueError(f"Mixed note-identity versions detected in case directories: {note_identity_versions}")
 
-    # Safely sort and resolve values, filtering out None first
-    non_none_modes = {m for m in modes if m is not None}
-    resolved_mode = sorted(list(non_none_modes))[0] if non_none_modes else None
-    if len(non_none_modes) > 1:
-        resolved_mode = "mixed"
+    def resolve_field(vals: set[Any]) -> Optional[Any]:
+        if not vals:
+            return None
+        if len(vals) == 1:
+            return list(vals)[0]
+        return "mixed"
 
-    non_none_rendering = {r for r in rendering_modes if r is not None}
-    resolved_rendering_mode = sorted(list(non_none_rendering))[0] if non_none_rendering else None
-    if len(non_none_rendering) > 1:
-        resolved_rendering_mode = "mixed"
-
-    non_none_modalities = {m for m in input_modalities if m is not None}
-    resolved_modality = sorted(list(non_none_modalities))[0] if non_none_modalities else None
-    if len(non_none_modalities) > 1:
-        resolved_modality = "mixed"
-
-    non_none_pipelines = {p for p in pipeline_versions if p is not None}
-    resolved_pipeline = sorted(list(non_none_pipelines))[0] if non_none_pipelines else None
-    if len(non_none_pipelines) > 1:
-        resolved_pipeline = "mixed"
-
-    non_none_models = {m for m in models if m is not None}
-    resolved_model = sorted(list(non_none_models))[0] if non_none_models else None
-    if len(non_none_models) > 1:
-        resolved_model = "mixed"
-
-    non_none_providers = {p for p in providers if p is not None}
-    resolved_provider = sorted(list(non_none_providers))[0] if non_none_providers else None
-    if len(non_none_providers) > 1:
-        resolved_provider = "mixed"
+    resolved_mode = resolve_field(modes)
+    resolved_rendering_mode = resolve_field(rendering_modes)
+    resolved_modality = resolve_field(input_modalities)
+    resolved_pipeline = resolve_field(pipeline_versions)
+    resolved_model = resolve_field(models)
+    resolved_provider = resolve_field(providers)
+    resolved_identity_version = resolve_field(note_identity_versions)
 
     if explicit_ingestion_mode is not None:
         if resolved_mode is not None and resolved_mode != "mixed" and resolved_mode != explicit_ingestion_mode:
@@ -169,5 +158,6 @@ def resolve_corpus_provenance(
         provider=resolved_provider,
         source=source,
         rendering_mode=resolved_rendering_mode,
-        input_modality=resolved_modality
+        input_modality=resolved_modality,
+        note_identity_version=resolved_identity_version
     )

@@ -8,6 +8,13 @@ from .base import LLMClient, LLMResponse
 
 
 class DummyLLMClient(LLMClient):
+    def __init__(self, model_name: str = "dummy"):
+        self._model_name = model_name
+
+    @property
+    def model_name(self) -> str:
+        return self._model_name
+
     def generate(self, prompt: Union[str, List[Dict[str, str]]], **kwargs) -> LLMResponse:
         full_prompt = str(prompt).replace("\r\n", "\n")
         normalized_prompt = re.sub(r"\s+", " ", full_prompt.upper())

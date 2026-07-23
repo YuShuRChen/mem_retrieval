@@ -40,15 +40,14 @@ def query_result_to_row(
             row[f"score_{i}"] = ""
             row[f"session_{i}"] = ""
 
-    # Benchmark-specific fields
-    if result.benchmark == "longmemeval":
+    # Merge metadata checking for collisions
+    if "question_category" not in result.metadata and result.benchmark == "longmemeval":
         row["question_category"] = "single-session" if "single-session" in result.question_type else "multi-session"
 
-    # Merge metadata checking for collisions
     forbidden_keys = {
         "question_id", "question_type", "question", "predicted", "gold",
         "mrr", "predicted_answer", "error", "recall_at_1", "recall_at_3",
-        "recall_at_5", "answer_f1", "answer_em", "question_category"
+        "recall_at_5", "answer_f1", "answer_em"
     }
     for i in range(1, k + 1):
         forbidden_keys.update({f"file_{i}", f"score_{i}", f"session_{i}"})

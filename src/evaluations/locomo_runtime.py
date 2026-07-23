@@ -156,6 +156,7 @@ def make_locomo_pipeline_factory(
     validation_attempts: int = 3,
     provider: Optional[str] = None,
     rendering_mode: Optional[str] = "speaker_caption",
+    sleep_fn: Optional[Callable[[float], None]] = None,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create a case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -171,6 +172,7 @@ def make_locomo_pipeline_factory(
         model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
         pipeline_version="four_pass_hierarchical_v1",
         rendering_mode=rendering_mode,
+        sleep_fn=sleep_fn,
     )
 
 
