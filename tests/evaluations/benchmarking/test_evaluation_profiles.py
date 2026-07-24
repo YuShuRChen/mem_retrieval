@@ -7,7 +7,7 @@ from src.evaluations.benchmarking.evaluation_profiles import (
     atant_evaluation_profile,
     locomo_evaluation_profile,
 )
-from src.evaluations.benchmarking.evaluation_runner import EvaluationConfig
+from src.evaluations.evaluation.runner import EvaluationConfig
 
 
 class TestEvaluationProfiles(unittest.TestCase):
@@ -44,7 +44,7 @@ class TestEvaluationProfiles(unittest.TestCase):
             tree = ast.parse(f.read())
 
         forbidden = (
-            "src.evaluations.retrievers",
+            "src.evaluations.evaluation.retrievers",
             "src.methods.tag_graph",
             "src.methods.adaptive_graph",
             "src.methods.openclaw",

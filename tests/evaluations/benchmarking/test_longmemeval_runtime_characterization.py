@@ -6,16 +6,14 @@ from datetime import date
 
 from src.evaluations.benchmarking.contracts import IngestionCaseResult, InteractionIngestionResult
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
-from src.evaluations.benchmarking.metrics_aggregation import (
+from src.evaluations.ingestion.metrics import (
     aggregate_case_metrics,
+    add_ingestion_metrics,
     summarize_case_results,
     INGESTION_METRIC_KEYS,
 )
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry
-from src.evaluations.benchmarking.diagnostics import analyze_tags, TagDiagnostics
-
-# Re-import from existing longmemeval production files for comparison
-from src.evaluations.longmemeval_to_taggraph import is_transient_exception
+from src.evaluations.ingestion.retry import is_transient_exception, CaseRetryConfig, run_case_with_retry
+from src.evaluations.ingestion.diagnostics import analyze_tags, TagDiagnostics
 
 class TestLongMemEvalRuntimeCharacterization(unittest.TestCase):
     def test_metrics_aggregation_parity(self):

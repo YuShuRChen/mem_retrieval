@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 
 from src.evaluations.benchmarking.contracts import RetrievedNote
-from src.evaluations.benchmarking.retrieval_metrics import (
+from src.evaluations.evaluation.retrieval_metrics import (
     reciprocal_rank,
     hit_at_k,
     recall_at_k,

@@ -1,7 +1,8 @@
 import unittest
 from src.llm.parsing import find_json_objects, decode_json_object
 from src.llm.errors import LLMResponseParseError
-from src.evaluations.longmemeval_to_taggraph import extract_json_with_key, StructuralResponseError
+from src.methods.tag_graph.ingestion.validation import extract_json_with_key
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
 class TestLLMParsing(unittest.TestCase):
     def test_complete_response_parsing(self):

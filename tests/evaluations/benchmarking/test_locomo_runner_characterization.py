@@ -9,7 +9,7 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
 )
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )

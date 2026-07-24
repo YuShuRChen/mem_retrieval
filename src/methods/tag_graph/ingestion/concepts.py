@@ -1,6 +1,4 @@
-import json
-from pathlib import Path
-from typing import Callable, Tuple, List
+from typing import Callable, List
 from dataclasses import dataclass
 
 from src.methods.tag_graph.ingestion.prompts import (
@@ -14,6 +12,7 @@ from src.methods.tag_graph.ingestion.validation import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
+
 @dataclass(frozen=True)
 class ConceptStageResult:
     concepts: List[dict]
@@ -22,13 +21,7 @@ class ConceptStageResult:
 
 def add_candidate_ids(concepts: List[dict], prefix: str) -> List[dict]:
     """Assign unique sequential alphanumeric IDs (e.g. u1, u2) programmatically."""
-    return [
-        {
-            "id": f"{prefix}{index}",
-            **concept,
-        }
-        for index, concept in enumerate(concepts, start=1)
-    ]
+    return [{"id": f"{prefix}{index}", **concept} for index, concept in enumerate(concepts, start=1)]
 
 
 def validate_concepts(concepts: List[dict], source_text: str, context_log: str = "",
@@ -68,18 +61,11 @@ def validate_concepts(concepts: List[dict], source_text: str, context_log: str =
     return valid
 
 
-def extract_user_concepts(
-    runner: IngestionStageRunner,
-    *,
-    user_text: str,
-    history_context: str,
-    cache_dir=None,
-    context_log: str = "",
-    log_fn: Callable[[str], None] = print,
-) -> ConceptStageResult:
+def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, history_context: str, cache_dir=None,
+                          context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 1: Extract, validate, and ID user concepts."""
     prompt = format_user_concept_prompt(user_text, history_context)
-    
+
     result = runner.run(
         stage="concepts",
         prompt=prompt,
@@ -98,21 +84,14 @@ def extract_user_concepts(
     return ConceptStageResult(concepts=concepts_with_ids, cached=result.cached)
 
 
-def extract_assistant_concepts(
-    runner: IngestionStageRunner,
-    *,
-    user_text: str,
-    assistant_text: str,
-    cache_dir=None,
-    context_log: str = "",
-    log_fn: Callable[[str], None] = print,
-) -> ConceptStageResult:
+def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, assistant_text: str, cache_dir=None,
+                               context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 2: Extract, validate, and ID assistant concepts."""
     if not assistant_text:
         return ConceptStageResult(concepts=[], cached=True)
 
     prompt = format_assistant_concept_prompt(user_text, assistant_text)
-    
+
     result = runner.run(
         stage="concepts",
         prompt=prompt,

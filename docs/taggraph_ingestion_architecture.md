@@ -99,9 +99,9 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 * **`pipeline.py`**: Orchestrates single-turn ingestion execution.
 
 ### Evaluations Layer (`src/evaluations/`)
-* **`ingestion_cache.py`**: Manages case-specific disk lookup for caching prompt responses.
-* **`ingestion_artifacts.py`**: Records raw LLM output on validation failures.
-* **`longmemeval_ingestion.py`**: Connects evaluations cache/metrics with the ingestion pipeline.
+* **`evaluations/ingestion/cache.py`**: Manages case-specific disk lookup for caching prompt responses.
+* **`evaluations/ingestion/artifacts.py`**: Records raw LLM output on validation failures.
+* **`evaluations/ingestion/pipeline_factory.py`**: Connects evaluation-owned resources with the ingestion pipeline.
 * **`longmemeval_to_taggraph.py`**: Orchestrates parallel worker threads, dataset traversal, and writes notes to TagGraph.
 
 ## Policy Boundaries

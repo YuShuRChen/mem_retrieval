@@ -63,7 +63,7 @@ class TestRuntimeContracts(unittest.TestCase):
             repo_root / "src/evaluations/atant_runtime.py",
             repo_root / "src/evaluations/longmemeval_runtime.py",
             repo_root / "src/evaluations/atant_legacy_runtime.py",
-            repo_root / "src/evaluations/ingestion_runtime.py",
+            repo_root / "src/evaluations/ingestion/runtime.py",
         ]
 
         forbidden_attributes = {"successful", "success_count", "processed_count", "failed_count"}

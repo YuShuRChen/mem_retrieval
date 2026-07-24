@@ -4,16 +4,17 @@ import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.case_retry import (
+from src.evaluations.ingestion.retry import (
     CaseRetryConfig,
     run_case_with_retry,
+    is_transient_exception,
 )
 from src.evaluations.benchmarking.contracts import (
     IngestionCaseResult,
     BenchmarkCase,
     BenchmarkInteraction,
 )
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )

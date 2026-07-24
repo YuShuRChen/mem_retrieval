@@ -27,8 +27,8 @@ class BenchmarkEvaluationProfile:
     missing_file_policy: str
     output_columns: Tuple[str, ...]
 
-    def to_evaluation_config(self) -> "src.evaluations.benchmarking.evaluation_runner.EvaluationConfig":
-        from .evaluation_runner import EvaluationConfig
+    def to_evaluation_config(self) -> "src.evaluations.evaluation.runner.EvaluationConfig":
+        from src.evaluations.evaluation.runner import EvaluationConfig
         return EvaluationConfig(
             retrieval_depth=self.retrieval_depth,
             result_limit=self.result_limit,

@@ -1,6 +1,7 @@
 import threading
 from typing import Union, List, Tuple
 
+
 class FatalRunError(RuntimeError):
     """Raised when repeated structural failures require aborting the run."""
 

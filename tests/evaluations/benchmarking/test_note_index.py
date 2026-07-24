@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
-from src.evaluations.benchmarking.note_index import build_note_source_index
+from src.evaluations.evaluation.note_index import build_note_source_index
 
 
 class TestNoteIndex(unittest.TestCase):

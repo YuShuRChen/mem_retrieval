@@ -8,9 +8,9 @@ from datetime import date
 
 from src.evaluations.benchmarks.locomo import LocomoAdapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction, RetrievedNote, RelevanceAnnotation
-from src.evaluations.benchmarking.ingestion_runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
 from src.evaluations.locomo_runtime import make_locomo_pipeline_factory, make_locomo_store_factory, validate_and_write_locomo_manifest, get_locomo_four_pass_hashes
-from src.evaluations.benchmarking.locomo_rendering import LocomoInteractionRenderer
+from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.llm.errors import LLMRateLimitError
@@ -189,7 +189,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
 
     def test_retrieval_evaluation_runner_metrics(self):
         # 42. Compare retrieval evaluation output on the generated directory with the legacy baseline
-        from src.evaluations.benchmarking.evaluation_runner import BenchmarkEvaluationRunner
+        from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
         
         cases = self.adapter.load_cases(self.fixture_path)
         queries = self.adapter.load_queries(self.fixture_path)
@@ -216,7 +216,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
         def ret_factory(case_dir):
             return FakeRetriever()
 
-        from src.evaluations.benchmarking.evaluation_runner import EvaluationConfig
+        from src.evaluations.evaluation.runner import EvaluationConfig
         config = EvaluationConfig(
             retrieval_depth=5,
             result_limit=None,

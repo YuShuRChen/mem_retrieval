@@ -8,7 +8,7 @@ from datetime import date
 
 from src.evaluations.benchmarks.atant import AtantAdapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote, RelevanceAnnotation
-from src.evaluations.benchmarking.ingestion_runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
 from src.evaluations.atant_runtime import make_atant_pipeline_factory, make_atant_store_factory, validate_and_write_manifest, get_four_pass_hashes
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker

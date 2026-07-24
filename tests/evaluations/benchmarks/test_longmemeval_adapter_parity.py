@@ -107,7 +107,7 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
             "src.evaluations.locomo",
             "src.evaluations.offline_eval",
             "src.evaluations.longmemeval_to_taggraph",
-            "src.evaluations.longmemeval_ingestion",
+            "src.evaluations.ingestion.pipeline_factory",
         )
         
         for node in ast.walk(tree):

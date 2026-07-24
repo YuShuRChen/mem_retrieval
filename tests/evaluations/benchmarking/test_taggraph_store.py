@@ -4,8 +4,8 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
-from src.evaluations.benchmarking.ingestion_protocols import TagGraphStore
+from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.evaluations.ingestion.protocols import TagGraphStore
 from src.methods.tag_graph.graph import TagGraph
 
 class TestTagGraphStore(unittest.TestCase):

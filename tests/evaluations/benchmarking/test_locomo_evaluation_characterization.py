@@ -5,11 +5,11 @@ from pathlib import Path
 from datetime import date
 
 from src.evaluations.benchmarks.locomo import LocomoAdapter
-from src.evaluations.benchmarking.evaluation_runner import (
+from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,
 )
-from src.evaluations.benchmarking.evaluation_protocols import RawRetrievedItem
+from src.evaluations.evaluation.protocols import RawRetrievedItem
 from tests.evaluations.benchmarking.test_evaluation_runner import FakeRetriever
 
 
@@ -106,8 +106,8 @@ class TestLocomoEvaluationCharacterization(unittest.TestCase):
         source_index = runner.evaluate_case(case=cases[0], queries=[], case_dir=self.case_dir)
         # Resolve n3 (clothing store)
         raw = RawRetrievedItem(filename="2023-01-29-001-clothing-store.md", score=0.99)
-        from src.evaluations.benchmarking.evaluation_runner import materialize_retrieved_note
-        from src.evaluations.benchmarking.note_index import build_note_source_index
+        from src.evaluations.evaluation.runner import materialize_retrieved_note
+        from src.evaluations.evaluation.note_index import build_note_source_index
         
         s_idx = build_note_source_index(cases[0])
         note = materialize_retrieved_note(raw, case_dir=self.case_dir, source_index=s_idx, rank=1)

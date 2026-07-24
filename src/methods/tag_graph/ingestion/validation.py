@@ -194,15 +194,7 @@ def validate_category_tag(category: str, tag: str) -> None:
         raise ValueError(f"Invalid who tag: {tag}")
 
 
-def validate_mapping_coverage(mappings: list[dict], candidates: list[dict]) -> bool:
-    """Verify that mapping returned exactly one entry per candidate_id with no duplicates or omissions."""
-    expected = {c["id"] for c in candidates}
-    returned = [
-        str(m.get("candidate_id", "")).strip()
-        for m in mappings
-        if isinstance(m, dict)
-    ]
-    return set(returned) == expected and len(returned) == len(expected)
+
 
 
 def coerce_text_field(value, *, allow_scalar=True):

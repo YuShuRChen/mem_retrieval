@@ -11,7 +11,7 @@ class TestLLMErrors(unittest.TestCase):
         self.assertTrue(issubclass(LLMError, RuntimeError))
         
         # Verify it does not inherit from TagGraph-specific StructuralResponseError
-        from src.evaluations.longmemeval_to_taggraph import StructuralResponseError
+        from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         self.assertFalse(issubclass(LLMError, StructuralResponseError))
         self.assertFalse(issubclass(LLMResponseParseError, StructuralResponseError))
 

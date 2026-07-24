@@ -5,8 +5,8 @@ from pathlib import Path
 from datetime import date, datetime
 
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
-from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
-from src.evaluations.benchmarking.ingestion_runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
 from tests.evaluations.benchmarking.test_ingestion_runner import FakePipeline
 
 class TestRealStorageIntegration(unittest.TestCase):

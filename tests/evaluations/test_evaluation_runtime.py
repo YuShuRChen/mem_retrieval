@@ -1,7 +1,7 @@
 import unittest
 
 from src.evaluations.benchmarking.registry import clear_registry, available_adapters, register_adapter
-from src.evaluations.evaluation_runtime import (
+from src.evaluations.evaluation.runtime import (
     register_builtin_adapters,
     group_queries_by_case,
 )

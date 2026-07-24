@@ -5,14 +5,18 @@ import io
 import shutil
 import hashlib
 from pathlib import Path
-from src.evaluations.atant_to_taggraph import load_stories
+from src.evaluations.benchmarks.atant import load_stories, parse_atant_offset, _BASE
 # self-contained runner defined below
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 
 # Let's put the story processing function right in the test to keep it self-contained
 from datetime import timedelta
 from src.methods.tag_graph.graph import TagGraph
-from src.evaluations.atant_to_taggraph import parse_atant_offset, _BASE, format_extraction_prompt, get_cache_path, extract_json
+from src.methods.tag_graph.prompts import format_extraction_prompt, extract_json
+from src.evaluations.ingestion.cache import CasePromptCache
+
+def get_cache_path(prompt: str, cache_dir: Path) -> Path:
+    return CasePromptCache(cache_dir).path_for(prompt)
 
 def run_atant_story(story, base_out_dir, llm):
     case_dir = base_out_dir / f"story_{story['story_id']}"

@@ -1,5 +1,7 @@
 """Load LongMemEval test files into a uniform TestCase shape.
 
+Note: Converter-specific legacy loader used by longmemeval_to_md.py; deferred to tools cleanup stage.
+
 LongMemEval ships three sizes (S/M/L) but they share the same JSON
 schema. Each item:
 

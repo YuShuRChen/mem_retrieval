@@ -7,7 +7,7 @@ from src.evaluations.benchmarking.contracts import (
     QueryEvaluationResult,
     RetrievedNote,
 )
-from src.evaluations.benchmarking.result_serialization import (
+from src.evaluations.evaluation.serialization import (
     query_result_to_row,
     write_result_csv,
     write_result_json,

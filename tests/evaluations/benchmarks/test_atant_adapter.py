@@ -184,8 +184,8 @@ class TestAtantAdapter(unittest.TestCase):
             "src.methods.tag_graph.graph",
             "src.methods.tag_graph.ingestion.pipeline",
             "src.llm",
-            "src.evaluations.ingestion_cache",
-            "src.evaluations.ingestion_artifacts",
+            "src.evaluations.ingestion.cache",
+            "src.evaluations.ingestion.artifacts",
         )
 
         for node in ast.walk(tree):

@@ -2,7 +2,7 @@ from datetime import date, datetime
 import pytest
 
 from src.evaluations.benchmarking.contracts import BenchmarkInteraction
-from src.evaluations.benchmarking.locomo_rendering import LocomoInteractionRenderer
+from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 
 
 def test_locomo_rendering_modes():

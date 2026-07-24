@@ -9,14 +9,14 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
     IngestionCaseResult,
 )
-from src.evaluations.benchmarking.ingestion_protocols import IngestionProgressReporter
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.protocols import IngestionProgressReporter
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )
-from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
-from src.evaluations.longmemeval_ingestion import create_case_ingestion_pipeline
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
+from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
 class AtantProgressReporter(IngestionProgressReporter):
@@ -196,7 +196,7 @@ def validate_and_write_manifest(
         "prompt_hashes": prompt_hashes if ingestion_mode == "four-pass" else {},
         "note_identity_version": "compact_v0",
     }
-    from src.evaluations.benchmarking.manifest import compute_config_fingerprint
+    from src.evaluations.ingestion.manifest import compute_config_fingerprint
     expected_fingerprint = compute_config_fingerprint(config_data)
 
     if has_notes:
@@ -206,7 +206,7 @@ def validate_and_write_manifest(
             existing_mode = "legacy"
         else:
             try:
-                from src.evaluations.benchmarking.manifest import read_ingestion_manifest, validate_manifest_for_resume
+                from src.evaluations.ingestion.manifest import read_ingestion_manifest, validate_manifest_for_resume
                 manifest = read_ingestion_manifest(manifest_path)
                 if resume:
                     validate_manifest_for_resume(
@@ -235,7 +235,7 @@ def validate_and_write_manifest(
                 manifest_path.unlink(missing_ok=True)
 
     if ingestion_mode == "four-pass":
-        from src.evaluations.benchmarking.manifest import IngestionManifest, write_ingestion_manifest
+        from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest
         manifest = IngestionManifest(
             manifest_version=1,
             benchmark="atant",
@@ -403,7 +403,7 @@ def run_atant_four_pass_ingestion(
                 )
 
                 result = runner.ingest_case(case, output_dir=case_dir)
-                from src.evaluations.benchmarking.diagnostics import collect_note_tags
+                from src.evaluations.ingestion.diagnostics import collect_note_tags
                 tags, _ = collect_note_tags(case_dir)
                 
                 with global_metrics_lock:

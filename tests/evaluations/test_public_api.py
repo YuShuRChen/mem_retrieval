@@ -32,11 +32,10 @@ class TestPublicAPI(unittest.TestCase):
         self.assertEqual(set(benchmarks.__all__), expected)
 
     def test_evaluations_retrievers_exports(self):
-        from src.evaluations import retrievers
+        from src.evaluations.evaluation import retrievers
         expected = {
             "TagGraphRetriever",
             "AdaptiveGraphRetriever",
-            "OpenClawRetriever",
             "CallableRetriever",
         }
         self.assertEqual(set(retrievers.__all__), expected)
@@ -47,7 +46,7 @@ class TestPublicAPI(unittest.TestCase):
         cmd = [
             sys.executable,
             "-c",
-            "import src.evaluations.benchmarking; import src.evaluations.benchmarks; import src.evaluations.retrievers; print('OK')"
+            "import src.evaluations.benchmarking; import src.evaluations.benchmarks; import src.evaluations.evaluation.retrievers; print('OK')"
         ]
         
         repo_root = Path(__file__).resolve().parent.parent.parent

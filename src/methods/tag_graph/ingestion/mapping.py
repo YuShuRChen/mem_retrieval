@@ -1,6 +1,4 @@
-import json
-from pathlib import Path
-from typing import Callable, Tuple, List, Dict, Any
+from typing import Callable, List, Dict, Any
 from dataclasses import dataclass
 
 from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
@@ -11,6 +9,7 @@ from src.methods.tag_graph.ingestion.validation import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
+
 @dataclass(frozen=True)
 class MappingStageResult:
     mappings: List[dict]
@@ -18,22 +17,14 @@ class MappingStageResult:
     metrics: Dict[str, Any]
 
 
-def map_concepts(
-    runner: IngestionStageRunner,
-    *,
-    candidates: List[dict],
-    current_tags: List[str],
-    user_text: str,
-    assistant_text: str,
-    context_log: str = "",
-    log_fn: Callable[[str], None] = print,
-) -> MappingStageResult:
+def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], current_tags: List[str], user_text: str,
+                 assistant_text: str, context_log: str = "", log_fn: Callable[[str], None] = print) -> MappingStageResult:
     """Pass 3: Map candidate concepts to categories and tags with keep/drop actions."""
     if not candidates:
         return MappingStageResult(mappings=[], cached=True, metrics={})
 
     prompt = format_concept_mapping_prompt(candidates, current_tags, user_text, assistant_text)
-    
+
     result = runner.run(
         stage="mappings",
         prompt=prompt,
@@ -57,10 +48,7 @@ def map_concepts(
     return MappingStageResult(mappings=mappings, cached=result.cached, metrics=metrics)
 
 
-def enrich_mappings(
-    mappings: List[dict],
-    candidates: List[dict],
-) -> List[dict]:
+def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:
     """Format mapping records to pass to Pass 4."""
     proposed_mappings = []
     candidate_by_id = {c["id"]: c for c in candidates}

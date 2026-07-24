@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from src.llm.errors import LLMRateLimitError, LLMTimeoutError, LLMConnectionError
-from src.evaluations.longmemeval_to_taggraph import is_transient_exception
+from src.evaluations.ingestion.retry import is_transient_exception
 from src.evaluations.benchmarking.errors import (
     UnknownBenchmarkAdapterError,
     BenchmarkDataError,

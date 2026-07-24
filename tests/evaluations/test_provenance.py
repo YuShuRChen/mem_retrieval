@@ -2,7 +2,7 @@ import json
 import pytest
 from pathlib import Path
 
-from src.evaluations.benchmarking.provenance import (
+from src.evaluations.evaluation.provenance import (
     resolve_corpus_provenance,
     CorpusProvenance,
 )

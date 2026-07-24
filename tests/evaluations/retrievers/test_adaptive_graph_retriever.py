@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 from pathlib import Path
-from src.evaluations.retrievers.adaptive_graph import AdaptiveGraphRetriever
+from src.evaluations.evaluation.retrievers.adaptive_graph import AdaptiveGraphRetriever
 
 
 class TestAdaptiveGraphRetriever(unittest.TestCase):

@@ -13,18 +13,18 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
     IngestionCaseResult,
 )
-from src.evaluations.benchmarking.ingestion_protocols import IngestionProgressReporter
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.protocols import IngestionProgressReporter
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )
-from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
-from src.evaluations.longmemeval_ingestion import create_case_ingestion_pipeline
-from src.evaluations.benchmarking.diagnostics import analyze_case_directory
-from src.evaluations.benchmarking.metrics_aggregation import add_ingestion_metrics
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry
+from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.evaluations.ingestion.diagnostics import analyze_case_directory
+from src.evaluations.ingestion.metrics import add_ingestion_metrics
+from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
-from src.evaluations.benchmarking.locomo_rendering import LocomoInteractionRenderer
+from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
 
@@ -218,7 +218,7 @@ def validate_and_write_locomo_manifest(
         "prompt_hashes": prompt_hashes,
         "note_identity_version": "compact_v0",
     }
-    from src.evaluations.benchmarking.manifest import compute_config_fingerprint, read_ingestion_manifest, validate_manifest_for_resume
+    from src.evaluations.ingestion.manifest import compute_config_fingerprint, read_ingestion_manifest, validate_manifest_for_resume
     expected_fingerprint = compute_config_fingerprint(config_data)
 
     if has_notes:
@@ -398,7 +398,7 @@ def run_locomo_ingestion(
                     log_fn=log_fn
                 )
 
-                from src.evaluations.benchmarking.manifest import IngestionManifest, write_ingestion_manifest, compute_config_fingerprint
+                from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest, compute_config_fingerprint
                 config_data = {
                     "provider": provider,
                     "model": getattr(llm, "model_name", getattr(llm, "model", "unknown")),
@@ -425,7 +425,7 @@ def run_locomo_ingestion(
                 write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
                 result = runner.ingest_case(case, output_dir=case_dir)
-                from src.evaluations.benchmarking.diagnostics import collect_note_tags
+                from src.evaluations.ingestion.diagnostics import collect_note_tags
                 tags, _ = collect_note_tags(case_dir)
                 
                 with global_metrics_lock:
@@ -434,7 +434,7 @@ def run_locomo_ingestion(
                 result.metrics["ontology_size"] = len(tags)
                 return result
 
-            from src.evaluations.benchmarking.case_retry import is_transient_exception
+            from src.evaluations.ingestion.retry import is_transient_exception
             retry_config = CaseRetryConfig(
                 max_attempts=case_attempts,
             )

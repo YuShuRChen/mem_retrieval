@@ -13,7 +13,7 @@ if __name__ == "__main__" and __package__ is None:
 from .benchmark_bootstrap import get_builtin_adapter
 from .benchmarking.evaluation_profiles import get_benchmark_capabilities
 from .cli_contracts import CaseSelection, CacheMode, IngestionOptions
-from .ingestion_runtime import ingest_benchmark
+from .ingestion.runtime import ingest_benchmark
 
 
 from .benchmarking.llm_factory import SUPPORTED_PROVIDERS

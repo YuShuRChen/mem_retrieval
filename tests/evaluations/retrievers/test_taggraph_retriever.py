@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 from pathlib import Path
-from src.evaluations.retrievers.taggraph import TagGraphRetriever
+from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
 
 
 class TestTagGraphRetriever(unittest.TestCase):

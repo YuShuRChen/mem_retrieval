@@ -10,8 +10,8 @@ from src.evaluations.benchmarking.contracts import (
     BenchmarkQuery,
     RelevanceAnnotation,
 )
-from src.evaluations.benchmarking.evaluation_protocols import RawRetrievedItem
-from src.evaluations.benchmarking.evaluation_runner import (
+from src.evaluations.evaluation.protocols import RawRetrievedItem
+from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,
 )

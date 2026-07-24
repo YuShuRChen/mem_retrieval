@@ -1,5 +1,4 @@
-import json
-from typing import Callable, List, Dict, Any
+from typing import Callable, List
 
 from src.methods.tag_graph.ingestion.contracts import TurnInput, TurnIngestionResult, StageStatus
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
@@ -8,24 +7,14 @@ from src.methods.tag_graph.ingestion.mapping import map_concepts, enrich_mapping
 from src.methods.tag_graph.ingestion.pruning import prune_mappings
 from src.methods.tag_graph.ingestion.validation import validate_extraction
 
+
 class FourPassIngestionPipeline:
-    def __init__(
-        self,
-        *,
-        runner: IngestionStageRunner,
-        log_fn: Callable[[str], None] = print,
-    ):
+    def __init__(self, *, runner: IngestionStageRunner, log_fn: Callable[[str], None] = print):
         self.runner = runner
         self.log_fn = log_fn
 
-    def process_turn(
-        self,
-        *,
-        turn: TurnInput,
-        current_tags: List[str],
-        context_log: str = "",
-        status_callback: Callable[[str, str], None] = None,
-    ) -> TurnIngestionResult:
+    def process_turn(self, *, turn: TurnInput, current_tags: List[str], context_log: str = "",
+                     status_callback: Callable[[str, str], None] = None) -> TurnIngestionResult:
         """Process one user-assistant turn through all four ingestion passes."""
         # Pass 1 User concepts
         if status_callback:
@@ -42,7 +31,6 @@ class FourPassIngestionPipeline:
             status_callback("user_concepts", p1_status)
 
         # Pass 2 Assistant concepts
-        p2_status = "skip"
         if not turn.assistant_text:
             p2_status = "skip"
             assistant_res_concepts = []

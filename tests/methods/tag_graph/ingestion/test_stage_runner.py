@@ -24,7 +24,7 @@ class FakeCache:
         return self.store.get(prompt)
 
     def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
-        from src.evaluations.ingestion_cache import CachedLLMResponse
+        from src.evaluations.ingestion.cache import CachedLLMResponse
         resp = CachedLLMResponse(
             text=text,
             date=date,
@@ -124,7 +124,7 @@ class TestStageRunner(unittest.TestCase):
 
     def test_invalid_cache_json_triggers_regeneration(self):
         # Cache text is invalid json
-        from src.evaluations.ingestion_cache import CachedLLMResponse
+        from src.evaluations.ingestion.cache import CachedLLMResponse
         self.cache.store["test"] = CachedLLMResponse("invalid json", "d", 1, 2)
         client = ScriptedLLMClient(['{"concepts": []}'])
         runner = IngestionStageRunner(

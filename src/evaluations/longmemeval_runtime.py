@@ -11,17 +11,17 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
     IngestionCaseResult,
 )
-from src.evaluations.benchmarking.ingestion_protocols import IngestionProgressReporter
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.protocols import IngestionProgressReporter
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )
-from src.evaluations.benchmarking.taggraph_store import FileTagGraphStore
-from src.evaluations.longmemeval_ingestion import create_case_ingestion_pipeline
+from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
 from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
-from src.evaluations.benchmarking.diagnostics import analyze_case_directory
-from src.evaluations.benchmarking.metrics_aggregation import add_ingestion_metrics
-from src.evaluations.benchmarking.case_retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
+from src.evaluations.ingestion.diagnostics import analyze_case_directory
+from src.evaluations.ingestion.metrics import add_ingestion_metrics
+from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
@@ -353,7 +353,13 @@ def run_longmemeval_ingestion(
                     "prompt_hashes": prompt_hashes,
                     "note_identity_version": "reserved_slots_v1",
                 }
-                from src.evaluations.benchmarking.manifest import compute_config_fingerprint
+                from src.evaluations.ingestion.manifest import (
+                    compute_config_fingerprint,
+                    read_ingestion_manifest,
+                    validate_manifest_for_resume,
+                    IngestionManifest,
+                    write_ingestion_manifest,
+                )
                 expected_fingerprint = compute_config_fingerprint(config_data)
 
                 # Resume check: do not infer four-pass merely because a directory lacks a manifest
@@ -362,7 +368,6 @@ def run_longmemeval_ingestion(
                     if not manifest_path.exists():
                         raise ValueError(f"Resume rejected: case {case.case_id} directory has existing notes but lacks a manifest.")
                     else:
-                        from src.evaluations.benchmarking.manifest import read_ingestion_manifest, validate_manifest_for_resume
                         existing = read_ingestion_manifest(manifest_path)
                         validate_manifest_for_resume(
                             existing,
@@ -376,9 +381,6 @@ def run_longmemeval_ingestion(
                             expected_config_fingerprint=expected_fingerprint,
                             expected_note_identity_version="reserved_slots_v1",
                         )
-
-                # Write ingestion manifest JSON using IngestionManifest contract
-                from src.evaluations.benchmarking.manifest import IngestionManifest, write_ingestion_manifest
                 manifest = IngestionManifest(
                     manifest_version=1,
                     benchmark="longmemeval",
@@ -396,7 +398,7 @@ def run_longmemeval_ingestion(
                 write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
                 result = runner.ingest_case(case, output_dir=case_dir)
-                from src.evaluations.benchmarking.diagnostics import collect_note_tags
+                from src.evaluations.ingestion.diagnostics import collect_note_tags
                 tags, _ = collect_note_tags(case_dir)
                 
                 with global_metrics_lock:
@@ -497,3 +499,169 @@ def run_longmemeval_ingestion(
         processed_interactions=sum(r.processed_count for r in successful_results),
         metrics=GLOBAL_METRICS
     )
+
+
+def _process_one_case_impl(
+    case,
+    base_out_dir: Path,
+    llm,
+    provider: str,
+    no_cache: bool = False,
+    refresh_cache: bool = False,
+    verbose: bool = True,
+    case_idx: int = 1,
+    total_cases: int = 1,
+    worker_id: Optional[int] = None,
+    log_file=None,
+) -> dict:
+    from src.evaluations.benchmarking.contracts import BenchmarkCase
+    from src.evaluations.benchmarks.longmemeval import canonical_case_from_legacy_test_case
+    from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+    from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+
+    if not isinstance(case, BenchmarkCase):
+        bm_case = canonical_case_from_legacy_test_case(case, source_index=case_idx or 0)
+    else:
+        bm_case = case
+
+    case_dir = base_out_dir / bm_case.case_id
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    def log_fn(msg: str):
+        if log_file and hasattr(log_file, "closed") and not log_file.closed:
+            log_file.write(msg + "\n")
+            log_file.flush()
+        if verbose:
+            print(msg, flush=True)
+
+    tracker = StructuralFailureTracker(failure_limit=8)
+
+    def pipeline_factory(case_dir, log_fn):
+        from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+        return create_case_ingestion_pipeline(
+            llm=llm,
+            case_dir=case_dir,
+            log_fn=log_fn,
+            structural_failure_tracker=tracker,
+            no_cache=no_cache,
+            refresh_cache=refresh_cache,
+            provider_attempts=6,
+            validation_attempts=3,
+        )
+
+    store_factory = make_longmemeval_store_factory()
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+        config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content"),
+        log_fn=log_fn,
+    )
+    result = runner.ingest_case(bm_case, output_dir=case_dir)
+    store = store_factory(case_dir)
+    onto_size = len(store.current_tags())
+    ret = {
+        "question_id": bm_case.case_id,
+        "case_id": bm_case.case_id,
+        "turns": result.processed_count,
+        "ontology": onto_size,
+        "ontology_size": onto_size,
+    }
+    ret.update(result.metrics)
+    return ret
+
+
+def process_one_case(
+    case,
+    base_out_dir: Path,
+    llm,
+    provider: str,
+    no_cache: bool = False,
+    refresh_cache: bool = False,
+    verbose: bool = True,
+    case_idx: int = 1,
+    total_cases: int = 1,
+    worker_id: Optional[int] = None,
+) -> dict:
+    return _process_one_case_impl(
+        case, base_out_dir, llm, provider, no_cache, refresh_cache, verbose, case_idx, total_cases, worker_id
+    )
+
+
+def process_one_case_with_retries(
+    case,
+    base_out_dir: Path,
+    llm,
+    provider: str,
+    no_cache: bool = False,
+    refresh_cache: bool = False,
+    verbose: bool = True,
+    case_idx: int = 1,
+    total_cases: int = 1,
+    worker_id: Optional[int] = None,
+) -> dict:
+    from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry
+
+    def operation():
+        return process_one_case(
+            case, base_out_dir, llm, provider,
+            no_cache=no_cache, refresh_cache=refresh_cache, verbose=verbose,
+            case_idx=case_idx, total_cases=total_cases, worker_id=worker_id
+        )
+
+    retry_config = CaseRetryConfig(max_attempts=3)
+    case_id = getattr(case, "case_id", getattr(case, "question_id", "unknown"))
+    return run_case_with_retry(
+        operation,
+        case_id=case_id,
+        config=retry_config,
+        is_transient_fn=is_transient_exception,
+    )
+
+
+def map_notes_to_sessions(case, case_dir: Path, note_identity_version: Optional[str] = None) -> dict[str, str]:
+    """Deterministic prefix-matching to map note filenames to original session_ids."""
+    if note_identity_version is None:
+        manifest_path = case_dir / "ingestion_manifest.json"
+        if manifest_path.exists():
+            try:
+                import json
+                with open(manifest_path, "r", encoding="utf-8") as f:
+                    manifest_data = json.load(f)
+                    note_identity_version = manifest_data.get("note_identity_version")
+            except Exception as e:
+                raise ValueError(f"Invalid ingestion manifest for case: {e}") from e
+
+    if note_identity_version is None:
+        note_identity_version = "compact_v0"
+
+    if note_identity_version not in ("compact_v0", "reserved_slots_v1"):
+        raise ValueError(f"Unsupported note-identity version '{note_identity_version}'.")
+
+    note_to_session = {}
+    sorted_sessions = sorted(case.sessions, key=lambda s: s.as_datetime())
+    day_counters = {}
+
+    for session in sorted_sessions:
+        s_date = session.as_date()
+        if not s_date:
+            continue
+        s_date_str = s_date.isoformat()
+
+        turns = session.turns
+        for t_idx in range(0, len(turns), 2):
+            user_turn = turns[t_idx] if t_idx < len(turns) else ""
+            user_text = getattr(user_turn, "content", user_turn) or ""
+            if not isinstance(user_text, str):
+                user_text = str(user_text)
+            if note_identity_version == "compact_v0" and (not user_text or not user_text.strip()):
+                continue
+
+            day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
+            turn_num = day_counters[s_date_str]
+            prefix = f"{s_date_str}-{turn_num:03d}-"
+
+            for file_path in case_dir.glob(f"{prefix}*.md"):
+                if file_path.name != "ontology.md":
+                    note_to_session[file_path.name] = session.session_id
+
+    return note_to_session

@@ -1,26 +1,27 @@
+import ast
 import unittest
-from pathlib import Path
 from datetime import date, datetime
+from pathlib import Path
 
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
-    InteractionIngestionResult,
     IngestionCaseResult,
+    InteractionIngestionResult,
 )
-from src.evaluations.benchmarking.progress import (
-    InteractionProgress,
-    CaseProgress,
-    RecordingProgressReporter,
-    NullProgressReporter,
+from tests.evaluations.fakes import (
+    CACHE,
+    FAILED,
+    LIVE,
     PENDING,
     RUNNING,
-    LIVE,
-    CACHE,
     SKIP,
-    FAILED,
-    COMPLETE,
+    CaseProgress,
+    InteractionProgress,
+    NullProgressReporter,
+    RecordingProgressReporter,
 )
+
 
 class TestProgress(unittest.TestCase):
     def test_null_reporter(self):
@@ -31,7 +32,7 @@ class TestProgress(unittest.TestCase):
         inter = BenchmarkInteraction("t1", "s", "u", "a", dt, dt.date())
         res_inter = InteractionIngestionResult("t1", Path("."), False, True, {}, {})
         res_case = IngestionCaseResult("b", "c", Path("."), (), 0, 0, 0, {})
-        
+
         reporter.case_started(case)
         reporter.interaction_started(case, inter, 0, 1)
         reporter.stage_status("t1", "mapping", RUNNING)
@@ -45,13 +46,13 @@ class TestProgress(unittest.TestCase):
         inter = BenchmarkInteraction("t1", "s", "u", "a", dt, dt.date())
         res_inter = InteractionIngestionResult("t1", Path("."), False, True, {}, {})
         res_case = IngestionCaseResult("b", "c", Path("."), (), 0, 0, 0, {})
-        
+
         reporter.case_started(case)
         reporter.interaction_started(case, inter, 0, 1)
         reporter.stage_status("t1", "mapping", RUNNING)
         reporter.interaction_completed(res_inter)
         reporter.case_completed(res_case)
-        
+
         self.assertEqual(len(reporter.events), 5)
         self.assertEqual(reporter.events[0][0], "case_started")
         self.assertEqual(reporter.events[1][0], "interaction_started")
@@ -68,11 +69,10 @@ class TestProgress(unittest.TestCase):
             total=5,
             stage_status=stage_status
         )
-        
-        # Verify immutable (frozen) dataclass behaviors
+
         with self.assertRaises(Exception):
             progress.index = 1
-            
+
         case_p = CaseProgress(
             case_id="c1",
             status=RUNNING,
@@ -81,32 +81,26 @@ class TestProgress(unittest.TestCase):
             total_interactions=5,
             current_interaction=progress
         )
-        
+
         with self.assertRaises(Exception):
-            case_p.status = COMPLETE
+            case_p.status = "complete"
 
     def test_state_isolation(self):
-        # Two case progress objects remain fully isolated
         case1 = CaseProgress("c1", RUNNING, 1, 0, 5)
         case2 = CaseProgress("c2", PENDING, 1, 0, 5)
-        
+
         self.assertEqual(case1.case_id, "c1")
         self.assertEqual(case1.status, RUNNING)
         self.assertEqual(case2.case_id, "c2")
         self.assertEqual(case2.status, PENDING)
 
     def test_dependency_boundaries(self):
-        # 29. Dependency-Boundary Tests
-        import ast
-        
         modules = [
-            "progress.py",
-            "case_retry.py",
-            "metrics_aggregation.py",
-            "diagnostics.py",
-            "runtime_contracts.py"
+            Path("ingestion/metrics.py"),
+            Path("ingestion/diagnostics.py"),
+            Path("benchmarking/runtime_contracts.py"),
         ]
-        
+
         forbidden_prefixes = (
             "src.methods.tag_graph.ingestion.pipeline",
             "src.evaluations.longmemeval_to_taggraph",
@@ -115,16 +109,16 @@ class TestProgress(unittest.TestCase):
             "src.evaluations.offline_eval",
             "src.evaluations.benchmarks",
         )
-        
-        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking"
-        
+
+        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations"
+
         for mod_name in modules:
             mod_file = base_dir / mod_name
             self.assertTrue(mod_file.exists())
-            
+
             with open(mod_file, "r", encoding="utf-8") as f:
                 tree = ast.parse(f.read())
-                
+
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:

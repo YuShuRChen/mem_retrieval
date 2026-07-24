@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 from datetime import date, timedelta
-from src.evaluations.atant_to_taggraph import load_stories, parse_atant_offset, _BASE
+from src.evaluations.benchmarks.atant import load_stories, parse_atant_offset, _BASE
 
 class TestBaselineAtant(unittest.TestCase):
     def setUp(self):

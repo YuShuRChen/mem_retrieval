@@ -120,33 +120,14 @@ class TestArchitectureAndCompatibility(unittest.TestCase):
         self.assertIs(StructuralResponseError, IngestionResponseError)
 
     def test_evaluations_compatibility_tracker_proxies(self):
-        from src.evaluations.longmemeval_to_taggraph import (
-            structural_failure_tracker,
-            fatal_run_event,
-            consecutive_structural_failures,
-            increment_consecutive_structural_failures,
-            reset_consecutive_structural_failures
-        )
-        
-        self.assertIs(fatal_run_event, structural_failure_tracker.fatal_event)
-        
-        # Test consecutive failures proxy updates the tracker count
-        increment_consecutive_structural_failures("concepts")
-        self.assertEqual(consecutive_structural_failures["concepts"], 1)
-        self.assertEqual(structural_failure_tracker.count("concepts"), 1)
-        
-        reset_consecutive_structural_failures("concepts")
-        self.assertEqual(consecutive_structural_failures["concepts"], 0)
-        self.assertEqual(structural_failure_tracker.count("concepts"), 0)
+        from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
-        # Dictionary-like operations checks
-        self.assertEqual(consecutive_structural_failures.get("concepts"), 0)
-        self.assertEqual(consecutive_structural_failures.get("nonexistent", 999), 999)
-        self.assertTrue("concepts" in consecutive_structural_failures)
-        self.assertFalse("nonexistent" in consecutive_structural_failures)
-        
-        # Test equality
-        expected_dict = {"concepts": 0, "mappings": 0, "pruning": 0}
-        self.assertEqual(dict(consecutive_structural_failures.items()), expected_dict)
-        self.assertEqual(consecutive_structural_failures, expected_dict)
+        tracker = StructuralFailureTracker(failure_limit=3)
+        self.assertEqual(tracker.count("concepts"), 0)
+
+        tracker.record_structural_failure("concepts")
+        self.assertEqual(tracker.count("concepts"), 1)
+
+        tracker.reset("concepts")
+        self.assertEqual(tracker.count("concepts"), 0)
 

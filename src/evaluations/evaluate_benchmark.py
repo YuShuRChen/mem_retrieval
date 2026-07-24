@@ -13,10 +13,10 @@ if __name__ == "__main__" and __package__ is None:
 
 from .benchmark_bootstrap import get_builtin_adapter, register_builtin_adapters
 from .benchmarking.evaluation_profiles import get_evaluation_profile, get_benchmark_capabilities
-from .benchmarking.evaluation_runner import EvaluationConfig
+from .evaluation.runner import EvaluationConfig
 from .cli_contracts import CaseSelection, EvaluationOptions, select_cases
-from .benchmarking.provenance import resolve_corpus_provenance
-from .evaluation_runtime import resolve_case_directory, group_queries_by_case
+from .evaluation.provenance import resolve_corpus_provenance
+from .evaluation.runtime import resolve_case_directory, group_queries_by_case
 
 
 def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -150,18 +150,18 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
             base_url=runtime_options.get("url"),
             json_mode=False
         )
-        from .answer_generation import PromptedAnswerGenerator, build_answer_prompt
+        from .evaluation.answer_generation import PromptedAnswerGenerator, build_answer_prompt
         answer_generator = PromptedAnswerGenerator(llm=llm, prompt_builder=build_answer_prompt)
 
-    from .benchmarking.answer_metrics import DefaultAnswerScorer
+    from .evaluation.answer_metrics import DefaultAnswerScorer
     answer_scorer = DefaultAnswerScorer()
 
     # 6. Retriever factory
-    from .retriever_factory import create_retriever_factory
+    from .evaluation.retriever_factory import create_retriever_factory
     retriever_factory = create_retriever_factory(method=options.method, method_options={})
 
     # 7. Instantiate runner
-    from .benchmarking.evaluation_runner import BenchmarkEvaluationRunner
+    from .evaluation.runner import BenchmarkEvaluationRunner
     runner = BenchmarkEvaluationRunner(
         adapter=adapter,
         retriever_factory=retriever_factory,
@@ -247,8 +247,8 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         results, profile, provenance = run_evaluation(options, runtime_options)
         
         # Serialization & outputs
-        from .benchmarking.result_serialization import evaluation_case_to_rows, write_result_csv, write_result_json
-        from .benchmarking.evaluation_aggregation import aggregate_query_results
+        from .evaluation.serialization import evaluation_case_to_rows, write_result_csv, write_result_json
+        from .evaluation.aggregation import aggregate_query_results
 
         # Retrieve result rows
         rows = []

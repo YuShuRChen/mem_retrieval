@@ -51,7 +51,7 @@ class TestEvaluationDependencies(unittest.TestCase):
             # Rule 1: benchmark adapters (src/evaluations/benchmarks/*) must not import runners
             if len(parts) >= 2 and parts[0] == "evaluations" and parts[1] == "benchmarks":
                 for imp in imports:
-                    if "evaluations.benchmarking.ingestion_runner" in imp or "evaluations.benchmarking.evaluation_runner" in imp:
+                    if "evaluations.ingestion.runner" in imp or "evaluations.evaluation.runner" in imp:
                         self.fail(f"Dependency violation in {rel_path}: Benchmark adapters must not import runners (found '{imp}')")
 
             # Rule 2: benchmark-neutral runners (src/evaluations/benchmarking/*) must not import concrete benchmarks
@@ -73,12 +73,15 @@ class TestEvaluationDependencies(unittest.TestCase):
                         self.fail(f"Dependency violation in {rel_path}: TagGraph Ingestion must not import benchmark adapters/runners (found '{imp}')")
 
     def test_no_local_retry_sleeps(self):
-        # Allow sleeps only through injected/shared retry implementations (e.g. case_retry.py, atant_legacy_runtime.py)
-        allowed_sleep_files = {"case_retry.py", "atant_legacy_runtime.py", "longmemeval_to_taggraph.py"}
+        # Allow sleeps only through injected/shared retry implementations.
+        allowed_sleep_paths = {
+            Path("evaluations/ingestion/retry.py"),
+            Path("evaluations/atant_legacy_runtime.py"),
+            Path("evaluations/longmemeval_to_taggraph.py"),
+        }
         for p in self.src_dir.glob("evaluations/**/*.py"):
-            if p.name in allowed_sleep_files or p.name.startswith("__"):
+            if p.relative_to(self.src_dir) in allowed_sleep_paths or p.name.startswith("__"):
                 continue
             content = p.read_text(encoding="utf-8")
             if "time.sleep" in content:
                 self.fail(f"Forbidden local sleep found in {p.relative_to(self.src_dir)}. Sleeps must go through injected/shared retry implementations.")
-

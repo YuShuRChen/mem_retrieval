@@ -190,10 +190,10 @@ class TestLocomoAdapter(unittest.TestCase):
             "src.evaluations.longmemeval_to_taggraph",
             "src.evaluations.atant_to_taggraph",
             "src.methods.tag_graph.graph",
-            "src.evaluations.benchmarking.ingestion_runner",
+            "src.evaluations.ingestion.runner",
             "src.methods.tag_graph.ingestion.pipeline",
             "src.llm",
-            "src.evaluations.ingestion_cache",
+            "src.evaluations.ingestion.cache",
         )
 
         for node in ast.walk(tree):

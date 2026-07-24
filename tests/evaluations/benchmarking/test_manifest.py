@@ -4,7 +4,7 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.benchmarking.manifest import (
+from src.evaluations.ingestion.manifest import (
     IngestionManifest,
     read_ingestion_manifest,
     write_ingestion_manifest,

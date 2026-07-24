@@ -5,7 +5,7 @@ from src.evaluations.benchmarking.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
 )
-from src.evaluations.benchmarking.metrics_aggregation import (
+from src.evaluations.ingestion.metrics import (
     empty_ingestion_metrics,
     add_ingestion_metrics,
     aggregate_case_metrics,

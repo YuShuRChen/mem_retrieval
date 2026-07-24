@@ -1,0 +1,57 @@
+from datetime import date
+from pathlib import Path
+from typing import List
+
+from src.methods.tag_graph.graph import TagGraph
+from src.evaluations.ingestion.protocols import TagGraphStore
+
+
+class FileTagGraphStore(TagGraphStore):
+    """Evaluation-owned wrapper connecting generic ingestion to TagGraph storage."""
+
+    def __init__(self, case_dir: Path):
+        self.case_dir = case_dir
+        # Initialize TagGraph (no LLM required for write/remember operations)
+        self.tg = TagGraph(storage_dir=case_dir, llm=None)
+        
+        # 5. Refresh engine when an ontology already exists
+        if (case_dir / "ontology.md").exists():
+            self.tg._refresh_engine()
+
+    def current_tags(self) -> List[str]:
+        """Fetch all currently stored tags from the ontology."""
+        return self.tg.engine.ontology.get_all_tags()
+
+    def remember_turn(
+        self,
+        *,
+        conversation_text: str,
+        response_json: str,
+        note_date: date,
+        note_ordinal: int | None = None,
+    ) -> Path | None:
+        """Store the processed turn note and retrieve the newly created note path."""
+        # 24. Record files matching *.md before writing
+        before_files = {
+            p for p in self.case_dir.glob("*.md")
+            if p.is_file() and p.name != "ontology.md"
+        }
+        
+        self.tg.remember({
+            "prompt": conversation_text,
+            "response": response_json,
+            "file_date": note_date,
+            "note_ordinal": note_ordinal,
+        })
+        
+        # Record files matching *.md after writing
+        after_files = {
+            p for p in self.case_dir.glob("*.md")
+            if p.is_file() and p.name != "ontology.md"
+        }
+        
+        new_files = after_files - before_files
+        if new_files:
+            return sorted(list(new_files), key=lambda p: p.name)[0]
+            
+        return None

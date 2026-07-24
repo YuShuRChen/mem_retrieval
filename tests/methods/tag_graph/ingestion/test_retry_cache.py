@@ -307,7 +307,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
     def test_extract_user_concepts_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import extract_user_concepts
-        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.evaluations.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.prompts import format_user_concept_prompt
 
         # Pre-populate cache
@@ -362,7 +362,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
     def test_extract_assistant_concepts_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import extract_assistant_concepts
-        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.evaluations.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.prompts import format_assistant_concept_prompt
 
         prompt = format_assistant_concept_prompt("user_hi", "assistant_hello")
@@ -394,7 +394,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
     def test_map_concepts_to_proposed_tags_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import map_concepts_to_proposed_tags
-        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.evaluations.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
 
         candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
@@ -430,7 +430,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
     def test_prune_and_canonicalize_tags_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import prune_and_canonicalize_tags
-        from src.evaluations.ingestion_cache import CasePromptCache
+        from src.evaluations.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.prompts import format_pruning_prompt
 
         proposed_mappings = [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]

@@ -1,8 +1,9 @@
 import json
 import time
-from typing import Callable, Union, List, Tuple, Protocol, Optional
+from typing import Callable, Protocol, Optional
 from pathlib import Path
 from dataclasses import dataclass
+
 
 def _safe_call_cache(method: Callable, *args, **kwargs):
     import inspect
@@ -10,30 +11,24 @@ def _safe_call_cache(method: Callable, *args, **kwargs):
         sig = inspect.signature(method)
     except Exception:
         return method(*args, **kwargs)
-    
+
     has_var_keyword = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
     if has_var_keyword:
         return method(*args, **kwargs)
-        
+
     valid_kwargs = {}
     for k, v in kwargs.items():
         if k in sig.parameters:
             valid_kwargs[k] = v
     return method(*args, **valid_kwargs)
 
+
 class StageResponseCache(Protocol):
     def get(self, prompt: str):
         ...
 
-    def put(
-        self,
-        prompt: str,
-        *,
-        text: str,
-        date: Optional[str],
-        prompt_tokens: Optional[int],
-        completion_tokens: Optional[int],
-    ) -> Path:
+    def put(self, prompt: str, *, text: str, date: Optional[str],
+            prompt_tokens: Optional[int], completion_tokens: Optional[int]) -> Path:
         ...
 
     def update_text(self, prompt: str, text: str) -> None:
@@ -47,13 +42,7 @@ class StageResponseCache(Protocol):
 
 
 class FailedResponseRecorder(Protocol):
-    def save_failed_response(
-        self,
-        *,
-        cache_path: Path,
-        attempt: int,
-        text: str,
-    ) -> Path:
+    def save_failed_response(self, *, cache_path: Path, attempt: int, text: str) -> Path:
         ...
 
 
@@ -66,16 +55,16 @@ class StageRunResult:
 
 class IngestionStageRunner:
     def __init__(
-        self,
-        *,
-        llm,
-        cache: StageResponseCache,
-        artifact_writer: FailedResponseRecorder,
-        structural_failure_tracker,
-        log_fn: Callable[[str], None] = print,
-        provider_attempts: int = 6,
-        validation_attempts: int = 3,
-        sleep_fn: Callable[[float], None] = None,
+            self,
+            *,
+            llm,
+            cache: StageResponseCache,
+            artifact_writer: FailedResponseRecorder,
+            structural_failure_tracker,
+            log_fn: Callable[[str], None] = print,
+            provider_attempts: int = 6,
+            validation_attempts: int = 3,
+            sleep_fn: Callable[[float], None] = None,
     ):
         self.llm = llm
         self.cache = cache
@@ -87,16 +76,16 @@ class IngestionStageRunner:
         self.sleep_fn = sleep_fn or time.sleep
 
     def run(
-        self,
-        *,
-        stage: str,
-        prompt: str,
-        expected_keys,
-        validator,
-        initial_temperature: float = 0.0,
-        max_tokens: int = 4096,
-        use_cache: bool = True,
-        context_log: str = "",
+            self,
+            *,
+            stage: str,
+            prompt: str,
+            expected_keys,
+            validator,
+            initial_temperature: float = 0.0,
+            max_tokens: int = 4096,
+            use_cache: bool = True,
+            context_log: str = "",
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
@@ -136,7 +125,7 @@ class IngestionStageRunner:
             try:
                 from src.llm.retry import generate_with_provider_retry
                 from src.llm.errors import LLMAuthenticationError, LLMResponseParseError
-                
+
                 response = generate_with_provider_retry(
                     self.llm,
                     prompt,
@@ -195,7 +184,8 @@ class IngestionStageRunner:
                 )
 
                 if not is_local_validation:
-                    if isinstance(e, LLMAuthenticationError) or "unauthorized" in err_str or "401" in err_str or "unauthenticated" in err_str:
+                    if isinstance(e,
+                                  LLMAuthenticationError) or "unauthorized" in err_str or "401" in err_str or "unauthenticated" in err_str:
                         self.structural_failure_tracker.fatal_event.set()
                         self.log_fn(f"  {prefix}[CRITICAL AUTH/QUOTA ERROR] {e}. Aborting run.")
                         from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError

@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from datetime import date, datetime
 from typing import Mapping, Any
+import pytest
 
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
@@ -11,13 +12,16 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
     IngestionCaseResult,
 )
-from src.evaluations.benchmarking.ingestion_runner import (
+from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
 )
-from src.evaluations.benchmarking.ingestion_protocols import (
+from src.evaluations.ingestion.protocols import (
     TurnPipeline,
     TagGraphStore,
+    TagGraphStoreFactory,
+    CasePipelineFactory,
+    IngestionProgressReporter,
 )
 from src.methods.tag_graph.ingestion.contracts import TurnIngestionResult, StageStatus
 
@@ -319,7 +323,7 @@ class TestIngestionRunner(unittest.TestCase):
         self.assertIn("system/test_no_content", written_json)
 
     def test_custom_interaction_renderer(self):
-        from src.evaluations.benchmarking.interaction_rendering import RenderedInteraction
+        from src.evaluations.ingestion.rendering import RenderedInteraction
         
         class CustomRenderer:
             name = "custom"
@@ -363,4 +367,268 @@ class TestIngestionRunner(unittest.TestCase):
         
         # Verify rendered history of turn 1 is used in turn 2
         self.assertEqual(self.pipeline.calls[1]["turn"].history_context, "CustomHistory: Hello")
+
+
+def make_dummy_turn_result(
+    has_memory_worthy_content: bool = True,
+    tags: dict = None,
+    metrics: dict = None,
+) -> TurnIngestionResult:
+    return TurnIngestionResult(
+        user_concepts=[],
+        assistant_concepts=[],
+        candidates=[],
+        mappings=[],
+        proposed_mappings=[],
+        tags=tags if tags is not None else {"who": ["Alice"]},
+        stage_status=StageStatus("success", "success", "success", "success"),
+        metrics=metrics or {},
+        has_memory_worthy_content=has_memory_worthy_content,
+    )
+
+
+def make_two_turn_case() -> BenchmarkCase:
+    d = date(2026, 1, 1)
+    dt = datetime(2026, 1, 1, 12, 0, 0)
+    return BenchmarkCase(
+        benchmark="test",
+        case_id="case-1",
+        display_name="Case 1",
+        interactions=(
+            BenchmarkInteraction(
+                interaction_id="int-1",
+                source_id="src-1",
+                user_text="User msg 1",
+                assistant_text="Assistant msg 1",
+                occurred_at=dt,
+                note_date=d,
+            ),
+            BenchmarkInteraction(
+                interaction_id="int-2",
+                source_id="src-2",
+                user_text="User msg 2",
+                assistant_text="Assistant msg 2",
+                occurred_at=dt,
+                note_date=d,
+            ),
+        ),
+    )
+
+
+def test_normal_two_turn_ingestion(tmp_path: Path):
+    from unittest.mock import MagicMock
+    case = make_two_turn_case()
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = make_dummy_turn_result()
+    pipeline_factory = MagicMock(return_value=mock_pipeline)
+
+    mock_store = MagicMock()
+    mock_store.current_tags.return_value = ["existing/tag"]
+    mock_store.remember_turn.side_effect = lambda **kwargs: tmp_path / f"note_{kwargs['note_ordinal']}.md"
+    store_factory = MagicMock(return_value=mock_store)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+    )
+
+    result = runner.ingest_case(case, output_dir=tmp_path)
+
+    # Assert pipeline & store created once per case
+    pipeline_factory.assert_called_once_with(case_dir=tmp_path, log_fn=runner.log_fn)
+    store_factory.assert_called_once_with(tmp_path)
+
+    # current_tags called before each processed turn (2 turns)
+    assert mock_store.current_tags.call_count == 2
+
+    # Verify turns passed to pipeline
+    calls = mock_pipeline.process_turn.call_args_list
+    assert len(calls) == 2
+
+    # Turn 1: history_context == "None"
+    turn1 = calls[0].kwargs["turn"]
+    assert turn1.user_text == "User msg 1"
+    assert turn1.history_context == "None"
+
+    # Turn 2: history_context contains history entry from turn 1
+    turn2 = calls[1].kwargs["turn"]
+    assert turn2.user_text == "User msg 2"
+    assert turn2.history_context != "None"
+    assert "User msg 1" in turn2.history_context
+
+    # Remember turn calls
+    remember_calls = mock_store.remember_turn.call_args_list
+    assert len(remember_calls) == 2
+    assert remember_calls[0].kwargs["note_ordinal"] == 1
+    assert remember_calls[1].kwargs["note_ordinal"] == 2
+
+    # Result counts
+    assert result.processed_count == 2
+    assert result.skipped_count == 0
+    assert result.failed_count == 0
+
+
+def test_candidate_free_fallback(tmp_path: Path):
+    from unittest.mock import MagicMock
+    import json
+    case = make_two_turn_case()
+
+    mock_pipeline = MagicMock()
+    # Return candidate-free (has_memory_worthy_content=False)
+    mock_pipeline.process_turn.return_value = make_dummy_turn_result(
+        has_memory_worthy_content=False,
+        tags={"who": []},
+    )
+    pipeline_factory = MagicMock(return_value=mock_pipeline)
+
+    mock_store = MagicMock()
+    mock_store.current_tags.return_value = []
+    mock_store.remember_turn.return_value = tmp_path / "note_1.md"
+    store_factory = MagicMock(return_value=mock_store)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+    )
+
+    result = runner.ingest_case(case, output_dir=tmp_path)
+
+    # Check store.remember_turn passed system/no_memory_worthy_content
+    remember_call = mock_store.remember_turn.call_args_list[0]
+    response_json_str = remember_call.kwargs["response_json"]
+    response_json = json.loads(response_json_str)
+    assert response_json["extra"] == ["system/no_memory_worthy_content"]
+
+    # Metrics assert
+    assert result.metrics["turns_zero_surviving_tags"] == 2
+
+
+def test_resume_behavior(tmp_path: Path):
+    from unittest.mock import MagicMock
+    case = make_two_turn_case()
+
+    # Pre-create note for interaction 1 matching expected prefix 2026-01-01-001-
+    existing_note = tmp_path / "2026-01-01-001-int-1.md"
+    existing_note.write_text("existing note")
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = make_dummy_turn_result()
+    pipeline_factory = MagicMock(return_value=mock_pipeline)
+
+    mock_store = MagicMock()
+    mock_store.current_tags.return_value = []
+    mock_store.remember_turn.return_value = tmp_path / "2026-01-01-002-int-2.md"
+    store_factory = MagicMock(return_value=mock_store)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+        config=BenchmarkIngestionConfig(resume=True),
+    )
+
+    result = runner.ingest_case(case, output_dir=tmp_path)
+
+    # First interaction skipped, pipeline only called once (for second turn)
+    assert mock_pipeline.process_turn.call_count == 1
+    assert result.interactions[0].skipped_existing is True
+    assert result.skipped_count == 1
+    assert result.processed_count == 2
+
+    # Check that turn 2 received history context from skipped turn 1
+    turn2 = mock_pipeline.process_turn.call_args.kwargs["turn"]
+    assert "User msg 1" in turn2.history_context
+
+
+def test_metric_aggregation(tmp_path: Path):
+    from unittest.mock import MagicMock
+    case = make_two_turn_case()
+
+    metrics_turn1 = {
+        "mapping": {"proposed": 5, "retained": 3, "discarded": 2, "expected_candidates": 4, "lost_candidates": 1},
+        "pruning": {"proposed": 3, "retained": 2, "discarded": 1},
+    }
+    metrics_turn2 = {
+        "mapping": {"proposed": 2, "retained": 2, "discarded": 0, "expected_candidates": 2, "lost_candidates": 0},
+        "pruning": {"proposed": 2, "retained": 1, "discarded": 1},
+    }
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.side_effect = [
+        make_dummy_turn_result(metrics=metrics_turn1),
+        make_dummy_turn_result(metrics=metrics_turn2),
+    ]
+    pipeline_factory = MagicMock(return_value=mock_pipeline)
+
+    mock_store = MagicMock()
+    mock_store.current_tags.return_value = []
+    mock_store.remember_turn.return_value = tmp_path / "note.md"
+    store_factory = MagicMock(return_value=mock_store)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+    )
+
+    result = runner.ingest_case(case, output_dir=tmp_path)
+
+    assert result.metrics["pass3_proposed"] == 7
+    assert result.metrics["pass3_retained"] == 5
+    assert result.metrics["pass3_discarded"] == 2
+    assert result.metrics["pass3_expected"] == 6
+    assert result.metrics["pass3_lost"] == 1
+    assert result.metrics["pass4_proposed"] == 5
+    assert result.metrics["pass4_retained"] == 3
+    assert result.metrics["pass4_discarded"] == 2
+
+
+def test_empty_rendered_user_text(tmp_path: Path):
+    from unittest.mock import MagicMock
+    from src.evaluations.ingestion.rendering import RenderedInteraction
+    case = make_two_turn_case()
+
+    mock_renderer = MagicMock()
+    mock_renderer.render.return_value = RenderedInteraction(
+        prompt_user_text="",
+        prompt_assistant_text="",
+        conversation_text="",
+        history_entry="",
+    )
+
+    mock_pipeline = MagicMock()
+    pipeline_factory = MagicMock(return_value=mock_pipeline)
+
+    mock_store = MagicMock()
+    store_factory = MagicMock(return_value=mock_store)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=pipeline_factory,
+        store_factory=store_factory,
+        interaction_renderer=mock_renderer,
+    )
+
+    result = runner.ingest_case(case, output_dir=tmp_path)
+
+    # Pipeline & remember_turn should never be called
+    mock_pipeline.process_turn.assert_not_called()
+    mock_store.remember_turn.assert_not_called()
+    assert result.processed_count == 0
+
+
+def test_invalid_case_identity(tmp_path: Path):
+    from unittest.mock import MagicMock
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=MagicMock(),
+        store_factory=MagicMock(),
+    )
+
+    # Empty benchmark
+    case_no_bm = BenchmarkCase(benchmark="", case_id="c1", display_name="c1")
+    with pytest.raises(ValueError, match="case.benchmark name must not be empty"):
+        runner.ingest_case(case_no_bm, output_dir=tmp_path)
+
+    # Empty case_id
+    case_no_id = BenchmarkCase(benchmark="bm", case_id="", display_name="c1")
+    with pytest.raises(ValueError, match="case.case_id must not be empty"):
+        runner.ingest_case(case_no_id, output_dir=tmp_path)
 

@@ -2,13 +2,13 @@ import unittest
 from pathlib import Path
 
 from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
-from src.evaluations.benchmarking.evaluation_runner import (
+from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,
 )
-from src.evaluations.benchmarking.evaluation_protocols import RawRetrievedItem
+from src.evaluations.evaluation.protocols import RawRetrievedItem
 from tests.evaluations.benchmarking.test_evaluation_runner import FakeRetriever, FakeAnswerGenerator
-from src.evaluations.benchmarking.answer_metrics import DefaultAnswerScorer
+from src.evaluations.evaluation.answer_metrics import DefaultAnswerScorer
 
 
 class TestLongMemEvalEvaluationCharacterization(unittest.TestCase):

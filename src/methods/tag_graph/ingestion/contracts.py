@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any, List, Dict
 
+
 @dataclass(frozen=True)
 class TurnInput:
     user_text: str

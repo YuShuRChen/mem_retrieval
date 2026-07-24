@@ -2,7 +2,7 @@ from datetime import date, datetime
 import pytest
 
 from src.evaluations.benchmarking.contracts import BenchmarkInteraction
-from src.evaluations.benchmarking.interaction_rendering import (
+from src.evaluations.ingestion.rendering import (
     DefaultInteractionRenderer,
     RenderedInteraction,
 )

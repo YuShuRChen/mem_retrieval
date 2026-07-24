@@ -3,8 +3,8 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.benchmarking.manifest import IngestionManifest, write_ingestion_manifest
-from src.evaluations.benchmarking.provenance import (
+from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest
+from src.evaluations.evaluation.provenance import (
     CorpusCompatibilityPolicy,
     resolve_corpus_provenance,
 )

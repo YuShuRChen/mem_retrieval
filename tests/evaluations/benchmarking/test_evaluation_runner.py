@@ -12,12 +12,12 @@ from src.evaluations.benchmarking.contracts import (
     RetrievedNote,
     RelevanceAnnotation,
 )
-from src.evaluations.benchmarking.evaluation_protocols import RawRetrievedItem
-from src.evaluations.benchmarking.evaluation_runner import (
+from src.evaluations.evaluation.protocols import RawRetrievedItem
+from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,
 )
-from src.evaluations.benchmarking.answer_metrics import DefaultAnswerScorer
+from src.evaluations.evaluation.answer_metrics import DefaultAnswerScorer
 
 
 class FakeRetriever:
@@ -168,7 +168,7 @@ class TestEvaluationRunner(unittest.TestCase):
             config=EvaluationConfig(retrieval_depth=5, answer_context_limit=1)
         )
 
-        from src.evaluations.benchmarking.note_index import build_note_source_index
+        from src.evaluations.evaluation.note_index import build_note_source_index
         source_index = build_note_source_index(self.case)
         res = runner.evaluate_query(
             case=self.case,
@@ -334,8 +334,8 @@ class TestEvaluationRunner(unittest.TestCase):
         import ast
         
         modules = [
-            "evaluation_runner.py",
-            "evaluation_protocols.py",
+            "runner.py",
+            "protocols.py",
             "note_index.py",
             "retrieval_metrics.py",
             "answer_metrics.py"
@@ -353,7 +353,7 @@ class TestEvaluationRunner(unittest.TestCase):
             "src.llm.openai",
         }
         
-        dir_path = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking"
+        dir_path = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/evaluation"
         
         for m in modules:
             file_path = dir_path / m
@@ -370,4 +370,3 @@ class TestEvaluationRunner(unittest.TestCase):
                     if node.module:
                         for fb in forbidden:
                             self.assertFalse(node.module.startswith(fb), f"{m} imports forbidden module: {node.module}")
-

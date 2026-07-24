@@ -28,7 +28,7 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
         self.assertIsNotNone(map_notes_to_sessions)
 
     @patch("src.evaluations.longmemeval_to_taggraph.process_one_case")
-    @patch("src.evaluations.benchmarking.case_retry.run_case_with_retry")
+    @patch("src.evaluations.ingestion.retry.run_case_with_retry")
     def test_retry_utility_use(self, mock_run_retry, mock_process_one_case):
         # Mock inputs
         case_mock = MagicMock()
@@ -48,7 +48,7 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
         self.assertEqual(kwargs["config"].max_attempts, 3)
         self.assertEqual(kwargs["config"].initial_wait_seconds, 60.0)
 
-    @patch("src.evaluations.benchmarking.ingestion_runner.BenchmarkIngestionRunner.ingest_case")
+    @patch("src.evaluations.ingestion.runner.BenchmarkIngestionRunner.ingest_case")
     def test_shared_runner_use(self, mock_ingest_case):
         # Mock ingestion runner returning dummy result
         from src.evaluations.benchmarking.contracts import IngestionCaseResult
