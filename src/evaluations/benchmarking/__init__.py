@@ -1,3 +1,5 @@
+"""Shared benchmark contracts and intentional compatibility exports."""
+
 from typing import TYPE_CHECKING, Any
 
 from .adapter import BenchmarkAdapter
@@ -34,7 +36,12 @@ __all__ = (
 
 
 def __getattr__(name: str) -> Any:
-    """Lazily preserve workflow exports without creating import cycles."""
+    """Resolve legacy package exports without eagerly importing workflow code.
+
+    The runner and renderer names predate the dedicated ``ingestion`` and
+    ``evaluation`` packages. They remain available here for compatibility;
+    their canonical modules are the workflow packages referenced below.
+    """
     if name == "BenchmarkEvaluationRunner":
         from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 

@@ -1,3 +1,5 @@
+"""Run-summary contracts shared by benchmark-specific ingestion runtimes."""
+
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 from .contracts import IngestionCaseResult

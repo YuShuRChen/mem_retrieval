@@ -5,6 +5,7 @@ import shutil
 import json
 from pathlib import Path
 
+from src.evaluations.benchmarking.capabilities import get_benchmark_capabilities
 from src.evaluations.benchmarking.evaluation_profiles import get_evaluation_profile
 from src.evaluations.atant_runtime import validate_and_write_manifest
 
@@ -32,7 +33,6 @@ class TestAtantLegacyIsolation(unittest.TestCase):
                     self.fail(f"Forbidden reference to atant_legacy_runtime in shared component: {p.relative_to(src_dir)}")
 
     def test_default_mode_is_four_pass(self):
-        from src.evaluations.benchmarking.evaluation_profiles import get_benchmark_capabilities
         caps = get_benchmark_capabilities("atant")
         self.assertEqual(caps.default_ingestion_mode, "four-pass")
 

@@ -6,6 +6,19 @@ from src.methods.tag_graph.graph import TagGraph
 from src.evaluations.ingestion.protocols import TagGraphStore
 
 
+def find_existing_note(case_dir: Path, prefix: str) -> Path | None:
+    """Find the first stored note matching a deterministic identity prefix."""
+    if not case_dir.exists():
+        return None
+
+    matches = [
+        file_path
+        for file_path in case_dir.glob(f"{prefix}*.md")
+        if file_path.name != "ontology.md" and file_path.is_file()
+    ]
+    return min(matches, key=lambda path: path.name) if matches else None
+
+
 class FileTagGraphStore(TagGraphStore):
     """Evaluation-owned wrapper connecting generic ingestion to TagGraph storage."""
 

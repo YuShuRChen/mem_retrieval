@@ -12,7 +12,8 @@ if __name__ == "__main__" and __package__ is None:
     __package__ = "src.evaluations"
 
 from .benchmark_bootstrap import get_builtin_adapter, register_builtin_adapters
-from .benchmarking.evaluation_profiles import get_evaluation_profile, get_benchmark_capabilities
+from .benchmarking.capabilities import get_benchmark_capabilities
+from .benchmarking.evaluation_profiles import get_evaluation_profile
 from .evaluation.runner import EvaluationConfig
 from .cli_contracts import CaseSelection, EvaluationOptions, select_cases
 from .evaluation.provenance import resolve_corpus_provenance

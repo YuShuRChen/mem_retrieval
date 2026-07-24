@@ -1,5 +1,6 @@
+"""Shared deterministic identity rules for benchmark-generated memory notes."""
+
 from datetime import date
-from pathlib import Path
 from typing import MutableMapping
 
 from .contracts import BenchmarkInteraction
@@ -13,27 +14,6 @@ def format_note_prefix(
     if ordinal <= 0:
         raise ValueError("Ordinal must be positive")
     return f"{note_date.isoformat()}-{ordinal:03d}-"
-
-
-def find_existing_note(
-    case_dir: Path,
-    prefix: str,
-) -> Path | None:
-    """Search for an existing note matching the prefix (excluding ontology.md)."""
-    if not case_dir.exists():
-        return None
-        
-    matches = []
-    for file_path in case_dir.glob(f"{prefix}*.md"):
-        if file_path.name != "ontology.md" and file_path.is_file():
-            matches.append(file_path)
-            
-    if not matches:
-        return None
-        
-    # Return first match deterministically (sorted by name)
-    matches.sort(key=lambda p: p.name)
-    return matches[0]
 
 
 def resolve_note_ordinal(

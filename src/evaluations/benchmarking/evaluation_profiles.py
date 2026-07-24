@@ -1,22 +1,9 @@
 from dataclasses import dataclass
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
-class BenchmarkCapabilities:
-    benchmark: str
-    ingestion_modes: Tuple[str, ...]
-    default_ingestion_mode: Optional[str]
-    supports_production_ingestion: bool
-    supports_retrieval_evaluation: bool
-    supports_answer_evaluation: bool
-    rendering_modes: Tuple[str, ...] = ()
-    default_rendering_mode: Optional[str] = None
-    limitations: Tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class BenchmarkEvaluationProfile:
+class EvaluationProfile:
     benchmark: str
     retrieval_depth: int
     result_limit: Optional[int]
@@ -40,8 +27,11 @@ class BenchmarkEvaluationProfile:
         )
 
 
-def longmemeval_evaluation_profile() -> BenchmarkEvaluationProfile:
-    return BenchmarkEvaluationProfile(
+BenchmarkEvaluationProfile = EvaluationProfile
+
+
+def longmemeval_evaluation_profile() -> EvaluationProfile:
+    return EvaluationProfile(
         benchmark="longmemeval",
         retrieval_depth=40,
         result_limit=None,
@@ -67,8 +57,8 @@ def longmemeval_evaluation_profile() -> BenchmarkEvaluationProfile:
     )
 
 
-def atant_evaluation_profile() -> BenchmarkEvaluationProfile:
-    return BenchmarkEvaluationProfile(
+def atant_evaluation_profile() -> EvaluationProfile:
+    return EvaluationProfile(
         benchmark="atant",
         retrieval_depth=5,
         result_limit=None,
@@ -92,8 +82,8 @@ def atant_evaluation_profile() -> BenchmarkEvaluationProfile:
     )
 
 
-def locomo_evaluation_profile() -> BenchmarkEvaluationProfile:
-    return BenchmarkEvaluationProfile(
+def locomo_evaluation_profile() -> EvaluationProfile:
+    return EvaluationProfile(
         benchmark="locomo",
         retrieval_depth=5,
         result_limit=None,
@@ -117,7 +107,7 @@ def locomo_evaluation_profile() -> BenchmarkEvaluationProfile:
     )
 
 
-def get_profile(benchmark: str) -> BenchmarkEvaluationProfile:
+def get_profile(benchmark: str) -> EvaluationProfile:
     benchmark_norm = benchmark.strip().lower()
     if benchmark_norm == "longmemeval":
         return longmemeval_evaluation_profile()
@@ -129,48 +119,9 @@ def get_profile(benchmark: str) -> BenchmarkEvaluationProfile:
         raise ValueError(f"Unknown benchmark: {benchmark}")
 
 
-def get_evaluation_profile(benchmark: str) -> BenchmarkEvaluationProfile:
+def get_evaluation_profile(benchmark: str) -> EvaluationProfile:
     return get_profile(benchmark)
 
 
 def available_evaluation_profiles() -> Tuple[str, ...]:
     return ("atant", "locomo", "longmemeval")
-
-
-def get_benchmark_capabilities(benchmark: str) -> BenchmarkCapabilities:
-    benchmark_norm = benchmark.strip().lower()
-    if benchmark_norm == "longmemeval":
-        return BenchmarkCapabilities(
-            benchmark="longmemeval",
-            ingestion_modes=("four-pass",),
-            default_ingestion_mode="four-pass",
-            supports_production_ingestion=True,
-            supports_retrieval_evaluation=True,
-            supports_answer_evaluation=True,
-            rendering_modes=("default",),
-            default_rendering_mode="default",
-        )
-    elif benchmark_norm == "atant":
-        return BenchmarkCapabilities(
-            benchmark="atant",
-            ingestion_modes=("four-pass", "legacy"),
-            default_ingestion_mode="four-pass",
-            supports_production_ingestion=True,
-            supports_retrieval_evaluation=True,
-            supports_answer_evaluation=False,
-            rendering_modes=("default",),
-            default_rendering_mode="default",
-        )
-    elif benchmark_norm == "locomo":
-        return BenchmarkCapabilities(
-            benchmark="locomo",
-            ingestion_modes=("four-pass",),
-            default_ingestion_mode="four-pass",
-            supports_production_ingestion=True,
-            supports_retrieval_evaluation=True,
-            supports_answer_evaluation=False,
-            rendering_modes=("raw_text", "speaker_text", "speaker_caption"),
-            default_rendering_mode="speaker_caption",
-        )
-    else:
-        raise ValueError(f"Unknown benchmark: {benchmark}")

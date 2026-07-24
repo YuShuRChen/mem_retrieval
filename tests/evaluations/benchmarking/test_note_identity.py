@@ -7,9 +7,9 @@ from datetime import date, datetime
 from src.evaluations.benchmarking.contracts import BenchmarkInteraction
 from src.evaluations.benchmarking.note_identity import (
     format_note_prefix,
-    find_existing_note,
     resolve_note_ordinal,
 )
+from src.evaluations.ingestion.taggraph_store import find_existing_note
 
 class TestNoteIdentity(unittest.TestCase):
     def setUp(self):

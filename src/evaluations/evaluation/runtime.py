@@ -3,7 +3,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from src.evaluations.benchmarking.registry import get_adapter, register_adapter, has_adapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, EvaluationCaseResult
-from src.evaluations.benchmarking.evaluation_profiles import get_profile, BenchmarkEvaluationProfile
+from src.evaluations.benchmarking.evaluation_profiles import get_profile
 from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 from src.evaluations.evaluation.retriever_factory import create_retriever_factory
 from src.evaluations.evaluation.answer_generation import PromptedAnswerGenerator, build_answer_prompt

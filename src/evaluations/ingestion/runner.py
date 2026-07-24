@@ -17,9 +17,9 @@ from src.evaluations.ingestion.protocols import (
 )
 from src.evaluations.benchmarking.note_identity import (
     format_note_prefix,
-    find_existing_note,
     resolve_note_ordinal,
 )
+from src.evaluations.ingestion.taggraph_store import find_existing_note
 from src.evaluations.ingestion.formatting import (
     build_history_context,
     build_conversation_text,

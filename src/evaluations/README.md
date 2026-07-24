@@ -17,8 +17,27 @@ LoCoMo.
 - `longmemeval_runtime.py`, `atant_runtime.py`, `atant_legacy_runtime.py`, and
   `locomo_runtime.py` — benchmark-specific ingestion runtimes.
 
+`benchmarking/note_identity.py` is intentionally shared: ingestion creates
+deterministic note identities, while evaluation uses the same rules to map
+retrieved notes back to source interactions. `benchmarking/runtime_contracts.py`
+also remains shared for now because all benchmark-specific ingestion runtimes
+and their compatibility paths use the same run-summary structures.
+
+The dependency split is:
+
+- `benchmarks/` parses datasets and defines benchmark-specific relevance.
+- `benchmarking/` owns shared contracts, registration, capabilities, profiles,
+  note identity, and run summaries.
+- `ingestion/` executes extraction and manages rendering, storage, retries,
+  manifests, caches, artifacts, diagnostics, and extraction metrics.
+- `evaluation/` executes retrieval and answer evaluation and owns metrics,
+  provenance, serialization, answer generation, and retriever adapters.
+
 The older `longmemeval_to_taggraph.py`, `atant_to_taggraph.py`, and
 `offline_eval.py` entry points remain as compatibility wrappers.
+
+Documented CLI entry points are preserved. Internal module paths are not stable
+public APIs unless they are explicitly re-exported.
 
 ## Commands
 
