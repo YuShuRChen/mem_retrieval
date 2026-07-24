@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from src.evaluations.atant_legacy_runtime import ingest_story_legacy
-from src.evaluations.benchmarking.llm_factory import SUPPORTED_PROVIDERS
+from src.llm.factory import SUPPORTED_PROVIDERS
 from src.evaluations.ingest_benchmark import main as ingest_main
 
 

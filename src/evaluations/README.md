@@ -33,6 +33,16 @@ The dependency split is:
 - `evaluation/` executes retrieval and answer evaluation and owns metrics,
   provenance, serialization, answer generation, and retriever adapters.
 
+Generic provider selection and LLM-client construction live in
+`src/llm/factory.py`, outside the benchmark framework. Both workflows consume
+that factory:
+
+```text
+ingestion runtime ─┐
+                   ├─→ src/llm/factory.py
+evaluation runtime ┘
+```
+
 The older `longmemeval_to_taggraph.py`, `atant_to_taggraph.py`, and
 `offline_eval.py` entry points remain as compatibility wrappers.
 

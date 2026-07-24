@@ -16,7 +16,7 @@ from .cli_contracts import CaseSelection, CacheMode, IngestionOptions
 from .ingestion.runtime import ingest_benchmark
 
 
-from .benchmarking.llm_factory import SUPPORTED_PROVIDERS
+from src.llm.factory import SUPPORTED_PROVIDERS
 
 def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Unified Ingestion CLI for Benchmarks.")
@@ -158,7 +158,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
     # Resolve model defaults by provider instead of benchmark
     model = args.model
     if not model:
-        from src.evaluations.benchmarking.llm_factory import get_default_model
+        from src.llm.factory import get_default_model
         model = get_default_model(args.provider)
         if not model:
             print(f"Error: Provider '{args.provider}' does not have a stable default model. Please supply --model.")

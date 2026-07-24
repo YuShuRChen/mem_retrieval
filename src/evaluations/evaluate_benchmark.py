@@ -143,7 +143,7 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     # 5. Initialize answer generator
     answer_generator = None
     if not retrieval_only_flag:
-        from .benchmarking.llm_factory import get_llm
+        from src.llm.factory import get_llm
         llm = get_llm(
             provider=runtime_options.get("llm", "dummy"),
             model=runtime_options.get("model"),

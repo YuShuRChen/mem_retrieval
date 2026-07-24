@@ -12,7 +12,6 @@ EXPECTED_MODULES = {
     "contracts.py",
     "errors.py",
     "evaluation_profiles.py",
-    "llm_factory.py",
     "note_identity.py",
     "registry.py",
     "runtime_contracts.py",

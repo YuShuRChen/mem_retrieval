@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable, Optional, Sequence, Tuple, Union
 
 from src.evaluations.ingestion.retry import is_transient_exception
-from src.evaluations.benchmarking.llm_factory import SUPPORTED_PROVIDERS
+from src.llm.factory import SUPPORTED_PROVIDERS
 from src.evaluations.ingest_benchmark import main as ingest_main
 from src.evaluations.ingestion.artifacts import IngestionArtifactWriter
 from src.evaluations.ingestion.cache import CasePromptCache

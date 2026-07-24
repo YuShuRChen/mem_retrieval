@@ -7,7 +7,7 @@ from typing import Any, List, Optional
 from src.llm.base import LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt
-from src.evaluations.benchmarking.llm_factory import get_llm
+from src.llm.factory import get_llm
 
 def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     from src.evaluations.ingestion.cache import CasePromptCache

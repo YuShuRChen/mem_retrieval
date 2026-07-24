@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from ..benchmarking.registry import BenchmarkAdapter
-from ..benchmarking.llm_factory import get_llm
+from src.llm.factory import get_llm
 from ..benchmarking.runtime_contracts import CaseRunSummary
 from ..cli_contracts import CacheMode, CaseSelection, select_cases
 
