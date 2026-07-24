@@ -60,11 +60,25 @@ The older `longmemeval_to_taggraph.py`, `atant_to_taggraph.py`, and
 Documented CLI entry points are preserved. Internal module paths are not stable
 public APIs unless they are explicitly re-exported.
 
+The compatibility categories, retained aliases, and removal policy are
+documented in [`docs/evaluation_compatibility.md`](../../docs/evaluation_compatibility.md).
+
+ATANT legacy ingestion remains available only for reproduction of prior
+single-pass results. New ATANT runs should use four-pass ingestion.
+
 ## Commands
 
 ```bash
 PYTHONPATH=. python -m src.evaluations.ingest_benchmark --help
 PYTHONPATH=. python -m src.evaluations.evaluate_benchmark --help
+```
+
+Deprecated commands retained for the current reproduction cycle are:
+
+```bash
+PYTHONPATH=. python -m src.evaluations.offline_eval --help
+PYTHONPATH=. python -m src.evaluations.atant_to_taggraph --help
+PYTHONPATH=. python -m src.evaluations.longmemeval_to_taggraph --help
 ```
 
 Ingestion writes one directory per benchmark case, including notes,

@@ -2,7 +2,6 @@
 
 import argparse
 import sys
-import warnings
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -67,23 +66,18 @@ def translate_offline_eval_args(args_list: Optional[Sequence[str]] = None) -> li
     return translated
 
 
-def main(args_list: Optional[Sequence[str]] = None) -> None:
+def main(args_list: Optional[Sequence[str]] = None):
+    """Warn visibly and delegate to the canonical evaluation CLI."""
+
     print(
-        "Warning: offline_eval.py is deprecated; use evaluate_benchmark.py.",
+        "Warning: src.evaluations.offline_eval is deprecated; "
+        "use src.evaluations.evaluate_benchmark instead.",
         file=sys.stderr,
-    )
-    warnings.warn(
-        "offline_eval.py is deprecated; use evaluate_benchmark.py.",
-        DeprecationWarning,
-        stacklevel=2,
     )
     raw_args = list(args_list if args_list is not None else sys.argv[1:])
     if "-h" in raw_args or "--help" in raw_args:
-        evaluate_main(["--help"])
-        return
-
-    translated = translate_offline_eval_args(raw_args)
-    evaluate_main(translated)
+        return evaluate_main(["--help"])
+    return evaluate_main(translate_offline_eval_args(raw_args))
 
 
 if __name__ == "__main__":

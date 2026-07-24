@@ -36,10 +36,11 @@ def test_translate_offline_eval_args_explicit_output():
 
 
 def test_offline_eval_main_delegates(monkeypatch, capsys):
-    mock_evaluate_main = MagicMock()
+    expected_code = object()
+    mock_evaluate_main = MagicMock(return_value=expected_code)
     monkeypatch.setattr("src.evaluations.offline_eval.evaluate_main", mock_evaluate_main)
 
-    main(["--limit", "5"])
+    result = main(["--limit", "5"])
 
     assert mock_evaluate_main.call_count == 1
     passed_args = mock_evaluate_main.call_args[0][0]
@@ -47,13 +48,18 @@ def test_offline_eval_main_delegates(monkeypatch, capsys):
     assert passed_args[passed_args.index("--limit") + 1] == "5"
 
     captured = capsys.readouterr()
-    assert "offline_eval.py is deprecated" in captured.err
+    assert result is expected_code
+    assert captured.err.count("Warning:") == 1
+    assert "src.evaluations.offline_eval is deprecated" in captured.err
 
 
-def test_offline_eval_forwards_help(monkeypatch):
-    mock_evaluate_main = MagicMock()
+def test_offline_eval_forwards_help(monkeypatch, capsys):
+    expected_code = object()
+    mock_evaluate_main = MagicMock(return_value=expected_code)
     monkeypatch.setattr("src.evaluations.offline_eval.evaluate_main", mock_evaluate_main)
 
-    main(["--help"])
+    result = main(["--help"])
 
     mock_evaluate_main.assert_called_once_with(["--help"])
+    assert result is expected_code
+    assert capsys.readouterr().err.count("Warning:") == 1

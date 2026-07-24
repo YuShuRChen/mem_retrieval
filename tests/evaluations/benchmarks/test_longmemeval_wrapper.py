@@ -40,10 +40,11 @@ def test_translate_longmemeval_args_slicing_and_cache():
 
 
 def test_longmemeval_wrapper_main_delegates(monkeypatch, capsys):
-    mock_ingest_main = MagicMock()
+    expected_code = object()
+    mock_ingest_main = MagicMock(return_value=expected_code)
     monkeypatch.setattr("src.evaluations.longmemeval_to_taggraph.ingest_main", mock_ingest_main)
 
-    main(["--provider", "openai", "--limit", "2"])
+    result = main(["--provider", "openai", "--limit", "2"])
 
     assert mock_ingest_main.call_count == 1
     passed_args = mock_ingest_main.call_args[0][0]
@@ -52,13 +53,21 @@ def test_longmemeval_wrapper_main_delegates(monkeypatch, capsys):
     assert passed_args[passed_args.index("--limit") + 1] == "2"
 
     captured = capsys.readouterr()
-    assert "longmemeval_to_taggraph.py is deprecated" in captured.err
+    assert result is expected_code
+    assert captured.err.count("Warning:") == 1
+    assert (
+        "src.evaluations.longmemeval_to_taggraph is deprecated"
+        in captured.err
+    )
 
 
-def test_longmemeval_wrapper_forwards_help(monkeypatch):
-    mock_ingest_main = MagicMock()
+def test_longmemeval_wrapper_forwards_help(monkeypatch, capsys):
+    expected_code = object()
+    mock_ingest_main = MagicMock(return_value=expected_code)
     monkeypatch.setattr("src.evaluations.longmemeval_to_taggraph.ingest_main", mock_ingest_main)
 
-    main(["--help"])
+    result = main(["--help"])
 
     mock_ingest_main.assert_called_once_with(["--help"])
+    assert result is expected_code
+    assert capsys.readouterr().err.count("Warning:") == 1

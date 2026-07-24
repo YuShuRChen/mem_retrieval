@@ -1,4 +1,4 @@
-"""Shared benchmark contracts and intentional compatibility exports."""
+"""Canonical shared contracts and documented compatibility exports."""
 
 from typing import TYPE_CHECKING, Any
 
@@ -36,21 +36,23 @@ __all__ = (
 
 
 def __getattr__(name: str) -> Any:
-    """Resolve legacy package exports without eagerly importing workflow code.
+    """Resolve supported workflow aliases without eager circular imports."""
 
-    The runner and renderer names predate the dedicated ``ingestion`` and
-    ``evaluation`` packages. They remain available here for compatibility;
-    their canonical modules are the workflow packages referenced below.
-    """
     if name == "BenchmarkEvaluationRunner":
+        # Deprecated compatibility export.
+        # Canonical: src.evaluations.evaluation.runner.BenchmarkEvaluationRunner
         from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 
         return BenchmarkEvaluationRunner
     if name == "BenchmarkIngestionRunner":
+        # Deprecated compatibility export.
+        # Canonical: src.evaluations.ingestion.runner.BenchmarkIngestionRunner
         from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
 
         return BenchmarkIngestionRunner
     if name in {"InteractionRenderer", "DefaultInteractionRenderer"}:
+        # Deprecated compatibility exports.
+        # Canonical: src.evaluations.ingestion.rendering
         from src.evaluations.ingestion.rendering import (
             DefaultInteractionRenderer,
             InteractionRenderer,

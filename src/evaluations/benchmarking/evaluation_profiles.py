@@ -27,6 +27,8 @@ class EvaluationProfile:
         )
 
 
+# Deprecated compatibility alias retained through the paper reproduction cycle.
+# Canonical: src.evaluations.benchmarking.evaluation_profiles.EvaluationProfile
 BenchmarkEvaluationProfile = EvaluationProfile
 
 

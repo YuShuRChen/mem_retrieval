@@ -3,6 +3,8 @@ import ast
 from pathlib import Path
 
 from src.evaluations.benchmarking.evaluation_profiles import (
+    BenchmarkEvaluationProfile,
+    EvaluationProfile,
     longmemeval_evaluation_profile,
     atant_evaluation_profile,
     locomo_evaluation_profile,
@@ -11,6 +13,9 @@ from src.evaluations.evaluation.runner import EvaluationConfig
 
 
 class TestEvaluationProfiles(unittest.TestCase):
+    def test_deprecated_profile_alias_is_direct(self):
+        self.assertIs(BenchmarkEvaluationProfile, EvaluationProfile)
+
     def test_configurations(self):
         # 1. LongMemEval profile configuration
         lme = longmemeval_evaluation_profile()
