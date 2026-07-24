@@ -8,7 +8,8 @@ LoCoMo.
 - `ingest_benchmark.py` — unified ingestion CLI.
 - `evaluate_benchmark.py` — unified retrieval and answer-evaluation CLI.
 - `ingestion/` — benchmark-neutral ingestion orchestration, rendering, caching,
-  artifacts, retry, manifests, storage, diagnostics, and extraction metrics.
+  artifacts, retry, manifests, storage, diagnostics, extraction metrics, and
+  the ingestion-spec registry.
 - `evaluation/` — retrieval and answer-evaluation runners, metrics, provenance,
   result serialization, answer generation, and retriever adapters.
 - `benchmarking/` — contracts, adapter registry, profiles, runtime contracts,
@@ -26,12 +27,22 @@ and their compatibility paths use the same run-summary structures.
 The dependency split is:
 
 - `benchmarks/` parses datasets and defines benchmark-specific relevance.
-- `benchmarking/` owns shared contracts, registration, capabilities, profiles,
-  note identity, and run summaries.
+- `benchmarking/` owns shared contracts, the dataset-adapter registry,
+  capabilities and defaults, profiles, note identity, and run summaries.
 - `ingestion/` executes extraction and manages rendering, storage, retries,
-  manifests, caches, artifacts, diagnostics, and extraction metrics.
+  manifests, caches, artifacts, diagnostics, and extraction metrics. Its
+  separate specification registry maps a benchmark and validated ingestion
+  mode to a normalized execution runtime.
 - `evaluation/` executes retrieval and answer evaluation and owns metrics,
   provenance, serialization, answer generation, and retriever adapters.
+
+Dataset adapters intentionally do not own ingestion runtime callables:
+
+```text
+benchmark adapter registry   dataset parsing and relevance semantics
+benchmark capabilities       supported modes and defaults
+ingestion spec registry      benchmark + mode → execution runtime
+```
 
 Generic provider selection and LLM-client construction live in
 `src/llm/factory.py`, outside the benchmark framework. Both workflows consume

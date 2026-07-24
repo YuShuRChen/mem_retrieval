@@ -9,6 +9,12 @@ from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInter
 from src.evaluations.benchmarking.registry import BenchmarkAdapter
 from src.evaluations.cli_contracts import CacheMode, CaseSelection
 from src.evaluations.ingestion.runtime import ingest_benchmark
+from src.evaluations.ingestion import spec_registry
+
+
+@pytest.fixture(autouse=True)
+def isolated_ingestion_specs(monkeypatch):
+    monkeypatch.setattr(spec_registry, "_SPECS", {})
 
 
 class FakeAdapter(BenchmarkAdapter):
@@ -61,7 +67,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
     expected_summary = MagicMock()
     mock_run_longmemeval = MagicMock(return_value=expected_summary)
     monkeypatch.setattr(
-        "src.evaluations.longmemeval_runtime.run_longmemeval_ingestion",
+        "src.evaluations.ingestion.builtin_specs.run_longmemeval_ingestion",
         mock_run_longmemeval,
     )
 
@@ -120,7 +126,7 @@ def test_atant_four_pass_dispatch(monkeypatch):
     expected_summary = MagicMock()
     mock_run_atant = MagicMock(return_value=expected_summary)
     monkeypatch.setattr(
-        "src.evaluations.atant_runtime.run_atant_four_pass_ingestion",
+        "src.evaluations.ingestion.builtin_specs.run_atant_four_pass_ingestion",
         mock_run_atant,
     )
 
@@ -169,7 +175,7 @@ def test_locomo_four_pass_dispatch(monkeypatch):
     expected_summary = MagicMock()
     mock_run_locomo = MagicMock(return_value=expected_summary)
     monkeypatch.setattr(
-        "src.evaluations.locomo_runtime.run_locomo_ingestion",
+        "src.evaluations.ingestion.builtin_specs.run_locomo_ingestion",
         mock_run_locomo,
     )
 
@@ -216,7 +222,7 @@ def test_unsupported_modes_fail_early(monkeypatch):
 
     # LongMemEval + legacy
     adapter_lm = FakeAdapter("longmemeval")
-    with pytest.raises(ValueError, match="LongMemEval only supports four-pass"):
+    with pytest.raises(ValueError, match="Unsupported ingestion mode.*four-pass"):
         ingest_benchmark(
             adapter=adapter_lm,
             dataset_path=dataset_path,
@@ -231,7 +237,7 @@ def test_unsupported_modes_fail_early(monkeypatch):
 
     # LoCoMo + legacy
     adapter_locomo = FakeAdapter("locomo")
-    with pytest.raises(ValueError, match="Unknown ingestion mode for LoCoMo"):
+    with pytest.raises(ValueError, match="Unsupported ingestion mode.*four-pass"):
         ingest_benchmark(
             adapter=adapter_locomo,
             dataset_path=dataset_path,
@@ -246,7 +252,7 @@ def test_unsupported_modes_fail_early(monkeypatch):
 
     # Unknown benchmark
     adapter_unknown = FakeAdapter("unknown_bm")
-    with pytest.raises(ValueError, match="Unknown benchmark"):
+    with pytest.raises(ValueError, match="No ingestion specification"):
         ingest_benchmark(
             adapter=adapter_unknown,
             dataset_path=dataset_path,
@@ -273,7 +279,7 @@ def test_atant_legacy_dispatch(monkeypatch):
     expected_summary = MagicMock()
     mock_run_legacy = MagicMock(return_value=expected_summary)
     monkeypatch.setattr(
-        "src.evaluations.atant_legacy_runtime.run_atant_legacy_ingestion",
+        "src.evaluations.ingestion.builtin_specs.run_atant_legacy_ingestion",
         mock_run_legacy,
     )
 

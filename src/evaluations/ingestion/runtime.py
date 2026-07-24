@@ -1,10 +1,15 @@
-from pathlib import Path
-from typing import Any, Mapping, Optional
+"""Unified benchmark ingestion dispatch through registered specifications."""
 
-from ..benchmarking.registry import BenchmarkAdapter
+from pathlib import Path
+from typing import Any, Mapping
+
+from src.evaluations.benchmark_bootstrap import register_builtin_benchmarks
+from src.evaluations.benchmarking.registry import BenchmarkAdapter
+from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+from src.evaluations.cli_contracts import CacheMode, CaseSelection, select_cases
+from src.evaluations.ingestion.spec_registry import get_ingestion_spec
+from src.evaluations.ingestion.specs import IngestionRuntimeContext
 from src.llm.factory import get_llm
-from ..benchmarking.runtime_contracts import CaseRunSummary
-from ..cli_contracts import CacheMode, CaseSelection, select_cases
 
 
 def ingest_benchmark(
@@ -21,114 +26,41 @@ def ingest_benchmark(
     provider_attempts: int = 3,
     validation_attempts: int = 3,
     case_attempts: int = 3,
-    runtime_options: Mapping[str, Any] = None,
+    runtime_options: Mapping[str, Any] | None = None,
 ) -> CaseRunSummary:
-    """Dispatches ingestion to the appropriate benchmark runtime runner."""
-    name_norm = adapter.name.strip().lower()
-    
-    if name_norm == "longmemeval":
-        if ingestion_mode != "four-pass":
-            raise ValueError(f"LongMemEval only supports four-pass ingestion mode, requested {ingestion_mode}")
-        
-        # Load cases using adapter and apply selection slicing
+    """Run a benchmark ingestion mode through its registered specification."""
+
+    register_builtin_benchmarks()
+    spec = get_ingestion_spec(adapter.name)
+    runtime = spec.get_runtime(ingestion_mode)
+    resolved_runtime_options = runtime_options or {}
+
+    def load_selected_cases():
         cases = adapter.load_cases(dataset_path, split=selection.split)
-        cases = select_cases(cases, selection)
-            
-        llm = get_llm(
+        return select_cases(cases, selection)
+
+    def create_llm():
+        return get_llm(
             provider,
             model,
-            api_key=runtime_options.get("api_key") if runtime_options else None,
-            base_url=runtime_options.get("url") if runtime_options else None,
-            json_mode=not runtime_options.get("no_json_mode", False) if runtime_options else True
+            api_key=resolved_runtime_options.get("api_key"),
+            base_url=resolved_runtime_options.get("url"),
+            json_mode=not resolved_runtime_options.get("no_json_mode", False),
         )
-        
-        from ..longmemeval_runtime import run_longmemeval_ingestion
-        return run_longmemeval_ingestion(
-            cases_to_run=cases,
-            base_out_dir=output_root,
-            llm=llm,
-            provider=provider,
-            workers=workers,
-            no_cache=(cache_mode == CacheMode.DISABLED),
-            refresh_cache=(cache_mode == CacheMode.REFRESH),
-            provider_attempts=provider_attempts,
-            validation_attempts=validation_attempts,
-            case_attempts=case_attempts
-        )
-        
-    elif name_norm == "atant":
-        if ingestion_mode == "four-pass":
-            cases = adapter.load_cases(dataset_path, split=selection.split)
-            cases = select_cases(cases, selection)
-                
-            llm = get_llm(
-                provider,
-                model,
-                api_key=runtime_options.get("api_key") if runtime_options else None,
-                base_url=runtime_options.get("url") if runtime_options else None,
-                json_mode=not runtime_options.get("no_json_mode", False) if runtime_options else True
-            )
-            
-            from ..atant_runtime import run_atant_four_pass_ingestion
-            return run_atant_four_pass_ingestion(
-                cases_to_run=cases,
-                base_out_dir=output_root,
-                llm=llm,
-                provider=provider,
-                workers=workers,
-                no_cache=(cache_mode == CacheMode.DISABLED),
-                refresh_cache=(cache_mode == CacheMode.REFRESH),
-                provider_attempts=provider_attempts,
-                validation_attempts=validation_attempts,
-                case_attempts=case_attempts
-            )
-            
-        elif ingestion_mode == "legacy":
-            # Delegate to ATANT legacy ingestion script logic
-            from ..atant_legacy_runtime import run_atant_legacy_ingestion
-            return run_atant_legacy_ingestion(
-                dataset_path=dataset_path,
-                base_out_dir=output_root,
-                split=selection.split,
-                limit=selection.limit,
-                provider=provider,
-                model=model,
-                api_key=runtime_options.get("api_key") if runtime_options else None,
-                base_url=runtime_options.get("url") if runtime_options else None,
-                no_cache=(cache_mode == CacheMode.DISABLED),
-                no_json_mode=runtime_options.get("no_json_mode", False) if runtime_options else False
-            )
-        else:
-            raise ValueError(f"Unknown ingestion mode for ATANT: {ingestion_mode}")
-            
-    elif name_norm == "locomo":
-        if ingestion_mode == "four-pass":
-            cases = adapter.load_cases(dataset_path, split=selection.split)
-            cases = select_cases(cases, selection)
-                
-            llm = get_llm(
-                provider,
-                model,
-                api_key=runtime_options.get("api_key") if runtime_options else None,
-                base_url=runtime_options.get("url") if runtime_options else None,
-                json_mode=not runtime_options.get("no_json_mode", False) if runtime_options else True
-            )
-            
-            from ..locomo_runtime import run_locomo_ingestion
-            return run_locomo_ingestion(
-                cases_to_run=cases,
-                base_out_dir=output_root,
-                llm=llm,
-                provider=provider,
-                workers=workers,
-                rendering_mode=runtime_options.get("rendering_mode", "speaker_caption") if runtime_options else "speaker_caption",
-                no_cache=(cache_mode == CacheMode.DISABLED),
-                refresh_cache=(cache_mode == CacheMode.REFRESH),
-                provider_attempts=provider_attempts,
-                validation_attempts=validation_attempts,
-                case_attempts=case_attempts
-            )
-        else:
-            raise ValueError(f"Unknown ingestion mode for LoCoMo: {ingestion_mode}")
-    else:
-        raise ValueError(f"Unknown benchmark: {adapter.name}")
+
+    context = IngestionRuntimeContext(
+        dataset_path=dataset_path,
+        output_root=output_root,
+        selection=selection,
+        provider=provider,
+        model=model,
+        workers=workers,
+        cache_mode=cache_mode,
+        provider_attempts=provider_attempts,
+        validation_attempts=validation_attempts,
+        case_attempts=case_attempts,
+        runtime_options=resolved_runtime_options,
+        load_selected_cases=load_selected_cases,
+        create_llm=create_llm,
+    )
+    return runtime(context)

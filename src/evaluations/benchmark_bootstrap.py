@@ -36,9 +36,18 @@ def register_builtin_adapters() -> None:
             register_adapter(adapter_cls())
 
 
+def register_builtin_benchmarks() -> None:
+    """Register built-in dataset adapters and ingestion runtime specs."""
+
+    register_builtin_adapters()
+    from .ingestion.builtin_specs import register_builtin_ingestion_specs
+
+    register_builtin_ingestion_specs()
+
+
 def get_builtin_adapter(name: str) -> BenchmarkAdapter:
     """Registers built-in adapters and retrieves the requested adapter by name."""
-    register_builtin_adapters()
+    register_builtin_benchmarks()
     return get_adapter(name)
 
 

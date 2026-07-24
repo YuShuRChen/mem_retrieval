@@ -52,6 +52,7 @@ def test_ingestion_package_owns_shared_ingestion_modules():
     expected_modules = {
         "__init__.py",
         "artifacts.py",
+        "builtin_specs.py",
         "cache.py",
         "concurrent_runtime.py",
         "diagnostics.py",
@@ -66,6 +67,8 @@ def test_ingestion_package_owns_shared_ingestion_modules():
         "retry.py",
         "runner.py",
         "runtime.py",
+        "spec_registry.py",
+        "specs.py",
         "taggraph_store.py",
     }
     ingestion_dir = EVALUATIONS_DIR / "ingestion"
