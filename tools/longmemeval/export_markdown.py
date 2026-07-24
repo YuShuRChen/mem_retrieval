@@ -1,3 +1,4 @@
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -7,7 +8,7 @@ _REPO = _HERE.parent.parent
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 
 
 def sanitize_filename(name: str) -> str:
@@ -54,5 +55,21 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json")
     print(f"Done. Files are in {dataset_out_dir}")
 
 
+def cli(argv=None):
+    """Parse utility arguments and run the Markdown exporter."""
+
+    parser = argparse.ArgumentParser(
+        description="Export raw LongMemEval sessions as Markdown files."
+    )
+    parser.add_argument(
+        "dataset",
+        nargs="?",
+        default="benchmark/longmemeval/longmemeval_s_cleaned.json",
+        help="Path to a LongMemEval JSON dataset",
+    )
+    args = parser.parse_args(argv)
+    return main(args.dataset)
+
+
 if __name__ == "__main__":
-    main()
+    cli()

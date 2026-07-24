@@ -104,7 +104,7 @@ class TestProgress(unittest.TestCase):
         forbidden_prefixes = (
             "src.methods.tag_graph.ingestion.pipeline",
             "src.evaluations.longmemeval_to_taggraph",
-            "src.evaluations.longmemeval_loader",
+            "tools.longmemeval.raw_loader",
             "src.evaluations.atant_to_taggraph",
             "src.evaluations.offline_eval",
             "src.evaluations.benchmarks",

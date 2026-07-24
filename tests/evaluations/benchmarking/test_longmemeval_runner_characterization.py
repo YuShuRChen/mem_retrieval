@@ -7,7 +7,7 @@ from datetime import date, datetime
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
 from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
 from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 from tests.evaluations.benchmarking.test_ingestion_runner import FakePipeline, FakeStore
 
 class TestLongMemEvalRunnerCharacterization(unittest.TestCase):

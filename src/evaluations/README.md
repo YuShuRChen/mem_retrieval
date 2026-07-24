@@ -1,87 +1,110 @@
 # Evaluations
 
-Benchmark ingestion and retrieval/answer evaluation for LongMemEval, ATANT, and
-LoCoMo.
+This package runs benchmark ingestion and retrieval/answer evaluation for
+LongMemEval, ATANT, and LoCoMo.
 
-## Layout
-
-- `ingest_benchmark.py` — unified ingestion CLI.
-- `evaluate_benchmark.py` — unified retrieval and answer-evaluation CLI.
-- `ingestion/` — benchmark-neutral ingestion orchestration, rendering, caching,
-  artifacts, retry, manifests, storage, diagnostics, extraction metrics, and
-  the ingestion-spec registry.
-- `evaluation/` — retrieval and answer-evaluation runners, metrics, provenance,
-  result serialization, answer generation, and retriever adapters.
-- `benchmarking/` — contracts, adapter registry, profiles, runtime contracts,
-  errors, and note-identity policy shared by both workflows.
-- `benchmarks/` — adapters that normalize each dataset into shared contracts.
-- `longmemeval_runtime.py`, `atant_runtime.py`, `atant_legacy_runtime.py`, and
-  `locomo_runtime.py` — benchmark-specific ingestion runtimes.
-
-`benchmarking/note_identity.py` is intentionally shared: ingestion creates
-deterministic note identities, while evaluation uses the same rules to map
-retrieved notes back to source interactions. `benchmarking/runtime_contracts.py`
-also remains shared for now because all benchmark-specific ingestion runtimes
-and their compatibility paths use the same run-summary structures.
-
-The dependency split is:
-
-- `benchmarks/` parses datasets and defines benchmark-specific relevance.
-- `benchmarking/` owns shared contracts, the dataset-adapter registry,
-  capabilities and defaults, profiles, note identity, and run summaries.
-- `ingestion/` executes extraction and manages rendering, storage, retries,
-  manifests, caches, artifacts, diagnostics, and extraction metrics. Its
-  separate specification registry maps a benchmark and validated ingestion
-  mode to a normalized execution runtime.
-- `evaluation/` executes retrieval and answer evaluation and owns metrics,
-  provenance, serialization, answer generation, and retriever adapters.
-
-Dataset adapters intentionally do not own ingestion runtime callables:
-
-```text
-benchmark adapter registry   dataset parsing and relevance semantics
-benchmark capabilities       supported modes and defaults
-ingestion spec registry      benchmark + mode → execution runtime
-```
-
-Generic provider selection and LLM-client construction live in
-`src/llm/factory.py`, outside the benchmark framework. Both workflows consume
-that factory:
-
-```text
-ingestion runtime ─┐
-                   ├─→ src/llm/factory.py
-evaluation runtime ┘
-```
-
-The older `longmemeval_to_taggraph.py`, `atant_to_taggraph.py`, and
-`offline_eval.py` entry points remain as compatibility wrappers.
-
-Documented CLI entry points are preserved. Internal module paths are not stable
-public APIs unless they are explicitly re-exported.
-
-The compatibility categories, retained aliases, and removal policy are
-documented in [`docs/evaluation_compatibility.md`](../../docs/evaluation_compatibility.md).
-
-ATANT legacy ingestion remains available only for reproduction of prior
-single-pass results. New ATANT runs should use four-pass ingestion.
-
-## Commands
+## Public commands
 
 ```bash
 PYTHONPATH=. python -m src.evaluations.ingest_benchmark --help
 PYTHONPATH=. python -m src.evaluations.evaluate_benchmark --help
 ```
 
-Deprecated commands retained for the current reproduction cycle are:
+The deprecated `offline_eval`, `atant_to_taggraph`, and
+`longmemeval_to_taggraph` commands remain available for the current paper
+reproduction cycle. See
+[`docs/evaluation_compatibility.md`](../../docs/evaluation_compatibility.md)
+for supported aliases, internal-import policy, and removal criteria.
 
-```bash
-PYTHONPATH=. python -m src.evaluations.offline_eval --help
-PYTHONPATH=. python -m src.evaluations.atant_to_taggraph --help
-PYTHONPATH=. python -m src.evaluations.longmemeval_to_taggraph --help
+ATANT `legacy` ingestion exists only to reproduce prior single-pass results.
+Use four-pass ingestion for new runs.
+
+## Package ownership
+
+```text
+benchmarks/
+    Dataset parsing and benchmark-specific relevance semantics.
+
+benchmarking/
+    Shared contracts, capabilities, profiles, note identity, adapter
+    registration, and run-summary structures.
+
+ingestion/
+    Benchmark ingestion orchestration, rendering, pipeline construction,
+    caching, storage, retry, manifests, diagnostics, metrics, concurrency,
+    and runtime-spec registration.
+
+evaluation/
+    Retrieval and answer evaluation, metrics, serialization, provenance,
+    note indexing, answer generation, and retriever adapters.
+
+compatibility/
+    Explicitly retained reproduction helpers. New code should not depend on
+    this package.
 ```
 
-Ingestion writes one directory per benchmark case, including notes,
-`ontology.md`, and an `ingestion_manifest.json`. Evaluation reads those
-pre-extracted case directories and writes CSV results, with optional detailed
-JSON and provenance metadata.
+Canonical and deprecated CLIs stay at the package root. The top-level
+`longmemeval_runtime.py`, `atant_runtime.py`, `atant_legacy_runtime.py`, and
+`locomo_runtime.py` contain benchmark-specific ingestion setup; shared case
+execution lives in `ingestion/concurrent_runtime.py`.
+
+## TagGraph extraction boundary
+
+These similarly named packages have different responsibilities:
+
+```text
+src/evaluations/ingestion/
+    Runs extraction across benchmark datasets and owns run artifacts,
+    manifests, retries, storage, and concurrency.
+
+src/methods/tag_graph/ingestion/
+    Defines four-pass extraction semantics and validates LLM responses for
+    one interaction.
+```
+
+Evaluation orchestration consumes the TagGraph method. The method package does
+not depend on evaluation orchestration.
+
+## Runtime registration
+
+Runtime selection is split across three independent concepts:
+
+```text
+adapter registry
+    Dataset loading and relevance semantics.
+
+benchmark capabilities
+    Supported ingestion/rendering modes and defaults.
+
+ingestion-spec registry
+    Maps a validated benchmark + ingestion mode to its runtime callable.
+```
+
+Concrete runtime imports are isolated in `ingestion/builtin_specs.py`; dataset
+adapters do not own or import runtime callables. Generic provider selection and
+client construction live in `src/llm/factory.py`.
+
+## Artifacts
+
+- Ingestion writes one directory per selected benchmark case beneath the
+  requested output root. Each case contains notes, `ontology.md`,
+  `ingestion_manifest.json`, and `ingestion.log`.
+- Prompt-cache JSON and failed-response text artifacts live in the same case
+  directory because their lifecycle is tied to that ingestion run.
+- Evaluation writes CSV and optional JSON to the CLI-provided output paths.
+- Versioned raw research outputs live in
+  `artifacts/evaluation_results/raw/`.
+- Curated comparison tables live in
+  `artifacts/evaluation_results/summaries/`.
+
+The raw result files currently remain tracked as research evidence. New
+generated results must never be written beneath `src/`.
+
+## Utilities
+
+Raw-session Markdown export is a repository tool rather than evaluation
+runtime code:
+
+```bash
+PYTHONPATH=. python -m tools.longmemeval.export_markdown --help
+```

@@ -11,7 +11,7 @@ _ROOT = _HERE.parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 from src.evaluations.longmemeval_to_taggraph import map_notes_to_sessions
 
 

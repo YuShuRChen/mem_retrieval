@@ -1,7 +1,7 @@
 # Benchmark ingestion runtime matrix
 
-Stage 9 centralizes case-level concurrency while leaving benchmark behavior in
-the benchmark-specific runtime modules.
+Case-level concurrency is centralized while benchmark behavior remains in the
+benchmark-specific runtime modules.
 
 | Concern | LongMemEval | ATANT four-pass | LoCoMo |
 | --- | --- | --- | --- |

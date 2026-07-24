@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from src.evaluations.longmemeval_loader import load_dataset, Turn, Session
+from tools.longmemeval.raw_loader import load_dataset, Turn, Session
 from src.methods.tag_graph.ingestion.validation import remove_format_characters
 
 class TestBaselineLongMemEval(unittest.TestCase):

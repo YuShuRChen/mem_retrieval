@@ -13,7 +13,10 @@ def test_translate_offline_eval_args_defaults():
     assert args[idx_bm + 1] == "longmemeval"
 
     idx_out = args.index("--output")
-    assert args[idx_out + 1] == "src/evaluations/results/offline_eval_tag_graph_tfidf_gemini-3.5-flash.csv"
+    assert args[idx_out + 1] == (
+        "artifacts/evaluation_results/raw/"
+        "offline_eval_tag_graph_tfidf_gemini-3.5-flash.csv"
+    )
 
 
 def test_translate_offline_eval_args_explicit_output():

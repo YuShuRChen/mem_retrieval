@@ -5,7 +5,7 @@ import io
 import shutil
 from pathlib import Path
 from datetime import date
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 from src.evaluations.longmemeval_runtime import _process_one_case_impl
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 

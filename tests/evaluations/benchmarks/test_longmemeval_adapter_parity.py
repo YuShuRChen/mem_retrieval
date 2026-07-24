@@ -8,7 +8,7 @@ from src.evaluations.benchmarks.longmemeval import (
     LongMemEvalAdapter,
     map_notes_to_sessions_canonical,
 )
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 from src.evaluations.longmemeval_to_taggraph import map_notes_to_sessions
 
 class TestLongMemEvalAdapterParity(unittest.TestCase):

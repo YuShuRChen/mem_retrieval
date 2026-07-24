@@ -5,7 +5,7 @@ import io
 import shutil
 import hashlib
 from pathlib import Path
-from src.evaluations.longmemeval_loader import load_dataset
+from tools.longmemeval.raw_loader import load_dataset
 from src.evaluations.longmemeval_to_taggraph import _process_one_case_impl
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 

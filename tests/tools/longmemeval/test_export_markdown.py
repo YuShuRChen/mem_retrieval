@@ -3,14 +3,19 @@ import shutil
 import unittest
 from pathlib import Path
 
-from src.evaluations.longmemeval_loader import load_dataset
-from src.evaluations.longmemeval_to_md import main, sanitize_filename
+from tools.longmemeval.raw_loader import load_dataset
+from tools.longmemeval.export_markdown import main, sanitize_filename
 
 
 class TestLongMemEvalToMd(unittest.TestCase):
     def setUp(self):
         self.temp_dir = Path(tempfile.mkdtemp())
-        self.fixture_path = Path(__file__).parent.parent / "fixtures" / "longmemeval_ingestion" / "minimal_cases.json"
+        self.fixture_path = (
+            Path(__file__).resolve().parents[2]
+            / "fixtures"
+            / "longmemeval_ingestion"
+            / "minimal_cases.json"
+        )
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir)

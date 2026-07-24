@@ -17,7 +17,10 @@ def translate_offline_eval_args(args_list: Optional[Sequence[str]] = None) -> li
         "--preextracted-dir",
         default="data/longmemeval/longmemeval_s_cleaned/tag_graph/gemini/gemini-3.5-flash",
     )
-    parser.add_argument("--output", default="src/evaluations/results/offline_eval.csv")
+    parser.add_argument(
+        "--output",
+        default="artifacts/evaluation_results/raw/offline_eval.csv",
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--split", default=None)
     parser.add_argument("--k", type=int, default=5)
@@ -34,7 +37,7 @@ def translate_offline_eval_args(args_list: Optional[Sequence[str]] = None) -> li
     preextracted_root = Path(parsed.preextracted_dir)
     output_path = Path(parsed.output)
 
-    if parsed.output == "src/evaluations/results/offline_eval.csv":
+    if parsed.output == "artifacts/evaluation_results/raw/offline_eval.csv":
         model_name = preextracted_root.name
         if model_name:
             output_path = output_path.parent / f"offline_eval_{parsed.method}_{model_name}.csv"
