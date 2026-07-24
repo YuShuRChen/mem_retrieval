@@ -1,3 +1,5 @@
+"""Legacy ATANT single-pass ingestion retained for result reproducibility."""
+
 import time
 import json
 from datetime import timedelta

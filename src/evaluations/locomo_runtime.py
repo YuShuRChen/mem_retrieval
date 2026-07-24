@@ -1,6 +1,5 @@
 import json
 import sys
-import queue
 import time
 import threading
 from datetime import datetime
@@ -24,6 +23,10 @@ from src.evaluations.ingestion.diagnostics import analyze_case_directory
 from src.evaluations.ingestion.metrics import add_ingestion_metrics
 from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
+from src.evaluations.ingestion.errors import (
+    FatalIngestionRunError as FatalRunError,
+)
 from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
@@ -263,10 +266,6 @@ def validate_and_write_locomo_manifest(
                 manifest_path.unlink(missing_ok=True)
 
 
-class FatalRunError(Exception):
-    pass
-
-
 # Global tracking for concurrent drawing
 dashboard_lock = threading.RLock()
 global_metrics_lock = threading.Lock()
@@ -448,81 +447,59 @@ def run_locomo_ingestion(
 
     print(f"Processing {total_cases_count} cases with {workers} worker(s)...")
 
-    successful_results = []
+    def on_case_success(_case, result, completed, concurrent):
+        global total_completed, first_draw
+        total_completed += 1
+        if not concurrent:
+            return
+        with dashboard_lock:
+            if not dashboard_enabled:
+                print(
+                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
+                    f"({result.processed_count} turns, "
+                    f"{result.metrics.get('ontology_size', 0)} tags)",
+                    flush=True,
+                )
+            else:
+                erase_count = workers + 2
+                sys.stdout.write(f"\033[{erase_count}A")
+                for _ in range(erase_count):
+                    sys.stdout.write("\r\033[K\n")
+                sys.stdout.write(f"\033[{erase_count}A")
+                sys.stdout.write(
+                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
+                    f"({result.processed_count} turns, "
+                    f"{result.metrics.get('ontology_size', 0)} tags)\n"
+                )
+                sys.stdout.flush()
+                first_draw = True
+                draw_dashboard()
 
-    if workers == 1:
-        for idx, case in enumerate(cases_to_run, start=1):
-            try:
-                res = process_one_case_with_retries(case, idx, total_cases_count)
-                successful_results.append(res)
-                total_completed += 1
-            except Exception as e:
-                total_failed += 1
-                import traceback
-                print("\n[CASE FAILED] Traceback:")
-                traceback.print_exc()
-                print(f"[CASE FAILED] {case.case_id}: {e}")
-                raise FatalRunError(f"Ingestion aborted due to case failure: {e}")
-    else:
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        worker_id_queue = queue.Queue()
-        for i in range(workers):
-            worker_id_queue.put(i)
+    def on_case_failure(case, error, _completed, concurrent):
+        global total_failed
+        with dashboard_lock:
+            total_failed += 1
+        if concurrent:
+            print(
+                f"\n[FATAL RUN ERROR] Worker failed case {case.case_id}: {error}"
+            )
+        else:
+            import traceback
 
-        def worker_wrapper(case, idx, total):
-            w_id = worker_id_queue.get()
-            try:
-                return process_one_case_with_retries(case, idx, total, w_id)
-            finally:
-                worker_id_queue.put(w_id)
+            print("\n[CASE FAILED] Traceback:")
+            traceback.print_exc()
+            print(f"[CASE FAILED] {case.case_id}: {error}")
 
-        draw_dashboard()
-
-        done = 0
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            futures = {
-                ex.submit(worker_wrapper, case, idx, total_cases_count): case
-                for idx, case in enumerate(cases_to_run, start=1)
-            }
-            try:
-                for fut in as_completed(futures):
-                    case = futures[fut]
-                    done += 1
-                    try:
-                        r = fut.result()
-                        successful_results.append(r)
-                        with dashboard_lock:
-                            total_completed += 1
-                            if not dashboard_enabled:
-                                print(f"[{done}/{total_cases_count}] done  {r.case_id}  "
-                                      f"({r.processed_count} turns, {r.metrics.get('ontology_size', 0)} tags)", flush=True)
-                            else:
-                                erase_count = workers + 2
-                                sys.stdout.write(f"\033[{erase_count}A")
-                                for _ in range(erase_count):
-                                    sys.stdout.write("\r\033[K\n")
-                                sys.stdout.write(f"\033[{erase_count}A")
-                                sys.stdout.write(f"[{done}/{total_cases_count}] done  {r.case_id}  "
-                                                 f"({r.processed_count} turns, {r.metrics.get('ontology_size', 0)} tags)\n")
-                                sys.stdout.flush()
-                                first_draw = True
-                                draw_dashboard()
-
-                    except Exception as e:
-                        with dashboard_lock:
-                            total_failed += 1
-                        print(f"\n[FATAL RUN ERROR] Worker failed case {case.case_id}: {e}")
-                        for f in futures:
-                            f.cancel()
-                        raise FatalRunError(f"Worker failure: {e}")
-            finally:
-                ex.shutdown(wait=False)
-
-    return CaseRunSummary(
-        total_cases=len(cases_to_run),
-        succeeded_cases=total_completed,
-        failed_cases=total_failed,
-        skipped_interactions=sum(r.skipped_count for r in successful_results),
-        processed_interactions=sum(r.processed_count for r in successful_results),
-        metrics=GLOBAL_METRICS
+    outcome = run_cases_concurrently(
+        cases_to_run,
+        run_case=process_one_case_with_retries,
+        max_workers=workers,
+        metrics=GLOBAL_METRICS,
+        on_concurrent_start=draw_dashboard,
+        on_case_success=on_case_success,
+        on_case_failure=on_case_failure,
+        sequential_failure_message=(
+            "Ingestion aborted due to case failure: {error}"
+        ),
     )
+    return outcome.summary
