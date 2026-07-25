@@ -69,6 +69,10 @@ dynamically assigned to whichever worker becomes available. Keys therefore
 need not process equal numbers of cases, and cases are not statically
 partitioned into key-specific batches.
 
+Multiple explicit keys are currently supported only for instance-scoped
+provider clients. Gemini multi-key ingestion is rejected while the legacy
+Gemini SDK wrapper uses process-global configuration.
+
 An authentication, permission, or fatal quota failure from any slot aborts
 the complete run. Cases are not reassigned to another slot and failed keys
 are not retired while other keys continue. Transient provider failures retain

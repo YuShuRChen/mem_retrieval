@@ -21,6 +21,10 @@ from src.llm.factory import SUPPORTED_PROVIDERS
 def normalize_api_keys(values: Sequence[str] | None) -> tuple[str, ...]:
     """Normalize repeated CLI API-key values without exposing their contents."""
 
+    if isinstance(values, str):
+        raise TypeError(
+            "API keys must be provided as a sequence of complete key strings."
+        )
     keys = tuple(value.strip() for value in values or ())
     if any(not key for key in keys):
         raise ValueError("API keys cannot be empty.")
@@ -40,7 +44,12 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
     parser.add_argument("--provider", required=True, choices=SUPPORTED_PROVIDERS,
                         help="LLM provider name")
     parser.add_argument("--model", default=None, help="LLM model name")
-    parser.add_argument("--workers", type=int, default=1, help="Number of parallel workers")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Number of concurrent workers per authentication slot",
+    )
     parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
                         help="Ingestion mode/algorithm")
     parser.add_argument("--rendering-mode", default=None, help="Interaction rendering mode/policy")

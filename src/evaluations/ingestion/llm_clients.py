@@ -18,6 +18,10 @@ class WorkerLLMClients:
     ) -> None:
         if workers_per_key < 1:
             raise ValueError("workers_per_key must be at least 1.")
+        if isinstance(api_keys, str):
+            raise TypeError(
+                "api_keys must be a sequence of complete key strings."
+            )
         if any(
             not isinstance(key, str) or not key.strip()
             for key in api_keys

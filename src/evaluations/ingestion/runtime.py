@@ -34,21 +34,43 @@ def ingest_benchmark(
 
     register_builtin_benchmarks()
     spec = get_ingestion_spec(adapter.name)
-    runtime = spec.get_runtime(ingestion_mode)
+    normalized_mode = ingestion_mode.strip().lower()
+    runtime = spec.get_runtime(normalized_mode)
     resolved_runtime_options = runtime_options or {}
 
     def load_selected_cases():
         cases = adapter.load_cases(dataset_path, split=selection.split)
         return select_cases(cases, selection)
 
+    configured_api_keys = resolved_runtime_options.get("api_keys")
+    if isinstance(configured_api_keys, str):
+        raise TypeError(
+            "api_keys must be a sequence of complete key strings."
+        )
     explicit_api_keys = tuple(
-        resolved_runtime_options.get("api_keys")
+        configured_api_keys
         or (
             (resolved_runtime_options["api_key"],)
             if resolved_runtime_options.get("api_key") is not None
             else ()
         )
     )
+    context_runtime_options = dict(resolved_runtime_options)
+    context_runtime_options.pop("api_keys", None)
+    if normalized_mode == "legacy":
+        if len(explicit_api_keys) > 1:
+            raise ValueError(
+                "Legacy ingestion does not support multiple explicit API keys."
+            )
+        if explicit_api_keys:
+            context_runtime_options["api_key"] = explicit_api_keys[0]
+    else:
+        context_runtime_options.pop("api_key", None)
+        if provider.strip().lower() == "gemini" and len(explicit_api_keys) > 1:
+            raise ValueError(
+                "Multi-key ingestion is not supported for Gemini by the "
+                "current legacy client implementation."
+            )
 
     def create_client(api_key: str | None):
         try:
@@ -85,7 +107,7 @@ def ingest_benchmark(
         provider_attempts=provider_attempts,
         validation_attempts=validation_attempts,
         case_attempts=case_attempts,
-        runtime_options=resolved_runtime_options,
+        runtime_options=context_runtime_options,
         load_selected_cases=load_selected_cases,
         create_llm_for_worker=worker_llms.get,
     )

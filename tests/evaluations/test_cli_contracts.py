@@ -107,6 +107,26 @@ def test_ingestion_options_normalize_programmatic_key_whitespace():
     assert options.api_keys == ("KEY_A", "KEY_B")
 
 
+def test_ingestion_options_repr_does_not_expose_api_keys():
+    options = make_ingestion_options(
+        api_keys=("SECRET_OPTIONS_ALPHA", "SECRET_OPTIONS_BETA"),
+    )
+
+    representation = repr(options)
+
+    assert "SECRET_OPTIONS_ALPHA" not in representation
+    assert "SECRET_OPTIONS_BETA" not in representation
+    assert "api_keys=" not in representation
+
+
+def test_ingestion_options_reject_bare_string_api_keys():
+    with pytest.raises(
+        TypeError,
+        match="api_keys must be a sequence of complete key strings",
+    ):
+        make_ingestion_options(api_keys="SECRET_KEY")
+
+
 @pytest.mark.parametrize("workers", [0, -1])
 def test_ingestion_options_reject_invalid_workers(workers):
     with pytest.raises(ValueError, match="workers must be at least 1"):

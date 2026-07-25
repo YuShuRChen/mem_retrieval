@@ -189,6 +189,20 @@ def test_constructor_rejects_invalid_keys_without_secret_exposure(api_keys):
     assert "SECRET_ALPHA" not in str(raised.value)
 
 
+def test_constructor_rejects_bare_string_api_keys():
+    with pytest.raises(
+        TypeError,
+        match="api_keys must be a sequence of complete key strings",
+    ) as raised:
+        WorkerLLMClients(
+            api_keys="SECRET_ALPHA",
+            workers_per_key=1,
+            create_client=lambda _key: object(),
+        )
+
+    assert "SECRET_ALPHA" not in str(raised.value)
+
+
 @pytest.mark.parametrize("workers_per_key", [0, -1])
 def test_constructor_rejects_invalid_worker_count(workers_per_key):
     with pytest.raises(ValueError, match="workers_per_key must be at least 1"):

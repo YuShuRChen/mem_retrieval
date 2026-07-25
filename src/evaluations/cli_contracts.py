@@ -59,12 +59,16 @@ class IngestionOptions:
     validation_attempts: int
     case_attempts: int
     rendering_mode: Optional[str] = None
-    api_keys: tuple[str, ...] = ()
+    api_keys: tuple[str, ...] = field(default=(), repr=False)
     workers: int = 1
 
     def __post_init__(self) -> None:
         if self.workers < 1:
             raise ValueError("workers must be at least 1.")
+        if isinstance(self.api_keys, str):
+            raise TypeError(
+                "api_keys must be a sequence of complete key strings."
+            )
         if any(
             not isinstance(key, str) or not key.strip()
             for key in self.api_keys

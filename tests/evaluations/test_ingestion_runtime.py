@@ -304,6 +304,92 @@ def test_runtime_context_repr_does_not_expose_api_keys(monkeypatch):
     )
 
 
+def test_four_pass_runtime_context_cannot_access_credentials(monkeypatch):
+    adapter = FakeAdapter("custom")
+    captured = {}
+
+    def runtime(context):
+        captured["runtime_options"] = dict(context.runtime_options)
+        return MagicMock()
+
+    spec_registry.register_ingestion_spec(
+        BenchmarkIngestionSpec(
+            benchmark="custom",
+            runtimes_by_mode={"four-pass": runtime},
+        )
+    )
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        MagicMock(return_value=object()),
+    )
+
+    ingest_benchmark(
+        adapter=adapter,
+        dataset_path=Path("/fake/dataset"),
+        output_root=Path("/fake/output"),
+        selection=CaseSelection(),
+        ingestion_mode="four-pass",
+        provider="openai",
+        model="test-model",
+        workers=1,
+        cache_mode=CacheMode.DEFAULT,
+        runtime_options={
+            "api_keys": ("SECRET_ALPHA", "SECRET_BETA"),
+            "api_key": "SECRET_ALPHA",
+            "url": "https://example.test/v1",
+            "rendering_mode": "default",
+        },
+    )
+
+    assert captured["runtime_options"] == {
+        "url": "https://example.test/v1",
+        "rendering_mode": "default",
+    }
+
+
+def test_multikey_gemini_is_rejected_before_loading_or_client_creation(
+    monkeypatch,
+):
+    adapter = FakeAdapter("custom", [make_fake_case("c1")])
+    runtime = MagicMock()
+    spec_registry.register_ingestion_spec(
+        BenchmarkIngestionSpec(
+            benchmark="custom",
+            runtimes_by_mode={"four-pass": runtime},
+        )
+    )
+    mock_get_llm = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        mock_get_llm,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Multi-key ingestion is not supported for Gemini",
+    ) as raised:
+        ingest_benchmark(
+            adapter=adapter,
+            dataset_path=Path("/fake/dataset"),
+            output_root=Path("/fake/output"),
+            selection=CaseSelection(),
+            ingestion_mode="four-pass",
+            provider="gemini",
+            model="gemini-test",
+            workers=1,
+            cache_mode=CacheMode.DEFAULT,
+            runtime_options={
+                "api_keys": ("SECRET_GEMINI_A", "SECRET_GEMINI_B"),
+            },
+        )
+
+    assert adapter.load_cases_calls == []
+    mock_get_llm.assert_not_called()
+    runtime.assert_not_called()
+    assert "SECRET_GEMINI_A" not in str(raised.value)
+    assert "SECRET_GEMINI_B" not in str(raised.value)
+
+
 def test_client_creation_failure_does_not_expose_api_key(
     monkeypatch,
     capsys,
@@ -576,5 +662,81 @@ def test_atant_legacy_dispatch(monkeypatch):
         no_json_mode=True,
     )
     # get_llm is NOT called for ATANT legacy mode (it delegates directly to legacy runtime)
+    mock_get_llm.assert_not_called()
+    assert adapter.load_cases_calls == []
+
+
+@pytest.mark.parametrize("ingestion_mode", ["LEGACY", " legacy "])
+def test_atant_legacy_normalizes_mode_and_synthesizes_single_key(
+    monkeypatch,
+    ingestion_mode,
+):
+    adapter = FakeAdapter("atant")
+    expected_summary = MagicMock()
+    mock_run_legacy = MagicMock(return_value=expected_summary)
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.builtin_specs.run_atant_legacy_ingestion",
+        mock_run_legacy,
+    )
+    mock_get_llm = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        mock_get_llm,
+    )
+
+    result = ingest_benchmark(
+        adapter=adapter,
+        dataset_path=Path("/fake/dataset"),
+        output_root=Path("/fake/output"),
+        selection=CaseSelection(),
+        ingestion_mode=ingestion_mode,
+        provider="openai",
+        model="gpt-4o",
+        workers=1,
+        cache_mode=CacheMode.DEFAULT,
+        runtime_options={"api_keys": ("KEY_A",)},
+    )
+
+    assert result is expected_summary
+    assert mock_run_legacy.call_args.kwargs["api_key"] == "KEY_A"
+    mock_get_llm.assert_not_called()
+    assert adapter.load_cases_calls == []
+
+
+def test_direct_legacy_dispatch_rejects_multiple_keys_without_side_effects(
+    monkeypatch,
+):
+    adapter = FakeAdapter("atant")
+    mock_run_legacy = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.builtin_specs.run_atant_legacy_ingestion",
+        mock_run_legacy,
+    )
+    mock_get_llm = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        mock_get_llm,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Legacy ingestion does not support multiple explicit API keys",
+    ) as raised:
+        ingest_benchmark(
+            adapter=adapter,
+            dataset_path=Path("/fake/dataset"),
+            output_root=Path("/fake/output"),
+            selection=CaseSelection(),
+            ingestion_mode=" LEGACY ",
+            provider="openai",
+            model="gpt-4o",
+            workers=1,
+            cache_mode=CacheMode.DEFAULT,
+            runtime_options={"api_keys": ("SECRET_A", "SECRET_B")},
+        )
+
+    assert "SECRET_A" not in str(raised.value)
+    assert "SECRET_B" not in str(raised.value)
+    mock_run_legacy.assert_not_called()
     mock_get_llm.assert_not_called()
     assert adapter.load_cases_calls == []

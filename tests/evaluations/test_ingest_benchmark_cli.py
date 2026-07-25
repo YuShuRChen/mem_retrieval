@@ -124,6 +124,16 @@ def test_ingest_cli_rejects_empty_api_keys_without_leaking_secrets(
     )
 
 
+def test_normalize_api_keys_rejects_bare_string():
+    with pytest.raises(
+        TypeError,
+        match="must be provided as a sequence of complete key strings",
+    ) as raised:
+        normalize_api_keys("SECRET_KEY")
+
+    assert "SECRET_KEY" not in str(raised.value)
+
+
 def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     get_adapter = MagicMock()
     ingest = MagicMock()
@@ -150,6 +160,7 @@ def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     get_default_model.assert_not_called()
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--workers is interpreted as workers per API key" in help_text
+    assert "Number of concurrent workers per authentication slot" in help_text
 
 
 def test_ingest_cli_locomo_rejection(tmp_path):
