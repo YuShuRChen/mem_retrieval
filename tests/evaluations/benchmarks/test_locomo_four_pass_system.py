@@ -70,7 +70,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
         run_locomo_ingestion(
             cases_to_run=[case],
             base_out_dir=self.temp_dir,
-            llm=client,
+            create_llm_for_worker=lambda _worker_id: client,
             provider="mock",
             workers=1,
             rendering_mode="speaker_caption",

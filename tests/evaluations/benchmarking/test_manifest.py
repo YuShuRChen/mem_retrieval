@@ -5,10 +5,12 @@ import shutil
 from pathlib import Path
 
 from src.evaluations.ingestion.manifest import (
+    compute_config_fingerprint,
     IngestionManifest,
     read_ingestion_manifest,
     write_ingestion_manifest,
     upgrade_legacy_manifest,
+    validate_manifest_for_resume,
 )
 
 
@@ -76,3 +78,96 @@ class TestManifest(unittest.TestCase):
         }
         manifest = upgrade_legacy_manifest(raw_v2)
         self.assertEqual(manifest.manifest_version, 2)
+
+    def test_runtime_capacity_does_not_change_resume_fingerprint(self):
+        semantic_config = {
+            "benchmark": "longmemeval",
+            "ingestion_mode": "four-pass",
+            "provider": "openai",
+            "model": "test-model",
+            "rendering_mode": "default",
+            "pipeline_version": "four-pass-v1",
+            "note_identity_version": "reserved_slots_v1",
+            "prompt_hashes": {
+                "user": "u",
+                "assistant": "a",
+                "mapping": "m",
+                "pruning": "p",
+            },
+        }
+        one_key = {
+            **semantic_config,
+            "api_key_count": 1,
+            "authentication_slot_count": 1,
+            "workers_per_key": 8,
+            "total_workers": 8,
+        }
+        two_keys = {
+            **semantic_config,
+            "api_key_count": 2,
+            "authentication_slot_count": 2,
+            "workers_per_key": 8,
+            "total_workers": 16,
+        }
+        fingerprint_a = compute_config_fingerprint(one_key)
+        fingerprint_b = compute_config_fingerprint(two_keys)
+        self.assertEqual(fingerprint_a, fingerprint_b)
+
+        existing = IngestionManifest(
+            manifest_version=2,
+            benchmark="longmemeval",
+            case_id="case-1",
+            ingestion_mode="four-pass",
+            rendering_mode="default",
+            input_modality="text",
+            pipeline_version="four-pass-v1",
+            prompt_hashes=semantic_config["prompt_hashes"],
+            provider="openai",
+            model="test-model",
+            config_fingerprint=fingerprint_a,
+            note_identity_version="reserved_slots_v1",
+        )
+        validate_manifest_for_resume(
+            existing,
+            expected_benchmark="longmemeval",
+            expected_mode="four-pass",
+            expected_case_id="case-1",
+            expected_provider="openai",
+            expected_model="test-model",
+            expected_pipeline_version="four-pass-v1",
+            expected_hashes=semantic_config["prompt_hashes"],
+            expected_config_fingerprint=fingerprint_b,
+            expected_note_identity_version="reserved_slots_v1",
+        )
+
+    def test_semantic_changes_still_reject_resume(self):
+        existing = IngestionManifest(
+            manifest_version=2,
+            benchmark="locomo",
+            case_id="case-1",
+            ingestion_mode="four-pass",
+            rendering_mode="speaker_caption",
+            input_modality="caption-augmented-text",
+            pipeline_version="four-pass-v1",
+            prompt_hashes={"assistant": "original"},
+            provider="openai",
+            model="model-a",
+            config_fingerprint="fingerprint-a",
+        )
+
+        with self.assertRaisesRegex(ValueError, "mismatching model"):
+            validate_manifest_for_resume(
+                existing,
+                expected_benchmark="locomo",
+                expected_mode="four-pass",
+                expected_provider="openai",
+                expected_model="model-b",
+            )
+        with self.assertRaisesRegex(ValueError, "prompt hashes"):
+            validate_manifest_for_resume(
+                existing,
+                expected_benchmark="locomo",
+                expected_mode="four-pass",
+                expected_pipeline_version="four-pass-v1",
+                expected_hashes={"assistant": "changed"},
+            )

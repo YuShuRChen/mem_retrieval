@@ -44,6 +44,8 @@ def select_cases(
 
 @dataclass(frozen=True)
 class IngestionOptions:
+    """User intent for ingestion, with workers measured per auth slot."""
+
     benchmark: str
     dataset_path: Path
     output_root: Path
@@ -51,13 +53,50 @@ class IngestionOptions:
     selection: CaseSelection
     provider: str
     model: str
-    workers: int
     ingestion_mode: Optional[str]
     cache_mode: CacheMode
     provider_attempts: int
     validation_attempts: int
     case_attempts: int
     rendering_mode: Optional[str] = None
+    api_keys: tuple[str, ...] = ()
+    workers: int = 1
+
+    def __post_init__(self) -> None:
+        if self.workers < 1:
+            raise ValueError("workers must be at least 1.")
+        if any(
+            not isinstance(key, str) or not key.strip()
+            for key in self.api_keys
+        ):
+            raise ValueError("API keys must be non-empty strings.")
+        object.__setattr__(
+            self,
+            "api_keys",
+            tuple(key.strip() for key in self.api_keys),
+        )
+
+    @property
+    def explicit_api_key_count(self) -> int:
+        return len(self.api_keys)
+
+    @property
+    def authentication_slot_count(self) -> int:
+        return len(self.api_keys) if self.api_keys else 1
+
+    @property
+    def workers_per_key(self) -> int:
+        return self.workers
+
+    @property
+    def total_workers(self) -> int:
+        return self.workers_per_key * self.authentication_slot_count
+
+    @property
+    def api_key(self) -> Optional[str]:
+        """Return the sole explicit key for legacy single-key ingestion."""
+
+        return self.api_keys[0] if self.api_keys else None
 
 
 @dataclass(frozen=True)

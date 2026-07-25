@@ -96,6 +96,37 @@ def test_worker_ids_are_reused_after_cases_finish():
     assert len(worker_ids) == 4
 
 
+def test_one_auth_source_with_four_workers_uses_dynamic_case_pickup():
+    release_slow_workers = threading.Event()
+    initial_workers_started = threading.Barrier(4)
+    assignments = {}
+    lock = threading.Lock()
+
+    def run_case(case, _index, _total, worker_id):
+        with lock:
+            assignments[case] = worker_id
+        if case in (0, 1, 2, 3):
+            initial_workers_started.wait(timeout=2)
+        if case in (1, 2, 3):
+            assert release_slow_workers.wait(timeout=2)
+        elif case == 7:
+            release_slow_workers.set()
+        return _result(str(case))
+
+    run_cases_concurrently(
+        list(range(8)),
+        run_case=run_case,
+        max_workers=4,
+        metrics={},
+    )
+
+    assert set(assignments.values()) == {0, 1, 2, 3}
+    fast_worker = assignments[0]
+    assert [assignments[index] for index in (4, 5, 6, 7)] == [
+        fast_worker,
+    ] * 4
+
+
 def test_non_fail_fast_mode_counts_ordinary_failures():
     def run_case(case, _index, _total, _worker_id):
         if case == "bad":

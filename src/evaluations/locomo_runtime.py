@@ -296,7 +296,7 @@ def run_locomo_ingestion(
     *,
     cases_to_run: Sequence[BenchmarkCase],
     base_out_dir: Path,
-    llm: Any,
+    create_llm_for_worker: Callable[[int], Any],
     provider: str,
     workers: int,
     rendering_mode: str,
@@ -320,6 +320,8 @@ def run_locomo_ingestion(
     renderer = LocomoInteractionRenderer(mode=rendering_mode)
 
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
+        resolved_worker_id = 0 if worker_id is None else worker_id
+        llm = create_llm_for_worker(resolved_worker_id)
         from src.evaluations.benchmarks.locomo import LocomoAdapter
         adapter = LocomoAdapter()
         case_name = adapter.output_case_name(case)

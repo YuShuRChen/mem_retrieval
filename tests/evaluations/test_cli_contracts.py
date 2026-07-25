@@ -1,6 +1,14 @@
 from pathlib import Path
+import re
 
-from src.evaluations.cli_contracts import CaseSelection, select_cases
+import pytest
+
+from src.evaluations.cli_contracts import (
+    CacheMode,
+    CaseSelection,
+    IngestionOptions,
+    select_cases,
+)
 from src.evaluations.benchmarking.contracts import BenchmarkCase
 
 
@@ -30,3 +38,122 @@ def test_select_cases_basic():
     # start, end and limit
     selection = CaseSelection(start_index=0, end_index=3, limit=1)
     assert select_cases(cases, selection) == (cases[0],)
+
+
+def make_ingestion_options(**overrides):
+    values = {
+        "benchmark": "longmemeval",
+        "dataset_path": Path("/dataset.json"),
+        "output_root": Path("/output"),
+        "split": None,
+        "selection": CaseSelection(),
+        "provider": "openai",
+        "model": "test-model",
+        "ingestion_mode": "four-pass",
+        "cache_mode": CacheMode.DEFAULT,
+        "provider_attempts": 3,
+        "validation_attempts": 3,
+        "case_attempts": 3,
+        "api_keys": (),
+        "workers": 8,
+    }
+    values.update(overrides)
+    return IngestionOptions(**values)
+
+
+def test_ingestion_options_no_explicit_keys_use_one_auth_slot():
+    options = make_ingestion_options()
+
+    assert options.explicit_api_key_count == 0
+    assert options.authentication_slot_count == 1
+    assert options.workers_per_key == 8
+    assert options.total_workers == 8
+    assert options.api_key is None
+
+
+def test_ingestion_options_one_explicit_key():
+    options = make_ingestion_options(api_keys=("KEY_A",))
+
+    assert options.explicit_api_key_count == 1
+    assert options.authentication_slot_count == 1
+    assert options.total_workers == 8
+    assert options.api_key == "KEY_A"
+
+
+def test_ingestion_options_multiple_explicit_keys():
+    options = make_ingestion_options(
+        api_keys=("KEY_A", "KEY_B", "KEY_C"),
+    )
+
+    assert options.explicit_api_key_count == 3
+    assert options.authentication_slot_count == 3
+    assert options.workers_per_key == 8
+    assert options.total_workers == 24
+    assert options.api_key == "KEY_A"
+
+
+def test_ingestion_options_one_worker_per_key():
+    options = make_ingestion_options(
+        api_keys=("KEY_A", "KEY_B", "KEY_C"),
+        workers=1,
+    )
+
+    assert options.total_workers == 3
+
+
+def test_ingestion_options_normalize_programmatic_key_whitespace():
+    options = make_ingestion_options(api_keys=(" KEY_A ", "KEY_B"))
+
+    assert options.api_keys == ("KEY_A", "KEY_B")
+
+
+@pytest.mark.parametrize("workers", [0, -1])
+def test_ingestion_options_reject_invalid_workers(workers):
+    with pytest.raises(ValueError, match="workers must be at least 1"):
+        make_ingestion_options(workers=workers)
+
+
+@pytest.mark.parametrize(
+    "api_keys",
+    [
+        ("",),
+        ("   ",),
+        ("KEY_A", ""),
+        ("KEY_A", None),
+    ],
+)
+def test_ingestion_options_reject_invalid_programmatic_keys(api_keys):
+    with pytest.raises(ValueError) as raised:
+        make_ingestion_options(api_keys=api_keys)
+
+    assert str(raised.value) == "API keys must be non-empty strings."
+    assert "KEY_A" not in str(raised.value)
+
+
+def test_ingestion_options_preserve_duplicate_keys_as_slots():
+    options = make_ingestion_options(
+        api_keys=("KEY_A", "KEY_A"),
+        workers=2,
+    )
+
+    assert options.api_keys == ("KEY_A", "KEY_A")
+    assert options.authentication_slot_count == 2
+    assert options.total_workers == 4
+
+
+def test_worker_multiplication_is_owned_by_contract_and_client_provider():
+    evaluations_root = Path(__file__).parents[2] / "src" / "evaluations"
+    multiplication = re.compile(
+        r"(?:workers[^\n]*len\([^\n]*api_keys|"
+        r"len\([^\n]*api_keys[^\n]*workers|"
+        r"workers_per_key\s*\*\s*self\.authentication_slot_count)"
+    )
+    matches = []
+    for path in evaluations_root.rglob("*.py"):
+        if multiplication.search(path.read_text(encoding="utf-8")):
+            matches.append(path.relative_to(evaluations_root).as_posix())
+
+    assert matches == [
+        "cli_contracts.py",
+        "ingestion/llm_clients.py",
+    ]

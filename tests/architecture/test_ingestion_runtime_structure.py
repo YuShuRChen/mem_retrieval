@@ -75,3 +75,48 @@ def test_active_four_pass_runtimes_do_not_import_atant_legacy():
             imported.startswith("src.evaluations.atant_legacy_runtime")
             for imported in _imports(runtime)
         )
+
+
+def test_worker_llm_clients_are_owned_by_shared_ingestion_runtime():
+    runtime_imports = _imports(INGESTION_DIR / "runtime.py")
+    assert "src.evaluations.ingestion.llm_clients" in runtime_imports
+
+    for runtime in ACTIVE_RUNTIMES:
+        assert "src.evaluations.ingestion.llm_clients" not in _imports(runtime)
+
+    methods_dir = REPO_ROOT / "src" / "methods" / "tag_graph" / "ingestion"
+    for path in methods_dir.rglob("*.py"):
+        assert "src.evaluations.ingestion.llm_clients" not in _imports(path)
+
+
+def test_credentials_do_not_enter_ingestion_identity_modules():
+    identity_modules = (
+        INGESTION_DIR / "cache.py",
+        INGESTION_DIR / "manifest.py",
+        EVALUATIONS_DIR / "benchmarking" / "note_identity.py",
+    )
+    forbidden_names = (
+        "options.api_keys",
+        "runtime_options",
+        "create_llm_for_worker",
+        "WorkerLLMClients",
+    )
+    for path in identity_modules:
+        source = path.read_text(encoding="utf-8")
+        assert not any(name in source for name in forbidden_names)
+
+    note_imports = _imports(
+        EVALUATIONS_DIR / "benchmarking" / "note_identity.py"
+    )
+    assert "src.evaluations.cli_contracts" not in note_imports
+    assert "src.evaluations.ingestion.llm_clients" not in note_imports
+
+
+def test_worker_to_auth_slot_mapping_has_one_owner():
+    mapping_expression = "worker_id // self._workers_per_key"
+    owners = []
+    for path in EVALUATIONS_DIR.rglob("*.py"):
+        if mapping_expression in path.read_text(encoding="utf-8"):
+            owners.append(path.relative_to(EVALUATIONS_DIR).as_posix())
+
+    assert owners == ["ingestion/llm_clients.py"]

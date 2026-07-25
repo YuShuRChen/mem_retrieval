@@ -18,6 +18,15 @@ from .ingestion.runtime import ingest_benchmark
 
 from src.llm.factory import SUPPORTED_PROVIDERS
 
+def normalize_api_keys(values: Sequence[str] | None) -> tuple[str, ...]:
+    """Normalize repeated CLI API-key values without exposing their contents."""
+
+    keys = tuple(value.strip() for value in values or ())
+    if any(not key for key in keys):
+        raise ValueError("API keys cannot be empty.")
+    return keys
+
+
 def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Unified Ingestion CLI for Benchmarks.")
     parser.add_argument("--benchmark", required=True, choices=["longmemeval", "atant", "locomo"],
@@ -44,7 +53,16 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
     parser.add_argument("--validation-attempts", type=int, default=3, help="Max concept schema parsing retries")
     parser.add_argument("--case-attempts", type=int, default=3, help="Max whole-case retries")
 
-    parser.add_argument("--api-key", default=None, help="LLM API key overrides")
+    parser.add_argument(
+        "--api-key",
+        dest="api_keys",
+        action="append",
+        default=None,
+        help=(
+            "Provider API key. Repeat this option to provide multiple keys. "
+            "--workers is interpreted as workers per API key."
+        ),
+    )
     parser.add_argument("--url", default=None, help="LLM base URL overrides")
     parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
 
@@ -92,6 +110,8 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             unsupported.append("--validation-attempts")
         if options.case_attempts != 3:
             unsupported.append("--case-attempts")
+        if options.explicit_api_key_count > 1:
+            unsupported.append("multiple --api-key values")
 
         if unsupported:
             raise ValueError(
@@ -118,7 +138,11 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
         provider_attempts=options.provider_attempts,
         validation_attempts=options.validation_attempts,
         case_attempts=options.case_attempts,
-        runtime_options={**runtime_options, "rendering_mode": rendering_mode}
+        runtime_options={
+            **runtime_options,
+            "api_keys": options.api_keys,
+            "rendering_mode": rendering_mode,
+        }
     )
 
 
@@ -126,6 +150,12 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
     args = parse_ingestion_args(args_list)
 
     # Validation checks
+    try:
+        api_keys = normalize_api_keys(args.api_keys)
+    except ValueError as error:
+        print(f"\n[Validation Error] {error}", file=sys.stderr)
+        sys.exit(1)
+
     dataset_path = Path(args.dataset)
     if not dataset_path.exists():
         print(f"Dataset path not found: {dataset_path}")
@@ -178,11 +208,13 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         provider_attempts=args.provider_attempts,
         validation_attempts=args.validation_attempts,
         case_attempts=args.case_attempts,
-        rendering_mode=args.rendering_mode
+        rendering_mode=args.rendering_mode,
+        api_keys=api_keys,
     )
 
     runtime_options = {
-        "api_key": args.api_key,
+        # Retained for ATANT legacy ingestion; four-pass uses api_keys.
+        "api_key": options.api_key,
         "url": args.url,
         "no_json_mode": args.no_json_mode
     }

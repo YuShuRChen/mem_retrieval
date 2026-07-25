@@ -36,6 +36,20 @@ def test_translate_atant_args_legacy():
     assert args[args.index("--output-root") + 1] == "data/atant/core/tag_graph/openai/gpt-4o"
 
 
+def test_atant_wrapper_forwards_repeated_api_keys():
+    args = translate_atant_args([
+        "--provider", "openai",
+        "--api-key", "KEY_A",
+        "--api-key", "KEY_B",
+    ])
+
+    assert [
+        args[index + 1]
+        for index, value in enumerate(args)
+        if value == "--api-key"
+    ] == ["KEY_A", "KEY_B"]
+
+
 def test_atant_wrapper_main_delegates(monkeypatch, capsys):
     expected_code = object()
     mock_ingest_main = MagicMock(return_value=expected_code)

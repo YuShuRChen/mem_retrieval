@@ -10,6 +10,8 @@ from src.evaluations.benchmarking.registry import BenchmarkAdapter
 from src.evaluations.cli_contracts import CacheMode, CaseSelection
 from src.evaluations.ingestion.runtime import ingest_benchmark
 from src.evaluations.ingestion import spec_registry
+from src.evaluations.ingestion.specs import BenchmarkIngestionSpec
+from src.evaluations.ingestion.errors import LLMClientCreationError
 
 
 @pytest.fixture(autouse=True)
@@ -88,11 +90,20 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         provider_attempts=4,
         validation_attempts=5,
         case_attempts=6,
-        runtime_options={"api_key": "secret", "url": "http://localhost:8000", "no_json_mode": False},
+        runtime_options={
+            "api_keys": ("secret", "second-secret"),
+            "url": "http://localhost:8000",
+            "no_json_mode": False,
+        },
     )
 
     assert res is expected_summary
     assert adapter.load_cases_calls == [(dataset_path, "test_split")]
+    mock_get_llm.assert_not_called()
+    worker_factory = mock_run_longmemeval.call_args.kwargs[
+        "create_llm_for_worker"
+    ]
+    assert worker_factory(0) is fake_llm
     mock_get_llm.assert_called_once_with(
         "test_provider",
         "test_model",
@@ -104,14 +115,253 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
     mock_run_longmemeval.assert_called_once_with(
         cases_to_run=(case1,),
         base_out_dir=output_root,
-        llm=fake_llm,
+        create_llm_for_worker=worker_factory,
         provider="test_provider",
-        workers=2,
+        workers=4,
         no_cache=False,
         refresh_cache=True,
         provider_attempts=4,
         validation_attempts=5,
         case_attempts=6,
+    )
+
+
+def test_four_pass_without_explicit_key_delegates_default_auth(monkeypatch):
+    case = make_fake_case("c1")
+    adapter = FakeAdapter("longmemeval", [case])
+    fake_llm = MagicMock()
+    mock_get_llm = MagicMock(return_value=fake_llm)
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        mock_get_llm,
+    )
+    expected_summary = MagicMock()
+    mock_runtime = MagicMock(return_value=expected_summary)
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.builtin_specs.run_longmemeval_ingestion",
+        mock_runtime,
+    )
+
+    result = ingest_benchmark(
+        adapter=adapter,
+        dataset_path=Path("/fake/dataset"),
+        output_root=Path("/fake/output"),
+        selection=CaseSelection(split="default"),
+        ingestion_mode="four-pass",
+        provider="openai",
+        model="gpt-4o",
+        workers=8,
+        cache_mode=CacheMode.DEFAULT,
+        runtime_options={},
+    )
+
+    assert result is expected_summary
+    mock_get_llm.assert_not_called()
+    worker_factory = mock_runtime.call_args.kwargs["create_llm_for_worker"]
+    assert worker_factory(0) is fake_llm
+    mock_get_llm.assert_called_once_with(
+        "openai",
+        "gpt-4o",
+        api_key=None,
+        base_url=None,
+        json_mode=True,
+    )
+    assert mock_runtime.call_args.kwargs["workers"] == 8
+
+
+@pytest.mark.parametrize(
+    ("api_keys", "workers", "expected_keys"),
+    [
+        ((), 4, [None]),
+        (("KEY_A",), 4, ["KEY_A", "KEY_A"]),
+        (
+            ("KEY_A", "KEY_B"),
+            2,
+            ["KEY_A", "KEY_A", "KEY_B", "KEY_B"],
+        ),
+    ],
+)
+def test_runtime_context_exposes_lazy_worker_clients(
+    monkeypatch,
+    api_keys,
+    workers,
+    expected_keys,
+):
+    adapter = FakeAdapter("custom")
+    created_clients = []
+
+    def fake_get_llm(provider, model, **kwargs):
+        client = object()
+        created_clients.append(client)
+        return client
+
+    mock_get_llm = MagicMock(side_effect=fake_get_llm)
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        mock_get_llm,
+    )
+    captured = {}
+
+    def runtime(context):
+        captured["context"] = context
+        assert mock_get_llm.call_count == 0
+        requested_workers = range(len(expected_keys))
+        clients = [
+            context.create_llm_for_worker(worker_id)
+            for worker_id in requested_workers
+        ]
+        if requested_workers:
+            assert context.create_llm_for_worker(0) is clients[0]
+        captured["clients"] = clients
+        return "runtime-result"
+
+    spec_registry.register_ingestion_spec(
+        BenchmarkIngestionSpec(
+            benchmark="custom",
+            runtimes_by_mode={"four-pass": runtime},
+        )
+    )
+
+    result = ingest_benchmark(
+        adapter=adapter,
+        dataset_path=Path("/fake/dataset"),
+        output_root=Path("/fake/output"),
+        selection=CaseSelection(),
+        ingestion_mode="four-pass",
+        provider="openai",
+        model="test-model",
+        workers=workers,
+        cache_mode=CacheMode.DEFAULT,
+        runtime_options={
+            "api_keys": api_keys,
+            "url": "https://example.test/v1",
+            "no_json_mode": True,
+        },
+    )
+
+    context = captured["context"]
+    expected_slots = len(api_keys) if api_keys else 1
+    assert result == "runtime-result"
+    assert context.workers == workers
+    assert context.workers_per_key == workers
+    assert context.authentication_slot_count == expected_slots
+    assert context.total_workers == workers * expected_slots
+    assert mock_get_llm.call_count == len(expected_keys)
+    assert [call.kwargs["api_key"] for call in mock_get_llm.call_args_list] == (
+        expected_keys
+    )
+    assert all(
+        call.args == ("openai", "test-model")
+        for call in mock_get_llm.call_args_list
+    )
+    assert all(
+        call.kwargs["base_url"] == "https://example.test/v1"
+        and call.kwargs["json_mode"] is False
+        for call in mock_get_llm.call_args_list
+    )
+    assert len({id(client) for client in captured["clients"]}) == len(
+        expected_keys
+    )
+
+
+def test_runtime_context_repr_does_not_expose_api_keys(monkeypatch):
+    adapter = FakeAdapter("custom")
+    secrets = ("SECRET_STAGE4_ALPHA", "SECRET_STAGE4_BETA")
+    captured = {}
+
+    def runtime(context):
+        captured["representation"] = repr(context)
+        context.create_llm_for_worker(0)
+        return MagicMock()
+
+    spec_registry.register_ingestion_spec(
+        BenchmarkIngestionSpec(
+            benchmark="custom",
+            runtimes_by_mode={"four-pass": runtime},
+        )
+    )
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        MagicMock(return_value=object()),
+    )
+
+    ingest_benchmark(
+        adapter=adapter,
+        dataset_path=Path("/fake/dataset"),
+        output_root=Path("/fake/output"),
+        selection=CaseSelection(),
+        ingestion_mode="four-pass",
+        provider="openai",
+        model="test-model",
+        workers=1,
+        cache_mode=CacheMode.DEFAULT,
+        runtime_options={"api_keys": secrets},
+    )
+
+    assert all(
+        secret not in captured["representation"]
+        for secret in secrets
+    )
+
+
+def test_client_creation_failure_does_not_expose_api_key(
+    monkeypatch,
+    capsys,
+):
+    import traceback
+
+    adapter = FakeAdapter("custom")
+    secrets = ("SECRET_STAGE6_ALPHA_47F2", "SECRET_STAGE6_BETA_91CD")
+
+    def runtime(context):
+        return context.create_llm_for_worker(1)
+
+    spec_registry.register_ingestion_spec(
+        BenchmarkIngestionSpec(
+            benchmark="custom",
+            runtimes_by_mode={"four-pass": runtime},
+        )
+    )
+
+    def leaking_factory(_provider, _model, *, api_key, **_kwargs):
+        raise ValueError(f"provider rejected credential {api_key}")
+
+    monkeypatch.setattr(
+        "src.evaluations.ingestion.runtime.get_llm",
+        leaking_factory,
+    )
+
+    with pytest.raises(LLMClientCreationError) as raised:
+        ingest_benchmark(
+            adapter=adapter,
+            dataset_path=Path("/fake/dataset"),
+            output_root=Path("/fake/output"),
+            selection=CaseSelection(),
+            ingestion_mode="four-pass",
+            provider="openai",
+            model="test-model",
+            workers=1,
+            cache_mode=CacheMode.DEFAULT,
+            runtime_options={"api_keys": secrets},
+        )
+
+    captured = capsys.readouterr()
+    serialized_exception = "".join(
+        traceback.format_exception(raised.value)
+    )
+    surfaces = (
+        str(raised.value),
+        serialized_exception,
+        captured.out,
+        captured.err,
+    )
+    assert str(raised.value) == (
+        "Failed to create an LLM client for an ingestion worker."
+    )
+    assert all(
+        secret not in surface
+        for secret in secrets
+        for surface in surfaces
     )
 
 
@@ -147,15 +397,20 @@ def test_atant_four_pass_dispatch(monkeypatch):
         provider_attempts=3,
         validation_attempts=3,
         case_attempts=3,
+        runtime_options={"api_keys": ("KEY_A", "KEY_B")},
     )
 
     assert res is expected_summary
+    mock_get_llm.assert_not_called()
+    worker_factory = mock_run_atant.call_args.kwargs[
+        "create_llm_for_worker"
+    ]
     mock_run_atant.assert_called_once_with(
         cases_to_run=(case1,),
         base_out_dir=output_root,
-        llm=fake_llm,
+        create_llm_for_worker=worker_factory,
         provider="openai",
-        workers=1,
+        workers=2,
         no_cache=True,
         refresh_cache=False,
         provider_attempts=3,
@@ -193,16 +448,23 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         model="gpt-4o",
         workers=4,
         cache_mode=CacheMode.DEFAULT,
-        runtime_options={"rendering_mode": "speaker_caption"},
+        runtime_options={
+            "api_keys": ("KEY_A", "KEY_B"),
+            "rendering_mode": "speaker_caption",
+        },
     )
 
     assert res is expected_summary
+    mock_get_llm.assert_not_called()
+    worker_factory = mock_run_locomo.call_args.kwargs[
+        "create_llm_for_worker"
+    ]
     mock_run_locomo.assert_called_once_with(
         cases_to_run=(case1,),
         base_out_dir=output_root,
-        llm=fake_llm,
+        create_llm_for_worker=worker_factory,
         provider="openai",
-        workers=4,
+        workers=8,
         rendering_mode="speaker_caption",
         no_cache=False,
         refresh_cache=False,
@@ -315,3 +577,4 @@ def test_atant_legacy_dispatch(monkeypatch):
     )
     # get_llm is NOT called for ATANT legacy mode (it delegates directly to legacy runtime)
     mock_get_llm.assert_not_called()
+    assert adapter.load_cases_calls == []

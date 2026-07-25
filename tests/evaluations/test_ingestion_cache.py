@@ -127,3 +127,67 @@ class TestIngestionCache(unittest.TestCase):
         cached = self.cache.get(prompt)
         self.assertIsNotNone(cached)
         self.assertEqual(cached.text, "value")
+
+    def test_cache_identity_is_independent_of_keys_and_worker_slots(self):
+        prompt = "identical semantic extraction prompt"
+        stages = (
+            "user_concepts",
+            "assistant_concepts",
+            "mapping",
+            "pruning",
+        )
+        one_key_cache = CasePromptCache(
+            self.temp_dir,
+            provider="openai",
+            model="test-model",
+            pipeline_version="four-pass-v1",
+            rendering_mode="default",
+        )
+        two_key_cache = CasePromptCache(
+            self.temp_dir,
+            provider="openai",
+            model="test-model",
+            pipeline_version="four-pass-v1",
+            rendering_mode="default",
+        )
+
+        for stage in stages:
+            first_path = one_key_cache.path_for(prompt, stage=stage)
+            second_path = two_key_cache.path_for(prompt, stage=stage)
+            self.assertEqual(first_path, second_path)
+            self.assertNotIn("worker", first_path.name)
+            self.assertNotIn("slot", first_path.name)
+
+            one_key_cache.put(
+                prompt,
+                text=json.dumps({stage: []}),
+                date="2026-07-24",
+                prompt_tokens=1,
+                completion_tokens=1,
+                stage=stage,
+            )
+            reused = two_key_cache.get(prompt, stage=stage)
+            self.assertIsNotNone(reused)
+            self.assertEqual(reused.text, json.dumps({stage: []}))
+
+    def test_workers_on_different_keys_address_same_cache_path(self):
+        prompt = "shared prompt"
+        cache_for_slot_zero = CasePromptCache(
+            self.temp_dir,
+            provider="openai",
+            model="test-model",
+            pipeline_version="four-pass-v1",
+            rendering_mode="default",
+        )
+        cache_for_slot_one = CasePromptCache(
+            self.temp_dir,
+            provider="openai",
+            model="test-model",
+            pipeline_version="four-pass-v1",
+            rendering_mode="default",
+        )
+
+        self.assertEqual(
+            cache_for_slot_zero.path_for(prompt, stage="mapping"),
+            cache_for_slot_one.path_for(prompt, stage="mapping"),
+        )

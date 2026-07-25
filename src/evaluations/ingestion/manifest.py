@@ -117,6 +117,17 @@ def compute_config_fingerprint(config: Any) -> str:
     """Computes a deterministic hash fingerprint using recursive canonical JSON, excluding secrets."""
     import hashlib
 
+    non_semantic_runtime_fields = {
+        "api_key_count",
+        "api_keys",
+        "authentication_slot",
+        "authentication_slot_count",
+        "client_identity",
+        "total_workers",
+        "worker_id",
+        "workers_per_key",
+    }
+
     def canonicalize(val: Any) -> Any:
         if hasattr(val, "__dict__"):
             val = val.__dict__
@@ -124,7 +135,14 @@ def compute_config_fingerprint(config: Any) -> str:
             cleaned = {}
             for k, v in val.items():
                 k_lower = str(k).lower()
-                if not k.startswith("_") and not any(s in k_lower for s in ("key", "token", "secret", "url", "api")):
+                if (
+                    not k.startswith("_")
+                    and k_lower not in non_semantic_runtime_fields
+                    and not any(
+                        secret_name in k_lower
+                        for secret_name in ("key", "token", "secret", "url", "api")
+                    )
+                ):
                     cleaned[str(k)] = canonicalize(v)
             return cleaned
         elif isinstance(val, set):

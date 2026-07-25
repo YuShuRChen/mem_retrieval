@@ -5,6 +5,10 @@ class FatalIngestionRunError(RuntimeError):
     """Raised when case execution requires the entire ingestion run to stop."""
 
 
+class LLMClientCreationError(FatalIngestionRunError):
+    """Raised when an ingestion worker's provider client cannot be created."""
+
+
 def is_fatal_ingestion_exception(error: BaseException) -> bool:
     """Classify exceptions that must terminate the entire ingestion run."""
 

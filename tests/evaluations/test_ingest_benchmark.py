@@ -116,6 +116,36 @@ def test_legacy_restrictions():
     with pytest.raises(ValueError, match="--case-attempts"):
         run_ingestion(make_legacy_opts(case_attempts=2), {})
 
+    with pytest.raises(ValueError, match="multiple --api-key values"):
+        run_ingestion(
+            make_legacy_opts(api_keys=("KEY_A", "KEY_B")),
+            {},
+        )
+
+
+def test_legacy_multikey_rejection_has_no_runtime_side_effects(monkeypatch):
+    get_adapter = MagicMock()
+    ingest = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.get_builtin_adapter",
+        get_adapter,
+    )
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.ingest_benchmark",
+        ingest,
+    )
+    options = make_ingestion_options(
+        benchmark="atant",
+        ingestion_mode="legacy",
+        api_keys=("KEY_A", "KEY_B"),
+    )
+
+    with pytest.raises(ValueError, match="multiple --api-key values"):
+        run_ingestion(options, {})
+
+    get_adapter.assert_not_called()
+    ingest.assert_not_called()
+
 
 def test_provider_and_rendering_options(monkeypatch):
     mock_ingest = MagicMock(return_value=MagicMock())
@@ -141,5 +171,6 @@ def test_provider_and_rendering_options(monkeypatch):
         "api_key": "test_key",
         "url": "http://localhost:1234",
         "no_json_mode": True,
+        "api_keys": (),
         "rendering_mode": "speaker_caption",
     }

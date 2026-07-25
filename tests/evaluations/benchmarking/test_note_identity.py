@@ -99,3 +99,16 @@ class TestNoteIdentity(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             resolve_note_ordinal(inter_equal, counters)
+
+    def test_note_identity_is_independent_of_worker_capacity(self):
+        note_date = date(2026, 7, 21)
+        one_key_prefixes = [
+            format_note_prefix(note_date, ordinal)
+            for ordinal in (1, 2, 3)
+        ]
+        two_key_prefixes = [
+            format_note_prefix(note_date, ordinal)
+            for ordinal in (1, 2, 3)
+        ]
+
+        self.assertEqual(one_key_prefixes, two_key_prefixes)

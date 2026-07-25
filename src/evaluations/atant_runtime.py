@@ -306,7 +306,7 @@ def run_atant_four_pass_ingestion(
     *,
     cases_to_run: Sequence[BenchmarkCase],
     base_out_dir: Path,
-    llm: Any,
+    create_llm_for_worker: Callable[[int], Any],
     provider: str,
     workers: int,
     no_cache: bool = False,
@@ -329,6 +329,8 @@ def run_atant_four_pass_ingestion(
     adapter = AtantAdapter()
 
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
+        resolved_worker_id = 0 if worker_id is None else worker_id
+        llm = create_llm_for_worker(resolved_worker_id)
         case_name = adapter.output_case_name(case)
         case_dir = base_out_dir / case_name
         log_file_path = case_dir / "ingestion.log"

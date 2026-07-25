@@ -9,6 +9,8 @@ from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.cli_contracts import CacheMode, CaseSelection, select_cases
 from src.evaluations.ingestion.spec_registry import get_ingestion_spec
 from src.evaluations.ingestion.specs import IngestionRuntimeContext
+from src.evaluations.ingestion.llm_clients import WorkerLLMClients
+from src.evaluations.ingestion.errors import LLMClientCreationError
 from src.llm.factory import get_llm
 
 
@@ -39,15 +41,36 @@ def ingest_benchmark(
         cases = adapter.load_cases(dataset_path, split=selection.split)
         return select_cases(cases, selection)
 
-    def create_llm():
-        return get_llm(
-            provider,
-            model,
-            api_key=resolved_runtime_options.get("api_key"),
-            base_url=resolved_runtime_options.get("url"),
-            json_mode=not resolved_runtime_options.get("no_json_mode", False),
+    explicit_api_keys = tuple(
+        resolved_runtime_options.get("api_keys")
+        or (
+            (resolved_runtime_options["api_key"],)
+            if resolved_runtime_options.get("api_key") is not None
+            else ()
         )
+    )
 
+    def create_client(api_key: str | None):
+        try:
+            return get_llm(
+                provider,
+                model,
+                api_key=api_key,
+                base_url=resolved_runtime_options.get("url"),
+                json_mode=not resolved_runtime_options.get(
+                    "no_json_mode", False
+                ),
+            )
+        except Exception:
+            raise LLMClientCreationError(
+                "Failed to create an LLM client for an ingestion worker."
+            ) from None
+
+    worker_llms = WorkerLLMClients(
+        api_keys=explicit_api_keys,
+        workers_per_key=workers,
+        create_client=create_client,
+    )
     context = IngestionRuntimeContext(
         dataset_path=dataset_path,
         output_root=output_root,
@@ -55,12 +78,15 @@ def ingest_benchmark(
         provider=provider,
         model=model,
         workers=workers,
+        workers_per_key=workers,
+        total_workers=worker_llms.total_workers,
+        authentication_slot_count=worker_llms.authentication_slot_count,
         cache_mode=cache_mode,
         provider_attempts=provider_attempts,
         validation_attempts=validation_attempts,
         case_attempts=case_attempts,
         runtime_options=resolved_runtime_options,
         load_selected_cases=load_selected_cases,
-        create_llm=create_llm,
+        create_llm_for_worker=worker_llms.get,
     )
     return runtime(context)

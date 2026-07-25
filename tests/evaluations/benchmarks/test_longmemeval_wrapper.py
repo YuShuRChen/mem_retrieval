@@ -39,6 +39,20 @@ def test_translate_longmemeval_args_slicing_and_cache():
     assert args[args.index("--rendering-mode") + 1] == "speaker_caption"
 
 
+def test_longmemeval_wrapper_forwards_repeated_api_keys():
+    args = translate_longmemeval_args([
+        "--provider", "openai",
+        "--api-key", "KEY_A",
+        "--api-key", "KEY_B",
+    ])
+
+    assert [
+        args[index + 1]
+        for index, value in enumerate(args)
+        if value == "--api-key"
+    ] == ["KEY_A", "KEY_B"]
+
+
 def test_longmemeval_wrapper_main_delegates(monkeypatch, capsys):
     expected_code = object()
     mock_ingest_main = MagicMock(return_value=expected_code)

@@ -49,7 +49,7 @@ def translate_longmemeval_args(
     parser.add_argument("--end-index", type=int, default=None)
     parser.add_argument("--provider", required=True, choices=SUPPORTED_PROVIDERS)
     parser.add_argument("--model", default=None)
-    parser.add_argument("--api-key", default=None)
+    parser.add_argument("--api-key", dest="api_keys", action="append")
     parser.add_argument("--url", default=None)
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--refresh-cache", action="store_true")
@@ -85,12 +85,13 @@ def translate_longmemeval_args(
         ("--limit", parsed.limit),
         ("--start-index", parsed.start_index),
         ("--end-index", parsed.end_index),
-        ("--api-key", parsed.api_key),
         ("--url", parsed.url),
         ("--rendering-mode", parsed.rendering_mode),
     ):
         if value is not None:
             translated.extend([flag, str(value)])
+    for api_key in parsed.api_keys or ():
+        translated.extend(["--api-key", api_key])
     if parsed.no_cache:
         translated.append("--no-cache")
     if parsed.refresh_cache:

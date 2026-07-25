@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
@@ -21,13 +21,18 @@ class IngestionRuntimeContext:
     provider: str
     model: str
     workers: int
+    workers_per_key: int
+    total_workers: int
+    authentication_slot_count: int
     cache_mode: CacheMode
     provider_attempts: int
     validation_attempts: int
     case_attempts: int
-    runtime_options: Mapping[str, Any]
-    load_selected_cases: Callable[[], Sequence[BenchmarkCase]]
-    create_llm: Callable[[], Any]
+    runtime_options: Mapping[str, Any] = field(repr=False)
+    load_selected_cases: Callable[[], Sequence[BenchmarkCase]] = field(
+        repr=False
+    )
+    create_llm_for_worker: Callable[[int], Any] = field(repr=False)
 
 
 IngestionRuntime = Callable[[IngestionRuntimeContext], object]

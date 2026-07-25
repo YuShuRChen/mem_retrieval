@@ -19,6 +19,68 @@ for supported aliases, internal-import policy, and removal criteria.
 ATANT `legacy` ingestion exists only to reproduce prior single-pass results.
 Use four-pass ingestion for new runs.
 
+## Multi-key ingestion
+
+`--workers` specifies workers per authentication slot. An authentication slot
+is each repeated explicit `--api-key`, or one provider/environment default
+when no explicit key is supplied.
+
+Environment or provider-default authentication uses one slot:
+
+```bash
+PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+  --benchmark longmemeval \
+  --dataset data/longmemeval.json \
+  --output-root data/longmemeval/tag_graph \
+  --provider openai \
+  --workers 8
+```
+
+This provides one default-authentication slot and eight total workers. One
+explicit key also provides one slot and eight total workers:
+
+```bash
+PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+  --benchmark longmemeval \
+  --dataset data/longmemeval.json \
+  --output-root data/longmemeval/tag_graph \
+  --provider openai \
+  --api-key "$API_KEY_A" \
+  --workers 8
+```
+
+Repeat `--api-key` to add authentication slots:
+
+```bash
+PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+  --benchmark longmemeval \
+  --dataset data/longmemeval.json \
+  --output-root data/longmemeval/tag_graph \
+  --provider openai \
+  --api-key "$API_KEY_A" \
+  --api-key "$API_KEY_B" \
+  --workers 8
+```
+
+This provides two slots, eight workers per slot, and sixteen total workers.
+Workers 0–7 use the first slot and workers 8–15 use the second. Each worker
+remains bound to its authentication slot for the run, while cases are
+dynamically assigned to whichever worker becomes available. Keys therefore
+need not process equal numbers of cases, and cases are not statically
+partitioned into key-specific batches.
+
+An authentication, permission, or fatal quota failure from any slot aborts
+the complete run. Cases are not reassigned to another slot and failed keys
+are not retired while other keys continue. Transient provider failures retain
+the normal request and case retry policy.
+
+API keys are used only to construct provider clients. They are not written to
+manifests, prompt caches, failed-response artifacts, summaries, note names, or
+logs. Changing key count, workers per slot, or total concurrency does not
+invalidate caches or resume compatibility. Semantic changes—including model,
+rendering mode, pipeline version, and extraction prompt hashes—continue to
+invalidate incompatible resumes.
+
 ## Package ownership
 
 ```text

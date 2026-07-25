@@ -25,7 +25,7 @@ def translate_atant_args(args_list: Optional[Sequence[str]] = None) -> list[str]
         choices=SUPPORTED_PROVIDERS,
     )
     parser.add_argument("--model", default="gpt-oss")
-    parser.add_argument("--api-key", default=None)
+    parser.add_argument("--api-key", dest="api_keys", action="append")
     parser.add_argument("--url", default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--no-cache", action="store_true")
@@ -58,8 +58,8 @@ def translate_atant_args(args_list: Optional[Sequence[str]] = None) -> list[str]
         translated.append("--no-cache")
     if parsed.no_json_mode:
         translated.append("--no-json-mode")
-    if parsed.api_key:
-        translated.extend(["--api-key", parsed.api_key])
+    for api_key in parsed.api_keys or ():
+        translated.extend(["--api-key", api_key])
     if parsed.url:
         translated.extend(["--url", parsed.url])
 
