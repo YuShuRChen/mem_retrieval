@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+import threading
 from typing import Callable, Dict, List, Mapping, MutableMapping, Optional, Sequence
 
 from src.methods.tag_graph.ingestion.contracts import TurnInput
@@ -44,6 +45,7 @@ class BenchmarkIngestionRunner:
         config: Optional[BenchmarkIngestionConfig] = None,
         progress_reporter: Optional[IngestionProgressReporter] = None,
         log_fn: Callable[[str], None] = print,
+        cancel_event: threading.Event | None = None,
     ):
         self.pipeline_factory = pipeline_factory
         self.store_factory = store_factory
@@ -51,6 +53,17 @@ class BenchmarkIngestionRunner:
         self.config = config or BenchmarkIngestionConfig()
         self.progress_reporter = progress_reporter
         self.log_fn = log_fn
+        self.cancel_event = cancel_event
+
+    def _raise_if_cancelled(self) -> None:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            from src.methods.tag_graph.ingestion.circuit_breaker import (
+                CooperativeCancellationError,
+            )
+
+            raise CooperativeCancellationError(
+                "Ingestion run cancellation was requested."
+            )
 
     def ingest_case(
         self,
@@ -58,6 +71,8 @@ class BenchmarkIngestionRunner:
         *,
         output_dir: Path,
     ) -> IngestionCaseResult:
+        self._raise_if_cancelled()
+
         # 9. Validate case identity
         if not case.benchmark:
             raise ValueError("case.benchmark name must not be empty")
@@ -94,6 +109,7 @@ class BenchmarkIngestionRunner:
 
         # 11. Process interactions in canonical order
         for idx, interaction in enumerate(case.interactions):
+            self._raise_if_cancelled()
             if self.progress_reporter:
                 self.progress_reporter.interaction_started(case, interaction, idx, len(case.interactions))
 
@@ -151,6 +167,7 @@ class BenchmarkIngestionRunner:
                 context_log=f"Case {case.case_id} Turn {interaction.interaction_id}",
                 status_callback=turn_status_callback
             )
+            self._raise_if_cancelled()
 
             # 20. Apply candidate-free storage policy
             memory_worthy = turn_result.has_memory_worthy_content
@@ -169,6 +186,7 @@ class BenchmarkIngestionRunner:
             response_json = prepare_taggraph_response(tags)
 
             # 23. Write the Note
+            self._raise_if_cancelled()
             note_path = store.remember_turn(
                 conversation_text=conversation_text,
                 response_json=response_json,

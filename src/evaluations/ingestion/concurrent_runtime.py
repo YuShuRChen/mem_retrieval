@@ -3,19 +3,58 @@
 from __future__ import annotations
 
 import queue
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Sequence, TypeVar
+from typing import Any, Callable, Mapping, Protocol, Sequence, TypeVar
 
 from src.evaluations.benchmarking.contracts import IngestionCaseResult
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.errors import FatalIngestionRunError
+from src.methods.tag_graph.ingestion.circuit_breaker import (
+    CooperativeCancellationError,
+)
 
 
 CaseT = TypeVar("CaseT")
 RunCase = Callable[[CaseT, int, int, int | None], IngestionCaseResult]
 SuccessCallback = Callable[[CaseT, IngestionCaseResult, int, bool], None]
 FailureCallback = Callable[[CaseT, Exception, int, bool], None]
+FatalClassifier = Callable[[BaseException], bool]
+
+
+class CancellationState(Protocol):
+    @property
+    def fatal_event(self) -> threading.Event: ...
+
+    @property
+    def root_fatal_error(self) -> BaseException | None: ...
+
+    def set_fatal(self, error: BaseException) -> BaseException: ...
+
+
+class _LocalCancellationState:
+    def __init__(self, event: threading.Event | None = None):
+        self._event = event or threading.Event()
+        self._root_error: BaseException | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def fatal_event(self) -> threading.Event:
+        return self._event
+
+    @property
+    def root_fatal_error(self) -> BaseException | None:
+        with self._lock:
+            return self._root_error
+
+    def set_fatal(self, error: BaseException) -> BaseException:
+        with self._lock:
+            if self._root_error is None:
+                self._root_error = error
+            root_error = self._root_error
+            self._event.set()
+            return root_error
 
 
 @dataclass(frozen=True)
@@ -36,6 +75,9 @@ def run_cases_concurrently(
     on_case_success: SuccessCallback[CaseT] | None = None,
     on_case_failure: FailureCallback[CaseT] | None = None,
     fail_fast: bool = True,
+    is_fatal_exception: FatalClassifier | None = None,
+    cancel_event: threading.Event | None = None,
+    cancellation_state: CancellationState | None = None,
     sequential_failure_message: str = "Ingestion aborted due to case failure: {error}",
     concurrent_failure_message: str = "Worker failure: {error}",
 ) -> ConcurrentRunOutcome:
@@ -43,7 +85,7 @@ def run_cases_concurrently(
 
     ``run_case`` receives the case, its one-based input index, the total case
     count, and a worker ID (``None`` in sequential mode). Active benchmark
-    runtimes use the behavior-preserving ``fail_fast=True`` policy.
+    runtimes tolerate ordinary case failures and provide a fatal classifier.
     """
 
     if max_workers < 1:
@@ -51,7 +93,23 @@ def run_cases_concurrently(
 
     total = len(cases)
     successes: list[tuple[int, IngestionCaseResult]] = []
+    failures: list[tuple[int, str]] = []
     failed_count = 0
+    run_state = cancellation_state or _LocalCancellationState(cancel_event)
+    run_cancel_event = run_state.fatal_event
+
+    def abort_for(error: Exception, message: str) -> None:
+        root_error = run_state.set_fatal(error)
+        raise FatalIngestionRunError(
+            message.format(error=root_error)
+        ) from root_error
+
+    def effective_error(error: Exception) -> Exception:
+        if isinstance(error, CooperativeCancellationError):
+            root_error = run_state.root_fatal_error
+            if isinstance(root_error, Exception):
+                return root_error
+        return error
 
     def record_success(
         case: CaseT,
@@ -66,27 +124,39 @@ def run_cases_concurrently(
 
     def record_failure(
         case: CaseT,
+        index: int,
         error: Exception,
         completed: int,
         concurrent: bool,
     ) -> None:
         nonlocal failed_count
         failed_count += 1
+        case_id = str(getattr(case, "case_id", case))
+        failures.append((index, case_id))
         if on_case_failure is not None:
             on_case_failure(case, error, completed, concurrent)
 
     if max_workers == 1:
         completed = 0
         for index, case in enumerate(cases, start=1):
+            if run_cancel_event.is_set():
+                raise CooperativeCancellationError(
+                    "Ingestion run cancellation was requested."
+                )
             completed += 1
             try:
                 result = run_case(case, index, total, None)
             except Exception as error:
-                record_failure(case, error, completed, False)
-                if fail_fast or isinstance(error, FatalIngestionRunError):
-                    raise FatalIngestionRunError(
-                        sequential_failure_message.format(error=error)
-                    ) from error
+                root_error = effective_error(error)
+                if not isinstance(error, CooperativeCancellationError):
+                    record_failure(case, index, error, completed, False)
+                fatal = (
+                    is_fatal_exception(root_error)
+                    if is_fatal_exception is not None
+                    else isinstance(root_error, FatalIngestionRunError)
+                )
+                if fail_fast or fatal:
+                    abort_for(root_error, sequential_failure_message)
             else:
                 record_success(case, index, result, completed, False)
     else:
@@ -95,6 +165,10 @@ def run_cases_concurrently(
             worker_ids.put(worker_id)
 
         def worker(case: CaseT, index: int) -> IngestionCaseResult:
+            if run_cancel_event.is_set():
+                raise CooperativeCancellationError(
+                    "Ingestion run cancellation was requested."
+                )
             worker_id = worker_ids.get()
             try:
                 return run_case(case, index, total, worker_id)
@@ -118,14 +192,26 @@ def run_cases_concurrently(
                 try:
                     result = future.result()
                 except Exception as error:
-                    record_failure(case, error, completed, True)
-                    if fail_fast or isinstance(error, FatalIngestionRunError):
+                    root_error = effective_error(error)
+                    if not isinstance(error, CooperativeCancellationError):
+                        record_failure(case, index, error, completed, True)
+                    fatal = (
+                        is_fatal_exception(root_error)
+                        if is_fatal_exception is not None
+                        else isinstance(root_error, FatalIngestionRunError)
+                    )
+                    if fail_fast or fatal:
                         aborting = True
+                        stored_root = run_state.set_fatal(root_error)
+                        if isinstance(stored_root, Exception):
+                            root_error = stored_root
                         for pending in futures:
                             pending.cancel()
                         raise FatalIngestionRunError(
-                            concurrent_failure_message.format(error=error)
-                        ) from error
+                            concurrent_failure_message.format(
+                                error=root_error
+                            )
+                        ) from root_error
                 else:
                     record_success(case, index, result, completed, True)
         finally:
@@ -141,6 +227,9 @@ def run_cases_concurrently(
             result.processed_count for result in ordered_results
         ),
         metrics=metrics,
+        failed_case_ids=tuple(
+            case_id for _, case_id in sorted(failures)
+        ),
     )
     return ConcurrentRunOutcome(
         summary=summary,

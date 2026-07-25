@@ -7,6 +7,7 @@
   "pipeline_version": "four_pass_hierarchical_v1",
   "prompt_hashes": {
     "user": "5d65f9fe02bf689b",
+    "assistant": "3cebe4c8d89215a9",
     "mapping": "9629d96f9b266e70",
     "pruning": "d73e20ddb49f2868"
   },

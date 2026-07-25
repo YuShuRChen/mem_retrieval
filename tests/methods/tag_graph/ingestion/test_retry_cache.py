@@ -79,13 +79,16 @@ class TestRetryAndCircuitBreaker(unittest.TestCase):
         self.assertIn("wrong_key", failed_files[0].read_text(encoding="utf-8"))
 
     def test_semantic_validation_failure_then_success(self):
-        # Semantic validation failure is represented by raising ValueError/TypeError
+        from src.methods.tag_graph.ingestion.errors import (
+            StructuralResponseError,
+        )
+
         def validator(data, soft=False):
             if len(data.get("concepts", [])) == 0 and not soft:
-                raise ValueError("List cannot be empty")
+                raise StructuralResponseError("List cannot be empty")
 
         client = ScriptedLLMClient([
-            '{"concepts": []}', # fails first time (ValueError)
+            '{"concepts": []}',  # fails first structural validation
             '{"concepts": [{"type": "fact", "content": "x", "evidence": "y"}]}'
         ])
 
@@ -178,7 +181,7 @@ class TestRetryAndCircuitBreaker(unittest.TestCase):
         # Must NOT set fatal_run_event since it's a local validation error
         self.assertFalse(fatal_run_event.is_set())
 
-    def test_counter_resets_on_success(self):
+    def test_success_does_not_reset_run_failure_count(self):
         consecutive_structural_failures["concepts"] = 5
         client = ScriptedLLMClient(['{"concepts": []}'])
 
@@ -190,10 +193,10 @@ class TestRetryAndCircuitBreaker(unittest.TestCase):
             provider_errors=[],
             expected_key="concepts"
         )
-        self.assertEqual(consecutive_structural_failures["concepts"], 0)
+        self.assertEqual(consecutive_structural_failures["concepts"], 5)
 
     def test_circuit_breaker_fatal_threshold(self):
-        # 8 consecutive structural failures throws circuit breaker FatalRunError
+        # The eighth exhausted structural failure triggers the run threshold.
         def validator(data, soft=False):
             raise StructuralResponseError("Failed schema")
 
@@ -214,7 +217,7 @@ class TestRetryAndCircuitBreaker(unittest.TestCase):
             self.assertFalse(fatal_run_event.is_set())
             self.assertEqual(consecutive_structural_failures["concepts"], i + 1)
 
-        # The 8th consecutive structural failure must trigger the circuit breaker
+        # The eighth run-scoped structural failure triggers the circuit breaker.
         with self.assertRaises(FatalRunError):
             generate_with_retry_and_cache(
                 llm=client,

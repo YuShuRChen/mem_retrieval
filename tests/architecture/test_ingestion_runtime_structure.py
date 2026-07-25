@@ -63,9 +63,10 @@ def test_shared_runtime_is_benchmark_neutral():
 
 def test_active_runtimes_depend_on_shared_runtime():
     for runtime in ACTIVE_RUNTIMES:
-        assert (
-            "src.evaluations.ingestion.concurrent_runtime" in _imports(runtime)
-        )
+        source = runtime.read_text(encoding="utf-8")
+        assert "src.evaluations.ingestion.concurrent_runtime" in _imports(runtime)
+        assert "fail_fast=False" in source
+        assert "is_fatal_exception=is_fatal_ingestion_exception" in source
 
 
 def test_active_four_pass_runtimes_do_not_import_atant_legacy():

@@ -6,7 +6,10 @@ from unittest.mock import patch
 
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker, FatalRunError
-from src.methods.tag_graph.ingestion.errors import IngestionResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    IngestionResponseError,
+    StructuralResponseError,
+)
 from src.llm.errors import LLMAuthenticationError, LLMResponseParseError, LLMRateLimitError
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 from src.llm.base import LLMResponse
@@ -95,6 +98,35 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(self.tracker.count("concepts"), 0)
         self.assertIn("test", self.cache.store)
 
+    def test_strict_stage_never_softens_final_validation_attempt(self):
+        client = ScriptedLLMClient(['{"mappings": []}'] * 3)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=3,
+            sleep_fn=lambda _seconds: None,
+        )
+        soft_values = []
+
+        def validator(_data, soft=False):
+            soft_values.append(soft)
+            raise IngestionResponseError("incomplete candidate coverage")
+
+        with self.assertRaises(IngestionResponseError):
+            runner.run(
+                stage="mappings",
+                prompt="strict",
+                expected_keys="mappings",
+                validator=validator,
+                soft_final_validation=False,
+            )
+
+        self.assertEqual(soft_values, [False, False, False])
+
     def test_valid_cache_hit(self):
         self.cache.put("test", text='{"concepts": []}', date="d", prompt_tokens=1, completion_tokens=2)
         client = ScriptedLLMClient([])
@@ -120,7 +152,7 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(result.text, '{"concepts": []}')
         self.assertTrue(result.cached)
         self.assertEqual(client.call_count, 0)
-        self.assertEqual(called_validation_soft, [True])
+        self.assertEqual(called_validation_soft, [False])
 
     def test_invalid_cache_json_triggers_regeneration(self):
         # Cache text is invalid json
@@ -169,7 +201,7 @@ class TestStageRunner(unittest.TestCase):
         self.assertIn("test", self.cache.deleted)
 
     @patch("time.sleep", return_value=None)
-    def test_cached_response_failing_semantic_validation(self, mock_sleep):
+    def test_cached_structural_failure_triggers_regeneration(self, mock_sleep):
         self.cache.put("test", text='{"concepts": []}', date="d", prompt_tokens=1, completion_tokens=2)
         client = ScriptedLLMClient(['{"concepts": []}'] * 4)
         runner = IngestionStageRunner(
@@ -182,9 +214,9 @@ class TestStageRunner(unittest.TestCase):
         )
         
         def val(data, soft=False):
-            raise ValueError("Semantic error")
+            raise StructuralResponseError("Semantic error")
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(IngestionResponseError):
             runner.run(
                 stage="concepts",
                 prompt="test",
@@ -224,6 +256,30 @@ class TestStageRunner(unittest.TestCase):
         # Verify artifact recorded
         self.assertEqual(len(self.artifact_writer.failures), 1)
         self.assertEqual(self.tracker.count("concepts"), 0)
+
+    def test_exhausted_invalid_json_is_structural(self):
+        client = ScriptedLLMClient(["not json"] * 3)
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=3,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        with self.assertRaises(IngestionResponseError) as raised:
+            runner.run(
+                stage="mappings",
+                prompt="invalid-json",
+                expected_keys="mappings",
+                validator=None,
+            )
+
+        self.assertIsInstance(raised.exception.__cause__, LLMResponseParseError)
+        self.assertEqual(self.tracker.count("mappings"), 1)
 
     @patch("time.sleep", return_value=None)
     def test_three_exhausted_structural_attempts(self, mock_sleep):
@@ -291,7 +347,7 @@ class TestStageRunner(unittest.TestCase):
         def val(data, soft=False):
             called_validation_soft.append(soft)
             if len(called_validation_soft) == 1:
-                raise ValueError("Semantic error")
+                raise StructuralResponseError("Semantic error")
 
         result = runner.run(
             stage="concepts",
@@ -318,9 +374,9 @@ class TestStageRunner(unittest.TestCase):
         )
         
         def val(data, soft=False):
-            raise ValueError("Semantic error")
+            raise StructuralResponseError("Semantic error")
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(IngestionResponseError):
             runner.run(
                 stage="concepts",
                 prompt="test",
@@ -328,6 +384,61 @@ class TestStageRunner(unittest.TestCase):
                 validator=val
             )
             
+        self.assertEqual(self.tracker.count("concepts"), 1)
+
+    def test_provider_configuration_value_error_is_not_structural(self):
+        client = ScriptedLLMClient(
+            [ValueError("configuration error: model missing")]
+        )
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3,
+            validation_attempts=3,
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "configuration error: model missing",
+        ):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None,
+            )
+
+        self.assertEqual(client.call_count, 1)
+        self.assertEqual(self.tracker.count("concepts"), 0)
+
+    def test_validator_programming_value_error_is_not_structural(self):
+        client = ScriptedLLMClient(['{"concepts": []}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+        )
+
+        def validator(_data, soft=False):
+            raise ValueError("validator configuration error")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "validator configuration error",
+        ):
+            runner.run(
+                stage="concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=validator,
+            )
+
+        self.assertEqual(client.call_count, 1)
         self.assertEqual(self.tracker.count("concepts"), 0)
 
     @patch("time.sleep", return_value=None)

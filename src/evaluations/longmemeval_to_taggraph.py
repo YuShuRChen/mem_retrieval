@@ -24,7 +24,6 @@ from src.evaluations.compatibility.longmemeval_helpers import (
     process_one_case,
     process_one_case_with_retries,
     prune_and_canonicalize_tags,
-    reset_consecutive_structural_failures,
     structural_failure_tracker,
 )
 from src.evaluations.ingest_benchmark import main as ingest_main

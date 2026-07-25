@@ -33,7 +33,8 @@ def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], curren
         initial_temperature=0.0,
         max_tokens=8192,
         use_cache=True,
-        context_log=context_log
+        context_log=context_log,
+        soft_final_validation=False,
     )
 
     data = extract_json_with_key(result.text, "mappings")

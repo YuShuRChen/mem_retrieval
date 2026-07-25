@@ -3,6 +3,7 @@ import json
 import unicodedata
 from typing import Union, List, Tuple, Callable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.canonical import normalize_tag
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
@@ -149,40 +150,40 @@ def normalize_pruned_response_dict(data: dict) -> None:
 
 def validate_tag_path(tag: str) -> None:
     if not isinstance(tag, str):
-        raise ValueError("Tag must be a string")
+        raise StructuralResponseError("Tag must be a string")
 
     tag = tag.strip()
 
     if not tag:
-        raise ValueError("Tag cannot be empty")
+        raise StructuralResponseError("Tag cannot be empty")
 
     if tag.startswith("/") or tag.endswith("/"):
-        raise ValueError(f"Tag cannot start or end with '/': {tag}")
+        raise StructuralResponseError(f"Tag cannot start or end with '/': {tag}")
 
     if "//" in tag:
-        raise ValueError(f"Tag contains an empty path component: {tag}")
+        raise StructuralResponseError(f"Tag contains an empty path component: {tag}")
 
     if tag.startswith("#") or ":" in tag:
-        raise ValueError(f"Tag contains a category prefix: {tag}")
+        raise StructuralResponseError(f"Tag contains a category prefix: {tag}")
 
     parts = tag.split("/")
 
     if not 2 <= len(parts) <= 4:
-        raise ValueError(f"Tag must have depth 2-4: {tag}")
+        raise StructuralResponseError(f"Tag must have depth 2-4: {tag}")
 
     for part in parts:
         if not _TAG_COMPONENT_RE.fullmatch(part):
-            raise ValueError(f"Invalid tag path syntax: {tag}")
+            raise StructuralResponseError(f"Invalid tag path syntax: {tag}")
 
         if part.endswith(".") or ".." in part:
-            raise ValueError(f"Invalid period placement in tag: {tag}")
+            raise StructuralResponseError(f"Invalid period placement in tag: {tag}")
 
 
 def validate_category_tag(category: str, tag: str) -> None:
     if category == "where" and tag.startswith(
             ("tool/", "object/", "animal/", "role/", "person/", "vehicle/")
     ):
-        raise ValueError(f"Invalid where tag: {tag}")
+        raise StructuralResponseError(f"Invalid where tag: {tag}")
 
     if category == "who" and tag.startswith(
             (
@@ -191,7 +192,7 @@ def validate_category_tag(category: str, tag: str) -> None:
                     "vehicle/", "food/"
             )
     ):
-        raise ValueError(f"Invalid who tag: {tag}")
+        raise StructuralResponseError(f"Invalid who tag: {tag}")
 
 
 
@@ -290,12 +291,12 @@ def validate_concept_response_generator(source_text: str, history_context: str, 
                     log_fn(f"  {prefix}[SOFT DISCARD] Discarded invalid concept: {evidence!r}")
                     continue
                 else:
-                    raise ValueError(
+                    raise StructuralResponseError(
                         f"Concept evidence is not in source: {evidence!r}"
                     )
 
         if malformed_concepts and not soft:
-            raise ValueError(
+            raise StructuralResponseError(
                 f"{malformed_concepts} concept(s) have empty or invalid fields"
             )
 
@@ -304,15 +305,12 @@ def validate_concept_response_generator(source_text: str, history_context: str, 
             if original_count > 0 and len(valid_concepts) == 0:
                 # If any failed due to malformation or unsupported/hallucination content
                 if malformed_concepts > 0 or unsupported_concepts > 0:
-                    print("VALIDATOR ERROR CHECK:")
-                    for c in concepts:
-                        ev = coerce_text_field(c.get("evidence"))
-                        print("  evidence:", repr(ev))
-                        print("  source_text:", repr(source_text))
-                        print("  history_context:", repr(history_context))
-                        print("  check_evidence_in_source(evidence, source):", check_evidence_in_source(ev, source_text))
-                        print("  check_evidence_in_source(evidence, history):", check_evidence_in_source(ev, history_context))
-                    raise ValueError(
+                    log_fn(
+                        f"  {prefix}[VALIDATION FAILED] All "
+                        f"{original_count} generated concepts were malformed "
+                        "or unsupported."
+                    )
+                    raise StructuralResponseError(
                         "All generated concepts failed validation (malformed or unsupported concepts)"
                     )
 
@@ -359,18 +357,20 @@ def validate_mapping_response_generator(candidates: list):
 
         for mapping in mappings:
             if not isinstance(mapping, dict):
-                raise ValueError("Mapping entry must be a dictionary")
+                raise StructuralResponseError("Mapping entry must be a dictionary")
 
             c_id = str(mapping.get("candidate_id", "")).strip()
             category = mapping.get("category")
             tag = mapping.get("tag")
 
             if c_id not in expected_ids:
-                raise ValueError(f"Unknown candidate ID: {c_id!r}")
+                raise StructuralResponseError(f"Unknown candidate ID: {c_id!r}")
             if c_id in seen_candidate_ids:
-                raise ValueError(f"Duplicate candidate ID: {c_id!r}")
+                raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
             if category not in ALLOWED_CATEGORIES:
-                raise ValueError(f"Invalid mapping category: {category!r}")
+                raise StructuralResponseError(
+                    f"Invalid mapping category: {category!r}"
+                )
             validate_tag_path(tag)
             validate_category_tag(category, tag)
 
@@ -378,7 +378,7 @@ def validate_mapping_response_generator(candidates: list):
 
         # Require exact coverage (all candidates mapped exactly once)
         if seen_candidate_ids != expected_ids or len(mappings) != len(expected_ids):
-            raise ValueError(
+            raise StructuralResponseError(
                 "Mapping response does not cover all candidates exactly once"
             )
 
@@ -403,36 +403,42 @@ def validate_pruning_response_generator(proposed_mappings: list):
         normalize_pruned_response_dict(data)
 
         categories = ("who", "what", "when", "where", "why", "extra")
-        proposed_count = 0
+        proposed_count = len(proposed_mappings)
+        seen: set[tuple[str, str]] = set()
 
         for category in categories:
             val = data[category]
 
-            proposed_count += len(val)
-
-            # Transliterate tags in-place
+            # Validate, canonically normalize, and deduplicate final tags.
             cleaned_list = []
             for tag in val:
                 if isinstance(tag, str):
                     tag = transliterate_tag(tag)
-                cleaned_list.append(tag)
-            data[category] = cleaned_list
-
-            for tag in data[category]:
                 validate_tag_path(tag)
                 validate_category_tag(category, tag)
+                tag = normalize_tag(tag)
+                identity = (category, tag)
+                if identity not in seen:
+                    seen.add(identity)
+                    cleaned_list.append(tag)
+            data[category] = cleaned_list
 
-        retained = sum(len(data.get(category, [])) for category in categories)
+        retained = len(seen)
 
         if proposed_mappings and len(proposed_mappings) > 0 and retained == 0:
-            raise ValueError(
+            raise StructuralResponseError(
                 "Pruning removed every proposed memory concept"
+            )
+        if retained > proposed_count:
+            raise StructuralResponseError(
+                "Pruning produced more final tags than proposed mappings."
             )
 
         data["_metrics"] = {
             "proposed": proposed_count,
             "retained": retained,
-            "discarded": 0
+            # Removed mappings and duplicate/canonical merges are both counted.
+            "discarded": proposed_count - retained,
         }
 
     return validator

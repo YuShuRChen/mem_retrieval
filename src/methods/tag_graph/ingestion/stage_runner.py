@@ -86,9 +86,14 @@ class IngestionStageRunner:
             max_tokens: int = 4096,
             use_cache: bool = True,
             context_log: str = "",
+            soft_final_validation: bool = False,
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
+        from src.llm.errors import (
+            LLMAuthenticationError,
+            LLMResponseParseError,
+        )
 
         prefix = f"[{context_log}] " if context_log else ""
         cache_path = _safe_call_cache(self.cache.path_for, prompt, stage=stage)
@@ -100,32 +105,29 @@ class IngestionStageRunner:
                 try:
                     parsed = extract_json_with_key(cached_resp.text, expected_keys)
                     if validator:
-                        validator(parsed, soft=True)
+                        validator(parsed, soft=soft_final_validation)
                     cleaned_text = json.dumps(parsed, ensure_ascii=False)
                     if cleaned_text != cached_resp.text:
                         _safe_call_cache(self.cache.update_text, prompt, cleaned_text, stage=stage)
-                    self.structural_failure_tracker.reset(stage)
                     return StageRunResult(text=cleaned_text, parsed=parsed, cached=True)
-                except Exception:
+                except (
+                    StructuralResponseError,
+                    LLMResponseParseError,
+                    json.JSONDecodeError,
+                ):
                     _safe_call_cache(self.cache.delete, prompt, stage=stage)
 
         temp = initial_temperature
         gen_max_tokens = max_tokens
         validation_failures = 0
         max_validation_retries = self.validation_attempts
-        network_failures = 0
-
         # 2. Live Generation Flow
         while True:
-            if self.structural_failure_tracker.is_fatal:
-                from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
-                raise FatalRunError("Fatal run event is set. Aborting LLM request.")
+            self.structural_failure_tracker.raise_if_fatal()
 
-            last_response_text = None
+            from src.llm.retry import generate_with_provider_retry
+
             try:
-                from src.llm.retry import generate_with_provider_retry
-                from src.llm.errors import LLMAuthenticationError, LLMResponseParseError
-
                 response = generate_with_provider_retry(
                     self.llm,
                     prompt,
@@ -137,14 +139,44 @@ class IngestionStageRunner:
                         f"  {prefix}[LLM ATTEMPT FAILED] Attempt {attempt}/{max_attempts} failed: {exc}"
                     )
                 )
-                last_response_text = response.text
+                self.structural_failure_tracker.raise_if_fatal()
+            except Exception as error:
+                err_str = f"{error} {type(error).__name__}".lower()
+                if (
+                    isinstance(error, LLMAuthenticationError)
+                    or "unauthorized" in err_str
+                    or "401" in err_str
+                    or "unauthenticated" in err_str
+                ):
+                    self.log_fn(
+                        f"  {prefix}[CRITICAL AUTH/QUOTA ERROR] "
+                        f"{error}. Aborting run."
+                    )
+                    from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
+                    fatal_error = FatalRunError(
+                        f"Authentication or quota failure: {error}"
+                    )
+                    self.structural_failure_tracker.set_fatal(fatal_error)
+                    raise fatal_error from error
+                raise
+
+            try:
                 parsed = extract_json_with_key(response.text, expected_keys)
 
-                is_final_validation = (validation_failures >= max_validation_retries - 1)
+                is_final_validation = (
+                    validation_failures >= max_validation_retries - 1
+                )
                 if validator:
-                    validator(parsed, soft=is_final_validation)
+                    validator(
+                        parsed,
+                        soft=(
+                            soft_final_validation
+                            and is_final_validation
+                        ),
+                    )
 
                 cleaned_text = json.dumps(parsed, ensure_ascii=False)
+                self.structural_failure_tracker.raise_if_fatal()
                 if use_cache:
                     _safe_call_cache(
                         self.cache.put,
@@ -155,65 +187,62 @@ class IngestionStageRunner:
                         completion_tokens=response.completion_tokens,
                         stage=stage
                     )
-                self.structural_failure_tracker.reset(stage)
                 return StageRunResult(text=cleaned_text, parsed=parsed, cached=False)
-            except Exception as e:
-                err_str = f"{e} {type(e).__name__}".lower()
+            except (
+                StructuralResponseError,
+                LLMResponseParseError,
+                json.JSONDecodeError,
+            ) as error:
+                try:
+                    failed_path = self.artifact_writer.save_failed_response(
+                        cache_path=cache_path,
+                        attempt=validation_failures + 1,
+                        text=response.text,
+                    )
+                    self.log_fn(
+                        f"  {prefix}[SAVED RAW FAILED RESPONSE] "
+                        f"-> {failed_path.name}"
+                    )
+                except Exception as write_err:
+                    self.log_fn(
+                        f"  {prefix}[WARNING] Failed to write raw failure "
+                        f"response: {write_err}"
+                    )
 
-                # Save raw failed response if available
-                if last_response_text is not None:
-                    try:
-                        failed_path = self.artifact_writer.save_failed_response(
-                            cache_path=cache_path,
-                            attempt=validation_failures + 1,
-                            text=last_response_text
-                        )
-                        self.log_fn(f"  {prefix}[SAVED RAW FAILED RESPONSE] -> {failed_path.name}")
-                    except Exception as write_err:
-                        self.log_fn(f"  {prefix}[WARNING] Failed to write raw failure response: {write_err}")
-
-                is_local_validation = isinstance(
-                    e,
-                    (
-                        StructuralResponseError,
-                        json.JSONDecodeError,
-                        ValueError,
-                        TypeError,
-                        LLMResponseParseError,
-                    ),
+                validation_failures += 1
+                self.log_fn(
+                    f"  {prefix}[STRUCTURAL ATTEMPT FAILED] Attempt "
+                    f"{validation_failures}/{max_validation_retries} failed: "
+                    f"{error}"
                 )
+                if validation_failures >= max_validation_retries:
+                    structural_error = (
+                        error
+                        if isinstance(error, StructuralResponseError)
+                        else StructuralResponseError(
+                            f"{stage} response failed structural validation: "
+                            f"{error}"
+                        )
+                    )
+                    self.structural_failure_tracker.record_structural_failure(
+                        stage
+                    )
+                    if structural_error is error:
+                        raise
+                    raise structural_error from error
 
-                if not is_local_validation:
-                    if isinstance(e,
-                                  LLMAuthenticationError) or "unauthorized" in err_str or "401" in err_str or "unauthenticated" in err_str:
-                        self.structural_failure_tracker.fatal_event.set()
-                        self.log_fn(f"  {prefix}[CRITICAL AUTH/QUOTA ERROR] {e}. Aborting run.")
-                        from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
-                        raise FatalRunError(f"Authentication or quota failure: {e}") from e
-                    raise e
-
-                is_structural_err = isinstance(e, StructuralResponseError)
-
-                if is_structural_err:
-                    validation_failures += 1
-                    self.log_fn(
-                        f"  {prefix}[STRUCTURAL ATTEMPT FAILED] Attempt {validation_failures}/{max_validation_retries} failed: {e}")
-                    if validation_failures >= max_validation_retries:
-                        self.structural_failure_tracker.record_structural_failure(stage)
-                        raise e
-                    temp = min(1.0, initial_temperature + 0.3 * validation_failures)
+                temp = min(
+                    1.0,
+                    initial_temperature + 0.3 * validation_failures,
+                )
+                if isinstance(error, StructuralResponseError):
                     gen_max_tokens = min(gen_max_tokens * 2, 16384)
-                elif isinstance(e, (ValueError, TypeError, json.JSONDecodeError, LLMResponseParseError)):
-                    validation_failures += 1
-                    self.log_fn(
-                        f"  {prefix}[VALIDATION ATTEMPT FAILED] Attempt {validation_failures}/{max_validation_retries} failed: {e}")
-                    if validation_failures >= max_validation_retries:
-                        raise e
-                    # Dynamically increase temperature to encourage valid formatting
-                    temp = min(1.0, initial_temperature + 0.3 * validation_failures)
-                    if max_tokens >= 8192:
-                        gen_max_tokens = min(gen_max_tokens * 2, 32768)
+                elif max_tokens >= 8192:
+                    gen_max_tokens = min(gen_max_tokens * 2, 32768)
 
                 import random
-                wait_time = min(60, 2 ** (network_failures + validation_failures)) + random.uniform(0, 10)
+                wait_time = min(
+                    60,
+                    2 ** validation_failures,
+                ) + random.uniform(0, 10)
                 self.sleep_fn(wait_time)

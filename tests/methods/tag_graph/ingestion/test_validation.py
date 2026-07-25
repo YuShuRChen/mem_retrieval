@@ -18,6 +18,50 @@ from src.methods.tag_graph.ingestion.validation import (
 from src.llm.errors import LLMResponseParseError
 
 class TestValidation(unittest.TestCase):
+    def test_pruning_rejects_expansion(self):
+        proposed = [
+            {"candidate_id": "c1", "category": "what", "tag": "food/tea"},
+        ]
+        validator = validate_pruning_response_generator(proposed)
+        response = {
+            "what": ["food/tea", "food/coffee"],
+        }
+
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            "more final tags",
+        ):
+            validator(response)
+
+    def test_pruning_metrics_compare_inputs_to_unique_outputs(self):
+        proposed = [
+            {
+                "candidate_id": f"c{index}",
+                "category": "what",
+                "tag": f"topic/input-{index}",
+            }
+            for index in range(10)
+        ]
+        response = {
+            "what": [
+                "topic/one",
+                "topic/two",
+                "topic/three",
+                "topic/four",
+                "topic/five",
+                "topic/six",
+                "topic/six",
+            ]
+        }
+
+        validate_pruning_response_generator(proposed)(response)
+
+        self.assertEqual(
+            response["_metrics"],
+            {"proposed": 10, "retained": 6, "discarded": 4},
+        )
+        self.assertEqual(len(response["what"]), 6)
+
     def test_evidence_matching(self):
         source = "This is a simple sentence. The concatenate mat. We also saw the elephant."
         
@@ -303,7 +347,9 @@ class TestValidation(unittest.TestCase):
 
     def test_pass4_pruning_validation(self):
         proposed = [
-            {"candidate_id": "c1", "category": "what", "tag": "food/tea"}
+            {"candidate_id": "c1", "category": "what", "tag": "food/tea"},
+            {"candidate_id": "c2", "category": "extra", "tag": "activity/swimming"},
+            {"candidate_id": "c3", "category": "extra", "tag": "person/bob"},
         ]
         validator = validate_pruning_response_generator(proposed)
         

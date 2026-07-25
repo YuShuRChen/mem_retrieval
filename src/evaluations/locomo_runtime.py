@@ -2,6 +2,7 @@ import json
 import sys
 import time
 import threading
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -26,6 +27,7 @@ from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
 from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
+    is_fatal_ingestion_exception,
 )
 from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
@@ -185,18 +187,11 @@ def make_locomo_store_factory() -> Callable[[Path], FileTagGraphStore]:
 
 
 def get_locomo_four_pass_hashes() -> dict:
-    """Compute prompt hashes for manifest validation."""
-    import hashlib
-    from src.methods.tag_graph.prompts import (
-        USER_CONCEPT_PROMPT,
-        CONCEPT_MAPPING_PROMPT,
-        PRUNING_PROMPT,
-    )
-    return {
-        "user": hashlib.sha256(USER_CONCEPT_PROMPT.encode("utf-8")).hexdigest()[:16],
-        "mapping": hashlib.sha256(CONCEPT_MAPPING_PROMPT.encode("utf-8")).hexdigest()[:16],
-        "pruning": hashlib.sha256(PRUNING_PROMPT.encode("utf-8")).hexdigest()[:16],
-    }
+    """Compatibility name for the shared four-pass prompt fingerprint."""
+
+    from src.evaluations.ingestion.manifest import extraction_prompt_hashes
+
+    return extraction_prompt_hashes()
 
 
 def validate_and_write_locomo_manifest(
@@ -394,6 +389,7 @@ def run_locomo_ingestion(
                         candidate_free_tag="system/no_memory_worthy_content"
                     ),
                     progress_reporter=progress_reporter,
+                    cancel_event=structural_failure_tracker.fatal_event,
                     log_fn=log_fn
                 )
 
@@ -480,9 +476,12 @@ def run_locomo_ingestion(
         with dashboard_lock:
             total_failed += 1
         if concurrent:
-            print(
-                f"\n[FATAL RUN ERROR] Worker failed case {case.case_id}: {error}"
+            label = (
+                "FATAL RUN ERROR"
+                if is_fatal_ingestion_exception(error)
+                else "CASE FAILED"
             )
+            print(f"\n[{label}] Worker failed case {case.case_id}: {error}")
         else:
             import traceback
 
@@ -498,8 +497,19 @@ def run_locomo_ingestion(
         on_concurrent_start=draw_dashboard,
         on_case_success=on_case_success,
         on_case_failure=on_case_failure,
+        fail_fast=False,
+        is_fatal_exception=is_fatal_ingestion_exception,
+        cancel_event=structural_failure_tracker.fatal_event,
+        cancellation_state=structural_failure_tracker,
         sequential_failure_message=(
             "Ingestion aborted due to case failure: {error}"
         ),
     )
-    return outcome.summary
+    final_metrics = {
+        **outcome.summary.metrics,
+        "structural_failures_total": structural_failure_tracker.total_failures,
+        "structural_failures_by_stage": (
+            structural_failure_tracker.failures_by_stage
+        ),
+    }
+    return replace(outcome.summary, metrics=final_metrics)

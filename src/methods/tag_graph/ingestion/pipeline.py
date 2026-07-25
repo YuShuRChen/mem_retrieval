@@ -6,6 +6,7 @@ from src.methods.tag_graph.ingestion.concepts import extract_user_concepts, extr
 from src.methods.tag_graph.ingestion.mapping import map_concepts, enrich_mappings
 from src.methods.tag_graph.ingestion.pruning import prune_mappings
 from src.methods.tag_graph.ingestion.validation import validate_extraction
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
 
 class FourPassIngestionPipeline:
@@ -123,7 +124,13 @@ class FourPassIngestionPipeline:
 
         has_any_tag = any(flat_tags.get(cat) for cat in ("who", "what", "when", "where", "why", "extra"))
         if not has_any_tag:
-            raise ValueError(f"Validated candidates ({len(candidates)}) produced no final tags")
+            error = StructuralResponseError(
+                f"Validated candidates ({len(candidates)}) produced no final tags"
+            )
+            self.runner.structural_failure_tracker.record_structural_failure(
+                "pruning"
+            )
+            raise error
 
         metrics = {
             "mapping": map_res.metrics,

@@ -24,6 +24,7 @@ class CaseRunSummary:
     skipped_interactions: int
     processed_interactions: int
     metrics: Mapping[str, Any] = field(default_factory=dict)
+    failed_case_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

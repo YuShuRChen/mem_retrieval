@@ -74,7 +74,8 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
         initial_temperature=0.0,
         max_tokens=4096,
         use_cache=True,
-        context_log=context_log
+        context_log=context_log,
+        soft_final_validation=True,
     )
 
     data = extract_json_with_key(result.text, "concepts")
@@ -100,7 +101,8 @@ def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, 
         initial_temperature=0.0,
         max_tokens=4096,
         use_cache=True,
-        context_log=context_log
+        context_log=context_log,
+        soft_final_validation=True,
     )
 
     data = extract_json_with_key(result.text, "concepts")

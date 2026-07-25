@@ -1,5 +1,6 @@
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence, List
 
@@ -255,18 +256,11 @@ def validate_and_write_manifest(
 
 
 def get_four_pass_hashes() -> dict:
-    """Compute prompt hashes for manifest validation."""
-    import hashlib
-    from src.methods.tag_graph.prompts import (
-        USER_CONCEPT_PROMPT,
-        CONCEPT_MAPPING_PROMPT,
-        PRUNING_PROMPT,
-    )
-    return {
-        "user": hashlib.sha256(USER_CONCEPT_PROMPT.encode("utf-8")).hexdigest()[:16],
-        "mapping": hashlib.sha256(CONCEPT_MAPPING_PROMPT.encode("utf-8")).hexdigest()[:16],
-        "pruning": hashlib.sha256(PRUNING_PROMPT.encode("utf-8")).hexdigest()[:16],
-    }
+    """Compatibility name for the shared four-pass prompt fingerprint."""
+
+    from src.evaluations.ingestion.manifest import extraction_prompt_hashes
+
+    return extraction_prompt_hashes()
 
 
 import threading
@@ -275,6 +269,7 @@ from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
 from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
+    is_fatal_ingestion_exception,
 )
 
 dashboard_lock = threading.RLock()
@@ -384,6 +379,7 @@ def run_atant_four_pass_ingestion(
                         resume=True,
                         candidate_free_tag="system/no_memory_worthy_content"
                     ),
+                    cancel_event=structural_failure_tracker.fatal_event,
                     progress_reporter=progress_reporter,
                     log_fn=log_fn
                 )
@@ -457,9 +453,12 @@ def run_atant_four_pass_ingestion(
         with dashboard_lock:
             total_failed += 1
         if concurrent:
-            print(
-                f"\n[FATAL RUN ERROR] Worker failed case {case.case_id}: {error}"
+            label = (
+                "FATAL RUN ERROR"
+                if is_fatal_ingestion_exception(error)
+                else "CASE FAILED"
             )
+            print(f"\n[{label}] Worker failed case {case.case_id}: {error}")
         else:
             import traceback
 
@@ -475,6 +474,17 @@ def run_atant_four_pass_ingestion(
         on_concurrent_start=draw_dashboard,
         on_case_success=on_case_success,
         on_case_failure=on_case_failure,
+        fail_fast=False,
+        is_fatal_exception=is_fatal_ingestion_exception,
+        cancel_event=structural_failure_tracker.fatal_event,
+        cancellation_state=structural_failure_tracker,
         sequential_failure_message="Ingestion aborted: {error}",
     )
-    return outcome.summary
+    final_metrics = {
+        **outcome.summary.metrics,
+        "structural_failures_total": structural_failure_tracker.total_failures,
+        "structural_failures_by_stage": (
+            structural_failure_tracker.failures_by_stage
+        ),
+    }
+    return replace(outcome.summary, metrics=final_metrics)

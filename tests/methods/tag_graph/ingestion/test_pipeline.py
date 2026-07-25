@@ -129,5 +129,5 @@ class TestArchitectureAndCompatibility(unittest.TestCase):
         self.assertEqual(tracker.count("concepts"), 1)
 
         tracker.reset("concepts")
-        self.assertEqual(tracker.count("concepts"), 0)
-
+        self.assertEqual(tracker.count("concepts"), 1)
+        self.assertEqual(tracker.total_failures, 1)

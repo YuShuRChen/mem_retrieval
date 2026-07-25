@@ -100,6 +100,30 @@ client construction live in `src/llm/factory.py`.
 The raw result files currently remain tracked as research evidence. New
 generated results must never be written beneath `src/`.
 
+## Ingestion retries and failures
+
+Ingestion has three distinct recovery layers:
+
+1. LLM request retries handle transient provider and connection failures.
+2. Stage validation retries request a new response when one extraction pass
+   returns malformed or structurally invalid output.
+3. The run-scoped structural threshold tolerates a bounded number of cases
+   whose stage validation attempts are exhausted.
+
+Concept extraction may use its explicit soft-final policy. Mapping (Pass 3)
+and pruning/canonicalization (Pass 4) are strict on every attempt: mapping must
+cover every candidate exactly once, and pruning must return at least one valid
+tag without expanding the proposed mappings.
+
+An ordinary exhausted case is recorded in `failed_case_ids` and other selected
+cases continue. Reaching the structural threshold or encountering an
+authentication, quota, permission, or provider-configuration failure aborts
+the run by raising a fatal exception; fatal runs do not return a
+`CaseRunSummary`. Completed nonfatal runs include
+`structural_failures_total` and
+`structural_failures_by_stage`; detailed responses and tracebacks remain in
+case logs and failed-response artifacts.
+
 ## Utilities
 
 Raw-session Markdown export is a repository tool rather than evaluation

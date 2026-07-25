@@ -21,13 +21,26 @@ class TestCircuitBreaker(unittest.TestCase):
         self.assertEqual(tracker.count("mappings"), 0)
         self.assertEqual(tracker.count("pruning"), 0)
 
-    def test_reset(self):
+    def test_success_reset_does_not_erase_run_failures(self):
         tracker = StructuralFailureTracker(failure_limit=5)
         tracker.record_structural_failure("concepts")
         tracker.record_structural_failure("concepts")
         self.assertEqual(tracker.count("concepts"), 2)
         tracker.reset("concepts")
-        self.assertEqual(tracker.count("concepts"), 0)
+        self.assertEqual(tracker.count("concepts"), 2)
+        self.assertEqual(tracker.total_failures, 2)
+
+    def test_failures_accumulate_across_stages(self):
+        tracker = StructuralFailureTracker(failure_limit=5)
+        tracker.record_structural_failure("concepts")
+        tracker.record_structural_failure("mappings")
+        tracker.record_structural_failure("pruning")
+
+        self.assertEqual(tracker.total_failures, 3)
+        self.assertEqual(
+            tracker.failures_by_stage,
+            {"concepts": 1, "mappings": 1, "pruning": 1},
+        )
 
     def test_threshold_behavior(self):
         tracker = StructuralFailureTracker(failure_limit=3)

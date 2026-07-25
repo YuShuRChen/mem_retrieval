@@ -1,6 +1,7 @@
 import unittest
 import tempfile
 import shutil
+import threading
 from pathlib import Path
 from datetime import date, datetime
 from typing import Mapping, Any
@@ -111,6 +112,47 @@ class RecordingReporter:
         
     def case_completed(self, result):
         self.events.append(("case_completed", result.case_id))
+
+
+def test_cancellation_after_pipeline_prevents_note_write(tmp_path):
+    cancel_event = threading.Event()
+    pipeline = FakePipeline()
+    original_process_turn = pipeline.process_turn
+
+    def process_turn_then_cancel(**kwargs):
+        result = original_process_turn(**kwargs)
+        cancel_event.set()
+        return result
+
+    pipeline.process_turn = process_turn_then_cancel
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **_kwargs: pipeline,
+        store_factory=lambda _case_dir: store,
+        cancel_event=cancel_event,
+    )
+    interaction = BenchmarkInteraction(
+        interaction_id="turn-001",
+        source_id="session-a",
+        user_text="User utterance",
+        assistant_text="Assistant response",
+        occurred_at=datetime(2026, 7, 21, 10, 0),
+        note_date=date(2026, 7, 21),
+    )
+    case = BenchmarkCase(
+        benchmark="locomo",
+        case_id="c1",
+        display_name="C1",
+        interactions=(interaction,),
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="cancellation was requested",
+    ):
+        runner.ingest_case(case, output_dir=tmp_path)
+
+    assert store.remember_calls == []
 
 
 class TestIngestionRunner(unittest.TestCase):
@@ -631,4 +673,3 @@ def test_invalid_case_identity(tmp_path: Path):
     case_no_id = BenchmarkCase(benchmark="bm", case_id="", display_name="c1")
     with pytest.raises(ValueError, match="case.case_id must not be empty"):
         runner.ingest_case(case_no_id, output_dir=tmp_path)
-

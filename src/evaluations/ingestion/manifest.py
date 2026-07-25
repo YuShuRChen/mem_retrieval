@@ -1,7 +1,25 @@
 import json
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Optional, Any
+
+
+def _prompt_hash(prompt: str) -> str:
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
+
+
+def extraction_prompt_hashes() -> dict[str, str]:
+    """Return fingerprints for every prompt in the four-pass pipeline."""
+
+    from src.methods.tag_graph.ingestion import prompts
+
+    return {
+        "user": _prompt_hash(prompts.USER_CONCEPT_PROMPT),
+        "assistant": _prompt_hash(prompts.ASSISTANT_CONCEPT_PROMPT),
+        "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
+        "pruning": _prompt_hash(prompts.PRUNING_PROMPT),
+    }
 
 
 @dataclass(frozen=True)

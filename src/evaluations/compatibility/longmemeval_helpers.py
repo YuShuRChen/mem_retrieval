@@ -56,6 +56,9 @@ class IngestionTrackerDict(MutableMapping):
         stage = self._resolve(key)
         with self._tracker._lock:
             self._tracker._counts[stage] = value
+            self._tracker._total_failures = sum(
+                self._tracker._counts.values()
+            )
 
     def __delitem__(self, key: str) -> None:
         raise NotImplementedError("Cannot delete keys from IngestionTrackerDict")
@@ -90,11 +93,6 @@ consecutive_structural_failures = IngestionTrackerDict(structural_failure_tracke
 def increment_consecutive_structural_failures(expected_key: str) -> None:
     stage = resolve_ingestion_stage(expected_key)
     structural_failure_tracker.record_structural_failure(stage)
-
-
-def reset_consecutive_structural_failures(expected_key: str) -> None:
-    stage = resolve_ingestion_stage(expected_key)
-    structural_failure_tracker.reset(stage)
 
 
 def get_cache_path(prompt: str, cache_dir: Path) -> Path:
@@ -299,4 +297,3 @@ def prune_and_canonicalize_tags(
     )
 
     return res.tags, res.cached
-
