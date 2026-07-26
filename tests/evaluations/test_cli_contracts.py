@@ -101,6 +101,28 @@ def test_ingestion_options_one_worker_per_key():
     assert options.total_workers == 3
 
 
+def test_ingestion_options_retry_failed_cases_default():
+    options = make_ingestion_options()
+
+    assert options.retry_failed_cases_until_complete is False
+
+
+def test_ingestion_options_retry_failed_cases_enabled():
+    options = make_ingestion_options(
+        retry_failed_cases_until_complete=True,
+    )
+
+    assert options.retry_failed_cases_until_complete is True
+
+
+@pytest.mark.parametrize("value", [1, 0, None, "true"])
+def test_ingestion_options_rejects_non_boolean_retry_mode(value):
+    with pytest.raises(TypeError, match="must be a boolean"):
+        make_ingestion_options(
+            retry_failed_cases_until_complete=value,
+        )
+
+
 def test_ingestion_options_normalize_programmatic_key_whitespace():
     options = make_ingestion_options(api_keys=(" KEY_A ", "KEY_B"))
 

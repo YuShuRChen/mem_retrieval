@@ -94,6 +94,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
             "api_keys": ("secret", "second-secret"),
             "url": "http://localhost:8000",
             "no_json_mode": False,
+            "retry_failed_cases_until_complete": True,
         },
     )
 
@@ -123,6 +124,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         provider_attempts=4,
         validation_attempts=5,
         case_attempts=6,
+        retry_failed_cases_until_complete=True,
     )
 
 
@@ -502,6 +504,7 @@ def test_atant_four_pass_dispatch(monkeypatch):
         provider_attempts=3,
         validation_attempts=3,
         case_attempts=3,
+        retry_failed_cases_until_complete=False,
     )
 
 
@@ -557,6 +560,7 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         provider_attempts=3,
         validation_attempts=3,
         case_attempts=3,
+        retry_failed_cases_until_complete=False,
     )
 
 

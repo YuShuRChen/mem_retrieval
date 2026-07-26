@@ -25,11 +25,19 @@ def resolve_ingestion_stage(expected_key) -> str:
 class StructuralFailureTracker:
     STAGES = ("concepts", "mappings", "pruning")
 
-    def __init__(self, failure_limit: int = 8):
+    def __init__(
+        self,
+        failure_limit: int = 8,
+        *,
+        abort_on_threshold: bool = True,
+    ):
         if failure_limit <= 0:
             raise ValueError("failure_limit must be positive")
+        if not isinstance(abort_on_threshold, bool):
+            raise TypeError("abort_on_threshold must be a boolean")
 
         self.failure_limit = failure_limit
+        self.abort_on_threshold = abort_on_threshold
         self._counts = {
             stage: 0
             for stage in self.STAGES
@@ -113,7 +121,10 @@ class StructuralFailureTracker:
                 self._counts[stage] += 1
                 self._total_failures += 1
                 current = self._total_failures
-                if current >= self.failure_limit:
+                if (
+                    self.abort_on_threshold
+                    and current >= self.failure_limit
+                ):
                     self._first_fatal_failure = (stage, current)
                     error = FatalRunError(
                         "FATAL: Run structural failure threshold reached: "

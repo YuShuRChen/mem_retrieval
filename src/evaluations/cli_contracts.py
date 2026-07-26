@@ -61,10 +61,15 @@ class IngestionOptions:
     rendering_mode: Optional[str] = None
     api_keys: tuple[str, ...] = field(default=(), repr=False)
     workers: int = 1
+    retry_failed_cases_until_complete: bool = False
 
     def __post_init__(self) -> None:
         if self.workers < 1:
             raise ValueError("workers must be at least 1.")
+        if not isinstance(self.retry_failed_cases_until_complete, bool):
+            raise TypeError(
+                "retry_failed_cases_until_complete must be a boolean."
+            )
         if isinstance(self.api_keys, str):
             raise TypeError(
                 "api_keys must be a sequence of complete key strings."

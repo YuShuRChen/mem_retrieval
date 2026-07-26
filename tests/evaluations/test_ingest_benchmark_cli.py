@@ -161,6 +161,30 @@ def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--workers is interpreted as workers per API key" in help_text
     assert "Number of concurrent workers per authentication slot" in help_text
+    assert "--retry-failed-cases-until-complete" in help_text
+
+
+def test_retry_failed_cases_until_complete_defaults_false():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+    ])
+
+    assert parsed.retry_failed_cases_until_complete is False
+
+
+def test_retry_failed_cases_until_complete_flag():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+        "--retry-failed-cases-until-complete",
+    ])
+
+    assert parsed.retry_failed_cases_until_complete is True
 
 
 def test_ingest_cli_locomo_rejection(tmp_path):

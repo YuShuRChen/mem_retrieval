@@ -61,6 +61,14 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
     parser.add_argument("--provider-attempts", type=int, default=3, help="Max provider request retries")
     parser.add_argument("--validation-attempts", type=int, default=3, help="Max concept schema parsing retries")
     parser.add_argument("--case-attempts", type=int, default=3, help="Max whole-case retries")
+    parser.add_argument(
+        "--retry-failed-cases-until-complete",
+        action="store_true",
+        help=(
+            "Retry eligible failed cases in later rounds until they succeed. "
+            "This also prevents structural-failure counts from aborting the run."
+        ),
+    )
 
     parser.add_argument(
         "--api-key",
@@ -119,6 +127,8 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             unsupported.append("--validation-attempts")
         if options.case_attempts != 3:
             unsupported.append("--case-attempts")
+        if options.retry_failed_cases_until_complete:
+            unsupported.append("--retry-failed-cases-until-complete")
         if options.explicit_api_key_count > 1:
             unsupported.append("multiple --api-key values")
 
@@ -151,6 +161,9 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             **runtime_options,
             "api_keys": options.api_keys,
             "rendering_mode": rendering_mode,
+            "retry_failed_cases_until_complete": (
+                options.retry_failed_cases_until_complete
+            ),
         }
     )
 
@@ -219,6 +232,9 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         case_attempts=args.case_attempts,
         rendering_mode=args.rendering_mode,
         api_keys=api_keys,
+        retry_failed_cases_until_complete=(
+            args.retry_failed_cases_until_complete
+        ),
     )
 
     runtime_options = {

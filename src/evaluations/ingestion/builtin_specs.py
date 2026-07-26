@@ -30,6 +30,10 @@ def _run_longmemeval(context: IngestionRuntimeContext):
         provider_attempts=context.provider_attempts,
         validation_attempts=context.validation_attempts,
         case_attempts=context.case_attempts,
+        retry_failed_cases_until_complete=context.runtime_options.get(
+            "retry_failed_cases_until_complete",
+            False,
+        ),
     )
 
 
@@ -45,6 +49,10 @@ def _run_atant_four_pass(context: IngestionRuntimeContext):
         provider_attempts=context.provider_attempts,
         validation_attempts=context.validation_attempts,
         case_attempts=context.case_attempts,
+        retry_failed_cases_until_complete=context.runtime_options.get(
+            "retry_failed_cases_until_complete",
+            False,
+        ),
     )
 
 
@@ -78,6 +86,10 @@ def _run_locomo(context: IngestionRuntimeContext):
         provider_attempts=context.provider_attempts,
         validation_attempts=context.validation_attempts,
         case_attempts=context.case_attempts,
+        retry_failed_cases_until_complete=context.runtime_options.get(
+            "retry_failed_cases_until_complete",
+            False,
+        ),
     )
 
 

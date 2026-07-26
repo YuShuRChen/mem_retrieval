@@ -259,6 +259,7 @@ def run_longmemeval_ingestion(
     provider_attempts: int = 3,
     validation_attempts: int = 3,
     case_attempts: int = 3,
+    retry_failed_cases_until_complete: bool = False,
 ) -> CaseRunSummary:
     """Orchestrates sequential or concurrent LongMemEval cases ingestion."""
     global total_cases_count, worker_statuses, total_completed, total_failed, first_draw, dashboard_enabled, GLOBAL_METRICS
@@ -270,7 +271,10 @@ def run_longmemeval_ingestion(
     dashboard_enabled = workers > 1 and sys.stdout.isatty()
     GLOBAL_METRICS = {}
 
-    structural_failure_tracker = StructuralFailureTracker(failure_limit=8)
+    structural_failure_tracker = StructuralFailureTracker(
+        failure_limit=8,
+        abort_on_threshold=not retry_failed_cases_until_complete,
+    )
 
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
         resolved_worker_id = 0 if worker_id is None else worker_id

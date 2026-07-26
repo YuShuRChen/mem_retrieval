@@ -83,6 +83,74 @@ class TestCircuitBreaker(unittest.TestCase):
         with self.assertRaises(ValueError):
             StructuralFailureTracker(failure_limit=-1)
 
+    def test_threshold_abort_can_be_disabled(self):
+        tracker = StructuralFailureTracker(
+            failure_limit=3,
+            abort_on_threshold=False,
+        )
+
+        self.assertEqual(
+            tracker.record_structural_failure("concepts"),
+            1,
+        )
+        self.assertEqual(
+            tracker.record_structural_failure("mappings"),
+            2,
+        )
+        self.assertEqual(
+            tracker.record_structural_failure("pruning"),
+            3,
+        )
+        self.assertEqual(
+            tracker.record_structural_failure("concepts"),
+            4,
+        )
+
+        self.assertEqual(tracker.total_failures, 4)
+        self.assertEqual(
+            tracker.failures_by_stage,
+            {
+                "concepts": 2,
+                "mappings": 1,
+                "pruning": 1,
+            },
+        )
+        self.assertFalse(tracker.is_fatal)
+        self.assertFalse(tracker.fatal_event.is_set())
+        self.assertIsNone(tracker.first_fatal_failure)
+        self.assertIsNone(tracker.root_fatal_error)
+
+    def test_explicit_fatal_error_still_cancels_when_threshold_abort_disabled(
+        self,
+    ):
+        tracker = StructuralFailureTracker(
+            failure_limit=1,
+            abort_on_threshold=False,
+        )
+
+        tracker.record_structural_failure("concepts")
+        tracker.record_structural_failure("concepts")
+
+        root_error = FatalRunError("authentication failure")
+        stored_error = tracker.set_fatal(root_error)
+
+        self.assertIs(stored_error, root_error)
+        self.assertTrue(tracker.is_fatal)
+        self.assertTrue(tracker.fatal_event.is_set())
+        self.assertIs(tracker.root_fatal_error, root_error)
+
+    def test_invalid_abort_on_threshold(self):
+        with self.assertRaises(TypeError):
+            StructuralFailureTracker(
+                failure_limit=8,
+                abort_on_threshold=1,
+            )
+        with self.assertRaises(TypeError):
+            StructuralFailureTracker(
+                failure_limit=8,
+                abort_on_threshold=None,
+            )
+
     def test_stage_resolution(self):
         self.assertEqual(resolve_ingestion_stage("concepts"), "concepts")
         self.assertEqual(resolve_ingestion_stage("mappings"), "mappings")

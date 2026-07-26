@@ -116,6 +116,17 @@ def test_legacy_restrictions():
     with pytest.raises(ValueError, match="--case-attempts"):
         run_ingestion(make_legacy_opts(case_attempts=2), {})
 
+    with pytest.raises(
+        ValueError,
+        match="--retry-failed-cases-until-complete",
+    ):
+        run_ingestion(
+            make_legacy_opts(
+                retry_failed_cases_until_complete=True,
+            ),
+            {},
+        )
+
     with pytest.raises(ValueError, match="multiple --api-key values"):
         run_ingestion(
             make_legacy_opts(api_keys=("KEY_A", "KEY_B")),
@@ -173,4 +184,30 @@ def test_provider_and_rendering_options(monkeypatch):
         "no_json_mode": True,
         "api_keys": (),
         "rendering_mode": "speaker_caption",
+        "retry_failed_cases_until_complete": False,
     }
+
+
+def test_retry_failed_cases_option_is_forwarded(monkeypatch):
+    mock_ingest = MagicMock(return_value=MagicMock())
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.ingest_benchmark",
+        mock_ingest,
+    )
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.get_builtin_adapter",
+        lambda _name: MagicMock(),
+    )
+    options = make_ingestion_options(
+        retry_failed_cases_until_complete=True,
+    )
+
+    run_ingestion(options, {})
+
+    _, kwargs = mock_ingest.call_args
+    assert (
+        kwargs["runtime_options"][
+            "retry_failed_cases_until_complete"
+        ]
+        is True
+    )
