@@ -14,6 +14,7 @@ from src.evaluations.benchmarking.contracts import (
 )
 from src.evaluations.ingestion.errors import FatalIngestionRunError
 from src.evaluations.ingestion.errors import is_fatal_ingestion_exception
+from src.evaluations.ingestion.failure_policy import FailureDisposition
 from src.evaluations.ingestion.retry import (
     CaseRetryConfig,
     is_transient_exception,
@@ -351,10 +352,6 @@ def test_callbacks_receive_original_cases_across_rounds():
     assert failures == ["b"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Terminal failure classification will be implemented in Stage 4",
-)
 def test_terminal_case_failure_does_not_stop_other_cases():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
@@ -377,6 +374,91 @@ def test_terminal_case_failure_does_not_stop_other_cases():
     assert outcome.summary.succeeded_cases == 2
     assert outcome.summary.failed_cases == 1
     assert outcome.summary.failed_case_ids == ("invalid",)
+    assert len(outcome.case_failures) == 1
+    assert outcome.case_failures[0].case == "invalid"
+    assert isinstance(outcome.case_failures[0].error, ValueError)
+    assert attempts.count("invalid") == 1
+
+
+def test_terminal_only_failure_does_not_trigger_sleep():
+    _config, run_cases_until_complete = _runtime_api()
+    sleeps = []
+
+    def run_case(case, _index, _total, _worker_id):
+        if case == "invalid":
+            raise ValueError("invalid benchmark input")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["good", "invalid"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=sleeps.append,
+    )
+
+    assert sleeps == []
+    assert outcome.summary.succeeded_cases == 1
+    assert outcome.summary.failed_case_ids == ("invalid",)
+
+
+def test_deferred_and_terminal_failures_are_handled_separately():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = Counter()
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts[case] += 1
+        if case == "temporary" and attempts[case] == 1:
+            raise LLMTimeoutError("temporary")
+        if case == "invalid":
+            raise ValueError("invalid data")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["good", "temporary", "invalid"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+        ),
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts["good"] == 1
+    assert attempts["temporary"] == 2
+    assert attempts["invalid"] == 1
+    assert outcome.summary.succeeded_cases == 2
+    assert outcome.summary.failed_cases == 1
+    assert outcome.summary.failed_case_ids == ("invalid",)
+
+
+def test_custom_classifier_can_defer_otherwise_terminal_error():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise ValueError("retry for test")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+        classify_failure=lambda _error: (
+            FailureDisposition.DEFER_CASE
+        ),
+    )
+
+    assert attempts == 2
+    assert outcome.summary.succeeded_cases == 1
 
 
 @pytest.mark.parametrize("workers", [1, 2])

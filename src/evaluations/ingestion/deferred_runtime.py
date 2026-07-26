@@ -16,6 +16,10 @@ from src.evaluations.ingestion.concurrent_runtime import (
     FatalClassifier,
     run_cases_concurrently,
 )
+from src.evaluations.ingestion.failure_policy import (
+    FailureDisposition,
+    classify_case_failure,
+)
 
 
 CaseT = TypeVar("CaseT")
@@ -89,7 +93,10 @@ def run_cases_until_complete(
     retry_config: DeferredRetryConfig | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     log_fn: Callable[[str], None] = print,
-    should_defer_failure: Callable[[Exception], bool] | None = None,
+    classify_failure: Callable[
+        [Exception],
+        FailureDisposition,
+    ] = classify_case_failure,
     on_concurrent_start: Callable[[], None] | None = None,
     on_case_success: SuccessCallback[CaseT] | None = None,
     on_case_failure: FailureCallback[CaseT] | None = None,
@@ -105,9 +112,6 @@ def run_cases_until_complete(
     """Run failed cases in later rounds until none remain deferred."""
 
     retry_config = retry_config or DeferredRetryConfig()
-    if should_defer_failure is None:
-        should_defer_failure = lambda _error: True
-
     original_total = len(cases)
     pending = [
         _PendingCase(original_index=index, case=case)
@@ -192,16 +196,24 @@ def run_cases_until_complete(
         deferred: list[_PendingCase[CaseT]] = []
         for failure in round_outcome.case_failures:
             pending_case = failure.case
-            if should_defer_failure(failure.error):
+            disposition = classify_failure(failure.error)
+            if disposition is FailureDisposition.DEFER_CASE:
                 deferred.append(pending_case)
                 continue
-            terminal_failures.append(
-                CaseExecutionFailure(
-                    input_index=pending_case.original_index,
-                    case_id=failure.case_id,
-                    case=pending_case.case,
-                    error=failure.error,
-                )
+            normalized_failure = CaseExecutionFailure(
+                input_index=pending_case.original_index,
+                case_id=failure.case_id,
+                case=pending_case.case,
+                error=failure.error,
+            )
+            if disposition is FailureDisposition.TERMINAL_CASE:
+                terminal_failures.append(normalized_failure)
+                continue
+            if disposition is FailureDisposition.FATAL_RUN:
+                raise failure.error
+            raise AssertionError(
+                "Unsupported failure disposition: "
+                f"{disposition!r}"
             )
 
         if not deferred:
