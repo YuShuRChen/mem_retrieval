@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import threading
 import time
 from pathlib import Path
@@ -19,6 +20,11 @@ from src.llm.errors import LLMAuthenticationError
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 
 
+@dataclass(frozen=True)
+class _Case:
+    case_id: str
+
+
 def _result(case_id: str, *, processed: int = 1) -> IngestionCaseResult:
     return IngestionCaseResult(
         benchmark="test",
@@ -38,6 +44,7 @@ def test_empty_case_list_returns_empty_summary():
     )
 
     assert outcome.successful_results == ()
+    assert outcome.case_failures == ()
     assert outcome.summary.total_cases == 0
     assert outcome.summary.succeeded_cases == 0
 
@@ -144,6 +151,134 @@ def test_non_fail_fast_mode_counts_ordinary_failures():
     assert outcome.summary.succeeded_cases == 2
     assert outcome.summary.failed_cases == 1
     assert outcome.summary.failed_case_ids == ("bad",)
+    assert len(outcome.case_failures) == 1
+    assert outcome.case_failures[0].case == "bad"
+    assert isinstance(outcome.case_failures[0].error, ValueError)
+
+
+def test_nonfatal_failure_returns_structured_record():
+    good_case = _Case("good")
+    bad_case = _Case("bad")
+    failure_error = ValueError("temporary case failure")
+
+    def run_case(case, _index, _total, _worker_id):
+        if case is bad_case:
+            raise failure_error
+        return _result(case.case_id)
+
+    outcome = run_cases_concurrently(
+        [good_case, bad_case],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        fail_fast=False,
+    )
+
+    assert len(outcome.case_failures) == 1
+    failure = outcome.case_failures[0]
+    assert failure.input_index == 2
+    assert failure.case_id == "bad"
+    assert failure.case is bad_case
+    assert failure.error is failure_error
+    assert outcome.summary.failed_cases == 1
+    assert outcome.summary.failed_case_ids == ("bad",)
+
+
+def test_concurrent_failure_records_follow_input_order():
+    release_first_failure = threading.Event()
+    first_case = _Case("first")
+    second_case = _Case("second")
+    first_error = ValueError("first failure")
+    second_error = RuntimeError("second failure")
+
+    def run_case(case, _index, _total, _worker_id):
+        if case is first_case:
+            assert release_first_failure.wait(timeout=2)
+            raise first_error
+        release_first_failure.set()
+        raise second_error
+
+    outcome = run_cases_concurrently(
+        [first_case, second_case],
+        run_case=run_case,
+        max_workers=2,
+        metrics={},
+        fail_fast=False,
+    )
+
+    assert [
+        failure.case_id
+        for failure in outcome.case_failures
+    ] == ["first", "second"]
+    assert [
+        failure.input_index
+        for failure in outcome.case_failures
+    ] == [1, 2]
+    assert outcome.case_failures[0].error is first_error
+    assert outcome.case_failures[1].error is second_error
+
+
+def test_successes_and_failures_are_both_input_ordered():
+    cases = [
+        _Case("success-1"),
+        _Case("failure-1"),
+        _Case("success-2"),
+        _Case("failure-2"),
+    ]
+    errors = {
+        "failure-1": ValueError("failure one"),
+        "failure-2": RuntimeError("failure two"),
+    }
+
+    def run_case(case, _index, _total, _worker_id):
+        if case.case_id in errors:
+            raise errors[case.case_id]
+        return _result(case.case_id)
+
+    outcome = run_cases_concurrently(
+        cases,
+        run_case=run_case,
+        max_workers=2,
+        metrics={},
+        fail_fast=False,
+    )
+
+    assert [
+        result.case_id
+        for result in outcome.successful_results
+    ] == ["success-1", "success-2"]
+    assert [
+        failure.case_id
+        for failure in outcome.case_failures
+    ] == ["failure-1", "failure-2"]
+    assert outcome.summary.total_cases == 4
+    assert outcome.summary.succeeded_cases == 2
+    assert outcome.summary.failed_cases == 2
+    assert outcome.summary.failed_case_ids == (
+        "failure-1",
+        "failure-2",
+    )
+
+
+def test_failure_record_repr_hides_case_and_error_details():
+    case = _Case("case-1")
+    error = RuntimeError("secret provider detail")
+
+    def run_case(*_args):
+        raise error
+
+    outcome = run_cases_concurrently(
+        [case],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        fail_fast=False,
+    )
+
+    rendered = repr(outcome.case_failures[0])
+    assert "case-1" in rendered
+    assert "secret provider detail" not in rendered
+    assert repr(case) not in rendered
 
 
 def test_structural_case_failure_below_threshold_does_not_abort():

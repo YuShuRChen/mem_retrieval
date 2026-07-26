@@ -5,8 +5,16 @@ from __future__ import annotations
 import queue
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Protocol, Sequence, TypeVar
+from dataclasses import dataclass, field
+from typing import (
+    Any,
+    Callable,
+    Generic,
+    Mapping,
+    Protocol,
+    Sequence,
+    TypeVar,
+)
 
 from src.evaluations.benchmarking.contracts import IngestionCaseResult
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
@@ -58,11 +66,30 @@ class _LocalCancellationState:
 
 
 @dataclass(frozen=True)
-class ConcurrentRunOutcome:
-    """Summary and input-ordered successful results from a case run."""
+class CaseExecutionFailure(Generic[CaseT]):
+    """A nonfatal case failure returned by one execution round.
+
+    ``input_index`` is the one-based position of the case in the sequence
+    supplied to this invocation of ``run_cases_concurrently``.
+    """
+
+    input_index: int
+    case_id: str
+    case: CaseT = field(repr=False)
+    error: Exception = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ConcurrentRunOutcome(Generic[CaseT]):
+    """Results from one case-execution round.
+
+    Successful results and case failures are both ordered by the input
+    sequence, regardless of completion order.
+    """
 
     summary: CaseRunSummary
     successful_results: tuple[IngestionCaseResult, ...]
+    case_failures: tuple[CaseExecutionFailure[CaseT], ...] = ()
 
 
 def run_cases_concurrently(
@@ -93,7 +120,7 @@ def run_cases_concurrently(
 
     total = len(cases)
     successes: list[tuple[int, IngestionCaseResult]] = []
-    failures: list[tuple[int, str]] = []
+    failures: list[CaseExecutionFailure[CaseT]] = []
     failed_count = 0
     run_state = cancellation_state or _LocalCancellationState(cancel_event)
     run_cancel_event = run_state.fatal_event
@@ -132,7 +159,14 @@ def run_cases_concurrently(
         nonlocal failed_count
         failed_count += 1
         case_id = str(getattr(case, "case_id", case))
-        failures.append((index, case_id))
+        failures.append(
+            CaseExecutionFailure(
+                input_index=index,
+                case_id=case_id,
+                case=case,
+                error=error,
+            )
+        )
         if on_case_failure is not None:
             on_case_failure(case, error, completed, concurrent)
 
@@ -218,6 +252,12 @@ def run_cases_concurrently(
             executor.shutdown(wait=True, cancel_futures=aborting)
 
     ordered_results = tuple(result for _, result in sorted(successes))
+    ordered_failures = tuple(
+        sorted(
+            failures,
+            key=lambda failure: failure.input_index,
+        )
+    )
     summary = CaseRunSummary(
         total_cases=total,
         succeeded_cases=len(ordered_results),
@@ -228,10 +268,12 @@ def run_cases_concurrently(
         ),
         metrics=metrics,
         failed_case_ids=tuple(
-            case_id for _, case_id in sorted(failures)
+            failure.case_id
+            for failure in ordered_failures
         ),
     )
     return ConcurrentRunOutcome(
         summary=summary,
         successful_results=ordered_results,
+        case_failures=ordered_failures,
     )
