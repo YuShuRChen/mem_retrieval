@@ -162,6 +162,10 @@ def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     assert "--workers is interpreted as workers per API key" in help_text
     assert "Number of concurrent workers per authentication slot" in help_text
     assert "--retry-failed-cases-until-complete" in help_text
+    assert "--deferred-initial-wait" in help_text
+    assert "--deferred-backoff-multiplier" in help_text
+    assert "--deferred-max-wait" in help_text
+    assert "deterministic case failures remain terminal" in help_text
 
 
 def test_retry_failed_cases_until_complete_defaults_false():

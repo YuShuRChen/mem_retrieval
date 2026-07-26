@@ -70,8 +70,9 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         "--retry-failed-cases-until-complete",
         action="store_true",
         help=(
-            "Retry eligible failed cases in later rounds until they succeed. "
-            "This also prevents structural-failure counts from aborting the run."
+            "Retry eligible failed cases in deferred rounds until they "
+            "succeed. Structural and transient provider failures are "
+            "eligible; deterministic case failures remain terminal."
         ),
     )
     parser.add_argument(

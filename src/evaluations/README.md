@@ -168,27 +168,76 @@ generated results must never be written beneath `src/`.
 
 ## Ingestion retries and failures
 
-Ingestion has three distinct recovery layers:
+Ingestion has four distinct recovery layers:
 
-1. LLM request retries handle transient provider and connection failures.
-2. Stage validation retries request a new response when one extraction pass
-   returns malformed or structurally invalid output.
-3. The run-scoped structural threshold tolerates a bounded number of cases
-   whose stage validation attempts are exhausted.
+1. Provider request retries (`--provider-attempts`) handle transient provider
+   and connection failures within `IngestionStageRunner`.
+2. Stage validation retries (`--validation-attempts`) request a new response
+   when one extraction pass returns malformed or structurally invalid output.
+3. Immediate whole-case retries (`--case-attempts`) are bounded attempts made
+   by `run_case_with_retry`.
+4. Deferred retry rounds are enabled by
+   `--retry-failed-cases-until-complete`. After the current round finishes,
+   eligible failed cases wait for a shared cooldown and run again.
 
 Concept extraction may use its explicit soft-final policy. Mapping (Pass 3)
 and pruning/canonicalization (Pass 4) are strict on every attempt: mapping must
 cover every candidate exactly once, and pruning must return at least one valid
 tag without expanding the proposed mappings.
 
-An ordinary exhausted case is recorded in `failed_case_ids` and other selected
-cases continue. Reaching the structural threshold or encountering an
-authentication, quota, permission, or provider-configuration failure aborts
-the run by raising a fatal exception; fatal runs do not return a
-`CaseRunSummary`. Completed nonfatal runs include
-`structural_failures_total` and
-`structural_failures_by_stage`; detailed responses and tracebacks remain in
-case logs and failed-response artifacts.
+Without deferred mode, ingestion retains its single-round behavior, including
+the fatal run-scoped structural-failure threshold. With deferred mode,
+structural failures remain counted but do not trip that threshold. Successful
+cases leave the pending set, so later rounds run only eligible failed cases.
+Cases retain their original dataset index and total, and completed interactions
+are reused through the existing resume behavior.
+
+### Deferred retry mode
+
+```bash
+PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+  --benchmark longmemeval \
+  --dataset data/longmemeval_s.json \
+  --output-root outputs/longmemeval \
+  --provider openai \
+  --model qwen3-small \
+  --workers 8 \
+  --ingestion-mode four-pass \
+  --provider-attempts 3 \
+  --validation-attempts 3 \
+  --case-attempts 3 \
+  --retry-failed-cases-until-complete \
+  --deferred-initial-wait 120 \
+  --deferred-backoff-multiplier 2 \
+  --deferred-max-wait 600
+```
+
+The cooldown applies once between complete execution rounds, not once per
+worker or failed case. Its default progression is 120, 240, 480, then 600
+seconds for subsequent rounds. Workers and their provider clients are released
+while the scheduler waits; deferred cases may be handled by any available
+worker in the next round.
+
+| Failure type | Behavior |
+| --- | --- |
+| Rate limit, timeout, connection, or service unavailable | Deferred |
+| Structural response exhaustion | Deferred |
+| Deterministic local or case error | Terminal case |
+| Authentication, permissions, or invalid configuration | Fatal run |
+| `Ctrl+C` | Immediate interruption |
+
+Deferred retries are unlimited. A prolonged provider outage can therefore
+leave the command active indefinitely; monitor the round logs and interrupt it
+when appropriate. Interruption does not serialize the in-memory deferred
+queue, but persisted notes and manifests remain the source of truth on
+restart. Already completed interactions are skipped, and partial cases resume
+without duplicating notes.
+
+The final summary reports `deferred_rounds_completed`,
+`deferred_case_attempts`, `unique_cases_deferred`,
+`terminal_case_failures`, `structural_failures_total`, and
+`structural_failures_by_stage`. ATANT legacy ingestion does not support
+deferred retry mode.
 
 ## Utilities
 
