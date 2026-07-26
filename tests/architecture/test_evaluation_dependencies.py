@@ -76,6 +76,7 @@ class TestEvaluationDependencies(unittest.TestCase):
         # Allow sleeps only through injected/shared retry implementations.
         allowed_sleep_paths = {
             Path("evaluations/ingestion/retry.py"),
+            Path("evaluations/ingestion/deferred_runtime.py"),
             Path("evaluations/atant_legacy_runtime.py"),
             Path("evaluations/longmemeval_to_taggraph.py"),
         }

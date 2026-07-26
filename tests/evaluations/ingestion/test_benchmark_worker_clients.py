@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -9,6 +10,20 @@ from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
 
 class ClientRequested(RuntimeError):
     pass
+
+
+def _empty_outcome(metrics):
+    return ConcurrentRunOutcome(
+        summary=CaseRunSummary(
+            total_cases=0,
+            succeeded_cases=0,
+            failed_cases=0,
+            skipped_interactions=0,
+            processed_interactions=0,
+            metrics=metrics,
+        ),
+        successful_results=(),
+    )
 
 
 @pytest.mark.parametrize(
@@ -166,3 +181,71 @@ def test_four_pass_retry_mode_configures_structural_tracker(
             tracker.record_structural_failure("concepts")
         assert tracker.total_failures == 9
         assert not tracker.fatal_event.is_set()
+
+
+@pytest.mark.parametrize(
+    ("module_name", "function_name", "extra_options"),
+    [
+        (
+            "src.evaluations.longmemeval_runtime",
+            "run_longmemeval_ingestion",
+            {},
+        ),
+        (
+            "src.evaluations.atant_runtime",
+            "run_atant_four_pass_ingestion",
+            {},
+        ),
+        (
+            "src.evaluations.locomo_runtime",
+            "run_locomo_ingestion",
+            {"rendering_mode": "speaker_caption"},
+        ),
+    ],
+)
+@pytest.mark.parametrize("retry_until_complete", [False, True])
+def test_four_pass_runtime_selects_expected_execution_engine(
+    monkeypatch,
+    module_name,
+    function_name,
+    extra_options,
+    retry_until_complete,
+):
+    module = __import__(module_name, fromlist=[function_name])
+    run_ingestion = getattr(module, function_name)
+    one_round = MagicMock(
+        side_effect=lambda *_args, **kwargs: _empty_outcome(
+            kwargs["metrics"]
+        )
+    )
+    deferred = MagicMock(
+        side_effect=lambda *_args, **kwargs: _empty_outcome(
+            kwargs["metrics"]
+        )
+    )
+    monkeypatch.setattr(module, "run_cases_concurrently", one_round)
+    monkeypatch.setattr(module, "run_cases_until_complete", deferred)
+
+    run_ingestion(
+        cases_to_run=[],
+        base_out_dir=Path("/unused"),
+        create_llm_for_worker=lambda _worker_id: object(),
+        provider="mock",
+        workers=3,
+        retry_failed_cases_until_complete=retry_until_complete,
+        **extra_options,
+    )
+
+    selected = deferred if retry_until_complete else one_round
+    unselected = one_round if retry_until_complete else deferred
+    selected.assert_called_once()
+    unselected.assert_not_called()
+    assert selected.call_args.args == ([],)
+    options = selected.call_args.kwargs
+    assert callable(options["run_case"])
+    assert options["max_workers"] == 3
+    assert options["fail_fast"] is False
+    assert callable(options["is_fatal_exception"])
+    assert options["cancellation_state"].fatal_event is (
+        options["cancel_event"]
+    )

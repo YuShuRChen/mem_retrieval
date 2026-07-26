@@ -267,6 +267,9 @@ import threading
 from src.evaluations.benchmarks.atant import AtantAdapter
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
+from src.evaluations.ingestion.deferred_runtime import (
+    run_cases_until_complete,
+)
 from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
     is_fatal_ingestion_exception,
@@ -472,20 +475,29 @@ def run_atant_four_pass_ingestion(
             traceback.print_exc()
             print(f"[CASE FAILED] {case.case_id}: {error}")
 
-    outcome = run_cases_concurrently(
-        cases_to_run,
-        run_case=process_one_case_with_retries,
-        max_workers=workers,
-        metrics=GLOBAL_METRICS,
-        on_concurrent_start=draw_dashboard,
-        on_case_success=on_case_success,
-        on_case_failure=on_case_failure,
-        fail_fast=False,
-        is_fatal_exception=is_fatal_ingestion_exception,
-        cancel_event=structural_failure_tracker.fatal_event,
-        cancellation_state=structural_failure_tracker,
-        sequential_failure_message="Ingestion aborted: {error}",
-    )
+    execution_options = {
+        "run_case": process_one_case_with_retries,
+        "max_workers": workers,
+        "metrics": GLOBAL_METRICS,
+        "on_concurrent_start": draw_dashboard,
+        "on_case_success": on_case_success,
+        "on_case_failure": on_case_failure,
+        "fail_fast": False,
+        "is_fatal_exception": is_fatal_ingestion_exception,
+        "cancel_event": structural_failure_tracker.fatal_event,
+        "cancellation_state": structural_failure_tracker,
+        "sequential_failure_message": "Ingestion aborted: {error}",
+    }
+    if retry_failed_cases_until_complete:
+        outcome = run_cases_until_complete(
+            cases_to_run,
+            **execution_options,
+        )
+    else:
+        outcome = run_cases_concurrently(
+            cases_to_run,
+            **execution_options,
+        )
     final_metrics = {
         **outcome.summary.metrics,
         "structural_failures_total": structural_failure_tracker.total_failures,

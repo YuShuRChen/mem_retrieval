@@ -13,6 +13,7 @@ from src.evaluations.benchmarking.contracts import (
     IngestionCaseResult,
 )
 from src.evaluations.ingestion.errors import FatalIngestionRunError
+from src.evaluations.ingestion.errors import is_fatal_ingestion_exception
 from src.evaluations.ingestion.retry import (
     CaseRetryConfig,
     is_transient_exception,
@@ -31,12 +32,6 @@ from src.llm.errors import (
 from tests.evaluations.benchmarking.test_ingestion_runner import (
     FakePipeline,
     FakeStore,
-)
-
-
-pytestmark = pytest.mark.xfail(
-    strict=True,
-    reason="Deferred runtime will be implemented in Stage 4",
 )
 
 
@@ -330,6 +325,36 @@ def test_failed_case_releases_worker_for_later_cases():
     assert later_case_ran.is_set()
 
 
+def test_callbacks_receive_original_cases_across_rounds():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = Counter()
+    successes = []
+    failures = []
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts[case] += 1
+        if case == "b" and attempts[case] == 1:
+            raise LLMConnectionError("temporary failure")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["a", "b", "c"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+        on_case_success=lambda case, *_args: successes.append(case),
+        on_case_failure=lambda case, *_args: failures.append(case),
+    )
+
+    assert successes == ["a", "c", "b"]
+    assert failures == ["b"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Terminal failure classification will be implemented in Stage 4",
+)
 def test_terminal_case_failure_does_not_stop_other_cases():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
@@ -370,6 +395,7 @@ def test_authentication_failure_aborts_without_deferred_retry(workers):
             max_workers=workers,
             metrics={},
             sleep_fn=lambda _seconds: None,
+            is_fatal_exception=is_fatal_ingestion_exception,
         )
 
     assert attempts.count("first") == 1
