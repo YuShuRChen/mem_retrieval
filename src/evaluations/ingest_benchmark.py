@@ -14,6 +14,11 @@ from .benchmark_bootstrap import get_builtin_adapter
 from .benchmarking.capabilities import get_benchmark_capabilities
 from .cli_contracts import CaseSelection, CacheMode, IngestionOptions
 from .ingestion.runtime import ingest_benchmark
+from .ingestion.deferred_runtime import (
+    DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+    DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+)
 
 
 from src.llm.factory import SUPPORTED_PROVIDERS
@@ -67,6 +72,36 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         help=(
             "Retry eligible failed cases in later rounds until they succeed. "
             "This also prevents structural-failure counts from aborting the run."
+        ),
+    )
+    parser.add_argument(
+        "--deferred-initial-wait",
+        type=float,
+        default=DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "Seconds to wait before the first deferred retry round. "
+            f"Default: {DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS:g}."
+        ),
+    )
+    parser.add_argument(
+        "--deferred-backoff-multiplier",
+        type=float,
+        default=DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+        metavar="FACTOR",
+        help=(
+            "Multiplier applied to the wait between deferred rounds. "
+            f"Default: {DEFAULT_DEFERRED_BACKOFF_MULTIPLIER:g}."
+        ),
+    )
+    parser.add_argument(
+        "--deferred-max-wait",
+        type=float,
+        default=DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "Maximum wait between deferred retry rounds. "
+            f"Default: {DEFAULT_DEFERRED_MAX_WAIT_SECONDS:g}."
         ),
     )
 
@@ -129,6 +164,21 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             unsupported.append("--case-attempts")
         if options.retry_failed_cases_until_complete:
             unsupported.append("--retry-failed-cases-until-complete")
+        if (
+            options.deferred_initial_wait_seconds
+            != DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+        ):
+            unsupported.append("--deferred-initial-wait")
+        if (
+            options.deferred_backoff_multiplier
+            != DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+        ):
+            unsupported.append("--deferred-backoff-multiplier")
+        if (
+            options.deferred_max_wait_seconds
+            != DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+        ):
+            unsupported.append("--deferred-max-wait")
         if options.explicit_api_key_count > 1:
             unsupported.append("multiple --api-key values")
 
@@ -163,6 +213,15 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             "rendering_mode": rendering_mode,
             "retry_failed_cases_until_complete": (
                 options.retry_failed_cases_until_complete
+            ),
+            "deferred_initial_wait_seconds": (
+                options.deferred_initial_wait_seconds
+            ),
+            "deferred_backoff_multiplier": (
+                options.deferred_backoff_multiplier
+            ),
+            "deferred_max_wait_seconds": (
+                options.deferred_max_wait_seconds
             ),
         }
     )
@@ -235,6 +294,11 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         retry_failed_cases_until_complete=(
             args.retry_failed_cases_until_complete
         ),
+        deferred_initial_wait_seconds=args.deferred_initial_wait,
+        deferred_backoff_multiplier=(
+            args.deferred_backoff_multiplier
+        ),
+        deferred_max_wait_seconds=args.deferred_max_wait,
     )
 
     runtime_options = {

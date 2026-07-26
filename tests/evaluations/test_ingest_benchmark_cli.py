@@ -187,6 +187,36 @@ def test_retry_failed_cases_until_complete_flag():
     assert parsed.retry_failed_cases_until_complete is True
 
 
+def test_deferred_retry_timing_defaults():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+    ])
+
+    assert parsed.deferred_initial_wait == 120.0
+    assert parsed.deferred_backoff_multiplier == 2.0
+    assert parsed.deferred_max_wait == 600.0
+
+
+def test_deferred_retry_timing_custom_values():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+        "--retry-failed-cases-until-complete",
+        "--deferred-initial-wait", "30",
+        "--deferred-backoff-multiplier", "1.5",
+        "--deferred-max-wait", "180",
+    ])
+
+    assert parsed.deferred_initial_wait == 30.0
+    assert parsed.deferred_backoff_multiplier == 1.5
+    assert parsed.deferred_max_wait == 180.0
+
+
 def test_ingest_cli_locomo_rejection(tmp_path):
     # Locomo must be early-rejected because speaker and multimodal captions are unresolved
     dummy_dataset = tmp_path / "dummy.json"

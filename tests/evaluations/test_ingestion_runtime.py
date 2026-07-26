@@ -12,6 +12,7 @@ from src.evaluations.ingestion.runtime import ingest_benchmark
 from src.evaluations.ingestion import spec_registry
 from src.evaluations.ingestion.specs import BenchmarkIngestionSpec
 from src.evaluations.ingestion.errors import LLMClientCreationError
+from src.evaluations.ingestion.deferred_runtime import DeferredRetryConfig
 
 
 @pytest.fixture(autouse=True)
@@ -125,6 +126,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         validation_attempts=5,
         case_attempts=6,
         retry_failed_cases_until_complete=True,
+        deferred_retry_config=DeferredRetryConfig(),
     )
 
 
@@ -505,6 +507,7 @@ def test_atant_four_pass_dispatch(monkeypatch):
         validation_attempts=3,
         case_attempts=3,
         retry_failed_cases_until_complete=False,
+        deferred_retry_config=DeferredRetryConfig(),
     )
 
 
@@ -561,6 +564,7 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         validation_attempts=3,
         case_attempts=3,
         retry_failed_cases_until_complete=False,
+        deferred_retry_config=DeferredRetryConfig(),
     )
 
 

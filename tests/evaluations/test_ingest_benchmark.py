@@ -127,6 +127,32 @@ def test_legacy_restrictions():
             {},
         )
 
+    for field, value, flag in (
+        (
+            "deferred_initial_wait_seconds",
+            30,
+            "--deferred-initial-wait",
+        ),
+        (
+            "deferred_backoff_multiplier",
+            1.5,
+            "--deferred-backoff-multiplier",
+        ),
+        (
+            "deferred_max_wait_seconds",
+            300,
+            "--deferred-max-wait",
+        ),
+    ):
+        with pytest.raises(ValueError, match=flag):
+            run_ingestion(
+                make_legacy_opts(
+                    retry_failed_cases_until_complete=True,
+                    **{field: value},
+                ),
+                {},
+            )
+
     with pytest.raises(ValueError, match="multiple --api-key values"):
         run_ingestion(
             make_legacy_opts(api_keys=("KEY_A", "KEY_B")),
@@ -185,6 +211,9 @@ def test_provider_and_rendering_options(monkeypatch):
         "api_keys": (),
         "rendering_mode": "speaker_caption",
         "retry_failed_cases_until_complete": False,
+        "deferred_initial_wait_seconds": 120.0,
+        "deferred_backoff_multiplier": 2.0,
+        "deferred_max_wait_seconds": 600.0,
     }
 
 
@@ -200,6 +229,9 @@ def test_retry_failed_cases_option_is_forwarded(monkeypatch):
     )
     options = make_ingestion_options(
         retry_failed_cases_until_complete=True,
+        deferred_initial_wait_seconds=30,
+        deferred_backoff_multiplier=1.5,
+        deferred_max_wait_seconds=180,
     )
 
     run_ingestion(options, {})
@@ -211,3 +243,6 @@ def test_retry_failed_cases_option_is_forwarded(monkeypatch):
         ]
         is True
     )
+    assert kwargs["runtime_options"]["deferred_initial_wait_seconds"] == 30
+    assert kwargs["runtime_options"]["deferred_backoff_multiplier"] == 1.5
+    assert kwargs["runtime_options"]["deferred_max_wait_seconds"] == 180

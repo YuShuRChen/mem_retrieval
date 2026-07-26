@@ -10,6 +10,11 @@ from src.evaluations.cli_contracts import (
     select_cases,
 )
 from src.evaluations.benchmarking.contracts import BenchmarkCase
+from src.evaluations.ingestion.deferred_runtime import (
+    DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+    DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+)
 
 
 def test_select_cases_basic():
@@ -113,6 +118,74 @@ def test_ingestion_options_retry_failed_cases_enabled():
     )
 
     assert options.retry_failed_cases_until_complete is True
+
+
+def test_ingestion_options_deferred_timing_defaults():
+    options = make_ingestion_options()
+
+    assert (
+        options.deferred_initial_wait_seconds
+        == DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+    )
+    assert (
+        options.deferred_backoff_multiplier
+        == DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+    )
+    assert (
+        options.deferred_max_wait_seconds
+        == DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+    )
+
+
+def test_ingestion_options_accepts_custom_deferred_timing():
+    options = make_ingestion_options(
+        retry_failed_cases_until_complete=True,
+        deferred_initial_wait_seconds=30,
+        deferred_backoff_multiplier=1.5,
+        deferred_max_wait_seconds=180,
+    )
+
+    assert options.deferred_initial_wait_seconds == 30
+    assert options.deferred_backoff_multiplier == 1.5
+    assert options.deferred_max_wait_seconds == 180
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"deferred_initial_wait_seconds": -1},
+        {"deferred_backoff_multiplier": 0.5},
+        {
+            "deferred_initial_wait_seconds": 10,
+            "deferred_max_wait_seconds": 5,
+        },
+        {"deferred_initial_wait_seconds": float("nan")},
+        {"deferred_max_wait_seconds": float("inf")},
+        {"deferred_backoff_multiplier": True},
+    ],
+)
+def test_ingestion_options_rejects_invalid_deferred_timing(overrides):
+    with pytest.raises((TypeError, ValueError)):
+        make_ingestion_options(
+            retry_failed_cases_until_complete=True,
+            **overrides,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("deferred_initial_wait_seconds", 30),
+        ("deferred_backoff_multiplier", 1.5),
+        ("deferred_max_wait_seconds", 300),
+    ],
+)
+def test_custom_deferred_timing_requires_retry_mode(field, value):
+    with pytest.raises(
+        ValueError,
+        match="require retry_failed_cases_until_complete=True",
+    ):
+        make_ingestion_options(**{field: value})
 
 
 @pytest.mark.parametrize("value", [1, 0, None, "true"])

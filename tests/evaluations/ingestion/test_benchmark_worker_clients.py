@@ -5,6 +5,7 @@ import pytest
 
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import ConcurrentRunOutcome
+from src.evaluations.ingestion.deferred_runtime import DeferredRetryConfig
 from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
 
 
@@ -233,6 +234,11 @@ def test_four_pass_runtime_selects_expected_execution_engine(
         provider="mock",
         workers=3,
         retry_failed_cases_until_complete=retry_until_complete,
+        deferred_retry_config=DeferredRetryConfig(
+            initial_wait_seconds=3,
+            backoff_multiplier=1.5,
+            max_wait_seconds=9,
+        ),
         **extra_options,
     )
 
@@ -249,3 +255,68 @@ def test_four_pass_runtime_selects_expected_execution_engine(
     assert options["cancellation_state"].fatal_event is (
         options["cancel_event"]
     )
+    if retry_until_complete:
+        assert options["retry_config"] == DeferredRetryConfig(
+            initial_wait_seconds=3,
+            backoff_multiplier=1.5,
+            max_wait_seconds=9,
+        )
+    else:
+        assert "retry_config" not in options
+
+
+@pytest.mark.parametrize(
+    ("module_name", "function_name", "extra_options"),
+    [
+        (
+            "src.evaluations.longmemeval_runtime",
+            "run_longmemeval_ingestion",
+            {},
+        ),
+        (
+            "src.evaluations.atant_runtime",
+            "run_atant_four_pass_ingestion",
+            {},
+        ),
+        (
+            "src.evaluations.locomo_runtime",
+            "run_locomo_ingestion",
+            {"rendering_mode": "speaker_caption"},
+        ),
+    ],
+)
+def test_four_pass_runtime_preserves_deferred_scheduler_metrics(
+    monkeypatch,
+    module_name,
+    function_name,
+    extra_options,
+):
+    module = __import__(module_name, fromlist=[function_name])
+    run_ingestion = getattr(module, function_name)
+    scheduler_metrics = {
+        "deferred_rounds_completed": 2,
+        "deferred_case_attempts": 7,
+    }
+    deferred = MagicMock(
+        return_value=_empty_outcome(scheduler_metrics)
+    )
+    monkeypatch.setattr(module, "run_cases_until_complete", deferred)
+
+    summary = run_ingestion(
+        cases_to_run=[],
+        base_out_dir=Path("/unused"),
+        create_llm_for_worker=lambda _worker_id: object(),
+        provider="mock",
+        workers=1,
+        retry_failed_cases_until_complete=True,
+        **extra_options,
+    )
+
+    assert summary.metrics["deferred_rounds_completed"] == 2
+    assert summary.metrics["deferred_case_attempts"] == 7
+    assert summary.metrics["structural_failures_total"] == 0
+    assert summary.metrics["structural_failures_by_stage"] == {
+        "concepts": 0,
+        "mappings": 0,
+        "pruning": 0,
+    }

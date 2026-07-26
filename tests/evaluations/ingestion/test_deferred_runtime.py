@@ -54,6 +54,80 @@ def _result(case_id: str) -> IngestionCaseResult:
     )
 
 
+def test_deferred_retry_config_defaults_and_numeric_normalization():
+    from src.evaluations.ingestion.deferred_runtime import (
+        DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+        DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+        DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+        DeferredRetryConfig,
+    )
+
+    config = DeferredRetryConfig()
+
+    assert config.initial_wait_seconds == (
+        DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+    )
+    assert config.backoff_multiplier == (
+        DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+    )
+    assert config.max_wait_seconds == DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+    assert isinstance(
+        DeferredRetryConfig(initial_wait_seconds=1).initial_wait_seconds,
+        float,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error_type", "message"),
+    [
+        (
+            {"initial_wait_seconds": True},
+            TypeError,
+            "initial_wait_seconds must be a number",
+        ),
+        (
+            {"backoff_multiplier": "2"},
+            TypeError,
+            "backoff_multiplier must be a number",
+        ),
+        (
+            {"max_wait_seconds": float("inf")},
+            ValueError,
+            "max_wait_seconds must be finite",
+        ),
+        (
+            {"initial_wait_seconds": float("nan")},
+            ValueError,
+            "initial_wait_seconds must be finite",
+        ),
+        (
+            {"initial_wait_seconds": -1},
+            ValueError,
+            "initial_wait_seconds must be non-negative",
+        ),
+        (
+            {"backoff_multiplier": 0.5},
+            ValueError,
+            "backoff_multiplier must be at least one",
+        ),
+        (
+            {"initial_wait_seconds": 10, "max_wait_seconds": 5},
+            ValueError,
+            "max_wait_seconds must be at least initial_wait_seconds",
+        ),
+    ],
+)
+def test_deferred_retry_config_rejects_invalid_values(
+    kwargs,
+    error_type,
+    message,
+):
+    DeferredRetryConfig, _run_cases_until_complete = _runtime_api()
+
+    with pytest.raises(error_type, match=message):
+        DeferredRetryConfig(**kwargs)
+
+
 def test_deferred_case_runs_after_rest_of_current_round():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
@@ -433,6 +507,127 @@ def test_deferred_and_terminal_failures_are_handled_separately():
     assert outcome.summary.succeeded_cases == 2
     assert outcome.summary.failed_cases == 1
     assert outcome.summary.failed_case_ids == ("invalid",)
+
+
+def test_scheduler_reports_round_metrics_without_mutating_input():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = Counter()
+    metrics = {"existing_metric": 7}
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts[case] += 1
+        if case == "b" and attempts[case] == 1:
+            raise LLMTimeoutError("temporary")
+        if case == "c" and attempts[case] <= 2:
+            raise LLMConnectionError("temporary")
+        if case == "d":
+            raise ValueError("invalid case")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["a", "b", "c", "d"],
+        run_case=run_case,
+        max_workers=1,
+        metrics=metrics,
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+        ),
+        sleep_fn=lambda _seconds: None,
+        log_fn=lambda _message: None,
+    )
+
+    assert metrics == {"existing_metric": 7}
+    assert outcome.summary.metrics == {
+        "existing_metric": 7,
+        "deferred_rounds_completed": 2,
+        "deferred_case_attempts": 3,
+        "unique_cases_deferred": 2,
+        "terminal_case_failures": 1,
+    }
+
+
+def test_scheduler_logs_round_progress():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+    messages = []
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise LLMTimeoutError("temporary")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+        ),
+        sleep_fn=lambda _seconds: None,
+        log_fn=messages.append,
+    )
+
+    assert any("INITIAL ROUND COMPLETE" in message for message in messages)
+    assert any("[DEFERRED ROUND 1]" in message for message in messages)
+    assert any(
+        "DEFERRED ROUND 1 COMPLETE" in message
+        for message in messages
+    )
+
+
+def test_scheduler_logs_no_progress_round():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+    messages = []
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 2:
+            raise LLMConnectionError("temporary")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+        ),
+        sleep_fn=lambda _seconds: None,
+        log_fn=messages.append,
+    )
+
+    assert sum("No cases completed" in message for message in messages) == 2
+
+
+def test_empty_input_reports_zero_scheduler_metrics():
+    _config, run_cases_until_complete = _runtime_api()
+
+    outcome = run_cases_until_complete(
+        [],
+        run_case=lambda *_args: pytest.fail("no case should run"),
+        max_workers=1,
+        metrics={},
+        log_fn=lambda _message: None,
+    )
+
+    assert outcome.summary.metrics == {
+        "deferred_rounds_completed": 0,
+        "deferred_case_attempts": 0,
+        "unique_cases_deferred": 0,
+        "terminal_case_failures": 0,
+    }
 
 
 def test_custom_classifier_can_defer_otherwise_terminal_error():

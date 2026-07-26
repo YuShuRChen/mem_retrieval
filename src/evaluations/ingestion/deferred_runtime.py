@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -36,30 +37,70 @@ FailureCallback = Callable[
     None,
 ]
 
+DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS = 120.0
+DEFAULT_DEFERRED_BACKOFF_MULTIPLIER = 2.0
+DEFAULT_DEFERRED_MAX_WAIT_SECONDS = 600.0
+
+
+def _validate_number(name: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a number")
+    numeric_value = float(value)
+    if not math.isfinite(numeric_value):
+        raise ValueError(f"{name} must be finite")
+    return numeric_value
+
 
 @dataclass(frozen=True)
 class DeferredRetryConfig:
-    initial_wait_seconds: float = 120.0
-    backoff_multiplier: float = 2.0
-    max_wait_seconds: float = 600.0
+    initial_wait_seconds: float = DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+    backoff_multiplier: float = DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+    max_wait_seconds: float = DEFAULT_DEFERRED_MAX_WAIT_SECONDS
 
     def __post_init__(self) -> None:
-        if self.initial_wait_seconds < 0:
+        initial_wait_seconds = _validate_number(
+            "initial_wait_seconds",
+            self.initial_wait_seconds,
+        )
+        backoff_multiplier = _validate_number(
+            "backoff_multiplier",
+            self.backoff_multiplier,
+        )
+        max_wait_seconds = _validate_number(
+            "max_wait_seconds",
+            self.max_wait_seconds,
+        )
+        if initial_wait_seconds < 0:
             raise ValueError(
                 "initial_wait_seconds must be non-negative"
             )
-        if self.backoff_multiplier < 1:
+        if backoff_multiplier < 1:
             raise ValueError(
                 "backoff_multiplier must be at least one"
             )
-        if self.max_wait_seconds < 0:
+        if max_wait_seconds < 0:
             raise ValueError(
                 "max_wait_seconds must be non-negative"
             )
-        if self.max_wait_seconds < self.initial_wait_seconds:
+        if max_wait_seconds < initial_wait_seconds:
             raise ValueError(
                 "max_wait_seconds must be at least initial_wait_seconds"
             )
+        object.__setattr__(
+            self,
+            "initial_wait_seconds",
+            initial_wait_seconds,
+        )
+        object.__setattr__(
+            self,
+            "backoff_multiplier",
+            backoff_multiplier,
+        )
+        object.__setattr__(
+            self,
+            "max_wait_seconds",
+            max_wait_seconds,
+        )
 
     def wait_seconds_for_round(self, deferred_round: int) -> float:
         if deferred_round < 1:
@@ -119,7 +160,10 @@ def run_cases_until_complete(
     ]
     successes_by_original_index: dict[int, IngestionCaseResult] = {}
     terminal_failures: list[CaseExecutionFailure[CaseT]] = []
-    deferred_round = 0
+    current_deferred_round = 0
+    deferred_rounds_completed = 0
+    deferred_case_attempts = 0
+    unique_deferred_original_indexes: set[int] = set()
 
     def run_pending_case(
         pending_case: _PendingCase[CaseT],
@@ -163,6 +207,10 @@ def run_cases_until_complete(
             )
 
     while pending:
+        if current_deferred_round > 0:
+            deferred_rounds_completed += 1
+            deferred_case_attempts += len(pending)
+
         round_outcome = run_cases_concurrently(
             pending,
             run_case=run_pending_case,
@@ -194,11 +242,15 @@ def run_cases_until_complete(
             ] = next(successful_result_iter)
 
         deferred: list[_PendingCase[CaseT]] = []
+        round_terminal = 0
         for failure in round_outcome.case_failures:
             pending_case = failure.case
             disposition = classify_failure(failure.error)
             if disposition is FailureDisposition.DEFER_CASE:
                 deferred.append(pending_case)
+                unique_deferred_original_indexes.add(
+                    pending_case.original_index
+                )
                 continue
             normalized_failure = CaseExecutionFailure(
                 input_index=pending_case.original_index,
@@ -208,6 +260,7 @@ def run_cases_until_complete(
             )
             if disposition is FailureDisposition.TERMINAL_CASE:
                 terminal_failures.append(normalized_failure)
+                round_terminal += 1
                 continue
             if disposition is FailureDisposition.FATAL_RUN:
                 raise failure.error
@@ -216,26 +269,47 @@ def run_cases_until_complete(
                 f"{disposition!r}"
             )
 
+        round_successes = len(round_outcome.successful_results)
+        if current_deferred_round == 0:
+            log_fn(
+                "[INITIAL ROUND COMPLETE] "
+                f"{round_successes} succeeded, "
+                f"{round_terminal} terminal, "
+                f"{len(deferred)} deferred."
+            )
+        else:
+            log_fn(
+                f"[DEFERRED ROUND {current_deferred_round} COMPLETE] "
+                f"{round_successes} succeeded, "
+                f"{round_terminal} terminal, "
+                f"{len(deferred)} still deferred."
+            )
+
         if not deferred:
             break
 
-        deferred_round += 1
+        next_deferred_round = current_deferred_round + 1
         wait_seconds = retry_config.wait_seconds_for_round(
-            deferred_round
+            next_deferred_round
         )
-        if len(deferred) == len(pending):
+        if round_successes == 0 and round_terminal == 0:
+            round_label = (
+                "INITIAL ROUND"
+                if current_deferred_round == 0
+                else f"DEFERRED ROUND {current_deferred_round}"
+            )
             log_fn(
-                f"[DEFERRED ROUND {deferred_round}] "
-                "No cases completed in the previous round; "
-                "continuing after cooldown."
+                f"[{round_label}] No cases completed; "
+                "all failed cases will be retried after cooldown."
             )
         log_fn(
-            f"[DEFERRED ROUND {deferred_round}] "
-            f"Retrying {len(deferred)} failed case(s) "
+            f"[DEFERRED ROUND {next_deferred_round}] "
+            f"Retrying {len(deferred)} case(s) "
             f"after {wait_seconds:g} seconds."
         )
         sleep_fn(wait_seconds)
         pending = deferred
+        current_deferred_round = next_deferred_round
 
     ordered_successes = tuple(
         result
@@ -249,6 +323,20 @@ def run_cases_until_complete(
             key=lambda failure: failure.input_index,
         )
     )
+    scheduler_metrics = {
+        "deferred_rounds_completed": deferred_rounds_completed,
+        "deferred_case_attempts": deferred_case_attempts,
+        "unique_cases_deferred": len(
+            unique_deferred_original_indexes
+        ),
+        "terminal_case_failures": len(
+            ordered_terminal_failures
+        ),
+    }
+    final_metrics = {
+        **dict(metrics),
+        **scheduler_metrics,
+    }
     summary = CaseRunSummary(
         total_cases=original_total,
         succeeded_cases=len(ordered_successes),
@@ -261,7 +349,7 @@ def run_cases_until_complete(
             result.processed_count
             for result in ordered_successes
         ),
-        metrics=metrics,
+        metrics=final_metrics,
         failed_case_ids=tuple(
             failure.case_id
             for failure in ordered_terminal_failures

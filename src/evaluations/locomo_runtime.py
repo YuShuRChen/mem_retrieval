@@ -26,6 +26,7 @@ from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
 from src.evaluations.ingestion.deferred_runtime import (
+    DeferredRetryConfig,
     run_cases_until_complete,
 )
 from src.evaluations.ingestion.errors import (
@@ -309,6 +310,7 @@ def run_locomo_ingestion(
     validation_attempts: int = 3,
     case_attempts: int = 3,
     retry_failed_cases_until_complete: bool = False,
+    deferred_retry_config: DeferredRetryConfig | None = None,
 ) -> CaseRunSummary:
     """Orchestrates sequential or concurrent LoCoMo cases ingestion."""
     global total_cases_count, worker_statuses, total_completed, total_failed, first_draw, dashboard_enabled, GLOBAL_METRICS
@@ -516,6 +518,7 @@ def run_locomo_ingestion(
     if retry_failed_cases_until_complete:
         outcome = run_cases_until_complete(
             cases_to_run,
+            retry_config=deferred_retry_config,
             **execution_options,
         )
     else:

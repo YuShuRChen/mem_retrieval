@@ -14,8 +14,39 @@ from src.evaluations.ingestion.specs import (
     BenchmarkIngestionSpec,
     IngestionRuntimeContext,
 )
+from src.evaluations.ingestion.deferred_runtime import (
+    DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+    DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+    DeferredRetryConfig,
+)
 from src.evaluations.locomo_runtime import run_locomo_ingestion
 from src.evaluations.longmemeval_runtime import run_longmemeval_ingestion
+
+
+def _deferred_retry_config(
+    context: IngestionRuntimeContext,
+) -> DeferredRetryConfig:
+    return DeferredRetryConfig(
+        initial_wait_seconds=float(
+            context.runtime_options.get(
+                "deferred_initial_wait_seconds",
+                DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+            )
+        ),
+        backoff_multiplier=float(
+            context.runtime_options.get(
+                "deferred_backoff_multiplier",
+                DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+            )
+        ),
+        max_wait_seconds=float(
+            context.runtime_options.get(
+                "deferred_max_wait_seconds",
+                DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+            )
+        ),
+    )
 
 
 def _run_longmemeval(context: IngestionRuntimeContext):
@@ -34,6 +65,7 @@ def _run_longmemeval(context: IngestionRuntimeContext):
             "retry_failed_cases_until_complete",
             False,
         ),
+        deferred_retry_config=_deferred_retry_config(context),
     )
 
 
@@ -53,6 +85,7 @@ def _run_atant_four_pass(context: IngestionRuntimeContext):
             "retry_failed_cases_until_complete",
             False,
         ),
+        deferred_retry_config=_deferred_retry_config(context),
     )
 
 
@@ -90,6 +123,7 @@ def _run_locomo(context: IngestionRuntimeContext):
             "retry_failed_cases_until_complete",
             False,
         ),
+        deferred_retry_config=_deferred_retry_config(context),
     )
 
 

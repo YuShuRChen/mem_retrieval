@@ -4,6 +4,12 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence, Tuple
 
 from .benchmarking.contracts import BenchmarkCase
+from .ingestion.deferred_runtime import (
+    DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
+    DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+    DeferredRetryConfig,
+)
 
 
 class CacheMode(str, Enum):
@@ -62,6 +68,15 @@ class IngestionOptions:
     api_keys: tuple[str, ...] = field(default=(), repr=False)
     workers: int = 1
     retry_failed_cases_until_complete: bool = False
+    deferred_initial_wait_seconds: float = (
+        DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+    )
+    deferred_backoff_multiplier: float = (
+        DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+    )
+    deferred_max_wait_seconds: float = (
+        DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+    )
 
     def __post_init__(self) -> None:
         if self.workers < 1:
@@ -69,6 +84,27 @@ class IngestionOptions:
         if not isinstance(self.retry_failed_cases_until_complete, bool):
             raise TypeError(
                 "retry_failed_cases_until_complete must be a boolean."
+            )
+        DeferredRetryConfig(
+            initial_wait_seconds=self.deferred_initial_wait_seconds,
+            backoff_multiplier=self.deferred_backoff_multiplier,
+            max_wait_seconds=self.deferred_max_wait_seconds,
+        )
+        uses_custom_deferred_timing = (
+            self.deferred_initial_wait_seconds
+            != DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
+            or self.deferred_backoff_multiplier
+            != DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
+            or self.deferred_max_wait_seconds
+            != DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+        )
+        if (
+            uses_custom_deferred_timing
+            and not self.retry_failed_cases_until_complete
+        ):
+            raise ValueError(
+                "Deferred retry timing options require "
+                "retry_failed_cases_until_complete=True."
             )
         if isinstance(self.api_keys, str):
             raise TypeError(
