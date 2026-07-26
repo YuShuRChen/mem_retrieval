@@ -1,0 +1,501 @@
+"""Executable contract for continuing ingestion until cases finish."""
+
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+import threading
+
+import pytest
+
+from src.evaluations.benchmarking.contracts import (
+    BenchmarkCase,
+    BenchmarkInteraction,
+    IngestionCaseResult,
+)
+from src.evaluations.ingestion.errors import FatalIngestionRunError
+from src.evaluations.ingestion.retry import (
+    CaseRetryConfig,
+    is_transient_exception,
+    run_case_with_retry,
+)
+from src.evaluations.ingestion.runner import (
+    BenchmarkIngestionConfig,
+    BenchmarkIngestionRunner,
+)
+from src.llm.errors import (
+    LLMAuthenticationError,
+    LLMConnectionError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
+from tests.evaluations.benchmarking.test_ingestion_runner import (
+    FakePipeline,
+    FakeStore,
+)
+
+
+pytestmark = pytest.mark.xfail(
+    strict=True,
+    reason="Deferred runtime will be implemented in Stage 4",
+)
+
+
+def _runtime_api():
+    from src.evaluations.ingestion.deferred_runtime import (
+        DeferredRetryConfig,
+        run_cases_until_complete,
+    )
+
+    return DeferredRetryConfig, run_cases_until_complete
+
+
+def _result(case_id: str) -> IngestionCaseResult:
+    return IngestionCaseResult(
+        benchmark="test",
+        case_id=case_id,
+        output_dir=Path(case_id),
+        processed_count=1,
+    )
+
+
+def test_deferred_case_runs_after_rest_of_current_round():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = []
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts.append(case)
+        if case == "b" and attempts.count("b") == 1:
+            raise LLMConnectionError("service unavailable")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["a", "b", "c", "d"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == ["a", "b", "c", "d", "b"]
+    assert outcome.summary.succeeded_cases == 4
+    assert outcome.summary.failed_cases == 0
+
+
+def test_successful_cases_are_removed_from_future_rounds():
+    _config, run_cases_until_complete = _runtime_api()
+    calls = Counter()
+
+    def run_case(case, _index, _total, _worker_id):
+        calls[case] += 1
+        if case == "retry-me" and calls[case] < 3:
+            raise LLMTimeoutError("temporary timeout")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["done-once", "retry-me"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert calls["done-once"] == 1
+    assert calls["retry-me"] == 3
+    assert outcome.summary.succeeded_cases == 2
+
+
+def test_deferred_cases_preserve_original_relative_order():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = []
+    counts = Counter()
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts.append(case)
+        counts[case] += 1
+        if case in {"b", "d"} and counts[case] == 1:
+            raise LLMConnectionError("temporary failure")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["a", "b", "c", "d", "e"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == ["a", "b", "c", "d", "e", "b", "d"]
+
+
+def test_case_can_fail_multiple_rounds_before_succeeding():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 5:
+            raise LLMRateLimitError("rate limit")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == 5
+    assert outcome.summary.succeeded_cases == 1
+
+
+def test_zero_progress_round_does_not_abort():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 2:
+            raise LLMConnectionError("provider unavailable")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == 3
+    assert outcome.summary.succeeded_cases == 1
+
+
+def test_deferred_case_keeps_original_index_and_total():
+    _config, run_cases_until_complete = _runtime_api()
+    calls = []
+    attempts = Counter()
+
+    def run_case(case, index, total, _worker_id):
+        calls.append((case, index, total))
+        attempts[case] += 1
+        if case == "b" and attempts[case] == 1:
+            raise LLMTimeoutError("timeout")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["a", "b", "c"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert calls == [
+        ("a", 1, 3),
+        ("b", 2, 3),
+        ("c", 3, 3),
+        ("b", 2, 3),
+    ]
+
+
+def test_waits_once_between_deferred_rounds():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    sleeps = []
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 4:
+            raise LLMConnectionError("service unavailable")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=120,
+            backoff_multiplier=2,
+            max_wait_seconds=600,
+        ),
+        sleep_fn=sleeps.append,
+    )
+
+    assert sleeps == [120, 240, 480]
+
+
+def test_no_wait_after_final_success():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    sleeps = []
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise LLMConnectionError("service unavailable")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(initial_wait_seconds=5),
+        sleep_fn=sleeps.append,
+    )
+
+    assert sleeps == [5]
+
+
+def test_deferred_wait_is_capped():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    sleeps = []
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 4:
+            raise LLMConnectionError("service unavailable")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=120,
+            backoff_multiplier=2,
+            max_wait_seconds=300,
+        ),
+        sleep_fn=sleeps.append,
+    )
+
+    assert sleeps == [120, 240, 300, 300]
+
+
+def test_one_wait_per_round_not_per_failed_case():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    sleeps = []
+    calls = Counter()
+    cases = [f"case-{index}" for index in range(20)]
+
+    def run_case(case, _index, _total, _worker_id):
+        calls[case] += 1
+        if calls[case] == 1:
+            raise LLMConnectionError("service unavailable")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        cases,
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(initial_wait_seconds=30),
+        sleep_fn=sleeps.append,
+    )
+
+    assert sleeps == [30]
+    assert outcome.summary.succeeded_cases == 20
+
+
+def test_failed_case_releases_worker_for_later_cases():
+    _config, run_cases_until_complete = _runtime_api()
+    later_case_ran = threading.Event()
+    failed_once = threading.Event()
+
+    def run_case(case, _index, _total, _worker_id):
+        if case == "failing" and not failed_once.is_set():
+            failed_once.set()
+            raise LLMConnectionError("temporary failure")
+        if case == "later":
+            later_case_ran.set()
+        return _result(case)
+
+    run_cases_until_complete(
+        ["failing", "later"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert later_case_ran.is_set()
+
+
+def test_terminal_case_failure_does_not_stop_other_cases():
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = []
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts.append(case)
+        if case == "invalid":
+            raise ValueError("invalid benchmark input")
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["good-1", "invalid", "good-2"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == ["good-1", "invalid", "good-2"]
+    assert outcome.summary.succeeded_cases == 2
+    assert outcome.summary.failed_cases == 1
+    assert outcome.summary.failed_case_ids == ("invalid",)
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_authentication_failure_aborts_without_deferred_retry(workers):
+    _config, run_cases_until_complete = _runtime_api()
+    attempts = []
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts.append(case)
+        raise LLMAuthenticationError("invalid API key")
+
+    with pytest.raises(FatalIngestionRunError, match="invalid API key"):
+        run_cases_until_complete(
+            ["first", "second"],
+            run_case=run_case,
+            max_workers=workers,
+            metrics={},
+            sleep_fn=lambda _seconds: None,
+        )
+
+    assert attempts.count("first") == 1
+    assert len(attempts) <= 2
+
+
+def test_case_is_deferred_only_after_immediate_attempts_are_exhausted():
+    _config, run_cases_until_complete = _runtime_api()
+    raw_attempts = 0
+    round_waits = []
+
+    def ingestion_operation():
+        nonlocal raw_attempts
+        raw_attempts += 1
+        if raw_attempts < 4:
+            raise LLMConnectionError("connection error")
+        return _result("case-1")
+
+    def run_case(case, _index, _total, _worker_id):
+        return run_case_with_retry(
+            ingestion_operation,
+            case_id=case,
+            config=CaseRetryConfig(
+                max_attempts=2,
+                initial_wait_seconds=1,
+                max_wait_seconds=1,
+            ),
+            is_transient_fn=is_transient_exception,
+            sleep_fn=lambda _seconds: None,
+        )
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=round_waits.append,
+    )
+
+    assert raw_attempts == 4
+    assert len(round_waits) == 1
+    assert outcome.summary.succeeded_cases == 1
+
+
+def test_partial_case_output_is_reused_after_deferral(tmp_path):
+    _config, run_cases_until_complete = _runtime_api()
+    timestamp = datetime(2026, 7, 21, 10, 0)
+    case = BenchmarkCase(
+        benchmark="locomo",
+        case_id="c1",
+        display_name="C1",
+        interactions=(
+            BenchmarkInteraction(
+                interaction_id="t1",
+                source_id="s1",
+                user_text="U1",
+                assistant_text="A1",
+                occurred_at=timestamp,
+                note_date=timestamp.date(),
+            ),
+            BenchmarkInteraction(
+                interaction_id="t2",
+                source_id="s1",
+                user_text="U2",
+                assistant_text="A2",
+                occurred_at=timestamp,
+                note_date=timestamp.date(),
+            ),
+        ),
+    )
+    pipeline = FakePipeline()
+    original_process_turn = pipeline.process_turn
+    failed_once = False
+
+    def process_turn(**kwargs):
+        nonlocal failed_once
+        if len(pipeline.calls) == 1 and not failed_once:
+            failed_once = True
+            raise LLMConnectionError("temporary connection failure")
+        return original_process_turn(**kwargs)
+
+    pipeline.process_turn = process_turn
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **_kwargs: pipeline,
+        store_factory=FakeStore,
+        config=BenchmarkIngestionConfig(resume=True),
+        log_fn=lambda _message: None,
+    )
+
+    def run_case(_case, _index, _total, _worker_id):
+        return run_case_with_retry(
+            lambda: runner.ingest_case(case, output_dir=tmp_path),
+            case_id=case.case_id,
+            config=CaseRetryConfig(max_attempts=1),
+            is_transient_fn=is_transient_exception,
+            sleep_fn=lambda _seconds: None,
+        )
+
+    outcome = run_cases_until_complete(
+        [case],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+    )
+
+    result = outcome.successful_results[0]
+    assert result.processed_count == 2
+    assert result.skipped_count == 1
+
+
+def test_keyboard_interrupt_is_not_converted_into_case_failure():
+    _config, run_cases_until_complete = _runtime_api()
+    attempted = []
+
+    def run_case(case, _index, _total, _worker_id):
+        attempted.append(case)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run_cases_until_complete(
+            ["case-1", "case-2"],
+            run_case=run_case,
+            max_workers=1,
+            metrics={},
+            sleep_fn=lambda _seconds: None,
+        )
+
+    assert attempted == ["case-1"]
