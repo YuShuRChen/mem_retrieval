@@ -4,6 +4,10 @@ from typing import List
 
 from src.methods.tag_graph.graph import TagGraph
 from src.evaluations.ingestion.protocols import TagGraphStore
+from src.evaluations.ingestion.output import (
+    IngestionOutput,
+    NullIngestionOutput,
+)
 
 
 def find_existing_note(case_dir: Path, prefix: str) -> Path | None:
@@ -22,10 +26,21 @@ def find_existing_note(case_dir: Path, prefix: str) -> Path | None:
 class FileTagGraphStore(TagGraphStore):
     """Evaluation-owned wrapper connecting generic ingestion to TagGraph storage."""
 
-    def __init__(self, case_dir: Path):
+    def __init__(
+        self,
+        case_dir: Path,
+        *,
+        output: IngestionOutput | None = None,
+    ):
         self.case_dir = case_dir
+        self.output = output or NullIngestionOutput()
         # Initialize TagGraph (no LLM required for write/remember operations)
-        self.tg = TagGraph(storage_dir=case_dir, llm=None)
+        self.tg = TagGraph(
+            storage_dir=case_dir,
+            llm=None,
+            info_fn=self.output.detail,
+            warning_fn=self.output.warning,
+        )
         
         # 5. Refresh engine when an ontology already exists
         if (case_dir / "ontology.md").exists():

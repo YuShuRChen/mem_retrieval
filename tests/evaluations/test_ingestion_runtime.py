@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import pytest
 
@@ -112,6 +112,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         api_key="secret",
         base_url="http://localhost:8000",
         json_mode=True,
+        request_timeout_seconds=180.0,
     )
 
     mock_run_longmemeval.assert_called_once_with(
@@ -127,6 +128,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         case_attempts=6,
         retry_failed_cases_until_complete=True,
         deferred_retry_config=DeferredRetryConfig(),
+        output=ANY,
     )
 
 
@@ -169,6 +171,7 @@ def test_four_pass_without_explicit_key_delegates_default_auth(monkeypatch):
         api_key=None,
         base_url=None,
         json_mode=True,
+        request_timeout_seconds=180.0,
     )
     assert mock_runtime.call_args.kwargs["workers"] == 8
 
@@ -508,6 +511,7 @@ def test_atant_four_pass_dispatch(monkeypatch):
         case_attempts=3,
         retry_failed_cases_until_complete=False,
         deferred_retry_config=DeferredRetryConfig(),
+        output=ANY,
     )
 
 
@@ -565,6 +569,7 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         case_attempts=3,
         retry_failed_cases_until_complete=False,
         deferred_retry_config=DeferredRetryConfig(),
+        output=ANY,
     )
 
 
@@ -668,6 +673,7 @@ def test_atant_legacy_dispatch(monkeypatch):
         base_url="u",
         no_cache=True,
         no_json_mode=True,
+        output=ANY,
     )
     # get_llm is NOT called for ATANT legacy mode (it delegates directly to legacy runtime)
     mock_get_llm.assert_not_called()

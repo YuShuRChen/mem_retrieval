@@ -27,7 +27,7 @@ class TestPromptHashRegression(unittest.TestCase):
         p3 = format_concept_mapping_prompt(candidates, current_tags, user_text, assistant_text)
         p4 = format_pruning_prompt(proposed_mappings, current_tags)
 
-        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "2e25f7131c51def4dd2ac723b1b50c5a986aa871")
+        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "30893ac04afed44466122da57bd6a6fa9114d32b")
         self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "7f66f249f348372f0e1b9a81c51c82cb07916b96")
-        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "2515ecb9f7bd0a298d48f3a6a0c600028ffbc50c")
-        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "894b71879090b9ba197902cab48f799a89a937ca")
+        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "f1f2114dad36011327f5ca1a36e7ed4b69d942b9")
+        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "91b47053cc5c4e61a5912bed2ce52d63692780cd")

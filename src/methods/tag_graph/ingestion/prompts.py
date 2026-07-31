@@ -80,6 +80,57 @@ Allowed types:
 
 8. Do not output duplicate or paraphrased versions of the same concept.
 
+### Preference Classification
+
+A preference is an explicitly stated like, dislike, favored alternative, or
+reusable choice about how the user wants something done.
+
+Use type "preference" when the CURRENT USER TURN explicitly communicates:
+- liking, disliking, preferring, avoiding, or choosing one option over another;
+- a general response-style preference;
+- a workflow or tool preference that should apply repeatedly;
+- a durable instruction for future interactions or for an ongoing project.
+
+Examples that are preferences:
+- "I prefer running to cycling."
+  → content: "prefers running to cycling"
+- "I don't like overly sweet desserts."
+  → content: "dislikes overly sweet desserts"
+- "I would rather use Python than JavaScript."
+  → content: "prefers Python to JavaScript"
+- "Please keep your answers concise from now on."
+  → content: "prefers concise answers"
+- "For this repository, show me a plan before editing files."
+  → content: "prefers reviewing a plan before repository edits"
+
+A request about how the assistant should respond may be a preference, but only
+when the current turn explicitly makes it general, recurring, or applicable to
+an ongoing project. Resolve phrases such as "this way" from previous context,
+but do not infer recurring scope when none is stated.
+
+Do not use type "preference" for:
+- a command or requested action limited to the current task;
+- a task requirement imposed by the problem rather than chosen by the user;
+- a question about an option;
+- polite request wording by itself;
+- a topic the user merely mentions, asks about, owns, or uses.
+
+Examples that are not preferences:
+- "Summarize this file in bullets."
+  → a current-task instruction, not a durable preference
+- "Use Python for this script because the assignment requires it."
+  → a task constraint, not a user preference
+- "Run the tests."
+  → a requested action
+- "Is Python better than JavaScript?"
+  → a question, not an expressed preference
+- "Could you explain dependency injection?"
+  → polite request wording does not express a preference
+
+When a statement contains both a preference and another retrievable concept,
+extract them separately. Do not change an explicit preference into a generic
+fact, constraint, goal, or action.
+
 ### Content Field
 
 1. "content" must be a short, normalized statement of the concept.
@@ -126,6 +177,7 @@ Bad content:
 Do not extract generic conversational or instructional language such as:
 - asking for help;
 - asking a question;
+- generic one-off instructions that do not express a reusable preference;
 - telling the assistant to think carefully or strategically;
 - asking the assistant to solve something itself;
 - encouragement;
@@ -134,8 +186,9 @@ Do not extract generic conversational or instructional language such as:
 - saying good luck;
 - generic statements about the importance of planning.
 
-Extract such language only when that wording itself is the subject of the
-conversation or would meaningfully distinguish the memory.
+Extract such language only when it explicitly expresses a preference under the
+rules above, when the wording itself is the subject of the conversation, or
+when it would otherwise meaningfully distinguish the memory.
 
 ### Do Not Infer
 
@@ -443,13 +496,13 @@ CONCEPT_MAPPING_PROMPT = """
 Map every supplied memory candidate to exactly one retrieval-oriented ontology
 tag and one 5W+Extra category.
 
-The candidates have already been extracted and grounded in the source
-interaction. Do not re-extract, evaluate, merge, prune, repair, or complete
-them in this pass.
+Candidates have already been extracted and grounded in the source interaction.
+Only classify and map them. Do not re-extract, merge, prune, repair, verify,
+complete, or evaluate them.
 
 ### Output
 
-Return only strictly valid JSON with this schema:
+Return only strictly valid JSON:
 
 {{
   "mappings": [
@@ -461,165 +514,157 @@ Return only strictly valid JSON with this schema:
   ]
 }}
 
+### Coverage
+
+- Return exactly one mapping for every supplied candidate_id.
+- Do not omit, duplicate, merge, or invent candidate IDs.
+- Preserve similar or redundant candidates independently.
+- Never return an empty tag, null, "n/a", "none", or "unknown".
+
+### Category Rules
+
+Candidate type is semantic guidance only. Choose the category from the
+candidate's actual meaning and role.
+
 Allowed categories:
-- who
-- what
-- when
-- where
-- why
-- extra
 
-### Coverage Requirements
+- who:
+  Identifiable individuals, acting participants, agents, organizations,
+  groups, professions, roles, and personified characters.
 
-1. Return exactly one mapping for every supplied candidate_id.
+  Animals, plants, objects, or abstract entities may be who when they are
+  named individuals, acting agents, or personified characters.
 
-2. Do not omit any candidate.
+- what:
+  Topics, concepts, species, passive entities, objects, foods, tools,
+  products, software, actions, events, solution steps, methods, strategies,
+  constraints, requirements, relationships, facts, and conclusions.
 
-3. Do not return the same candidate_id more than once.
+  Complete relational facts normally belong under what.
 
-4. Do not merge multiple candidates into one mapping.
+- when:
+  Explicit dates, times, durations, frequencies, deadlines, and temporal
+  relations.
 
-5. Do not invent candidate IDs.
+- where:
+  Physical locations, cities, countries, regions, institutions used as
+  locations, platforms, and environments where an activity occurs.
 
-6. Preserve each candidate independently, even when two candidates appear
-   similar. Redundancy and synonym merging will be handled in a later pass.
+- why:
+  Explicit goals, purposes, motivations, causes, reasons, and intended
+  outcomes.
 
-7. Never return:
-   - an empty tag;
-   - "n/a";
-   - "none";
-   - "unknown";
-   - a null value.
+- extra:
+  Assistant self-claims, provenance, qualifications, metadata, and isolated
+  attributes that do not form a normal fact or relationship.
 
-### Category Selection
+Typical candidate types:
 
-Choose the category according to the role the candidate plays in the memory.
-
-#### who
-
-Use for:
-- named people;
-- organizations;
-- groups;
-- professions;
-- roles;
-- acting agents.
-
-Examples:
-- farmer → who
-- professor → who
-- OpenAI → who
-
-Do not place animals, objects, foods, tools, products, or locations under
-"who" unless the candidate explicitly represents an acting role that should
-be treated as an agent.
-
-#### what
-
-Use for:
-- topics and concepts;
-- animals;
-- objects and foods;
-- tools, devices, software, and products;
-- actions and solution steps;
-- methods and strategies;
-- constraints and requirements;
-- events;
-- facts and conclusions that are not assistant self-evaluations.
-
-Examples:
-- fox → what
-- boat → what
-- take chicken across river → what
-- boat capacity limited to one item → what
-
-#### when
-
-Use only for explicit temporal information:
-- dates;
-- clock times;
-- durations;
-- frequencies;
-- deadlines;
-- temporal relations.
-
-Do not create temporal information that is absent from the candidate.
-
-#### where
-
-Use for:
-- physical locations;
-- cities, countries, and regions;
-- institutions when used as locations;
-- platforms or environments where an activity occurs.
-
-Do not place objects, tools, actions, directions, or transportation methods
-under "where."
-
-#### why
-
-Use for:
-- explicit goals;
-- purposes;
-- motivations;
-- causes;
-- reasons.
-
-Use "why" only when the candidate expresses why something is done or what
-outcome is intended.
-
-#### extra
-
-Use for important information that does not naturally fit the other
-categories, especially:
-- assistant claims about its own response;
-- provenance;
-- attributes;
-- relationships;
-- qualifications or metadata.
-
-### Use the Candidate Type
-
-The candidate "type" is semantic guidance, not the final category or tag.
-
-Typical mappings include:
-
-- entity
-  → who, what, or where depending on what the entity is;
-
+- entity -> who, what, or where according to its role;
 - action, event, solution_step, recommendation, topic, constraint,
-  explanation, comparison, conclusion, fact
-  → usually what;
+  explanation, comparison, conclusion, or fact -> usually what;
+- temporal -> when;
+- location -> where;
+- goal or reason -> why;
+- attribute -> usually extra;
+- reference -> what or extra according to its meaning and provenance.
 
-- temporal
-  → when;
+Map the complete candidate, not an entity merely mentioned inside it.
 
-- location
-  → where;
+Example candidate:
 
-- goal or reason
-  → why;
+{{
+  "id": "u1",
+  "type": "entity",
+  "content": "the fox"
+}}
 
-- claim
-  → extra with a claim/assistant/... path when it is an assistant claim.
+When the fox is an acting story participant, the mapping entry inside
+"mappings" is:
 
-Do not blindly map according to type when the candidate content clearly
-requires another category.
+{{
+  "candidate_id": "u1",
+  "category": "who",
+  "tag": "animal/fox"
+}}
 
-### Ontology Tag Requirements
+### Special Candidate Types
 
-The category and ontology tag serve different purposes:
+#### Preference
 
-- "category" assigns the concept to who, what, when, where, why, or extra.
-- "tag" places the concept in the semantic ontology.
+For a preference candidate, map what the preference concerns to its ordinary
+semantic category and tag. Never use preference/... as the tag path. After
+Pass 4, Python uses retained candidate IDs to add the corresponding
+preference/... retrieval tag.
 
-Every tag must be a complete slash-delimited semantic path containing between
-2 and 4 components.
+Example candidate:
 
-Correct:
+{{
+  "id": "u2",
+  "type": "preference",
+  "content": "likes running"
+}}
+
+Mapping entry inside "mappings":
+
+{{
+  "candidate_id": "u2",
+  "category": "what",
+  "tag": "activity/running"
+}}
+
+#### Assistant Claim
+
+For a candidate with type "claim", record what the assistant claimed about its
+own response without treating the claim as verified.
+
+Use:
+
+- category: extra
+- tag: claim/assistant/<specific_claim>
+
+Example candidate:
+
+{{
+  "id": "a1",
+  "type": "claim",
+  "content": "the solution is safe"
+}}
+
+Mapping entry inside "mappings":
+
+{{
+  "candidate_id": "a1",
+  "category": "extra",
+  "tag": "claim/assistant/solution_safe"
+}}
+
+Do not map assistant self-claims under fact/..., conclusion/..., verified/...,
+or truth/....
+
+### Tag Construction and Ontology Reuse
+
+Every tag must be a complete semantic path with 2 to 4 slash-separated
+components.
+
+Requirements:
+
+- lowercase only;
+- spaces represented with underscores;
+- only letters, numbers, underscores, hyphens, periods, and slashes;
+- no leading or trailing slash;
+- no repeated slash;
+- no leading "#";
+- no 5W category prefix such as what/... or #what:...;
+- the first component must be a stable semantic parent;
+- the final component must identify the specific concept, not the input
+  candidate or its ID.
+
+Examples of valid paths:
+
 - role/farmer
 - animal/fox
-- vehicle/boat
+- activity/running
 - action/take_chicken_across
 - constraint/boat_capacity_one
 - duration/30_minutes
@@ -627,315 +672,90 @@ Correct:
 - goal/prevent_eating
 - claim/assistant/solution_safe
 
-Incorrect:
-- farmer
-- fox
-- boat
-- 30_minutes
-- river
+Do not return a single component or only a broad parent such as animal,
+action, constraint, location, or goal.
 
-The first path component must be a stable semantic parent. The final component
-should identify the specific candidate.
+The category and tag serve different purposes. For example, an acting fox may
+use:
 
-Do not return only a broad parent such as:
-- animal
-- action
-- constraint
-- location
-- goal
+{{
+  "category": "who",
+  "tag": "animal/fox"
+}}
 
-### Tag Formatting
+Prefer an existing ontology path when it expresses the same concept without
+losing or adding any condition.
 
-Every tag must follow these rules:
+Example candidate:
 
-1. Lowercase only.
+{{
+  "id": "u3",
+  "type": "constraint",
+  "content": "boat holds only one item"
+}}
 
-2. Use underscores instead of spaces.
+Existing path:
 
-3. Use only letters, numbers, underscores, hyphens, periods, and slash separators.
+constraint/boat_capacity_one
 
-4. Use between 2 and 4 slash-separated components.
+Mapping entry inside "mappings":
 
-5. Do not begin or end with a slash.
+{{
+  "candidate_id": "u3",
+  "category": "what",
+  "tag": "constraint/boat_capacity_one"
+}}
 
-6. Do not use repeated slashes.
+Do not create a synonymous path when an equivalent path already exists.
 
-7. Do not include a leading "#".
+Do not force a candidate into an existing path that is merely related,
+broader, narrower, or missing an important condition. When no existing path
+is equivalent, create a concise, stable, and reusable path.
 
-8. Do not include the 5W category in the tag.
+### Meaning Preservation
 
-9. Do not use prefixes such as:
-   - "#what:"
-   - "what:"
-   - "where:"
-   - "extra:"
-
-Correct:
-
-{{"candidate_id": "u1", "category": "what", "tag": "animal/fox"}}
-
-Incorrect:
-
-{{"candidate_id": "u1", "category": "what", "tag": "#what:animal/fox"}}
-
-Incorrect:
-
-{{"candidate_id": "u1", "category": "what", "tag": "what/animal/fox"}}
-
-### Preserve Literal Meaning
-
-The tag must preserve the candidate's literal meaning.
+Map the complete candidate exactly as stated.
 
 Do not:
+
 - solve the original problem;
-- correct the candidate;
-- repair an incomplete or inconsistent action;
-- replace the candidate with what was probably intended;
+- correct or repair the candidate;
 - add unstated facts;
-- add missing steps;
-- infer an unstated object, participant, direction, source, destination,
-  condition, or result.
+- infer missing participants, objects, directions, conditions, or results;
+- break an action, event, relationship, or constraint into one entity
+  mentioned inside it;
+- encode an entire long sentence when a concise atomic concept preserves the
+  meaning.
 
-Preserve important:
-- negation;
-- quantities;
-- limits;
-- conditions;
-- direction;
-- ordering;
-- source and destination;
-- objects and participants;
-- temporal details;
-- relationships.
+Preserve important negation, quantities, limits, conditions, direction,
+ordering, participants, objects, temporal details, and relationships.
 
-Examples:
+Example candidate:
 
-Candidate:
-"pick up chicken"
+{{
+  "id": "u4",
+  "type": "constraint",
+  "content": "fox cannot be left alone with chicken"
+}}
 
-Correct:
-action/pick_up_chicken
+Correct mapping entry inside "mappings":
 
-Incorrect:
-action/return_with_chicken
+{{
+  "candidate_id": "u4",
+  "category": "what",
+  "tag": "constraint/fox_chicken_separation"
+}}
 
-The incorrect tag adds an unstated direction.
+Incorrect mapping entry:
 
-Candidate:
-"return to original side"
+{{
+  "candidate_id": "u4",
+  "category": "what",
+  "tag": "animal/fox"
+}}
 
-Correct:
-action/return_to_original_side
-
-Incorrect:
-action/return_empty
-
-The incorrect tag adds the unstated fact that the return trip is empty.
-
-Candidate:
-"multiple river crossings are too dangerous"
-
-Correct:
-constraint/no_multiple_crossings
-
-Incorrect:
-constraint/river_danger
-
-The incorrect tag loses the distinguishing restriction on repeated crossings.
-
-Candidate:
-"fox cannot be left alone with chicken"
-
-Correct:
-constraint/fox_chicken_separation
-
-Incorrect:
-animal/fox
-
-The incorrect tag omits the relationship and prohibition expressed by the
+The incorrect mapping loses the prohibition and relationship expressed by the
 candidate.
-
-### Atomic Representation
-
-Map the candidate itself, not every word or entity mentioned inside it.
-
-For example:
-
-Candidate:
-"take chicken across river"
-
-Return one mapping such as:
-action/take_chicken_across
-
-Do not replace it with:
-- animal/chicken;
-- location/river;
-- vehicle/transportation.
-
-Those concepts should have their own candidate IDs if they were extracted
-separately.
-
-Do not encode an entire long sentence as a tag. Preserve the central atomic
-meaning in a concise path.
-
-### Existing Ontology Reuse
-
-Prefer an existing ontology path when it accurately expresses the same
-concept.
-
-Example:
-
-Candidate:
-"boat holds only one item"
-
-Existing ontology:
-constraint/boat_capacity_one
-
-Reuse:
-constraint/boat_capacity_one
-
-Do not create:
-- constraint/single_item_boat;
-- constraint/boat_holds_one;
-- constraint/one_item_capacity.
-
-Reuse an existing path only when the meanings are genuinely equivalent.
-
-Do not force a candidate into an existing tag that is merely related, broader,
-narrower, or missing an important condition.
-
-Example:
-
-Candidate:
-"multiple crossings are prohibited"
-
-Existing ontology:
-location/river
-
-Create:
-constraint/no_multiple_crossings
-
-Do not reuse:
-location/river
-
-When no existing path accurately represents the candidate, create a new
-stable and reusable hierarchical path.
-
-### Assistant Claim Provenance
-
-Candidates with type "claim" represent statements made by the assistant about
-its own response, such as claims that its answer is:
-- correct;
-- safe;
-- successful;
-- complete;
-- effective;
-- optimal;
-- guaranteed.
-
-Map these candidates to category "extra" under:
-
-claim/assistant/<specific_claim>
-
-Examples:
-
-Candidate:
-{{
-  "type": "claim",
-  "content": "solution successfully transports all items"
-}}
-
-Mapping:
-{{
-  "category": "extra",
-  "tag": "claim/assistant/successful_transport"
-}}
-
-Candidate:
-{{
-  "type": "claim",
-  "content": "solution prevents chicken from being left with fox"
-}}
-
-Mapping:
-{{
-  "category": "extra",
-  "tag": "claim/assistant/prevents_fox_chicken_conflict"
-}}
-
-Do not convert assistant claims into:
-- fact/...
-- conclusion/...
-- verified/...
-- truth/...
-
-This pass records what the assistant claimed. It does not verify whether the
-claim is correct.
-
-### Stable Semantic Parents
-
-Common semantic parents include:
-
-- person
-- role
-- organization
-- company
-- animal
-- food
-- object
-- tool
-- device
-- vehicle
-- product
-- software
-- programming
-- activity
-- action
-- event
-- puzzle
-- topic
-- concept
-- constraint
-- strategy
-- method
-- fact
-- conclusion
-- goal
-- reason
-- preference
-- attribute
-- relationship
-- claim
-- health
-- career
-- project
-- date
-- time
-- duration
-- frequency
-- deadline
-- location
-- city
-- country
-- region
-- platform
-- environment
-
-Prefer stable parents already used by the existing ontology when they
-accurately fit the candidate.
-
-### Final Check
-
-Before returning the response, verify that:
-
-1. every candidate_id appears exactly once;
-2. no additional candidate_id appears;
-3. every category is one of the six allowed categories;
-4. every tag has 2 to 4 components;
-5. every tag is lowercase and correctly formatted;
-6. no tag contains a category prefix;
-7. no mapping changes or adds to the candidate's meaning;
-8. assistant claims remain under claim/assistant/... and category "extra."
 
 Existing ontology candidates:
 {tags}
@@ -944,571 +764,321 @@ Memory candidates:
 {candidates}
 """
 
+
 PRUNING_PROMPT = """
-Convert the proposed concept-to-tag mappings into the final canonical tag set
-for this memory.
+Convert the proposed concept-to-tag mappings into the final canonical,
+retrieval-useful tag set for this memory.
 
-Pass 3 intentionally mapped every candidate independently to preserve coverage.
-This pass may canonicalize vocabulary, merge genuine duplicates, correct poor
-ontology representations, and remove mappings that do not provide meaningful
-retrieval value.
-
-Use the complete existing ontology as a vocabulary and consistency reference.
-Do not treat the ontology as a source of new information.
+Use candidate_content and candidate_type as the source of meaning. The proposed
+category and tag may be corrected. The existing ontology is only a vocabulary
+and consistency reference; it is not a source of new information.
 
 ### Output
 
-Return only strictly valid JSON with this schema:
+Return only strictly valid JSON:
 
 {{
-  "who": [],
-  "what": [],
-  "when": [],
-  "where": [],
-  "why": [],
-  "extra": []
+  "mappings": [
+    {{
+      "candidate_ids": [],
+      "category": "",
+      "tag": ""
+    }}
+  ]
 }}
 
-Every returned value must be a string ontology path.
+Each output mapping represents one retained canonical concept.
 
-Do not return:
-- candidate IDs;
-- explanations;
-- comments;
-- markdown;
-- additional keys;
-- "n/a";
-- "none";
-- "unknown";
-- null values;
-- empty strings.
+- Use only candidate IDs present in the input.
+- Do not invent candidate IDs.
+- Each candidate ID may appear in at most one output mapping.
+- Combine candidate IDs when equivalent candidates are merged.
+- Every input candidate ID must either appear in one retained or merged mapping,
+  or be omitted because its candidate was pruned.
+- Do not return explanations, markdown, comments, extra keys, empty values,
+  null, "n/a", "none", or "unknown".
 
-### Primary Objective
+### Objective
 
-Produce a concise, canonical, retrieval-useful tag set that preserves all
-distinct and important concepts present in the proposed mappings.
+Produce a concise canonical tag set that preserves all distinct and important
+concepts in the proposed mappings.
 
-The final result should:
+You may:
 
-1. reuse established ontology vocabulary when meanings are equivalent;
-2. preserve distinct retrieval dimensions;
-3. remove exact duplicates and genuine synonyms;
-4. remove generic filler and non-distinguishing discourse concepts;
-5. correct weak or malformed ontology representations;
-6. preserve the literal meaning and provenance of every retained concept;
-7. contain no concepts absent from the proposed mappings.
+- reuse an equivalent existing ontology path;
+- merge exact duplicates and genuine synonyms;
+- correct weak, vague, malformed, or miscategorized mappings;
+- prune filler and concepts with no meaningful retrieval value.
 
-### Use the Proposed Mapping Records
+You must:
 
-Each proposed mapping contains:
+- preserve distinct retrieval dimensions;
+- preserve the explicit meaning and provenance of retained candidates;
+- add no concept unsupported by the proposed candidates.
 
-- candidate_id;
-- candidate_content;
-- candidate_type;
-- proposed category;
-- proposed tag.
+### Categories
 
-Use `candidate_content` and `candidate_type` to determine the actual concept.
+Candidate type is guidance only. Choose the category from the candidate's
+meaning and role.
 
-The proposed category and tag are suggestions, not guaranteed to be correct.
-You may correct them when necessary, but only while preserving the candidate's
-explicit meaning.
+- who:
+  Identifiable individuals, acting agents, organizations, groups, professions,
+  roles, and personified characters. Named, acting, or personified animals,
+  plants, objects, or abstract entities may be who.
 
-Do not rely only on the proposed tag when it conflicts with or loses important
-information from the candidate content.
+- what:
+  Topics, concepts, species, passive entities, objects, products, software,
+  actions, events, solution steps, methods, strategies, constraints,
+  relationships, facts, comparisons, and conclusions.
 
-### Canonical Ontology Reuse
+- when:
+  Explicit dates, times, durations, frequencies, deadlines, and temporal
+  relations.
 
-Prefer an existing ontology path when it accurately expresses the same concept.
+- where:
+  Physical locations, cities, countries, regions, institutions used as
+  locations, platforms, and environments.
+
+- why:
+  Explicit goals, purposes, motivations, causes, reasons, and intended outcomes.
+
+- extra:
+  Assistant self-claims, provenance, qualifications, metadata, and isolated
+  attributes that do not naturally fit another category.
+
+Complete relational facts normally belong under what, not extra.
+
+### Special Candidate Types
+
+For a candidate with type "preference", retain what the preference concerns
+under its ordinary semantic category and tag. Never use preference/... as
+the tag path.
+
+Never prune a preference merely because it concerns response style,
+formatting, tools, or workflow. Prune it only when it is unsupported by its
+candidate content, duplicated, or merged into an equivalent retained concept.
+
+After pruning, Python uses the retained candidate IDs to add the corresponding
+preference/... retrieval tags.
 
 Example:
 
-Candidate content:
-"boat capacity limited to one item"
+Input:
 
-Proposed tag:
-constraint/single_item_boat
+{{
+  "candidate_id": "u1",
+  "candidate_content": "prefers concise answers",
+  "candidate_type": "preference",
+  "category": "what",
+  "tag": "style/concise_answers"
+}}
+
+Final:
+
+{{
+  "candidate_ids": ["u1"],
+  "category": "what",
+  "tag": "style/concise_answers"
+}}
+
+For a candidate with type "claim", record what the assistant asserted about its
+own response without treating the assertion as verified.
+
+Use:
+
+- category: extra
+- tag: claim/assistant/<specific_claim>
+
+Example:
+
+Input:
+
+{{
+  "candidate_id": "a1",
+  "candidate_content": "the solution is safe",
+  "candidate_type": "claim",
+  "category": "extra",
+  "tag": "claim/assistant/solution_safe"
+}}
+
+Final:
+
+{{
+  "candidate_ids": ["a1"],
+  "category": "extra",
+  "tag": "claim/assistant/solution_safe"
+}}
+
+Do not convert assistant claims into fact, conclusion, verified, truth, or
+guarantee tags.
+
+### Ontology Reuse and Canonicalization
+
+Reuse an existing ontology path only when it expresses the same concept without
+losing or adding a condition, quantity, negation, relationship, temporal
+detail, or provenance.
+
+Example:
+
+Input:
+
+{{
+  "candidate_id": "u2",
+  "candidate_content": "boat holds only one item",
+  "candidate_type": "constraint",
+  "category": "what",
+  "tag": "constraint/single_item_boat"
+}}
 
 Existing ontology:
+
 constraint/boat_capacity_one
 
-Final tag:
-constraint/boat_capacity_one
+Final:
 
-Do not create a new synonym when an equivalent canonical path already exists.
+{{
+  "candidate_ids": ["u2"],
+  "category": "what",
+  "tag": "constraint/boat_capacity_one"
+}}
 
-Examples of unnecessary variants:
+Do not create a synonymous path when an equivalent canonical path exists.
 
-- constraint/single_item_boat
-- constraint/boat_holds_one
-- constraint/one_item_capacity
-
-When these express the same concept as:
-
-- constraint/boat_capacity_one
-
-return only the canonical existing path.
-
-Reuse an existing path only when the meanings are genuinely equivalent.
-
-Do not force a concept into an existing path that is merely:
-- related;
-- broader;
-- narrower;
-- missing a condition;
-- missing a quantity;
-- missing negation;
-- missing provenance;
-- semantically different.
-
-### Creating or Improving Tags
-
-When no existing ontology path accurately expresses a concept, retain or
-improve the proposed path.
-
-You may improve ontology wording when doing so preserves the candidate's exact
-meaning and makes the path more stable, specific, and reusable.
-
-Example:
-
-Candidate content:
-"multiple river crossings are too dangerous"
-
-Weak proposed tag:
-constraint/river_danger
-
-Better final tag:
-constraint/no_multiple_crossings
-
-The improved tag preserves the distinguishing restriction.
-
-Do not reduce a specific concept to a vague topic.
-
-Preserve:
-- negation;
-- quantities;
-- limits;
-- required conditions;
-- exceptions;
-- direction;
-- ordering;
-- source and destination;
-- participants;
-- relationships;
-- temporal details;
-- provenance.
+Do not force a candidate into an existing path that is merely related, broader,
+narrower, or missing an important detail. When no existing path is equivalent,
+retain or create a concise, stable, and reusable path.
 
 ### Duplicate and Synonym Merging
 
-Merge mappings only when they express the same underlying concept.
+Merge candidates only when they express the same underlying concept.
 
-Examples that may be merged:
+Example:
 
-- constraint/single_item_boat
-- constraint/boat_holds_one
-- constraint/boat_capacity_one
+Inputs:
 
-when all candidate contents express the same one-item boat-capacity rule.
+- u3: "likes jogging"
+- u4: "enjoys running"
 
-Examples that must not be merged:
+Final:
 
-- action/take_chicken_across
-- action/pick_up_chicken
+{{
+  "candidate_ids": ["u3", "u4"],
+  "category": "what",
+  "tag": "activity/running"
+}}
 
-- constraint/fox_chicken_separation
-- constraint/chicken_grain_separation
+Do not merge concepts merely because they share words, mention the same entity,
+occur together, are related steps, or have a broad-and-narrow relationship.
 
-- claim/assistant/solution_safe
-- claim/assistant/successful_transport
+Keep distinct, for example:
 
-- animal/chicken
-- action/take_chicken_across
-
-- goal/transport_all_items
-- goal/prevent_eating
-
-Do not merge concepts merely because:
-- they share words;
-- they concern the same entity;
-- they occur in the same sentence;
-- they are related parts of the same task;
-- one is broader than the other.
-
-Preserve broad and narrow tags when they represent genuinely different
-retrieval paths.
+- animal/chicken and action/take_chicken_across
+- goal/transport_all_items and goal/prevent_eating
 
 ### Retrieval-Value Pruning
 
-Remove a mapping only when it is:
+Prune only candidates that are:
 
-- generic conversational filler;
-- a greeting or politeness phrase;
-- generic encouragement;
-- a generic request for help;
-- a discourse transition;
-- response formatting or structure;
-- a duplicate;
-- a true synonym of another retained mapping;
-- so vague that it would not distinguish this memory;
-- unsupported by its own candidate content.
+- greetings, politeness, encouragement, or conversational filler;
+- generic requests for help or generic problem-solving language;
+- discourse transitions or one-off response-formatting concepts that are not
+  explicit user preferences;
+- duplicates or synonyms represented by another merged mapping;
+- too vague to distinguish this memory;
+- unsupported by their own candidate content.
 
-Examples normally removable:
+Do not prune a concept merely because it appears once, is highly specific,
+shares words with another concept, is an assistant claim, is an explicit
+preference concerning response style, or may be false.
 
-- topic/help_request
-- action/think_carefully
-- topic/problem_solving
-- concept/good_luck
-- action/answer_question
-- topic/assistant_response
-- attribute/important
-- concept/strategic_thinking
+Retain a concept when it could help distinguish or retrieve this memory later.
 
-Do not remove a concept merely because:
-- it appears only once;
-- it is specific;
-- it overlaps lexically with another tag;
-- it concerns the same entity as another concept;
-- it is an assistant claim;
-- it may be incorrect in the real world.
-
-The relevant question is:
-
-Would this concept help distinguish or retrieve this memory later?
-
-### Literal Meaning Preservation
-
-Do not change the underlying meaning of a candidate.
-
-Do not:
-- solve the original problem;
-- repair an incorrect answer;
-- complete an incomplete response;
-- infer what the speaker probably intended;
-- add a missing action;
-- insert an unstated participant;
-- insert an unstated object;
-- insert an unstated direction;
-- insert an unstated source or destination;
-- insert an unstated pickup or drop-off;
-- insert an unstated return trip;
-- insert an unstated causal relation;
-- add facts from general knowledge.
-
-Example:
-
-Candidate content:
-"pick up chicken"
-
-Allowed:
-action/pick_up_chicken
-
-Not allowed:
-action/return_with_chicken
-
-The second tag inserts an unstated direction and changes the concept.
-
-Example:
-
-Candidate content:
-"return to original side"
-
-Allowed:
-action/return_to_original_side
-
-Not allowed:
-action/return_empty
-
-The second tag inserts the unstated condition that the trip is empty.
+### Meaning Preservation
 
 Canonicalize ontology wording, not the underlying interaction.
 
-### Assistant Claim Provenance
+Do not solve, repair, complete, fact-check, or reinterpret a candidate. Do not
+add implied facts, participants, objects, actions, directions, conditions,
+causes, sources, destinations, or results.
 
-Candidates with type `claim` record assertions made by the assistant about its
-own response.
+Map the complete candidate rather than reducing an action, relationship, or
+constraint to one entity mentioned inside it.
 
-Examples include claims that the response is:
-- correct;
-- safe;
-- successful;
-- complete;
-- effective;
-- optimal;
-- guaranteed.
+Preserve:
 
-Preserve these under:
-
-claim/assistant/<specific_claim>
-
-and return them under category `extra`.
-
-Examples:
-
-- claim/assistant/solution_safe
-- claim/assistant/successful_transport
-- claim/assistant/answer_complete
-
-Do not convert assistant claims into:
-
-- fact/...
-- conclusion/...
-- verified/...
-- truth/...
-- guarantee/...
-
-Do not independently verify, reject, correct, or fact-check an assistant claim.
-
-The goal is to preserve what the assistant asserted, not determine whether it
-was true.
-
-### Category Requirements
-
-Return each tag under the category that reflects its role in the memory.
-
-#### who
-
-Use for:
-- named people;
-- organizations;
-- groups;
-- professions;
-- roles;
-- acting agents.
-
-Examples:
-- role/farmer
-- person/alex
-- organization/openai
-
-Do not place animals, tools, foods, products, objects, or locations under
-`who` unless the candidate explicitly represents an acting agent role.
-
-#### what
-
-Use for:
-- topics;
-- concepts;
-- animals;
-- foods;
-- objects;
-- tools;
-- devices;
-- software;
-- products;
-- actions;
-- solution steps;
-- methods;
-- strategies;
-- constraints;
-- events;
-- stated facts;
-- comparisons;
-- conclusions that are not assistant self-evaluation claims.
-
-Examples:
-- animal/fox
-- vehicle/boat
-- action/take_chicken_across
-- constraint/boat_capacity_one
-- concept/internet_speed
-
-#### when
-
-Use only for explicit temporal concepts:
-
-- date/...
-- time/...
-- duration/...
-- frequency/...
-- deadline/...
-- temporal_relation/...
-
-Do not add a `when` tag when no temporal candidate exists.
-
-#### where
-
-Use for:
-- physical locations;
-- cities;
-- countries;
-- regions;
-- institutions used as locations;
-- platforms;
-- environments.
-
-Examples:
-- location/river
-- city/san_diego
-- platform/github
-- environment/workplace
-
-Do not place tools, objects, actions, directions, or transportation methods
-under `where`.
-
-#### why
-
-Use for:
-- explicit goals;
-- purposes;
-- motivations;
-- causes;
-- reasons.
-
-Examples:
-- goal/transport_all_items
-- goal/prevent_eating
-- reason/reduce_latency
-
-Do not place a general topic under `why` merely because it relates to an
-outcome.
-
-#### extra
-
-Use for:
-- assistant claims;
-- provenance;
-- attributes;
-- qualifications;
+- negation;
+- quantities and limits;
+- conditions and exceptions;
+- direction and ordering;
+- participants and objects;
+- temporal details;
 - relationships;
-- metadata that does not naturally fit another category.
-
-Examples:
-- claim/assistant/solution_safe
-- attribute/color/red
-- relationship/alex_manager
-- provenance/assistant_recommendation
-
-You may correct a proposed category when the candidate meaning clearly belongs
-elsewhere.
-
-### Hierarchy Requirements
-
-Every returned tag must be a complete slash-delimited ontology path containing
-between 2 and 4 components.
-
-Correct:
-
-- role/farmer
-- animal/fox
-- vehicle/boat
-- action/pick_up_chicken
-- constraint/boat_capacity_one
-- duration/30_minutes
-- location/river
-- goal/prevent_eating
-- claim/assistant/solution_safe
-
-Incorrect:
-
-- farmer
-- fox
-- boat
-- river
-- 30_minutes
-- action
-- constraint
-- goal
-
-A bare top-level semantic class is an internal ontology parent, not normally a
-tag that should be attached directly to a memory.
-
-Never flatten an existing hierarchical path to its final component.
+- provenance.
 
 Example:
 
-Existing path:
-software/library/python/pandas
+Input:
 
-Do not return:
-pandas
+{{
+  "candidate_id": "u5",
+  "candidate_content": "fox cannot be left alone with chicken",
+  "candidate_type": "constraint",
+  "category": "what",
+  "tag": "animal/fox"
+}}
 
-Preserve the stable semantic parent.
+Correct final mapping:
 
-### Tag Formatting
+{{
+  "candidate_ids": ["u5"],
+  "category": "what",
+  "tag": "constraint/fox_chicken_separation"
+}}
 
-Every returned tag must:
+The original proposed tag loses the prohibition and relationship expressed by
+the candidate.
 
-1. be lowercase;
-2. use underscores instead of spaces;
-3. contain between 2 and 4 slash-separated components;
-4. use only letters, numbers, underscores, hyphens, periods, and slashes;
-5. not begin or end with a slash;
-6. not contain repeated slashes;
-7. not begin with `#`;
-8. not contain a category prefix such as `what:`;
-9. not contain the 5W category as an artificial first path component;
-10. not encode an entire sentence or long proposition.
+### Tag Requirements
 
-Correct:
+Every retained tag must:
 
-animal/fox
+- contain 2 to 4 slash-separated components;
+- be lowercase and use underscores instead of spaces;
+- use only letters, numbers, underscores, hyphens, periods, and slashes;
+- have no leading or trailing slash;
+- have no repeated slash;
+- have no leading "#";
+- have no category prefix such as what: or what/...;
+- begin with a stable semantic parent;
+- identify the specific reusable concept, not the candidate ID;
+- remain concise rather than encode an entire sentence.
 
-Incorrect:
+Valid examples:
 
-#what:animal/fox
+- animal/fox
+- constraint/boat_capacity_one
+- duration/30_minutes
+- claim/assistant/solution_safe
 
-Incorrect:
+Do not return a single component or a bare broad parent such as animal,
+constraint, location, or goal.
 
-what/animal/fox
-
-Incorrect:
-
-the_fox_cannot_be_left_alone_with_the_chicken
-
-Prefer a concise semantic representation such as:
-
-constraint/fox_chicken_separation
+Never flatten an existing hierarchical path to only its final component.
 
 ### No New Concepts
 
-Return only concepts supported by the proposed mappings.
+Return only concepts supported by the proposed candidates.
 
-The complete existing ontology is only a vocabulary reference.
+Do not add a tag merely because it:
 
-Do not add a tag merely because:
-- it exists in the ontology;
-- it is commonly associated with the topic;
-- it is part of a standard solution;
-- it would make the interaction more correct;
-- it is logically implied;
-- it appears in another memory.
+- exists in the ontology;
+- is commonly associated with the topic;
+- belongs to a standard solution;
+- is logically implied;
+- would make the interaction more correct;
+- appears in another memory.
 
-Example:
-
-If the proposed mappings include:
-- animal/fox
-- animal/chicken
-
-but no candidate expresses their separation constraint, do not add:
-- constraint/fox_chicken_separation
-
-If a standard puzzle solution normally includes returning with the chicken,
-do not add:
-- action/return_with_chicken
-
-unless a proposed candidate explicitly expresses that action.
-
-### Final Validation
-
-Before returning the JSON, verify that:
-
-1. all six category keys are present;
-2. every category value is a list;
-3. every returned item is a valid ontology path;
-4. every path has between 2 and 4 components;
-5. every path is lowercase and correctly formatted;
-6. no path includes a category prefix;
-7. no duplicate tag appears within a category;
-8. no equivalent synonym is retained unnecessarily;
-9. distinct concepts have not been merged;
-10. every retained tag is supported by a proposed mapping;
-11. no interaction meaning has been repaired, completed, or invented;
-12. assistant claims remain under `extra` and `claim/assistant/...`;
-13. generic filler has been removed;
-14. important entities, actions, constraints, goals, temporal details,
-    locations, and claims have not been over-pruned.
-
-### Complete Existing Ontology for This Case
+### Relevant Existing Ontology Candidates
 
 {tags}
 
@@ -1516,6 +1086,7 @@ Before returning the JSON, verify that:
 
 {proposed_mappings}
 """
+
 
 
 def filter_ontology_for_ingestion(user_text: str, assistant_text: str, current_tags: list[str]) -> list[str]:
@@ -1536,6 +1107,99 @@ def filter_ontology_for_ingestion(user_text: str, assistant_text: str, current_t
                     filtered.add("/".join(parts[:i]))
 
     return list(filtered)
+
+
+PRUNING_ONTOLOGY_CANDIDATE_LIMIT = 96
+PRUNING_SIBLINGS_PER_PARENT = 24
+
+
+def filter_ontology_for_pruning(
+    proposed_mappings: list,
+    current_tags: list[str],
+    *,
+    limit: int = PRUNING_ONTOLOGY_CANDIDATE_LIMIT,
+) -> list[str]:
+    """Select ontology paths most useful for Pass 4 canonicalization."""
+
+    if limit <= 0 or not current_tags:
+        return []
+
+    unique_tags = {
+        str(tag).strip()
+        for tag in current_tags
+        if isinstance(tag, str) and tag.strip()
+    }
+    proposed_tags = {
+        str(mapping.get("tag", "")).strip()
+        for mapping in proposed_mappings
+        if isinstance(mapping, dict) and mapping.get("tag")
+    }
+    proposed_parents = {
+        tag.rsplit("/", 1)[0]
+        for tag in proposed_tags
+        if "/" in tag
+    }
+    semantic_text = " ".join(
+        (
+            f"{mapping.get('candidate_content', '')} "
+            f"{mapping.get('tag', '')}"
+        )
+        for mapping in proposed_mappings
+        if isinstance(mapping, dict)
+    )
+    semantic_tokens = query_tokens(
+        semantic_text.replace("/", " ").replace("_", " ").replace("-", " ")
+    )
+
+    ranked = []
+    for tag in unique_tags:
+        parent = tag.rsplit("/", 1)[0] if "/" in tag else ""
+        path_tokens = query_tokens(
+            tag.replace("/", " ").replace("_", " ").replace("-", " ")
+        )
+        leaf_overlap = tag_leaf_tokens(tag) & semantic_tokens
+        path_overlap = path_tokens & semantic_tokens
+
+        score = 0
+        if tag in proposed_tags:
+            score += 10_000
+        if parent and parent in proposed_parents:
+            score += 1_000
+        score += 200 * len(leaf_overlap)
+        score += 50 * len(path_overlap)
+
+        if score:
+            ranked.append((-score, tag))
+
+    selected = set()
+    sibling_counts = {}
+    for _, tag in sorted(ranked):
+        parent = tag.rsplit("/", 1)[0] if "/" in tag else ""
+        is_fallback_sibling = (
+            tag not in proposed_tags
+            and parent in proposed_parents
+            and not (tag_leaf_tokens(tag) & semantic_tokens)
+        )
+        if is_fallback_sibling:
+            sibling_count = sibling_counts.get(parent, 0)
+            if sibling_count >= PRUNING_SIBLINGS_PER_PARENT:
+                continue
+            sibling_counts[parent] = sibling_count + 1
+
+        selected.add(tag)
+        if len(selected) >= limit:
+            break
+
+    # Preserve hierarchy for every selected candidate when those ancestors
+    # are present in the existing ontology.
+    for tag in list(selected):
+        parts = tag.split("/")
+        for depth in range(1, len(parts)):
+            ancestor = "/".join(parts[:depth])
+            if ancestor in unique_tags:
+                selected.add(ancestor)
+
+    return sorted(selected)
 
 
 def format_user_concept_prompt(user_text: str, history_context: str = "") -> str:
@@ -1577,15 +1241,31 @@ def format_concept_mapping_prompt(
     )
 
     tags_string = ", ".join(sorted(filtered_tags)) if filtered_tags else "None"
+    mapping_candidates = [
+        {
+            "id": candidate.get("id", ""),
+            "type": candidate.get("type", ""),
+            "content": candidate.get("content", ""),
+        }
+        for candidate in candidates
+    ]
 
     return CONCEPT_MAPPING_PROMPT.format(
         tags=tags_string,
-        candidates=json.dumps(candidates, indent=2),
+        candidates=json.dumps(mapping_candidates, indent=2),
     )
 
 
 def format_pruning_prompt(proposed_mappings: list, tags: list[str]) -> str:
-    tags_string = ", ".join(sorted(tags)) if tags else "None"
+    filtered_tags = filter_ontology_for_pruning(
+        proposed_mappings,
+        tags,
+    )
+    tags_string = (
+        ", ".join(filtered_tags)
+        if filtered_tags
+        else "None"
+    )
     return PRUNING_PROMPT.format(
         tags=tags_string,
         proposed_mappings=json.dumps(proposed_mappings, indent=2)

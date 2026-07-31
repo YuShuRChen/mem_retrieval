@@ -441,13 +441,19 @@ class TestWrapperNoCache(unittest.TestCase):
         cache = CasePromptCache(self.cache_dir)
         cache.put(
             prompt,
-            text='{"who": [], "what": ["activity/swimming"], "when": [], "where": [], "why": [], "extra": []}',
+            text='{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "activity/swimming"}]}',
             date="2026-07-21",
             prompt_tokens=10,
             completion_tokens=10
         )
 
-        client = ScriptedLLMClient(['{"who": [], "what": ["activity/new_swimming"], "when": [], "where": [], "why": [], "extra": []}'])
+        client = ScriptedLLMClient(
+            [
+                '{"mappings": [{"candidate_ids": ["u1"], '
+                '"category": "what", '
+                '"tag": "activity/new_swimming"}]}'
+            ]
+        )
         res, cached = prune_and_canonicalize_tags(
             llm=client,
             proposed_mappings=proposed_mappings,
@@ -462,4 +468,5 @@ class TestWrapperNoCache(unittest.TestCase):
 
         # Verify cache remains untouched
         disk_val = cache.get(prompt)
-        self.assertEqual(json.loads(disk_val.text)["what"], ["activity/swimming"])
+        cached_mapping = json.loads(disk_val.text)["mappings"][0]
+        self.assertEqual(cached_mapping["tag"], "activity/swimming")

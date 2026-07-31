@@ -11,6 +11,10 @@ from src.evaluations.ingestion.spec_registry import get_ingestion_spec
 from src.evaluations.ingestion.specs import IngestionRuntimeContext
 from src.evaluations.ingestion.llm_clients import WorkerLLMClients
 from src.evaluations.ingestion.errors import LLMClientCreationError
+from src.evaluations.ingestion.output import (
+    IngestionOutput,
+    NullIngestionOutput,
+)
 from src.llm.factory import get_llm
 
 
@@ -29,6 +33,7 @@ def ingest_benchmark(
     validation_attempts: int = 3,
     case_attempts: int = 3,
     runtime_options: Mapping[str, Any] | None = None,
+    output: IngestionOutput | None = None,
 ) -> CaseRunSummary:
     """Run a benchmark ingestion mode through its registered specification."""
 
@@ -82,6 +87,9 @@ def ingest_benchmark(
                 json_mode=not resolved_runtime_options.get(
                     "no_json_mode", False
                 ),
+                request_timeout_seconds=resolved_runtime_options.get(
+                    "request_timeout_seconds", 180.0
+                ),
             )
         except Exception:
             raise LLMClientCreationError(
@@ -110,5 +118,6 @@ def ingest_benchmark(
         runtime_options=context_runtime_options,
         load_selected_cases=load_selected_cases,
         create_llm_for_worker=worker_llms.get,
+        output=output or NullIngestionOutput(),
     )
     return runtime(context)

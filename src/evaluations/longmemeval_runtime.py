@@ -1,5 +1,5 @@
-import sys
 import time
+import threading
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +32,11 @@ from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
     is_fatal_ingestion_exception,
 )
+from src.evaluations.ingestion.output import (
+    IngestionOutput,
+    IngestionWorkPlan,
+    NullIngestionOutput,
+)
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
 
@@ -43,20 +48,23 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
         case_idx: Optional[int],
         total_cases: Optional[int],
         worker_id: Optional[int],
-        dashboard_lock,
-        worker_statuses,
-        draw_dashboard,
         log_fn: Callable[[str], None],
         total_sessions: int,
+        output: IngestionOutput | None = None,
+        provider_attempts: int = 3,
+        validation_attempts: int = 3,
+        clock: Callable[[], float] = time.monotonic,
     ):
         self.case_idx = case_idx
         self.total_cases = total_cases
         self.worker_id = worker_id
-        self.dashboard_lock = dashboard_lock
-        self.worker_statuses = worker_statuses
-        self.draw_dashboard = draw_dashboard
         self.log_fn = log_fn
         self.total_sessions = total_sessions
+        self.output = output or NullIngestionOutput()
+        self.provider_attempts = provider_attempts
+        self.validation_attempts = validation_attempts
+        self.clock = clock
+        self._status_lock = threading.RLock()
 
         # Runtime state
         self.current_case_id = ""
@@ -69,17 +77,82 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
             "pruning": "pending",
         }
         self.current_turn_num = 1
+        self.current_session_turn_total = 1
         self.current_interaction_index = -1
         self.interactions = []
         self.turns_processed_in_current_session = 0
+        self.session_turn_positions = {}
+        self.current_stage: str | None = None
+        self.current_stage_status = ""
+        self.current_provider_attempt = 1
+        self.current_validation_attempt = 1
+        self.stage_started_at: float | None = None
+        self.stage_elapsed_seconds = 0.0
+        self.status_note = "Idle"
 
-    def _update_status(self, status_msg: str):
-        if self.case_idx is not None and self.worker_id is not None:
-            with self.dashboard_lock:
-                self.worker_statuses[self.worker_id] = (
-                    f"[{self.case_idx}/{self.total_cases}] {self.current_case_id} - {status_msg}"
+    _STAGE_DISPLAY = {
+        "user_concepts": (1, "User"),
+        "assistant_concepts": (2, "Assist"),
+        "mapping": (3, "Map"),
+        "pruning": (4, "Prune"),
+    }
+
+    @staticmethod
+    def _format_elapsed(seconds: float) -> str:
+        elapsed = max(0, int(seconds))
+        hours, remainder = divmod(elapsed, 3600)
+        minutes, secs = divmod(remainder, 60)
+        if hours:
+            return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+        return f"{minutes:02d}:{secs:02d}"
+
+    def _render_status(self) -> str:
+        with self._status_lock:
+            prefix = (
+                f"[{self.case_idx}/{self.total_cases}] "
+                f"{self.current_case_id}"
+            )
+            position = (
+                f"S{self.current_session_num}/{self.total_sessions} "
+                f"T{self.current_turn_num}/"
+                f"{self.current_session_turn_total}"
+            )
+            if self.current_stage is None:
+                return f"{prefix} · {position} · {self.status_note}"
+
+            pass_number, pass_name = self._STAGE_DISPLAY[
+                self.current_stage
+            ]
+            started_at = self.stage_started_at
+            elapsed = self._format_elapsed(
+                self.stage_elapsed_seconds
+                if started_at is None
+                else self.clock() - started_at
+            )
+            stage_text = f"P{pass_number}/4 {pass_name}"
+            if self.current_stage_status not in ("", "running"):
+                stage_text += f" {self.current_stage_status}"
+            if self.current_stage_status in ("cache", "skip"):
+                return (
+                    f"{prefix} · {position} · {stage_text} · {elapsed}"
                 )
-                self.draw_dashboard()
+            return (
+                f"{prefix} · {position} · {stage_text} · "
+                f"A{self.current_provider_attempt}/"
+                f"{self.provider_attempts} · "
+                f"V{self.current_validation_attempt}/"
+                f"{self.validation_attempts} · {elapsed}"
+            )
+
+    def _update_status(self, status_msg: str | None = None):
+        if self.case_idx is not None and self.worker_id is not None:
+            with self._status_lock:
+                if status_msg is not None:
+                    self.status_note = status_msg
+            self.output.worker_status(
+                self.worker_id,
+                self._render_status,
+            )
 
     def case_started(self, case: BenchmarkCase) -> None:
         self.current_case_id = case.case_id
@@ -88,13 +161,24 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
         self.current_interaction_index = -1
         self.turns_processed_in_current_session = 0
 
-        # Map session IDs to chronological indices
+        # Map session IDs and interaction indexes to session-relative turns.
         sessions_ordered = []
+        session_totals = {}
         for inter in case.interactions:
             sid = inter.session_id
-            if sid and sid not in sessions_ordered:
+            if sid not in sessions_ordered:
                 sessions_ordered.append(sid)
+            session_totals[sid] = session_totals.get(sid, 0) + 1
         self.session_map = {sid: idx + 1 for idx, sid in enumerate(sessions_ordered)}
+        session_seen = {}
+        self.session_turn_positions = {}
+        for index, inter in enumerate(case.interactions):
+            sid = inter.session_id
+            session_seen[sid] = session_seen.get(sid, 0) + 1
+            self.session_turn_positions[index] = (
+                session_seen[sid],
+                session_totals[sid],
+            )
 
         start_prefix = (
             f"[{self.case_idx}/{self.total_cases}] Starting {case.case_id}..."
@@ -113,20 +197,29 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
     ) -> None:
         self.current_interaction_index = index
         new_session_num = self.session_map.get(interaction.session_id, 1)
+        with self._status_lock:
+            (
+                self.current_turn_num,
+                self.current_session_turn_total,
+            ) = self.session_turn_positions.get(
+                index,
+                (index + 1, total),
+            )
+            self.current_session_num = new_session_num
+            self.current_stage = None
+            self.current_stage_status = ""
+            self.stage_started_at = None
+            self.stage_elapsed_seconds = 0.0
         if new_session_num != self.current_session_num or index == 0:
             self.log_fn(f"  [{new_session_num}/{self.total_sessions}] Session {interaction.session_id}")
-            self.current_session_num = new_session_num
 
-        self._update_status(
-            f"S{self.current_session_num}/{self.total_sessions}: checking/skipping existing notes"
-        )
+        self._update_status("preparing")
         self.stage_stats = {
             "user_concepts": "pending",
             "assistant_concepts": "pending",
             "mapping": "pending",
             "pruning": "pending",
         }
-        self.current_turn_num = interaction.note_ordinal or 1
 
     def stage_status(
         self,
@@ -135,23 +228,60 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
         status: str,
     ) -> None:
         self.stage_stats[stage] = status
-        u_stat = self.stage_stats["user_concepts"]
-        a_stat = self.stage_stats["assistant_concepts"]
-        m_stat = self.stage_stats["mapping"]
-        p_stat = self.stage_stats["pruning"]
-        self._update_status(
-            f"S{self.current_session_num}/{self.total_sessions} T{self.current_turn_num}: User={u_stat} Assist={a_stat} Map={m_stat} Prune={p_stat}"
-        )
+        with self._status_lock:
+            previous_stage = self.current_stage
+            self.current_stage = stage
+            self.current_stage_status = status
+            if status == "running":
+                self.stage_started_at = self.clock()
+                self.stage_elapsed_seconds = 0.0
+                self.current_provider_attempt = 1
+                self.current_validation_attempt = 1
+            elif self.stage_started_at is not None:
+                self.stage_elapsed_seconds = (
+                    self.clock() - self.stage_started_at
+                )
+                self.stage_started_at = None
+            elif previous_stage != stage:
+                self.stage_elapsed_seconds = 0.0
+        self._update_status()
+
+    def stage_attempt(
+        self,
+        interaction_id: str,
+        stage: str,
+        attempt_kind: str,
+        current: int,
+        maximum: int,
+    ) -> None:
+        with self._status_lock:
+            if stage != self.current_stage:
+                return
+            if attempt_kind == "provider_attempt":
+                self.current_provider_attempt = current
+                self.provider_attempts = maximum
+            elif attempt_kind == "validation_attempt":
+                self.current_validation_attempt = current
+                self.validation_attempts = maximum
+            else:
+                return
+        self._update_status()
 
     def interaction_completed(
         self,
         result: InteractionIngestionResult,
     ) -> None:
+        self.output.turn_completed(
+            case_id=self.current_case_id,
+            interaction_id=result.interaction_id,
+        )
         self.turns_processed_in_current_session += 1
         
         if result.skipped_existing:
-            sys.stdout.write(".")
-            sys.stdout.flush()
+            self.log_fn(
+                f"[{self.current_case_id}] S{self.current_session_num}/"
+                f"{self.total_sessions} T{self.current_turn_num}: cached"
+            )
         else:
             u_stat = result.stage_status.get("user_concepts", "complete")
             a_stat = result.stage_status.get("assistant_concepts", "complete")
@@ -166,7 +296,7 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
                 f"{prefix} S{self.current_session_num}/{self.total_sessions} T{self.current_turn_num}: User={u_stat} Assist={a_stat} Map={m_stat} Prune={p_stat}"
             )
             self._update_status(
-                f"S{self.current_session_num}/{self.total_sessions} T{self.current_turn_num}: User={u_stat} Assist={a_stat} Map={m_stat} Prune={p_stat}"
+                "turn complete"
             )
 
         # Print session ending summary if session ended
@@ -213,42 +343,14 @@ def make_longmemeval_pipeline_factory(
     )
 
 
-def make_longmemeval_store_factory() -> Callable[[Path], FileTagGraphStore]:
+def make_longmemeval_store_factory(
+    output: IngestionOutput | None = None,
+) -> Callable[[Path], FileTagGraphStore]:
     """Create a TagGraph store factory."""
-    return lambda case_dir: FileTagGraphStore(case_dir)
+    return lambda case_dir: FileTagGraphStore(case_dir, output=output)
 
 
-# Global tracking for concurrent drawing
-import threading
-dashboard_lock = threading.RLock()
 global_metrics_lock = threading.Lock()
-GLOBAL_METRICS = {}
-worker_statuses = []
-total_cases_count = 0
-total_completed = 0
-total_failed = 0
-first_draw = True
-dashboard_enabled = False
-
-
-def draw_dashboard():
-    global first_draw
-    with dashboard_lock:
-        if not dashboard_enabled:
-            return
-        # Clear screen below/above if necessary
-        if first_draw:
-            sys.stdout.write("\n" * (len(worker_statuses) + 2))
-            sys.stdout.flush()
-            first_draw = False
-
-        sys.stdout.write(f"\033[{len(worker_statuses) + 2}A")
-        sys.stdout.write("=" * 70 + "\n")
-        sys.stdout.write(f"LongMemEval Ingestion Workers Status ({total_completed}/{total_cases_count} cases done):\n")
-        for i, status in enumerate(worker_statuses):
-            sys.stdout.write(f"  Worker {i}: {status}\n")
-        sys.stdout.write("=" * 70 + "\n")
-        sys.stdout.flush()
 
 
 def run_longmemeval_ingestion(
@@ -265,16 +367,18 @@ def run_longmemeval_ingestion(
     case_attempts: int = 3,
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
+    output: IngestionOutput | None = None,
 ) -> CaseRunSummary:
     """Orchestrates sequential or concurrent LongMemEval cases ingestion."""
-    global total_cases_count, worker_statuses, total_completed, total_failed, first_draw, dashboard_enabled, GLOBAL_METRICS
+    output = output or NullIngestionOutput()
     total_cases_count = len(cases_to_run)
-    worker_statuses = ["Idle"] * workers
-    total_completed = 0
-    total_failed = 0
-    first_draw = True
-    dashboard_enabled = workers > 1 and sys.stdout.isatty()
-    GLOBAL_METRICS = {}
+    metrics: dict = {}
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=total_cases_count,
+        workers=workers,
+        work_plan=IngestionWorkPlan.from_cases(cases_to_run),
+    )
 
     structural_failure_tracker = StructuralFailureTracker(
         failure_limit=8,
@@ -298,18 +402,18 @@ def run_longmemeval_ingestion(
             def log_fn(msg: str):
                 log_file.write(msg + "\n")
                 log_file.flush()
-                if workers == 1:
-                    print(msg, flush=True)
+                output.detail(msg)
 
             def on_retry(num, exc, wait_sec):
-                if workers > 1:
-                    with dashboard_lock:
-                        worker_statuses[worker_id] = (
-                            f"[{case_idx}/{total}] {case.case_id} - provider failure; case retry {num + 1}/{case_attempts}"
-                        )
-                        draw_dashboard()
-                else:
-                    print(f"[{case_idx}/{total}] {case.case_id} - provider failure; case retry {num + 1}/{case_attempts}. Waiting {wait_sec:.1f}s...", flush=True)
+                output.case_retry(
+                    case_id=case.case_id,
+                    attempt=num + 1,
+                    max_attempts=case_attempts,
+                    wait_seconds=wait_sec,
+                    worker_id=worker_id,
+                    case_index=case_idx,
+                    total=total,
+                )
 
             def operation():
                 total_sessions = len(set(inter.session_id for inter in case.interactions))
@@ -317,11 +421,11 @@ def run_longmemeval_ingestion(
                     case_idx=case_idx,
                     total_cases=total,
                     worker_id=worker_id,
-                    dashboard_lock=dashboard_lock,
-                    worker_statuses=worker_statuses,
-                    draw_dashboard=draw_dashboard,
                     log_fn=log_fn,
-                    total_sessions=total_sessions
+                    total_sessions=total_sessions,
+                    output=output,
+                    provider_attempts=provider_attempts,
+                    validation_attempts=validation_attempts,
                 )
                 
                 runner = BenchmarkIngestionRunner(
@@ -334,7 +438,7 @@ def run_longmemeval_ingestion(
                         validation_attempts=validation_attempts,
                         provider=provider,
                     ),
-                    store_factory=make_longmemeval_store_factory(),
+                    store_factory=make_longmemeval_store_factory(output),
                     config=BenchmarkIngestionConfig(
                         resume=True,
                         candidate_free_tag="system/no_memory_worthy_content"
@@ -360,6 +464,7 @@ def run_longmemeval_ingestion(
                 }
                 from src.evaluations.ingestion.manifest import (
                     compute_config_fingerprint,
+                    compatible_extraction_prompt_hashes,
                     read_ingestion_manifest,
                     validate_manifest_for_resume,
                     IngestionManifest,
@@ -385,6 +490,9 @@ def run_longmemeval_ingestion(
                             expected_hashes=prompt_hashes,
                             expected_config_fingerprint=expected_fingerprint,
                             expected_note_identity_version="reserved_slots_v1",
+                            compatible_prompt_hashes=(
+                                compatible_extraction_prompt_hashes()
+                            ),
                         )
                 manifest = IngestionManifest(
                     manifest_version=1,
@@ -407,7 +515,7 @@ def run_longmemeval_ingestion(
                 tags, _ = collect_note_tags(case_dir)
                 
                 with global_metrics_lock:
-                    add_ingestion_metrics(GLOBAL_METRICS, result.metrics)
+                    add_ingestion_metrics(metrics, result.metrics)
 
                 result.metrics["ontology_size"] = len(tags)
                 return result
@@ -423,59 +531,27 @@ def run_longmemeval_ingestion(
                 on_retry=on_retry
             )
 
-    print(f"Processing {total_cases_count} cases with {workers} worker(s)...")
-
     def on_case_success(_case, result, completed, concurrent):
-        global total_completed, first_draw
-        total_completed += 1
-        if not concurrent:
-            return
-        with dashboard_lock:
-            if not dashboard_enabled:
-                print(
-                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
-                    f"({result.processed_count} turns, "
-                    f"{result.metrics.get('ontology_size', 0)} tags)",
-                    flush=True,
-                )
-            else:
-                erase_count = workers + 2
-                sys.stdout.write(f"\033[{erase_count}A")
-                for _ in range(erase_count):
-                    sys.stdout.write("\r\033[K\n")
-                sys.stdout.write(f"\033[{erase_count}A")
-                sys.stdout.write(
-                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
-                    f"({result.processed_count} turns, "
-                    f"{result.metrics.get('ontology_size', 0)} tags)\n"
-                )
-                sys.stdout.flush()
-                first_draw = True
-                draw_dashboard()
+        output.case_completed(
+            completed=completed,
+            total=total_cases_count,
+            case_id=result.case_id,
+            turns=result.processed_count,
+            tags=result.metrics.get("ontology_size", 0),
+        )
 
     def on_case_failure(case, error, _completed, concurrent):
-        global total_failed
-        with dashboard_lock:
-            total_failed += 1
-        if concurrent:
-            label = (
-                "FATAL RUN ERROR"
-                if is_fatal_ingestion_exception(error)
-                else "CASE FAILED"
-            )
-            print(f"\n[{label}] Worker failed case {case.case_id}: {error}")
-        else:
-            import traceback
-
-            print("\n[CASE FAILED] Traceback:")
-            traceback.print_exc()
-            print(f"[CASE FAILED] {case.case_id}: {error}")
+        output.case_failed(
+            case_id=case.case_id,
+            error=error,
+            fatal=is_fatal_ingestion_exception(error),
+            include_traceback=not concurrent,
+        )
 
     execution_options = {
         "run_case": process_one_case_with_retries,
         "max_workers": workers,
-        "metrics": GLOBAL_METRICS,
-        "on_concurrent_start": draw_dashboard,
+        "metrics": metrics,
         "on_case_success": on_case_success,
         "on_case_failure": on_case_failure,
         "fail_fast": False,
@@ -490,6 +566,7 @@ def run_longmemeval_ingestion(
         outcome = run_cases_until_complete(
             cases_to_run,
             retry_config=deferred_retry_config,
+            output=output,
             **execution_options,
         )
     else:
@@ -497,6 +574,11 @@ def run_longmemeval_ingestion(
             cases_to_run,
             **execution_options,
         )
+        for failure in outcome.case_failures:
+            output.case_settled(
+                case_id=failure.case_id,
+                succeeded=False,
+            )
     final_metrics = {
         **outcome.summary.metrics,
         "structural_failures_total": structural_failure_tracker.total_failures,

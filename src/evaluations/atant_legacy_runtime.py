@@ -10,6 +10,13 @@ from src.llm.base import LLMResponse
 from src.methods.tag_graph.graph import TagGraph
 from src.methods.tag_graph.prompts import extract_json, format_extraction_prompt
 from src.llm.factory import get_llm
+from src.evaluations.ingestion.output import (
+    IngestionCaseWork,
+    IngestionOutput,
+    IngestionSessionWork,
+    IngestionWorkPlan,
+    NullIngestionOutput,
+)
 
 def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     from src.evaluations.ingestion.cache import CasePromptCache
@@ -18,11 +25,25 @@ from src.evaluations.benchmarks.atant import _BASE, parse_atant_offset, slug, lo
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 
 
-def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: List[str], args: Any) -> None:
+def ingest_story_legacy(
+    story: dict,
+    case_dir: Path,
+    llm: Any,
+    provider_errors: List[str],
+    args: Any,
+    output: IngestionOutput | None = None,
+) -> None:
     """The legacy single-pass story extraction loop."""
-    tg = TagGraph(storage_dir=case_dir, llm=llm)
+    output = output or NullIngestionOutput()
+    tg = TagGraph(
+        storage_dir=case_dir,
+        llm=llm,
+        info_fn=output.detail,
+        warning_fn=output.warning,
+    )
 
     batches = story.get("batches", [])
+    case_id = str(story.get("story_id", 0))
     day_counters = {}          # per-date turn counter (mirrors LongMemEval)
     last_off = 0               # monotonic nondecreasing day offset so dates never regress
     turns_processed = 0
@@ -30,11 +51,18 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
     for b_idx, b in enumerate(batches):
         batch_time = b.get("time", "Unknown Time")
         batch_num = b.get("batch", b_idx + 1)
-        print(f"  [{b_idx + 1}/{len(batches)}] Batch {batch_num} ({batch_time}): ", end="", flush=True)
+        batch_prefix = (
+            f"  [{b_idx + 1}/{len(batches)}] Batch "
+            f"{batch_num} ({batch_time}):"
+        )
 
         user_text = (b.get("user_input") or "").strip()
         if not user_text:
-            print("skipped (empty)")
+            output.detail(f"{batch_prefix} skipped (empty)")
+            output.turn_completed(
+                case_id=case_id,
+                interaction_id=f"batch-{b_idx}",
+            )
             continue
 
         # ---- synthesize an absolute, non-regressing date for this batch ----
@@ -52,8 +80,12 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
         turn_num = day_counters[date_str]
         prefix = f"{date_str}-{turn_num:03d}-"
         if list(case_dir.glob(f"{prefix}*.md")):
-            print(". (cached)")
+            output.detail(f"{batch_prefix} cached.")
             turns_processed += 1
+            output.turn_completed(
+                case_id=case_id,
+                interaction_id=f"batch-{b_idx}",
+            )
             continue
 
         # ATANT batches are user-only — no assistant text to extract from.
@@ -77,13 +109,16 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
                     prompt_tokens=cached_data.get("prompt_tokens", 0),
                     completion_tokens=cached_data.get("completion_tokens", 0),
                 )
-                print(".", end="", flush=True)
+                output.detail(f"{batch_prefix} cache hit.")
             except Exception:
-                print(f" (Healing cache: {cache_p.name[:8]})", end="", flush=True)
+                output.warning(
+                    f"Healing cache entry {cache_p.name[:8]} for "
+                    f"story {story.get('story_id')} batch {batch_num}."
+                )
                 cache_p.unlink(missing_ok=True)
 
         if response is None:
-            print("+", end="", flush=True)
+            output.detail(f"{batch_prefix} generating.")
             max_retries = 5
             temp = 0.0
             gen_max_tokens = 8192  # tag-extraction output can be large
@@ -94,7 +129,10 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
                     try:
                         resp_dict = extract_json(response.text)
                     except (json.JSONDecodeError, ValueError) as e:
-                        print(f"\n[DEBUG] Raw response failed parsing: {response.text[:200]}...")
+                        output.warning(
+                            "Raw response failed parsing: "
+                            f"{response.text[:200]}..."
+                        )
                         raise e
 
                     if not resp_dict.get("what"):
@@ -117,7 +155,9 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
 
                     if (is_transient or is_json_error) and attempt < max_retries - 1:
                         wait = 2 ** (attempt + 1)
-                        print(f"(R_{e_p}{attempt + 1})", end="", flush=True)
+                        output.detail(
+                            f"{batch_prefix} retry R_{e_p}{attempt + 1}."
+                        )
                         time.sleep(wait)
                     else:
                         failure_log = case_dir / f"failure_batch_{batch_num}.log"
@@ -129,8 +169,11 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
                             f.write("\n\n--- RESPONSE ---\n")
                             f.write(response.text if response else "NO RESPONSE")
 
-                        print(f"\n[FATAL] Story {story.get('story_id')} batch {batch_num} failed: {e}")
-                        print(f"Details saved to: {failure_log}")
+                        output.error(
+                            f"[FATAL] Story {story.get('story_id')} batch "
+                            f"{batch_num} failed: {e}"
+                        )
+                        output.info(f"Details saved to: {failure_log}")
                         raise e
 
             if not args.no_cache:
@@ -150,9 +193,16 @@ def ingest_story_legacy(story: dict, case_dir: Path, llm: Any, provider_errors: 
             "file_date": file_date,
         })
         turns_processed += 1
-        print(" saved.")
+        output.detail(f"{batch_prefix} saved.")
+        output.turn_completed(
+            case_id=case_id,
+            interaction_id=f"batch-{b_idx}",
+        )
 
-    print(f"  Final ontology size: {len(tg.engine.ontology.get_all_tags())} tags.")
+    output.detail(
+        "  Final ontology size: "
+        f"{len(tg.engine.ontology.get_all_tags())} tags."
+    )
 
 
 def run_atant_legacy_ingestion(
@@ -167,8 +217,10 @@ def run_atant_legacy_ingestion(
     base_url: Optional[str] = None,
     no_cache: bool = False,
     no_json_mode: bool = False,
+    output: IngestionOutput | None = None,
 ) -> CaseRunSummary:
     """Orchestrates ATANT legacy single-pass ingestion."""
+    output = output or NullIngestionOutput()
     llm = get_llm(provider, model, api_key=api_key, base_url=base_url, json_mode=not no_json_mode)
     provider_errors = []
     
@@ -178,7 +230,29 @@ def run_atant_legacy_ingestion(
         
     stories_to_run = stories[:limit] if limit is not None else stories
     total_stories = len(stories_to_run)
-    print(f"Processing {total_stories} stories sequentially...")
+    output.run_started(
+        benchmark="atant",
+        total_cases=total_stories,
+        workers=1,
+        work_plan=IngestionWorkPlan(
+            cases=tuple(
+                IngestionCaseWork(
+                    case_id=str(story.get("story_id", 0)),
+                    sessions=(
+                        IngestionSessionWork(
+                            interaction_ids=tuple(
+                                f"batch-{batch_index}"
+                                for batch_index, _batch in enumerate(
+                                    story.get("batches", [])
+                                )
+                            )
+                        ),
+                    ),
+                )
+                for story in stories_to_run
+            )
+        ),
+    )
 
     class FakeArgs:
         def __init__(self, no_cache_val):
@@ -191,13 +265,34 @@ def run_atant_legacy_ingestion(
         sid = story.get("story_id", 0)
         case_dir = base_out_dir / f"{sid:03d}_{slug(story.get('story_name'))}"
         case_dir.mkdir(parents=True, exist_ok=True)
-        print(f"\n--- Story {i+1}/{total_stories}: {sid} {story.get('story_name')} ({story.get('category')}) ---")
+        output.detail(
+            f"--- Story {i+1}/{total_stories}: {sid} "
+            f"{story.get('story_name')} ({story.get('category')}) ---"
+        )
         try:
-            ingest_story_legacy(story, case_dir, llm, provider_errors, fake_args)
+            ingest_story_legacy(
+                story,
+                case_dir,
+                llm,
+                provider_errors,
+                fake_args,
+                output,
+            )
             success_count += 1
+            output.case_completed(
+                completed=i + 1,
+                total=total_stories,
+                case_id=str(sid),
+                turns=len(story.get("batches", [])),
+                tags=0,
+            )
         except Exception as e:
             failed_count += 1
-            print(f"Legacy story ingestion failed: {e}")
+            output.case_failed(
+                case_id=str(sid),
+                error=e,
+                include_traceback=True,
+            )
             raise e
             
     from src.evaluations.benchmarking.runtime_contracts import LegacyCaseRunSummary, canonicalize_case_run_summary

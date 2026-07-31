@@ -21,6 +21,7 @@ from src.evaluations.ingestion.failure_policy import (
     FailureDisposition,
     classify_case_failure,
 )
+from src.evaluations.ingestion.output import IngestionOutput
 
 
 CaseT = TypeVar("CaseT")
@@ -133,7 +134,8 @@ def run_cases_until_complete(
     metrics: Mapping[str, Any],
     retry_config: DeferredRetryConfig | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
-    log_fn: Callable[[str], None] = print,
+    log_fn: Callable[[str], None] | None = None,
+    output: IngestionOutput | None = None,
     classify_failure: Callable[
         [Exception],
         FailureDisposition,
@@ -261,6 +263,11 @@ def run_cases_until_complete(
             if disposition is FailureDisposition.TERMINAL_CASE:
                 terminal_failures.append(normalized_failure)
                 round_terminal += 1
+                if output is not None:
+                    output.case_settled(
+                        case_id=failure.case_id,
+                        succeeded=False,
+                    )
                 continue
             if disposition is FailureDisposition.FATAL_RUN:
                 raise failure.error
@@ -270,14 +277,23 @@ def run_cases_until_complete(
             )
 
         round_successes = len(round_outcome.successful_results)
-        if current_deferred_round == 0:
+        initial_round = current_deferred_round == 0
+        if output is not None:
+            output.retry_round_completed(
+                round_number=current_deferred_round,
+                initial=initial_round,
+                succeeded=round_successes,
+                terminal=round_terminal,
+                deferred=len(deferred),
+            )
+        elif log_fn is not None and initial_round:
             log_fn(
                 "[INITIAL ROUND COMPLETE] "
                 f"{round_successes} succeeded, "
                 f"{round_terminal} terminal, "
                 f"{len(deferred)} deferred."
             )
-        else:
+        elif log_fn is not None:
             log_fn(
                 f"[DEFERRED ROUND {current_deferred_round} COMPLETE] "
                 f"{round_successes} succeeded, "
@@ -292,7 +308,15 @@ def run_cases_until_complete(
         wait_seconds = retry_config.wait_seconds_for_round(
             next_deferred_round
         )
-        if round_successes == 0 and round_terminal == 0:
+        no_progress = round_successes == 0 and round_terminal == 0
+        if output is not None:
+            output.retry_round_scheduled(
+                round_number=next_deferred_round,
+                deferred=len(deferred),
+                wait_seconds=wait_seconds,
+                no_progress=no_progress,
+            )
+        elif log_fn is not None and no_progress:
             round_label = (
                 "INITIAL ROUND"
                 if current_deferred_round == 0
@@ -302,11 +326,12 @@ def run_cases_until_complete(
                 f"[{round_label}] No cases completed; "
                 "all failed cases will be retried after cooldown."
             )
-        log_fn(
-            f"[DEFERRED ROUND {next_deferred_round}] "
-            f"Retrying {len(deferred)} case(s) "
-            f"after {wait_seconds:g} seconds."
-        )
+        if output is None and log_fn is not None:
+            log_fn(
+                f"[DEFERRED ROUND {next_deferred_round}] "
+                f"Retrying {len(deferred)} case(s) "
+                f"after {wait_seconds:g} seconds."
+            )
         sleep_fn(wait_seconds)
         pending = deferred
         current_deferred_round = next_deferred_round

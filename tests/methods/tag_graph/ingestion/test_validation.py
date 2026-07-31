@@ -24,12 +24,23 @@ class TestValidation(unittest.TestCase):
         ]
         validator = validate_pruning_response_generator(proposed)
         response = {
-            "what": ["food/tea", "food/coffee"],
+            "mappings": [
+                {
+                    "candidate_ids": ["c1"],
+                    "category": "what",
+                    "tag": "food/tea",
+                },
+                {
+                    "candidate_ids": ["c1"],
+                    "category": "what",
+                    "tag": "food/coffee",
+                },
+            ],
         }
 
         with self.assertRaisesRegex(
             StructuralResponseError,
-            "more final tags",
+            "more than one final mapping",
         ):
             validator(response)
 
@@ -43,14 +54,13 @@ class TestValidation(unittest.TestCase):
             for index in range(10)
         ]
         response = {
-            "what": [
-                "topic/one",
-                "topic/two",
-                "topic/three",
-                "topic/four",
-                "topic/five",
-                "topic/six",
-                "topic/six",
+            "mappings": [
+                {
+                    "candidate_ids": [f"c{index}"],
+                    "category": "what",
+                    "tag": f"topic/output-{index}",
+                }
+                for index in range(6)
             ]
         }
 
@@ -58,9 +68,15 @@ class TestValidation(unittest.TestCase):
 
         self.assertEqual(
             response["_metrics"],
-            {"proposed": 10, "retained": 6, "discarded": 4},
+            {
+                "proposed": 10,
+                "retained": 6,
+                "discarded": 4,
+                "final_tags": 6,
+                "merged": 0,
+            },
         )
-        self.assertEqual(len(response["what"]), 6)
+        self.assertEqual(len(response["mappings"]), 6)
 
     def test_evidence_matching(self):
         source = "This is a simple sentence. The concatenate mat. We also saw the elephant."
@@ -273,7 +289,7 @@ class TestValidation(unittest.TestCase):
         data = {"mappings": []}
         with self.assertRaises(ValueError):
             validator(data)
-            
+
         # Duplicate candidate
         data = {
             "mappings": [
@@ -345,6 +361,44 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             validator(data)
 
+    def test_pass3_preference_candidate_requires_semantic_base_tag(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "preference",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            "semantic base tag",
+        ):
+            validator(
+                {
+                    "mappings": [
+                        {
+                            "candidate_id": "u1",
+                            "category": "what",
+                            "tag": "preference/running",
+                        }
+                    ]
+                }
+            )
+
+        data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/running",
+                }
+            ]
+        }
+        validator(data)
+
     def test_pass4_pruning_validation(self):
         proposed = [
             {"candidate_id": "c1", "category": "what", "tag": "food/tea"},
@@ -352,75 +406,43 @@ class TestValidation(unittest.TestCase):
             {"candidate_id": "c3", "category": "extra", "tag": "person/bob"},
         ]
         validator = validate_pruning_response_generator(proposed)
-        
-        # Complete six-category response
+
         data = {
-            "who": [], "what": ["food/tea"], "when": [], "where": [], "why": [], "extra": []
+            "mappings": {
+                "candidate_id": "c1",
+                "category": " What ",
+                "tag": "Food/Tea",
+            }
         }
         validator(data)
-        
-        # Omitted categories
-        data = {
-            "what": ["food/tea"]
+        self.assertEqual(
+            data["mappings"],
+            [
+                {
+                    "candidate_ids": ["c1"],
+                    "category": "what",
+                    "tag": "food/tea",
+                }
+            ],
+        )
+
+        stringified = {
+            "mappings": (
+                '[{"candidate_ids": ["c2"], "category": "what", '
+                '"tag": "activity/swimming"}]'
+            )
         }
-        validator(data)
-        self.assertEqual(data["who"], [])
-        
-        # One string instead of a list
-        data = {
-            "what": "food/tea"
-        }
-        validator(data)
-        self.assertEqual(data["what"], ["food/tea"])
-        
-        # Stringified list
-        data = {
-            "what": '["food/tea"]'
-        }
-        validator(data)
-        self.assertEqual(data["what"], ["food/tea"])
-        
-        # null becoming empty list
-        data = {
-            "what": None
-        }
-        with self.assertRaisesRegex(ValueError, "Pruning removed every proposed"):
-            validator(data)
-            
-        # Scalar values
-        self.assertEqual(coerce_tag_list(1234), ["1234"])
-        
-        # Unknown keys becoming extra
-        data = {
-            "what": ["food/tea"],
-            "topic": ["activity/swimming"]
-        }
-        validator(data)
-        self.assertIn("activity/swimming", data["extra"])
-        
-        # Existing extra values preserved when unknown keys merged
-        data = {
-            "what": ["food/tea"],
-            "extra": ["person/bob"],
-            "topic": ["activity/swimming"]
-        }
-        validator(data)
-        self.assertIn("person/bob", data["extra"])
-        self.assertIn("activity/swimming", data["extra"])
-        
-        # Nested dictionary rejected
-        data = {
-            "what": {"nested": "dict"}
-        }
+        validator(stringified)
+        self.assertEqual(
+            stringified["mappings"][0]["candidate_ids"],
+            ["c2"],
+        )
+
         with self.assertRaises(StructuralResponseError):
-            validator(data)
-            
-        # All proposed mappings pruned
-        data = {
-            "what": []
-        }
+            validator({"mappings": {"nested": "dict"}})
+
         with self.assertRaisesRegex(ValueError, "Pruning removed every proposed"):
-            validator(data)
+            validator({"mappings": []})
 
     def test_final_cleanup(self):
         # Stable valid tags ordering and filtering incompatibilities

@@ -1,7 +1,10 @@
 import argparse
+import math
+import os
+import re
 import sys
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Mapping, MutableMapping, Optional, Sequence
 
 # Setup sys.path for direct execution support
 if __name__ == "__main__" and __package__ is None:
@@ -22,6 +25,71 @@ from .ingestion.deferred_runtime import (
 
 
 from src.llm.factory import SUPPORTED_PROVIDERS
+from src.llm.factory import DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS
+from src.evaluations.ingestion.output import (
+    IngestionOutput,
+    NullIngestionOutput,
+)
+from src.evaluations.ingestion.terminal_output import (
+    TerminalIngestionOutput,
+)
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_environment_file(
+    path: Path,
+    *,
+    environ: MutableMapping[str, str] | None = None,
+) -> None:
+    """Load simple dotenv assignments without overriding exported values."""
+
+    target = os.environ if environ is None else environ
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+            continue
+        value = value.strip()
+        if (
+            len(value) >= 2
+            and value[0] == value[-1]
+            and value[0] in ("'", '"')
+        ):
+            value = value[1:-1]
+        target.setdefault(key, value)
+
+
+def environment_api_keys(
+    provider: str,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Return numbered provider keys, falling back to the singular key."""
+
+    source = os.environ if environ is None else environ
+    provider_name = provider.strip().upper()
+    base_name = f"{provider_name}_API_KEY"
+    numbered = []
+    pattern = re.compile(rf"^{re.escape(base_name)}_(\d+)$")
+    for name, value in source.items():
+        match = pattern.fullmatch(name)
+        if match:
+            numbered.append((int(match.group(1)), value))
+    if numbered:
+        numbered.sort(key=lambda item: item[0])
+        return normalize_api_keys([value for _, value in numbered])
+    singular = source.get(base_name)
+    if singular:
+        return normalize_api_keys([singular])
+    return ()
+
 
 def normalize_api_keys(values: Sequence[str] | None) -> tuple[str, ...]:
     """Normalize repeated CLI API-key values without exposing their contents."""
@@ -117,13 +185,29 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         ),
     )
     parser.add_argument("--url", default=None, help="LLM base URL overrides")
+    parser.add_argument(
+        "--request-timeout",
+        type=float,
+        default=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "Per-request timeout for OpenAI-compatible providers. "
+            f"Default: {DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS:g}."
+        ),
+    )
     parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
 
     return parser.parse_args(args_list)
 
 
-def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunSummary":
+def run_ingestion(
+    options: IngestionOptions,
+    runtime_options: dict,
+    *,
+    output: IngestionOutput | None = None,
+) -> "CaseRunSummary":
     """Validates capabilities, bootstraps adapter, and dispatches to ingestion_runtime."""
+    output = output or NullIngestionOutput()
     # 1. Early capability rejection
     caps = get_benchmark_capabilities(options.benchmark)
     if not caps.supports_production_ingestion:
@@ -188,8 +272,8 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
                 f"ATANT legacy ingestion mode does not support the following options: {', '.join(unsupported)}"
             )
     input_type = "caption-augmented text" if rendering_mode == "speaker_caption" else "text"
-    print(f"Rendering mode: {rendering_mode}")
-    print(f"Input type: {input_type}")
+    output.info(f"Rendering mode: {rendering_mode}")
+    output.info(f"Input type: {input_type}")
 
     # 2. Get builtin adapter
     adapter = get_builtin_adapter(options.benchmark)
@@ -224,31 +308,53 @@ def run_ingestion(options: IngestionOptions, runtime_options: dict) -> "CaseRunS
             "deferred_max_wait_seconds": (
                 options.deferred_max_wait_seconds
             ),
-        }
+        },
+        output=output,
     )
 
 
 def main(args_list: Optional[Sequence[str]] = None) -> None:
     args = parse_ingestion_args(args_list)
+    output = TerminalIngestionOutput()
+    resolved_environment = dict(os.environ)
+    load_environment_file(
+        REPOSITORY_ROOT / ".env",
+        environ=resolved_environment,
+    )
 
     # Validation checks
     try:
-        api_keys = normalize_api_keys(args.api_keys)
+        api_keys = (
+            normalize_api_keys(args.api_keys)
+            if args.api_keys is not None
+            else environment_api_keys(
+                args.provider,
+                environ=resolved_environment,
+            )
+        )
     except ValueError as error:
-        print(f"\n[Validation Error] {error}", file=sys.stderr)
+        output.error(f"[Validation Error] {error}")
         sys.exit(1)
 
     dataset_path = Path(args.dataset)
     if not dataset_path.exists():
-        print(f"Dataset path not found: {dataset_path}")
+        output.error(f"Dataset path not found: {dataset_path}")
         sys.exit(1)
 
     if args.workers < 1:
-        print(f"Workers count must be >= 1, requested: {args.workers}")
+        output.error(
+            f"Workers count must be >= 1, requested: {args.workers}"
+        )
         sys.exit(1)
 
     if args.provider_attempts < 1 or args.validation_attempts < 1 or args.case_attempts < 1:
-        print("Retry attempts must be >= 1")
+        output.error("Retry attempts must be >= 1")
+        sys.exit(1)
+    if (
+        not math.isfinite(args.request_timeout)
+        or args.request_timeout <= 0
+    ):
+        output.error("Request timeout must be a positive finite number")
         sys.exit(1)
 
     # Cache mode resolution
@@ -273,7 +379,10 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         from src.llm.factory import get_default_model
         model = get_default_model(args.provider)
         if not model:
-            print(f"Error: Provider '{args.provider}' does not have a stable default model. Please supply --model.")
+            output.error(
+                f"Provider '{args.provider}' does not have a stable default "
+                "model. Please supply --model."
+            )
             sys.exit(1)
 
     options = IngestionOptions(
@@ -306,18 +415,29 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         # Retained for ATANT legacy ingestion; four-pass uses api_keys.
         "api_key": options.api_key,
         "url": args.url,
-        "no_json_mode": args.no_json_mode
+        "no_json_mode": args.no_json_mode,
+        "request_timeout_seconds": args.request_timeout,
     }
 
     try:
-        summary = run_ingestion(options, runtime_options)
-        print(f"\nIngestion successfully completed. Total: {summary.total_cases}, Success: {summary.succeeded_cases}, Failed: {summary.failed_cases}")
+        summary = run_ingestion(
+            options,
+            runtime_options,
+            output=output,
+        )
+        output.run_completed(summary)
     except ValueError as e:
-        print(f"\n[Validation Error] {e}")
+        output.error(f"[Validation Error] {e}")
         sys.exit(1)
     except Exception as e:
-        print(f"\n[Fatal Error] Ingestion failed: {e}")
+        output.error(
+            f"[Fatal Error] Ingestion failed: {e}",
+            exception=e,
+            include_traceback=True,
+        )
         sys.exit(1)
+    finally:
+        output.close()
 
 
 if __name__ == "__main__":

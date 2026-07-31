@@ -30,7 +30,7 @@ class TestE2EIngestionAndResume(unittest.TestCase):
             '{"concepts": [{"type": "fact", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
             '{"concepts": []}',
             '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "concert/ticket_purchase"}]}',
-            '{"who": [], "what": ["concert/ticket_purchase"], "when": [], "where": [], "why": [], "extra": []}',
+            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Conversational/filler turn, candidate-free)
             '{"concepts": []}',
@@ -38,7 +38,7 @@ class TestE2EIngestionAndResume(unittest.TestCase):
             # Session C Turn 1
             '{"concepts": [{"type": "fact", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
             '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "travel/flight_checkin"}]}',
-            '{"who": [], "what": ["travel/flight_checkin"], "when": [], "where": [], "why": [], "extra": []}'
+            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         
         client = ScriptedLLMClient(responses)
@@ -101,7 +101,7 @@ class TestE2EIngestionAndResume(unittest.TestCase):
             '{"concepts": [{"type": "fact", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
             '{"concepts": []}',
             '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "concert/ticket_purchase"}]}',
-            '{"who": [], "what": ["concert/ticket_purchase"], "when": [], "where": [], "why": [], "extra": []}',
+            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Fails)
             RuntimeError("Simulated LLM network crash on Session B Turn 1")
@@ -142,7 +142,7 @@ class TestE2EIngestionAndResume(unittest.TestCase):
             # Session C Turn 1
             '{"concepts": [{"type": "fact", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
             '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "travel/flight_checkin"}]}',
-            '{"who": [], "what": ["travel/flight_checkin"], "when": [], "where": [], "why": [], "extra": []}'
+            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         
         client_run2 = ScriptedLLMClient(responses_run2)

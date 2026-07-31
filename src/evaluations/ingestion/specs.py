@@ -9,6 +9,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from src.evaluations.benchmarking.contracts import BenchmarkCase
 from src.evaluations.cli_contracts import CacheMode, CaseSelection
+from src.evaluations.ingestion.output import IngestionOutput
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class IngestionRuntimeContext:
         repr=False
     )
     create_llm_for_worker: Callable[[int], Any] = field(repr=False)
+    output: IngestionOutput = field(repr=False)
 
 
 IngestionRuntime = Callable[[IngestionRuntimeContext], object]

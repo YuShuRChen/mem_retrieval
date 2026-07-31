@@ -22,11 +22,27 @@ class TestPipeline(unittest.TestCase):
             {"candidate_id": "u1", "category": "what", "tag": "activity/swimming"},
             {"candidate_id": "a1", "category": "what", "tag": "activity/running"}
         ], cached=False, metrics={"proposed": 2, "retained": 2})
-        mock_prune.return_value = PruningStageResult(tags={
-            "who": [],
-            "what": ["activity/swimming", "activity/running"],
-            "when": [], "where": [], "why": [], "extra": []
-        }, cached=True, metrics={"proposed": 2, "retained": 2})
+        mock_prune.return_value = PruningStageResult(
+            mappings=[
+                {
+                    "candidate_ids": ["u1"],
+                    "category": "what",
+                    "tag": "activity/swimming",
+                },
+                {
+                    "candidate_ids": ["a1"],
+                    "category": "what",
+                    "tag": "activity/running",
+                },
+            ],
+            tags={
+                "who": [],
+                "what": ["activity/swimming", "activity/running"],
+                "when": [], "where": [], "why": [], "extra": []
+            },
+            cached=True,
+            metrics={"proposed": 2, "retained": 2},
+        )
 
         turn = TurnInput(user_text="I like swimming", assistant_text="He likes running", history_context="None")
         
@@ -39,12 +55,17 @@ class TestPipeline(unittest.TestCase):
             current_tags=["activity/swimming", "activity/running"],
             status_callback=cb
         )
+        self.assertIs(self.runner.progress_callback, cb)
 
         self.assertTrue(result.has_memory_worthy_content)
         self.assertEqual(len(result.candidates), 2)
         self.assertEqual(result.candidates[0]["id"], "u1")
         self.assertEqual(result.candidates[1]["id"], "a1")
         self.assertEqual(result.tags["what"], ["activity/swimming", "activity/running"])
+        self.assertEqual(
+            result.tags["extra"],
+            ["preference/activity/running"],
+        )
         
         # Verify status callbacks
         self.assertEqual(callback_records, [
@@ -72,6 +93,155 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(result.stage_status.mapping, "skip")
         self.assertEqual(result.stage_status.pruning, "skip")
         self.assertEqual(result.tags["what"], [])
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_pruned_preference_does_not_get_preference_tag(
+        self,
+        mock_prune,
+        mock_map,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[
+                {
+                    "id": "u1",
+                    "type": "preference",
+                    "content": "likes running",
+                    "evidence": "I like running",
+                },
+                {
+                    "id": "u2",
+                    "type": "fact",
+                    "content": "owns shoes",
+                    "evidence": "I own shoes",
+                },
+            ],
+            cached=True,
+        )
+        mock_map.return_value = MappingStageResult(
+            mappings=[
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/running",
+                },
+                {
+                    "candidate_id": "u2",
+                    "category": "what",
+                    "tag": "product/shoes",
+                },
+            ],
+            cached=True,
+            metrics={},
+        )
+        mock_prune.return_value = PruningStageResult(
+            mappings=[
+                {
+                    "candidate_ids": ["u2"],
+                    "category": "what",
+                    "tag": "product/shoes",
+                }
+            ],
+            tags={
+                "who": [],
+                "what": ["product/shoes"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": [],
+            },
+            cached=False,
+            metrics={},
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="I like running and own shoes",
+                assistant_text="",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertEqual(result.tags["extra"], [])
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_merged_mapping_gets_preference_tag_when_any_source_is_preference(
+        self,
+        mock_prune,
+        mock_map,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[
+                {
+                    "id": "u1",
+                    "type": "preference",
+                    "content": "likes jogging",
+                    "evidence": "I like jogging",
+                },
+                {
+                    "id": "u2",
+                    "type": "fact",
+                    "content": "running",
+                    "evidence": "running",
+                },
+            ],
+            cached=True,
+        )
+        mock_map.return_value = MappingStageResult(
+            mappings=[
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/jogging",
+                },
+                {
+                    "candidate_id": "u2",
+                    "category": "what",
+                    "tag": "activity/running",
+                },
+            ],
+            cached=True,
+            metrics={},
+        )
+        mock_prune.return_value = PruningStageResult(
+            mappings=[
+                {
+                    "candidate_ids": ["u1", "u2"],
+                    "category": "what",
+                    "tag": "activity/running",
+                }
+            ],
+            tags={
+                "who": [],
+                "what": ["activity/running"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": [],
+            },
+            cached=False,
+            metrics={},
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="I like jogging and running",
+                assistant_text="",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertEqual(
+            result.tags["extra"],
+            ["preference/activity/running"],
+        )
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")

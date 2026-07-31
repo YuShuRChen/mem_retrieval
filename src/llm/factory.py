@@ -1,12 +1,14 @@
 """Construct configured LLM clients for ingestion and evaluation workflows."""
 
 import os
+import math
 from typing import Optional
 
 from src.llm.base import LLMClient
 from src.llm.dummy import DummyLLMClient
 
 SUPPORTED_PROVIDERS = ("gemini", "openai", "vllm", "lmstudio", "mock")
+DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS = 180.0
 
 def get_default_model(provider: str) -> Optional[str]:
     """Get the default model name for a provider."""
@@ -28,9 +30,21 @@ def get_llm(
     api_key: Optional[str] = None,
     base_url: Optional[str] = None,
     json_mode: bool = True,
+    request_timeout_seconds: float = (
+        DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS
+    ),
 ) -> LLMClient:
     """Canonical factory to create the appropriate LLM client."""
     provider_norm = provider.lower()
+    if (
+        not isinstance(request_timeout_seconds, (int, float))
+        or isinstance(request_timeout_seconds, bool)
+        or not math.isfinite(float(request_timeout_seconds))
+        or request_timeout_seconds <= 0
+    ):
+        raise ValueError(
+            "request_timeout_seconds must be a positive finite number."
+        )
     
     if provider_norm == "mock" or provider_norm == "dummy":
         return DummyLLMClient()
@@ -68,7 +82,7 @@ def get_llm(
             base_url=resolved_url,
             api_key=key or "EMPTY",
             json_mode=json_mode,
-            timeout=120.0
+            timeout=float(request_timeout_seconds),
         )
     else:
         raise ValueError(f"Unknown LLM provider: {provider}")

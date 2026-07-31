@@ -3,9 +3,10 @@
   "case_id": "2",
   "ingestion_mode": "four-pass",
   "prompt_hashes": {
-    "user": "5d65f9fe02bf689b",
+    "user": "fba846fbd33064cf",
     "assistant": "3cebe4c8d89215a9",
-    "mapping": "9629d96f9b266e70",
-    "pruning": "d73e20ddb49f2868"
-  }
+    "mapping": "d3ed340ab26a5708",
+    "pruning": "92af45cb6e09d863"
+  },
+  "config_fingerprint": "2bc15a0f2292f379"
 }

@@ -66,6 +66,7 @@ def _run_longmemeval(context: IngestionRuntimeContext):
             False,
         ),
         deferred_retry_config=_deferred_retry_config(context),
+        output=context.output,
     )
 
 
@@ -86,6 +87,7 @@ def _run_atant_four_pass(context: IngestionRuntimeContext):
             False,
         ),
         deferred_retry_config=_deferred_retry_config(context),
+        output=context.output,
     )
 
 
@@ -101,6 +103,7 @@ def _run_atant_legacy(context: IngestionRuntimeContext):
         base_url=context.runtime_options.get("url"),
         no_cache=context.cache_mode == CacheMode.DISABLED,
         no_json_mode=context.runtime_options.get("no_json_mode", False),
+        output=context.output,
     )
 
 
@@ -124,6 +127,7 @@ def _run_locomo(context: IngestionRuntimeContext):
             False,
         ),
         deferred_retry_config=_deferred_retry_config(context),
+        output=context.output,
     )
 
 

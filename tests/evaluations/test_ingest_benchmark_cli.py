@@ -3,6 +3,8 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.evaluations.ingest_benchmark import (
+    environment_api_keys,
+    load_environment_file,
     main,
     normalize_api_keys,
     parse_ingestion_args,
@@ -30,6 +32,7 @@ def test_ingest_cli_parsing():
     assert parsed.workers == 4
     assert parsed.no_cache is True
     assert parsed.refresh_cache is False
+    assert parsed.request_timeout == 180.0
 
 
 def test_ingest_cli_workers_without_explicit_api_key():
@@ -59,6 +62,71 @@ def test_ingest_cli_workers_with_one_explicit_api_key():
     assert parsed.api_keys == ["TEST_KEY"]
 
 
+def test_load_environment_file_preserves_exported_values(tmp_path):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "OPENAI_API_KEY_1=\"file-one\"\n"
+        "OPENAI_API_KEY_2='file-two'\n"
+        "IGNORED LINE\n",
+        encoding="utf-8",
+    )
+    environ = {"OPENAI_API_KEY_1": "exported-one"}
+
+    load_environment_file(dotenv, environ=environ)
+
+    assert environ == {
+        "OPENAI_API_KEY_1": "exported-one",
+        "OPENAI_API_KEY_2": "file-two",
+    }
+
+
+def test_environment_api_keys_uses_numeric_order_and_singular_fallback():
+    assert environment_api_keys(
+        "openai",
+        environ={
+            "OPENAI_API_KEY_10": "ten",
+            "OPENAI_API_KEY_2": "two",
+            "OPENAI_API_KEY_1": "one",
+            "OPENAI_API_KEY": "singular-is-ignored",
+        },
+    ) == ("one", "two", "ten")
+    assert environment_api_keys(
+        "openai",
+        environ={"OPENAI_API_KEY": "singular"},
+    ) == ("singular",)
+
+
+def test_explicit_cli_api_keys_override_environment(
+    monkeypatch,
+    tmp_path,
+):
+    captured = {}
+    summary = MagicMock(total_cases=0, succeeded_cases=0, failed_cases=0)
+    dataset = tmp_path / "dataset.json"
+    dataset.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("OPENAI_API_KEY_1", "environment-secret")
+
+    def fake_run_ingestion(options, runtime_options, *, output):
+        captured["keys"] = options.api_keys
+        return summary
+
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.run_ingestion",
+        fake_run_ingestion,
+    )
+
+    main([
+        "--benchmark", "longmemeval",
+        "--dataset", str(dataset),
+        "--output-root", str(tmp_path / "output"),
+        "--provider", "openai",
+        "--model", "test-model",
+        "--api-key", "explicit-secret",
+    ])
+
+    assert captured["keys"] == ("explicit-secret",)
+
+
 @pytest.mark.parametrize(
     ("keys", "expected"),
     [
@@ -74,12 +142,17 @@ def test_ingest_cli_normalizes_ordered_api_key_tuple(
     keys,
     expected,
 ):
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.REPOSITORY_ROOT",
+        tmp_path,
+    )
     captured = {}
     summary = MagicMock(total_cases=0, succeeded_cases=0, failed_cases=0)
 
-    def fake_run_ingestion(options, runtime_options):
+    def fake_run_ingestion(options, runtime_options, *, output):
         captured["options"] = options
         captured["runtime_options"] = runtime_options
+        captured["output"] = output
         return summary
 
     monkeypatch.setattr(
@@ -177,6 +250,18 @@ def test_retry_failed_cases_until_complete_defaults_false():
     ])
 
     assert parsed.retry_failed_cases_until_complete is False
+
+
+def test_request_timeout_can_be_overridden():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+        "--request-timeout", "240",
+    ])
+
+    assert parsed.request_timeout == 240.0
 
 
 def test_retry_failed_cases_until_complete_flag():

@@ -10,6 +10,10 @@ from src.methods.tag_graph.ingestion.validation import (
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
 
+MAPPING_BATCH_SIZE = 8
+MAPPING_BATCH_MAX_TOKENS = 1024
+
+
 @dataclass(frozen=True)
 class MappingStageResult:
     mappings: List[dict]
@@ -17,36 +21,101 @@ class MappingStageResult:
     metrics: Dict[str, Any]
 
 
+def _mapping_batches(candidates: List[dict]) -> List[List[dict]]:
+    return [
+        candidates[start:start + MAPPING_BATCH_SIZE]
+        for start in range(0, len(candidates), MAPPING_BATCH_SIZE)
+    ]
+
+
+def _empty_mapping_metrics() -> Dict[str, Any]:
+    return {
+        "proposed": 0,
+        "retained": 0,
+        "discarded": 0,
+        "expected_candidates": 0,
+        "lost_candidates": 0,
+        "lost_candidate_ids": [],
+    }
+
+
+def _add_mapping_metrics(
+    aggregate: Dict[str, Any],
+    batch_metrics: Dict[str, Any],
+) -> None:
+    for key in (
+        "proposed",
+        "retained",
+        "discarded",
+        "expected_candidates",
+        "lost_candidates",
+    ):
+        aggregate[key] += batch_metrics.get(key, 0)
+    aggregate["lost_candidate_ids"].extend(
+        batch_metrics.get("lost_candidate_ids", [])
+    )
+
+
 def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], current_tags: List[str], user_text: str,
                  assistant_text: str, context_log: str = "", log_fn: Callable[[str], None] = print) -> MappingStageResult:
-    """Pass 3: Map candidate concepts to categories and tags with keep/drop actions."""
+    """Pass 3: Map candidate concepts in bounded, independently cached batches."""
     if not candidates:
         return MappingStageResult(mappings=[], cached=True, metrics={})
 
-    prompt = format_concept_mapping_prompt(candidates, current_tags, user_text, assistant_text)
+    mappings = []
+    metrics = _empty_mapping_metrics()
+    all_cached = True
+    batches = _mapping_batches(candidates)
 
-    result = runner.run(
-        stage="mappings",
-        prompt=prompt,
-        expected_keys="mappings",
-        validator=validate_mapping_response_generator(candidates),
-        initial_temperature=0.0,
-        max_tokens=8192,
-        use_cache=True,
-        context_log=context_log,
-        soft_final_validation=False,
+    if len(batches) > 1:
+        log_fn(
+            f"  [PASS 3] Mapping {len(candidates)} candidates in "
+            f"{len(batches)} batches of up to {MAPPING_BATCH_SIZE}."
+        )
+
+    for batch in batches:
+        prompt = format_concept_mapping_prompt(
+            batch,
+            current_tags,
+            user_text,
+            assistant_text,
+        )
+        result = runner.run(
+            stage="mappings",
+            prompt=prompt,
+            expected_keys="mappings",
+            validator=validate_mapping_response_generator(batch),
+            initial_temperature=0.0,
+            max_tokens=MAPPING_BATCH_MAX_TOKENS,
+            use_cache=True,
+            context_log=context_log,
+            soft_final_validation=False,
+        )
+        all_cached = all_cached and result.cached
+
+        data = extract_json_with_key(result.text, "mappings")
+        batch_mappings = (
+            data.get("mappings", [])
+            if isinstance(data, dict)
+            else []
+        )
+        for mapping in batch_mappings:
+            if isinstance(mapping, dict) and "category" in mapping:
+                mapping["category"] = normalize_category_name(
+                    mapping["category"]
+                )
+        mappings.extend(batch_mappings)
+
+        batch_metrics = (
+            data.get("_metrics") if isinstance(data, dict) else None
+        )
+        _add_mapping_metrics(metrics, batch_metrics or {})
+
+    return MappingStageResult(
+        mappings=mappings,
+        cached=all_cached,
+        metrics=metrics,
     )
-
-    data = extract_json_with_key(result.text, "mappings")
-    mappings = data.get("mappings", []) if isinstance(data, dict) else []
-    for mapping in mappings:
-        if isinstance(mapping, dict) and "category" in mapping:
-            mapping["category"] = normalize_category_name(mapping["category"])
-
-    metrics = data.get("_metrics") if isinstance(data, dict) else {}
-    if metrics is None:
-        metrics = {}
-    return MappingStageResult(mappings=mappings, cached=result.cached, metrics=metrics)
 
 
 def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:

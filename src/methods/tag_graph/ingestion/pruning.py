@@ -4,17 +4,50 @@ from dataclasses import dataclass
 from src.methods.tag_graph.ingestion.prompts import format_pruning_prompt
 from src.methods.tag_graph.ingestion.validation import (
     validate_pruning_response_generator,
-    normalize_pruned_response_dict,
     extract_json_with_key,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
 
+def pruning_max_tokens(proposed_count: int) -> int:
+    """Bound Pass 4 output by the number of mappings it may retain."""
+
+    if proposed_count <= 8:
+        return 1024
+    if proposed_count <= 16:
+        return 2048
+    return 4096
+
+
 @dataclass(frozen=True)
 class PruningStageResult:
+    mappings: List[dict]
     tags: Dict[str, List[str]]
     cached: bool
     metrics: Dict[str, Any]
+
+
+def categorize_retained_mappings(
+    mappings: List[dict],
+) -> Dict[str, List[str]]:
+    categories = ("who", "what", "when", "where", "why", "extra")
+    tags = {category: [] for category in categories}
+    seen = set()
+    for mapping in mappings:
+        if not isinstance(mapping, dict):
+            continue
+        category = mapping.get("category")
+        tag = mapping.get("tag")
+        identity = (category, tag)
+        if (
+            category in tags
+            and isinstance(tag, str)
+            and tag
+            and identity not in seen
+        ):
+            seen.add(identity)
+            tags[category].append(tag)
+    return tags
 
 
 def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict], current_tags: List[str],
@@ -24,6 +57,7 @@ def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict
 
     if not proposed_mappings:
         return PruningStageResult(
+            mappings=[],
             tags={cat: [] for cat in categories},
             cached=True,
             metrics={}
@@ -34,27 +68,30 @@ def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict
     result = runner.run(
         stage="pruning",
         prompt=prompt,
-        expected_keys=categories,
+        expected_keys="mappings",
         validator=validate_pruning_response_generator(proposed_mappings),
         initial_temperature=0.0,
-        max_tokens=8192,
+        max_tokens=pruning_max_tokens(len(proposed_mappings)),
         use_cache=True,
         context_log=context_log,
         soft_final_validation=False,
     )
 
-    data = extract_json_with_key(result.text, categories)
+    data = extract_json_with_key(result.text, "mappings")
     metrics = data.pop("_metrics", None) if isinstance(data, dict) else None
     if metrics is None:
         metrics = {}
 
-    normalize_pruned_response_dict(data)
+    retained_mappings = (
+        data.get("mappings", [])
+        if isinstance(data, dict)
+        else []
+    )
+    final_tags = categorize_retained_mappings(retained_mappings)
 
-    final_tags = {}
-    for cat in categories:
-        if isinstance(data, dict) and cat in data and isinstance(data[cat], list):
-            final_tags[cat] = data[cat]
-        else:
-            final_tags[cat] = []
-
-    return PruningStageResult(tags=final_tags, cached=result.cached, metrics=metrics)
+    return PruningStageResult(
+        mappings=retained_mappings,
+        tags=final_tags,
+        cached=result.cached,
+        metrics=metrics,
+    )

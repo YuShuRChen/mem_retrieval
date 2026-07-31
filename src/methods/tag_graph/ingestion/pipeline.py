@@ -5,6 +5,9 @@ from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from src.methods.tag_graph.ingestion.concepts import extract_user_concepts, extract_assistant_concepts
 from src.methods.tag_graph.ingestion.mapping import map_concepts, enrich_mappings
 from src.methods.tag_graph.ingestion.pruning import prune_mappings
+from src.methods.tag_graph.ingestion.preference_tags import (
+    retained_preference_tags,
+)
 from src.methods.tag_graph.ingestion.validation import validate_extraction
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -17,6 +20,7 @@ class FourPassIngestionPipeline:
     def process_turn(self, *, turn: TurnInput, current_tags: List[str], context_log: str = "",
                      status_callback: Callable[[str, str], None] = None) -> TurnIngestionResult:
         """Process one user-assistant turn through all four ingestion passes."""
+        self.runner.progress_callback = status_callback
         # Pass 1 User concepts
         if status_callback:
             status_callback("user_concepts", "running")
@@ -112,7 +116,23 @@ class FourPassIngestionPipeline:
                 log_fn=self.log_fn
             )
             p4_status = "cache" if pruning_res.cached else "LIVE"
-            pruned_tags = pruning_res.tags
+            pruned_tags = {
+                category: list(pruning_res.tags.get(category, []))
+                for category in (
+                    "who",
+                    "what",
+                    "when",
+                    "where",
+                    "why",
+                    "extra",
+                )
+            }
+            pruned_tags["extra"].extend(
+                retained_preference_tags(
+                    pruning_res.mappings,
+                    candidates,
+                )
+            )
             if status_callback:
                 status_callback("pruning", p4_status)
 

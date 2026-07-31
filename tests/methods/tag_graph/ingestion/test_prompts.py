@@ -12,6 +12,9 @@ from src.methods.tag_graph.ingestion.prompts import (
     CONCEPT_MAPPING_PROMPT,
     PRUNING_PROMPT
 )
+from src.methods.tag_graph.ingestion.prompts import (
+    filter_ontology_for_pruning,
+)
 
 # Compatibility facade import for testing
 from src.methods.tag_graph.prompts import (
@@ -38,6 +41,25 @@ class TestPrompts(unittest.TestCase):
         p3 = format_user_concept_prompt("café {mock_code}", "")
         self.assertIn("café {mock_code}", p3)
 
+    def test_pass1_defines_preference_boundary(self):
+        prompt = format_user_concept_prompt("test", "")
+
+        self.assertIn("### Preference Classification", prompt)
+        self.assertIn('"I prefer running to cycling."', prompt)
+        self.assertIn(
+            '"Please keep your answers concise from now on."',
+            prompt,
+        )
+        self.assertIn('"Summarize this file in bullets."', prompt)
+        self.assertIn(
+            "a current-task instruction, not a durable preference",
+            prompt,
+        )
+        self.assertIn(
+            "do not infer recurring scope when none is stated",
+            prompt,
+        )
+
     def test_pass2_assistant_concept_prompt(self):
         p1 = format_assistant_concept_prompt("hello", "東京")
         self.assertIn("hello", p1)
@@ -48,6 +70,7 @@ class TestPrompts(unittest.TestCase):
             {"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"},
             {"id": "a1", "type": "preference", "content": "running", "evidence": "He likes running"}
         ]
+        original_candidates = json.loads(json.dumps(candidates))
         tags = ["activity/swimming", "activity/running", "food/apple"]
         
         # Verify candidate ordering & formatting
@@ -55,7 +78,16 @@ class TestPrompts(unittest.TestCase):
         self.assertIn("activity/running", p1)
         self.assertIn("activity/swimming", p1)
         self.assertNotIn("food/apple", p1) # Filtered out since apple is not in context tokens
-        self.assertIn('"candidate_id": "u1"', p1)
+        self.assertIn('"id": "u1"', p1)
+        self.assertIn('"type": "preference"', p1)
+        self.assertIn('"content": "running"', p1)
+        self.assertNotIn('"evidence":', p1)
+        self.assertIn(
+            "map what the preference concerns to its ordinary",
+            p1,
+        )
+        self.assertIn('"tag": "activity/running"', p1)
+        self.assertEqual(candidates, original_candidates)
 
     def test_pass4_pruning_prompt(self):
         proposed_mappings = [
@@ -65,6 +97,86 @@ class TestPrompts(unittest.TestCase):
         p1 = format_pruning_prompt(proposed_mappings, tags)
         self.assertIn("activity/swimming", p1)
         self.assertIn('"candidate_id": "u1"', p1)
+        self.assertIn(
+            "Python uses the retained candidate IDs to add the corresponding",
+            p1,
+        )
+        self.assertIn(
+            "is an explicit\npreference concerning response style",
+            p1,
+        )
+        self.assertIn(
+            "one-off response-formatting concepts that are not\n"
+            "  explicit user preferences",
+            p1,
+        )
+
+    def test_pass4_filters_to_relevant_paths_siblings_and_ancestors(self):
+        proposed_mappings = [
+            {
+                "candidate_id": "u1",
+                "candidate_content": "morning running",
+                "candidate_type": "activity",
+                "category": "what",
+                "tag": "activity/running",
+            }
+        ]
+        tags = [
+            "activity",
+            "activity/running",
+            "activity/cycling",
+            "time",
+            "time/morning",
+            "food",
+            "food/sushi",
+        ]
+
+        filtered = filter_ontology_for_pruning(
+            proposed_mappings,
+            tags,
+        )
+
+        self.assertIn("activity", filtered)
+        self.assertIn("activity/running", filtered)
+        self.assertIn("activity/cycling", filtered)
+        self.assertIn("time", filtered)
+        self.assertIn("time/morning", filtered)
+        self.assertNotIn("food", filtered)
+        self.assertNotIn("food/sushi", filtered)
+
+        prompt = format_pruning_prompt(proposed_mappings, tags)
+        ontology_section = prompt.split(
+            "### Relevant Existing Ontology Candidates",
+            1,
+        )[1].split(
+            "### Proposed Concept-to-Tag Mappings",
+            1,
+        )[0]
+        self.assertIn("activity/cycling", ontology_section)
+        self.assertNotIn("food/sushi", ontology_section)
+
+    def test_pass4_caps_unrelated_siblings_under_broad_parent(self):
+        proposed_mappings = [
+            {
+                "candidate_id": "u1",
+                "candidate_content": "new activity",
+                "candidate_type": "activity",
+                "category": "what",
+                "tag": "activity/new_activity",
+            }
+        ]
+        tags = ["activity"] + [
+            f"activity/unrelated_{index}"
+            for index in range(100)
+        ]
+
+        filtered = filter_ontology_for_pruning(
+            proposed_mappings,
+            tags,
+        )
+
+        self.assertIn("activity", filtered)
+        self.assertLessEqual(len(filtered), 25)
 
     def test_exact_regression_fixtures(self):
         # Test Pass 1 template exact format structure

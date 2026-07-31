@@ -352,7 +352,11 @@ def validate_mapping_response_generator(candidates: list):
                 if "tag" in mapping and isinstance(mapping["tag"], str):
                     mapping["tag"] = transliterate_tag(mapping["tag"])
 
-        expected_ids = {c["id"] for c in candidates}
+        candidate_by_id = {
+            str(candidate["id"]): candidate
+            for candidate in candidates
+        }
+        expected_ids = set(candidate_by_id)
         seen_candidate_ids = set()
 
         for mapping in mappings:
@@ -373,6 +377,17 @@ def validate_mapping_response_generator(candidates: list):
                 )
             validate_tag_path(tag)
             validate_category_tag(category, tag)
+            candidate_type = str(
+                candidate_by_id[c_id].get("type", "")
+            ).strip().lower()
+            if (
+                candidate_type == "preference"
+                and tag.startswith("preference/")
+            ):
+                raise StructuralResponseError(
+                    "Preference candidates must map to a semantic base tag; "
+                    "the preference index is added after pruning"
+                )
 
             seen_candidate_ids.add(c_id)
 
@@ -399,46 +414,126 @@ def validate_pruning_response_generator(proposed_mappings: list):
         if not isinstance(data, dict):
             raise StructuralResponseError("Pruning response must be an object")
 
-        # Normalize pruning response keys in-place (moving non-standard keys to extra)
-        normalize_pruned_response_dict(data)
+        mappings = data.get("mappings")
+        if isinstance(mappings, str):
+            try:
+                parsed = json.loads(mappings)
+                if isinstance(parsed, (dict, list)):
+                    mappings = parsed
+            except json.JSONDecodeError:
+                pass
+        if isinstance(mappings, dict):
+            mappings = [mappings]
+        if not isinstance(mappings, list):
+            raise StructuralResponseError(
+                "Pruning response requires a mappings list"
+            )
 
-        categories = ("who", "what", "when", "where", "why", "extra")
-        proposed_count = len(proposed_mappings)
-        seen: set[tuple[str, str]] = set()
+        expected_ids = {
+            str(mapping.get("candidate_id", "")).strip()
+            for mapping in proposed_mappings
+            if str(mapping.get("candidate_id", "")).strip()
+        }
+        if len(expected_ids) != len(proposed_mappings):
+            raise StructuralResponseError(
+                "Proposed mappings require unique non-empty candidate IDs"
+            )
 
-        for category in categories:
-            val = data[category]
+        candidate_owner: dict[str, tuple[str, str]] = {}
+        by_identity: dict[tuple[str, str], dict] = {}
 
-            # Validate, canonically normalize, and deduplicate final tags.
-            cleaned_list = []
-            for tag in val:
-                if isinstance(tag, str):
-                    tag = transliterate_tag(tag)
-                validate_tag_path(tag)
-                validate_category_tag(category, tag)
-                tag = normalize_tag(tag)
-                identity = (category, tag)
-                if identity not in seen:
-                    seen.add(identity)
-                    cleaned_list.append(tag)
-            data[category] = cleaned_list
+        for mapping in mappings:
+            if not isinstance(mapping, dict):
+                raise StructuralResponseError(
+                    "Pruning mapping entry must be a dictionary"
+                )
 
-        retained = len(seen)
+            raw_ids = mapping.get("candidate_ids")
+            if raw_ids is None and "candidate_id" in mapping:
+                raw_ids = [mapping.get("candidate_id")]
+            elif isinstance(raw_ids, str):
+                raw_ids = [raw_ids]
+            if not isinstance(raw_ids, list):
+                raise StructuralResponseError(
+                    "Pruning mapping candidate_ids must be a list"
+                )
 
-        if proposed_mappings and len(proposed_mappings) > 0 and retained == 0:
+            candidate_ids = []
+            seen_in_mapping = set()
+            for raw_id in raw_ids:
+                if not isinstance(raw_id, str):
+                    raise StructuralResponseError(
+                        "Retained candidate IDs must be strings"
+                    )
+                candidate_id = raw_id.strip()
+                if not candidate_id:
+                    raise StructuralResponseError(
+                        "Pruning mapping requires at least one candidate ID"
+                    )
+                if candidate_id not in expected_ids:
+                    raise StructuralResponseError(
+                        f"Unknown retained candidate ID: {candidate_id!r}"
+                    )
+                if candidate_id not in seen_in_mapping:
+                    seen_in_mapping.add(candidate_id)
+                    candidate_ids.append(candidate_id)
+
+            if not candidate_ids:
+                raise StructuralResponseError(
+                    "Pruning mapping requires at least one candidate ID"
+                )
+
+            category = normalize_category_name(mapping.get("category"))
+            tag = mapping.get("tag")
+            if isinstance(tag, str):
+                tag = transliterate_tag(tag)
+            validate_tag_path(tag)
+            validate_category_tag(category, tag)
+            tag = normalize_tag(tag)
+            identity = (category, tag)
+
+            for candidate_id in candidate_ids:
+                previous_identity = candidate_owner.get(candidate_id)
+                if previous_identity is not None and previous_identity != identity:
+                    raise StructuralResponseError(
+                        f"Candidate ID {candidate_id!r} appears in more than "
+                        "one final mapping"
+                    )
+                candidate_owner[candidate_id] = identity
+
+            canonical_mapping = by_identity.setdefault(
+                identity,
+                {
+                    "candidate_ids": [],
+                    "category": category,
+                    "tag": tag,
+                },
+            )
+            existing_ids = set(canonical_mapping["candidate_ids"])
+            canonical_mapping["candidate_ids"].extend(
+                candidate_id
+                for candidate_id in candidate_ids
+                if candidate_id not in existing_ids
+            )
+
+        normalized_mappings = list(by_identity.values())
+        retained_candidates = len(candidate_owner)
+
+        if proposed_mappings and retained_candidates == 0:
             raise StructuralResponseError(
                 "Pruning removed every proposed memory concept"
             )
-        if retained > proposed_count:
-            raise StructuralResponseError(
-                "Pruning produced more final tags than proposed mappings."
-            )
 
+        proposed_count = len(proposed_mappings)
+        final_tag_count = len(normalized_mappings)
+        data.clear()
+        data["mappings"] = normalized_mappings
         data["_metrics"] = {
             "proposed": proposed_count,
-            "retained": retained,
-            # Removed mappings and duplicate/canonical merges are both counted.
-            "discarded": proposed_count - retained,
+            "retained": retained_candidates,
+            "discarded": proposed_count - retained_candidates,
+            "final_tags": final_tag_count,
+            "merged": retained_candidates - final_tag_count,
         }
 
     return validator

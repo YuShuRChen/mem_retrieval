@@ -22,6 +22,10 @@ from typing import List, Set, Dict
 import networkx as nx
 
 from .models import RetrievalHit
+from .preference import (
+    PREFERENCE_TAG_ROOT,
+    is_preference_tag,
+)
 from .util import query_tokens, tag_leaf_tokens
 
 THRESHOLD = 0.0
@@ -29,7 +33,8 @@ TOPIC_WALK_DIST = 2
 
 
 def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGraph = None,
-                            specific_tokens: Set[str] = None) -> List[str]:
+                            specific_tokens: Set[str] = None,
+                            preference_only: bool = False) -> List[str]:
     found: Set[str] = set()
     query_lower = query.lower()
 
@@ -46,7 +51,9 @@ def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGrap
     pool_by_lower = {t.lower(): t for t in tags_pool}
     for m in re.findall(r"#([\w/-]+)", query_lower):
         canonical = pool_by_lower.get(m)
-        if canonical:
+        if canonical and (
+            is_preference_tag(canonical) == preference_only
+        ):
             found.add(canonical)
 
     for tag in tags_pool:
@@ -54,6 +61,8 @@ def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGrap
         # injects it). Matching on it would pull the entire corpus and
         # drown real signal, so skip it on the query side.
         if tag.lower() == "#who/me" or "system/" in tag.lower():
+            continue
+        if is_preference_tag(tag) != preference_only:
             continue
         leaf_tokens = tag_leaf_tokens(tag)
         # Whole-phrase match for multi-word tags
@@ -104,8 +113,31 @@ def get_related_tags_with_distances(ontology: nx.DiGraph, root_tag: str, max_dis
     return visited
 
 
-def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3, use_tfidf: bool = True) -> List[RetrievalHit]:
-    files = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
+def retrieve(
+    query: str,
+    kg: nx.MultiDiGraph,
+    ontology: nx.DiGraph,
+    k: int = 3,
+    use_tfidf: bool = True,
+    preference_only: bool | None = None,
+) -> List[RetrievalHit]:
+    if preference_only is None:
+        preference_only = bool(
+            re.search(r"(?<!\w)#preference(?:[/\w.-]*)", query.lower())
+        )
+
+    files = [
+        n
+        for n, data in kg.nodes(data=True)
+        if data.get("kind") == "file"
+        and (
+            not preference_only
+            or any(
+                is_preference_tag(tag)
+                for tag in data.get("extra_tags", [])
+            )
+        )
+    ]
     N = len(files)
 
     if N == 0:
@@ -133,7 +165,22 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3, 
     specific_qtokens = {qt for qt in qtokens if df.get(qt, 0) <= generic_threshold}
 
     # Extract query tags using only specific/non-generic tokens
-    query_tags = extract_tags_from_query(query, ontology, kg, specific_qtokens)
+    query_tags = extract_tags_from_query(
+        query,
+        ontology,
+        kg,
+        specific_qtokens,
+        preference_only=preference_only,
+    )
+    if (
+        preference_only
+        and not query_tags
+        and (
+            PREFERENCE_TAG_ROOT in ontology
+            or PREFERENCE_TAG_ROOT in kg
+        )
+    ):
+        query_tags = [PREFERENCE_TAG_ROOT]
     today = date.today()
     scores: dict = {}
 
@@ -151,7 +198,26 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3, 
 
     # Path 1: tag-based scoring with ontology expansion
     for q_tag in query_tags:
-        related_map = get_related_tags_with_distances(ontology, q_tag, max_dist=TOPIC_WALK_DIST)
+        if preference_only and is_preference_tag(q_tag):
+            preference_tags = {
+                str(node)
+                for node in set(ontology.nodes) | set(kg.nodes)
+                if is_preference_tag(str(node))
+            }
+            related_map = {
+                tag: max(
+                    0,
+                    len(tag.split("/")) - len(q_tag.split("/")),
+                )
+                for tag in preference_tags
+                if tag == q_tag or tag.startswith(f"{q_tag}/")
+            }
+        else:
+            related_map = get_related_tags_with_distances(
+                ontology,
+                q_tag,
+                max_dist=TOPIC_WALK_DIST,
+            )
         for tag, dist in related_map.items():
             if tag not in kg:
                 continue
@@ -160,6 +226,8 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3, 
                 if not any(d.get("kind") == "tag-topic" for d in e.values()):
                     continue
                 for fpath in kg.successors(topic_id):
+                    if fpath not in files:
+                        continue
                     fe = kg.get_edge_data(topic_id, fpath)
                     if not any(d.get("kind") == "topic-file" for d in fe.values()):
                         continue

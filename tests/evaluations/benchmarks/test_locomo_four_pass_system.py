@@ -162,7 +162,12 @@ class TestLocomoFourPassSystem(unittest.TestCase):
             '{"concepts": []}',  # Try 1: Invalid coverage/empty
             '{"concepts": [{"type": "who", "content": "Gina", "evidence": "Gina"}, {"type": "who", "content": "Jon", "evidence": "Jon"}]}', # Try 2 (throws on index 1, retries and succeeds)
             '{"mappings": [{"candidate_id": "u1", "category": "who", "tag": "people/gina"}, {"candidate_id": "u2", "category": "who", "tag": "people/jon"}]}',
-            '{"who": ["people/gina", "people/jon"], "what": [], "when": [], "where": [], "why": [], "extra": []}',
+            (
+                '{"mappings": [{"candidate_ids": ["u1"], '
+                '"category": "who", "tag": "people/gina"}, '
+                '{"candidate_ids": ["u2"], "category": "who", '
+                '"tag": "people/jon"}]}'
+            ),
         ]
         
         # Turn 2..7 mock responses (stubbed)

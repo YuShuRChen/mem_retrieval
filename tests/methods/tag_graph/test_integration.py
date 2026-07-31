@@ -282,6 +282,42 @@ class TestTagGraphIntegration(unittest.TestCase):
         ontology_text = (self.temp_storage / "ontology.md").read_text()
         self.assertIn("secret_weapon", ontology_text.lower())
 
+    def test_preference_index_uses_existing_ontology_format(self):
+        self.tag_graph.remember({
+            "prompt": "What exercise do you enjoy?",
+            "response": json.dumps({
+                "who": [],
+                "what": ["activity/running"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": ["preference/activity/running"],
+                "summary": "",
+            }),
+            "file_date": date.today(),
+        })
+
+        ontology_text = (
+            self.temp_storage / "ontology.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "- activity\n    - running",
+            ontology_text,
+        )
+        self.assertIn(
+            "- preference\n    - activity\n        - running",
+            ontology_text,
+        )
+
+        note_path = next(
+            path
+            for path in self.temp_storage.glob("*.md")
+            if path.name != "ontology.md"
+        )
+        note_text = note_path.read_text(encoding="utf-8")
+        self.assertIn("#what:activity/running", note_text)
+        self.assertIn("#preference/activity/running", note_text)
+
 
 if __name__ == "__main__":
     unittest.main()

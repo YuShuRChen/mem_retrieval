@@ -6,6 +6,7 @@ import pytest
 
 from src.llm.dummy import DummyLLMClient
 from src.llm.factory import (
+    DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
     SUPPORTED_PROVIDERS,
     get_default_model,
     get_llm,
@@ -110,7 +111,7 @@ def test_openai_constructor_receives_all_options():
         base_url="https://example.test/v1",
         api_key="openai-key",
         json_mode=False,
-        timeout=120.0,
+        timeout=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
     )
 
 
@@ -132,7 +133,7 @@ def test_lmstudio_defaults_are_unchanged(monkeypatch):
         base_url="http://localhost:1234/v1",
         api_key="EMPTY",
         json_mode=False,
-        timeout=120.0,
+        timeout=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
     )
 
 
@@ -151,5 +152,26 @@ def test_vllm_forwards_model_and_base_url(monkeypatch):
         base_url="http://vllm.test/v1",
         api_key="EMPTY",
         json_mode=True,
-        timeout=120.0,
+        timeout=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
     )
+
+
+def test_openai_forwards_custom_request_timeout():
+    with patch("src.llm.openai.OpenAILikeClient") as constructor:
+        get_llm(
+            "openai",
+            api_key="openai-key",
+            request_timeout_seconds=240,
+        )
+
+    assert constructor.call_args.kwargs["timeout"] == 240.0
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_request_timeout_must_be_positive_and_finite(timeout):
+    with pytest.raises(ValueError, match="positive finite"):
+        get_llm(
+            "openai",
+            api_key="openai-key",
+            request_timeout_seconds=timeout,
+        )

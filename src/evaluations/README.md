@@ -6,8 +6,8 @@ LongMemEval, ATANT, and LoCoMo.
 ## Public commands
 
 ```bash
-PYTHONPATH=. python -m src.evaluations.ingest_benchmark --help
-PYTHONPATH=. python -m src.evaluations.evaluate_benchmark --help
+python -m src.evaluations.ingest_benchmark --help
+python -m src.evaluations.evaluate_benchmark --help
 ```
 
 The deprecated `offline_eval`, `atant_to_taggraph`, and
@@ -28,7 +28,7 @@ when no explicit key is supplied.
 Environment or provider-default authentication uses one slot:
 
 ```bash
-PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
   --dataset data/longmemeval.json \
   --output-root data/longmemeval/tag_graph \
@@ -40,7 +40,7 @@ This provides one default-authentication slot and eight total workers. One
 explicit key also provides one slot and eight total workers:
 
 ```bash
-PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
   --dataset data/longmemeval.json \
   --output-root data/longmemeval/tag_graph \
@@ -52,7 +52,7 @@ PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
 Repeat `--api-key` to add authentication slots:
 
 ```bash
-PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
   --dataset data/longmemeval.json \
   --output-root data/longmemeval/tag_graph \
@@ -150,6 +150,53 @@ Concrete runtime imports are isolated in `ingestion/builtin_specs.py`; dataset
 adapters do not own or import runtime callables. Generic provider selection and
 client construction live in `src/llm/factory.py`.
 
+Terminal output for the unified ingestion CLI is centralized in
+`ingestion/terminal_output.py`. Runtime code emits semantic events through the
+`IngestionOutput` protocol instead of writing directly to stdout or stderr.
+Interactive multi-worker runs use a TTY dashboard; redirected output is
+line-oriented and contains no ANSI control codes. Detailed per-case messages
+continue to be written to each case's `ingestion.log`.
+
+The unified ingestion CLI automatically loads the repository-root `.env`
+without overriding variables already exported by the shell. OpenAI keys may
+be written as `OPENAI_API_KEY_1`, `OPENAI_API_KEY_2`, and so on; numeric order
+determines authentication-slot order. A singular `OPENAI_API_KEY` remains
+supported. Repeated `--api-key` arguments take precedence over environment
+keys when supplied explicitly.
+
+OpenAI-compatible requests default to a 180-second client timeout, chosen
+below NRP's observed approximately 200-second server disconnect boundary.
+Override it with `--request-timeout SECONDS` when testing another endpoint.
+This timeout cannot prevent a provider or gateway from disconnecting earlier.
+
+The dashboard includes an overall line such as:
+
+```text
+Overall [████████████░░░░░░░░]  60.0% · Cases 241/500 · Sessions 9842/18120 · Turns 76391/139420
+```
+
+The percentage is exact turn progress over all selected cases. Session and
+case counters advance when all work beneath that level has settled. Completed
+turn identities are deduplicated across case retries, and a terminal case
+failure settles its remaining turns so a completed run reaches 100%. The
+overall bar intentionally has no ETA: provider latency and validation retries
+make one unreliable.
+
+LongMemEval worker rows use session-relative turn positions and structured
+four-pass progress, for example:
+
+```text
+Worker 39: [40/500] ec81a493 · S3/51 T8/10 · P4/4 Prune · A2/3 · V1/3 · 00:17
+```
+
+`A` is the provider/API attempt and `V` is the structural-validation attempt.
+Worker state changes are recorded immediately and coalesced into at most one
+dashboard redraw every 250 milliseconds. While an interactive multi-worker
+run is active, elapsed pass timers refresh every five seconds. Rows are fitted
+to the terminal width by removing decorative spacing and optional pass words
+before falling back to middle ellipsis; attempt counters and elapsed time at
+the end are preserved.
+
 ## Artifacts
 
 - Ingestion writes one directory per selected benchmark case beneath the
@@ -195,7 +242,7 @@ are reused through the existing resume behavior.
 ### Deferred retry mode
 
 ```bash
-PYTHONPATH=. python -m src.evaluations.ingest_benchmark \
+python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
   --dataset data/longmemeval_s.json \
   --output-root outputs/longmemeval \
@@ -245,5 +292,5 @@ Raw-session Markdown export is a repository tool rather than evaluation
 runtime code:
 
 ```bash
-PYTHONPATH=. python -m tools.longmemeval.export_markdown --help
+python -m tools.longmemeval.export_markdown --help
 ```

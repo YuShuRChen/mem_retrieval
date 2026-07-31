@@ -2,7 +2,43 @@ import json
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional, Any
+from typing import Iterable, Mapping, Optional, Any
+
+
+FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS = {
+    "user": "5d65f9fe02bf689b",
+    "assistant": "3cebe4c8d89215a9",
+    "mapping": "9629d96f9b266e70",
+    "pruning": "d73e20ddb49f2868",
+}
+
+FOUR_PASS_PROMPT_HASHES_BEFORE_PREFERENCE_GUIDANCE = {
+    "user": "5d65f9fe02bf689b",
+    "assistant": "3cebe4c8d89215a9",
+    "mapping": "134514732a70fd17",
+    "pruning": "347df0766bbb0d7b",
+}
+
+FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_MAPPING_PROMPT = {
+    "user": "fba846fbd33064cf",
+    "assistant": "3cebe4c8d89215a9",
+    "mapping": "134514732a70fd17",
+    "pruning": "347df0766bbb0d7b",
+}
+
+FOUR_PASS_PROMPT_HASHES_BEFORE_FILTERED_PRUNING = {
+    "user": "fba846fbd33064cf",
+    "assistant": "3cebe4c8d89215a9",
+    "mapping": "d3ed340ab26a5708",
+    "pruning": "347df0766bbb0d7b",
+}
+
+FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_PRUNING_PROMPT = {
+    "user": "fba846fbd33064cf",
+    "assistant": "3cebe4c8d89215a9",
+    "mapping": "d3ed340ab26a5708",
+    "pruning": "248367fd9ba63288",
+}
 
 
 def _prompt_hash(prompt: str) -> str:
@@ -20,6 +56,18 @@ def extraction_prompt_hashes() -> dict[str, str]:
         "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
         "pruning": _prompt_hash(prompts.PRUNING_PROMPT),
     }
+
+
+def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
+    """Known prompt contracts that can safely resume into the current one."""
+
+    return (
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_PREFERENCE_GUIDANCE),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_MAPPING_PROMPT),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_FILTERED_PRUNING),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_PRUNING_PROMPT),
+    )
 
 
 @dataclass(frozen=True)
@@ -180,6 +228,9 @@ def validate_manifest_for_resume(
     expected_hashes: Optional[Mapping[str, str]] = None,
     expected_config_fingerprint: Optional[str] = None,
     expected_note_identity_version: Optional[str] = None,
+    compatible_prompt_hashes: Optional[
+        Iterable[Mapping[str, str]]
+    ] = None,
 ) -> None:
     """Validate that the existing manifest matches the expected ingestion configuration."""
     if existing.benchmark != expected_benchmark:
@@ -206,11 +257,23 @@ def validate_manifest_for_resume(
         raise ValueError(
             f"Resume rejected: mismatching pipeline version (existing: {existing.pipeline_version}, expected: {expected_pipeline_version})"
         )
-    if expected_hashes is not None and existing.prompt_hashes != expected_hashes:
+    uses_compatible_prompt_contract = any(
+        existing.prompt_hashes == compatible_hashes
+        for compatible_hashes in (compatible_prompt_hashes or ())
+    )
+    if (
+        expected_hashes is not None
+        and existing.prompt_hashes != expected_hashes
+        and not uses_compatible_prompt_contract
+    ):
         raise ValueError(
             f"Resume rejected: mismatching prompt hashes (existing: {existing.prompt_hashes}, expected: {expected_hashes})"
         )
-    if expected_config_fingerprint is not None and existing.config_fingerprint != expected_config_fingerprint:
+    if (
+        expected_config_fingerprint is not None
+        and existing.config_fingerprint != expected_config_fingerprint
+        and not uses_compatible_prompt_contract
+    ):
         raise ValueError(
             f"Resume rejected: mismatching configuration fingerprint (existing: {existing.config_fingerprint}, expected: {expected_config_fingerprint})"
         )

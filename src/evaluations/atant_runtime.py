@@ -1,6 +1,7 @@
 import json
-import sys
+import threading
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence, List
 
@@ -19,6 +20,12 @@ from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
 from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
 from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+from src.evaluations.ingestion.metrics import add_ingestion_metrics
+from src.evaluations.ingestion.output import (
+    IngestionOutput,
+    IngestionWorkPlan,
+    NullIngestionOutput,
+)
 
 class AtantProgressReporter(IngestionProgressReporter):
     """Translates generic progress events into ATANT dashboard and log updates."""
@@ -28,18 +35,14 @@ class AtantProgressReporter(IngestionProgressReporter):
         case_idx: Optional[int],
         total_cases: Optional[int],
         worker_id: Optional[int],
-        dashboard_lock,
-        worker_statuses,
-        draw_dashboard,
         log_fn: Callable[[str], None],
+        output: IngestionOutput | None = None,
     ):
         self.case_idx = case_idx
         self.total_cases = total_cases
         self.worker_id = worker_id
-        self.dashboard_lock = dashboard_lock
-        self.worker_statuses = worker_statuses
-        self.draw_dashboard = draw_dashboard
         self.log_fn = log_fn
+        self.output = output or NullIngestionOutput()
 
         # Runtime state
         self.current_case_id = ""
@@ -56,11 +59,11 @@ class AtantProgressReporter(IngestionProgressReporter):
 
     def _update_status(self, status_msg: str):
         if self.case_idx is not None and self.worker_id is not None:
-            with self.dashboard_lock:
-                self.worker_statuses[self.worker_id] = (
-                    f"[{self.case_idx}/{self.total_cases}] Story {self.current_case_id} - {status_msg}"
-                )
-                self.draw_dashboard()
+            message = (
+                f"[{self.case_idx}/{self.total_cases}] Story "
+                f"{self.current_case_id} - {status_msg}"
+            )
+            self.output.worker_status(self.worker_id, message)
 
     def case_started(self, case: BenchmarkCase) -> None:
         self.current_case_id = case.case_id
@@ -89,9 +92,10 @@ class AtantProgressReporter(IngestionProgressReporter):
         self.current_batch_num = interaction.metadata.get("batch_index", 0) + 1
         self.current_batch_time = interaction.metadata.get("raw_time", "Unknown Time")
         
-        # Display the start of the batch
-        sys.stdout.write(f"  [{self.current_batch_num}/{total}] Batch {self.current_batch_num} ({self.current_batch_time}): ")
-        sys.stdout.flush()
+        self.log_fn(
+            f"  [{self.current_batch_num}/{total}] Batch "
+            f"{self.current_batch_num} ({self.current_batch_time})"
+        )
 
         self._update_status(
             f"B{self.current_batch_num}/{total}: checking/skipping existing notes"
@@ -122,17 +126,22 @@ class AtantProgressReporter(IngestionProgressReporter):
         self,
         result: InteractionIngestionResult,
     ) -> None:
+        self.output.turn_completed(
+            case_id=self.current_case_id,
+            interaction_id=result.interaction_id,
+        )
         if result.skipped_existing:
-            sys.stdout.write(". (cached)")
+            status_line = ". (cached) saved."
         else:
             u_stat = result.stage_status.get("user_concepts", "complete")
             a_stat = "skip"
             m_stat = result.stage_status.get("mapping", "complete")
             p_stat = result.stage_status.get("pruning", "complete")
-            sys.stdout.write(f"User={u_stat} Assist={a_stat} Map={m_stat} Prune={p_stat}")
-            
-        sys.stdout.write(" saved.\n")
-        sys.stdout.flush()
+            status_line = (
+                f"User={u_stat} Assist={a_stat} Map={m_stat} "
+                f"Prune={p_stat} saved."
+            )
+        self.log_fn(status_line)
         
         self._update_status(
             f"B{self.current_batch_num}/{self.total_interactions} completed"
@@ -170,9 +179,11 @@ def make_atant_pipeline_factory(
     )
 
 
-def make_atant_store_factory() -> Callable[[Path], FileTagGraphStore]:
+def make_atant_store_factory(
+    output: IngestionOutput | None = None,
+) -> Callable[[Path], FileTagGraphStore]:
     """Create an ATANT TagGraph store factory."""
-    return lambda case_dir: FileTagGraphStore(case_dir)
+    return lambda case_dir: FileTagGraphStore(case_dir, output=output)
 
 
 def validate_and_write_manifest(
@@ -207,7 +218,11 @@ def validate_and_write_manifest(
             existing_mode = "legacy"
         else:
             try:
-                from src.evaluations.ingestion.manifest import read_ingestion_manifest, validate_manifest_for_resume
+                from src.evaluations.ingestion.manifest import (
+                    compatible_extraction_prompt_hashes,
+                    read_ingestion_manifest,
+                    validate_manifest_for_resume,
+                )
                 manifest = read_ingestion_manifest(manifest_path)
                 if resume:
                     validate_manifest_for_resume(
@@ -221,6 +236,11 @@ def validate_and_write_manifest(
                         expected_hashes=prompt_hashes if ingestion_mode == "four-pass" else None,
                         expected_config_fingerprint=expected_fingerprint,
                         expected_note_identity_version="compact_v0",
+                        compatible_prompt_hashes=(
+                            compatible_extraction_prompt_hashes()
+                            if ingestion_mode == "four-pass"
+                            else ()
+                        ),
                     )
                 existing_mode = manifest.ingestion_mode
             except Exception as e:
@@ -263,7 +283,6 @@ def get_four_pass_hashes() -> dict:
     return extraction_prompt_hashes()
 
 
-import threading
 from src.evaluations.benchmarks.atant import AtantAdapter
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import run_cases_concurrently
@@ -276,34 +295,7 @@ from src.evaluations.ingestion.errors import (
     is_fatal_ingestion_exception,
 )
 
-dashboard_lock = threading.RLock()
 global_metrics_lock = threading.Lock()
-GLOBAL_METRICS = {}
-worker_statuses = []
-total_cases_count = 0
-total_completed = 0
-total_failed = 0
-first_draw = True
-dashboard_enabled = False
-
-
-def draw_dashboard():
-    global first_draw
-    with dashboard_lock:
-        if not dashboard_enabled:
-            return
-        if first_draw:
-            sys.stdout.write("\n" * (len(worker_statuses) + 2))
-            sys.stdout.flush()
-            first_draw = False
-
-        sys.stdout.write(f"\033[{len(worker_statuses) + 2}A")
-        sys.stdout.write("=" * 70 + "\n")
-        sys.stdout.write(f"ATANT Ingestion Workers Status ({total_completed}/{total_cases_count} cases done):\n")
-        for i, status in enumerate(worker_statuses):
-            sys.stdout.write(f"  Worker {i}: {status}\n")
-        sys.stdout.write("=" * 70 + "\n")
-        sys.stdout.flush()
 
 
 def run_atant_four_pass_ingestion(
@@ -320,16 +312,18 @@ def run_atant_four_pass_ingestion(
     case_attempts: int = 3,
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
+    output: IngestionOutput | None = None,
 ) -> CaseRunSummary:
     """Orchestrates case-level concurrency and retries for ATANT four-pass ingestion."""
-    global total_cases_count, worker_statuses, total_completed, total_failed, first_draw, dashboard_enabled, GLOBAL_METRICS
+    output = output or NullIngestionOutput()
     total_cases_count = len(cases_to_run)
-    worker_statuses = ["Idle"] * workers
-    total_completed = 0
-    total_failed = 0
-    first_draw = True
-    dashboard_enabled = workers > 1 and sys.stdout.isatty()
-    GLOBAL_METRICS = {}
+    metrics: dict = {}
+    output.run_started(
+        benchmark="atant",
+        total_cases=total_cases_count,
+        workers=workers,
+        work_plan=IngestionWorkPlan.from_cases(cases_to_run),
+    )
 
     structural_failure_tracker = StructuralFailureTracker(
         failure_limit=8,
@@ -352,28 +346,26 @@ def run_atant_four_pass_ingestion(
             def log_fn(msg: str):
                 log_file.write(msg + "\n")
                 log_file.flush()
-                if workers == 1:
-                    print(msg, flush=True)
+                output.detail(msg)
 
             def on_retry(num, exc, wait_sec):
-                if workers > 1:
-                    with dashboard_lock:
-                        worker_statuses[worker_id] = (
-                            f"[{case_idx}/{total}] {case.case_id} - provider failure; case retry {num + 1}/{case_attempts}"
-                        )
-                        draw_dashboard()
-                else:
-                    print(f"[{case_idx}/{total}] {case.case_id} - provider failure; case retry {num + 1}/{case_attempts}. Waiting {wait_sec:.1f}s...", flush=True)
+                output.case_retry(
+                    case_id=case.case_id,
+                    attempt=num + 1,
+                    max_attempts=case_attempts,
+                    wait_seconds=wait_sec,
+                    worker_id=worker_id,
+                    case_index=case_idx,
+                    total=total,
+                )
 
             def operation():
                 progress_reporter = AtantProgressReporter(
                     case_idx=case_idx,
                     total_cases=total,
                     worker_id=worker_id,
-                    dashboard_lock=dashboard_lock,
-                    worker_statuses=worker_statuses,
-                    draw_dashboard=draw_dashboard,
-                    log_fn=log_fn
+                    log_fn=log_fn,
+                    output=output,
                 )
                 runner = BenchmarkIngestionRunner(
                     pipeline_factory=make_atant_pipeline_factory(
@@ -385,7 +377,7 @@ def run_atant_four_pass_ingestion(
                         validation_attempts=validation_attempts,
                         provider=provider,
                     ),
-                    store_factory=make_atant_store_factory(),
+                    store_factory=make_atant_store_factory(output),
                     config=BenchmarkIngestionConfig(
                         resume=True,
                         candidate_free_tag="system/no_memory_worthy_content"
@@ -413,7 +405,7 @@ def run_atant_four_pass_ingestion(
                 tags, _ = collect_note_tags(case_dir)
                 
                 with global_metrics_lock:
-                    add_ingestion_metrics(GLOBAL_METRICS, result.metrics)
+                    add_ingestion_metrics(metrics, result.metrics)
 
                 result.metrics["ontology_size"] = len(tags)
                 return result
@@ -429,59 +421,27 @@ def run_atant_four_pass_ingestion(
                 on_retry=on_retry
             )
 
-    print(f"Processing {total_cases_count} cases with {workers} worker(s)...")
-
     def on_case_success(_case, result, completed, concurrent):
-        global total_completed, first_draw
-        total_completed += 1
-        if not concurrent:
-            return
-        with dashboard_lock:
-            if not dashboard_enabled:
-                print(
-                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
-                    f"({result.processed_count} turns, "
-                    f"{result.metrics.get('ontology_size', 0)} tags)",
-                    flush=True,
-                )
-            else:
-                erase_count = workers + 2
-                sys.stdout.write(f"\033[{erase_count}A")
-                for _ in range(erase_count):
-                    sys.stdout.write("\r\033[K\n")
-                sys.stdout.write(f"\033[{erase_count}A")
-                sys.stdout.write(
-                    f"[{completed}/{total_cases_count}] done  {result.case_id}  "
-                    f"({result.processed_count} turns, "
-                    f"{result.metrics.get('ontology_size', 0)} tags)\n"
-                )
-                sys.stdout.flush()
-                first_draw = True
-                draw_dashboard()
+        output.case_completed(
+            completed=completed,
+            total=total_cases_count,
+            case_id=result.case_id,
+            turns=result.processed_count,
+            tags=result.metrics.get("ontology_size", 0),
+        )
 
     def on_case_failure(case, error, _completed, concurrent):
-        global total_failed
-        with dashboard_lock:
-            total_failed += 1
-        if concurrent:
-            label = (
-                "FATAL RUN ERROR"
-                if is_fatal_ingestion_exception(error)
-                else "CASE FAILED"
-            )
-            print(f"\n[{label}] Worker failed case {case.case_id}: {error}")
-        else:
-            import traceback
-
-            print("\n[CASE FAILED] Traceback:")
-            traceback.print_exc()
-            print(f"[CASE FAILED] {case.case_id}: {error}")
+        output.case_failed(
+            case_id=case.case_id,
+            error=error,
+            fatal=is_fatal_ingestion_exception(error),
+            include_traceback=not concurrent,
+        )
 
     execution_options = {
         "run_case": process_one_case_with_retries,
         "max_workers": workers,
-        "metrics": GLOBAL_METRICS,
-        "on_concurrent_start": draw_dashboard,
+        "metrics": metrics,
         "on_case_success": on_case_success,
         "on_case_failure": on_case_failure,
         "fail_fast": False,
@@ -494,6 +454,7 @@ def run_atant_four_pass_ingestion(
         outcome = run_cases_until_complete(
             cases_to_run,
             retry_config=deferred_retry_config,
+            output=output,
             **execution_options,
         )
     else:
@@ -501,6 +462,11 @@ def run_atant_four_pass_ingestion(
             cases_to_run,
             **execution_options,
         )
+        for failure in outcome.case_failures:
+            output.case_settled(
+                case_id=failure.case_id,
+                succeeded=False,
+            )
     final_metrics = {
         **outcome.summary.metrics,
         "structural_failures_total": structural_failure_tracker.total_failures,

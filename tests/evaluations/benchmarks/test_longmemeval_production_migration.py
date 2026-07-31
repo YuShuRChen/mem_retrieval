@@ -1,4 +1,5 @@
 import unittest
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -79,31 +80,33 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
         from src.evaluations.longmemeval_runtime import LongMemEvalProgressReporter
         from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
         
-        # Set up mock dashboard structures
-        worker_statuses = ["Idle"]
-        dashboard_lock = MagicMock()
-        draw_dashboard_mock = MagicMock()
         log_fn_mock = MagicMock()
+        output_mock = MagicMock()
+        now = [100.0]
         
         reporter = LongMemEvalProgressReporter(
             case_idx=1,
             total_cases=1,
             worker_id=0,
-            dashboard_lock=dashboard_lock,
-            worker_statuses=worker_statuses,
-            draw_dashboard=draw_dashboard_mock,
             log_fn=log_fn_mock,
-            total_sessions=1
+            total_sessions=1,
+            output=output_mock,
+            provider_attempts=4,
+            validation_attempts=3,
+            clock=lambda: now[0],
         )
         
         # Simulate events
         case = BenchmarkCase("longmemeval", "case-1", "case-1", ())
         reporter.case_started(case)
         log_fn_mock.assert_called_with("[1/1] Starting case-1...")
-        self.assertEqual(worker_statuses[0], "[1/1] case-1 - Starting...")
+        status_fn = output_mock.worker_status.call_args.args[1]
+        self.assertEqual(
+            status_fn(),
+            "[1/1] case-1 · S0/1 T1/1 · Starting...",
+        )
         
         # Interaction started
-        from datetime import datetime, date
         interaction = BenchmarkInteraction(
             interaction_id="i-1",
             source_id="s-1",
@@ -115,11 +118,93 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
             note_ordinal=1
         )
         reporter.interaction_started(case, interaction, index=0, total=1)
-        self.assertEqual(worker_statuses[0], "[1/1] case-1 - S1/1: checking/skipping existing notes")
+        status_fn = output_mock.worker_status.call_args.args[1]
+        self.assertEqual(
+            status_fn(),
+            "[1/1] case-1 · S1/1 T1/1 · preparing",
+        )
         
         # Stage status
         reporter.stage_status("i-1", "user_concepts", "running")
-        self.assertEqual(worker_statuses[0], "[1/1] case-1 - S1/1 T1: User=running Assist=pending Map=pending Prune=pending")
+        now[0] = 117.0
+        reporter.stage_attempt(
+            "i-1",
+            "user_concepts",
+            "provider_attempt",
+            2,
+            4,
+        )
+        status_fn = output_mock.worker_status.call_args.args[1]
+        self.assertEqual(
+            status_fn(),
+            "[1/1] case-1 · S1/1 T1/1 · P1/4 User · "
+            "A2/4 · V1/3 · 00:17",
+        )
+
+    def test_progress_reporter_uses_session_relative_turn_totals(self):
+        from src.evaluations.longmemeval_runtime import (
+            LongMemEvalProgressReporter,
+        )
+        from src.evaluations.benchmarking.contracts import (
+            BenchmarkCase,
+            BenchmarkInteraction,
+        )
+
+        interactions = []
+        for session_id, turn_count in (
+            ("s1", 1),
+            ("s2", 1),
+            ("s3", 10),
+        ):
+            for turn_number in range(1, turn_count + 1):
+                interactions.append(BenchmarkInteraction(
+                    interaction_id=f"{session_id}-{turn_number}",
+                    source_id=f"{session_id}-{turn_number}",
+                    session_id=session_id,
+                    user_text="u",
+                    assistant_text="a",
+                    occurred_at=datetime.now(),
+                    note_date=date.today(),
+                    note_ordinal=turn_number,
+                ))
+
+        case = BenchmarkCase(
+            "longmemeval",
+            "ec81a493",
+            "ec81a493",
+            tuple(interactions),
+        )
+        output = MagicMock()
+        reporter = LongMemEvalProgressReporter(
+            case_idx=40,
+            total_cases=500,
+            worker_id=39,
+            log_fn=lambda _message: None,
+            total_sessions=3,
+            output=output,
+            clock=lambda: 200.0,
+        )
+
+        reporter.case_started(case)
+        target_index = 9  # Session 3, turn 8.
+        reporter.interaction_started(
+            case,
+            case.interactions[target_index],
+            target_index,
+            len(case.interactions),
+        )
+        reporter.stage_status(
+            case.interactions[target_index].interaction_id,
+            "pruning",
+            "running",
+        )
+
+        status_fn = output.worker_status.call_args.args[1]
+        self.assertEqual(
+            status_fn(),
+            "[40/500] ec81a493 · S3/3 T8/10 · P4/4 Prune · "
+            "A1/3 · V1/3 · 00:00",
+        )
 
     def test_no_duplicate_production_logic(self):
         # 37. Perform AST verification that longmemeval_to_taggraph.py has no local turn loops/remember logic

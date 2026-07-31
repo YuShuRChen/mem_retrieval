@@ -1,6 +1,7 @@
 from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
+import warnings
 
 import networkx as nx
 
@@ -18,11 +19,25 @@ from .retrieval import retrieve
 _WARNED_UNRESOLVED: set = set()
 
 
+def _default_warning(message: str) -> None:
+    warnings.warn(message, RuntimeWarning, stacklevel=2)
+
+
 class TagGraph(Base):
-    def __init__(self, storage_dir: Path, filename_len=150, llm=None):
+    def __init__(
+        self,
+        storage_dir: Path,
+        filename_len=150,
+        llm=None,
+        *,
+        info_fn=None,
+        warning_fn=None,
+    ):
         super().__init__(storage_dir, llm)
         self.filename_len = filename_len
-        self.engine = GraphEngine()
+        self.info_fn = info_fn or (lambda _message: None)
+        self.warning_fn = warning_fn or _default_warning
+        self.engine = GraphEngine(warning_fn=self.warning_fn)
         self._dirty = True
 
     def _refresh_engine(self):
@@ -32,7 +47,7 @@ class TagGraph(Base):
         notes = []
 
         if not all_files:
-            print("No files found. Creating an empty ontology.")
+            self.info_fn("No files found. Creating an empty ontology.")
             self._write_note("ontology.md", "")
             ontology = ""
         else:
@@ -93,19 +108,29 @@ class TagGraph(Base):
         self._write_note(to_filename(field_date, fws, self.filename_len, turn=turn), to_note(final_tags, f"{prompt}\n{content}"))
         self._dirty = True
 
-    def query(self, text: str) -> List[Dict[str, str]]:
+    def query(
+        self,
+        text: str,
+        *,
+        preference_only: bool | None = None,
+    ) -> List[Dict[str, str]]:
         if self._dirty:
             self._refresh_engine()
             self._dirty = False
-        hits = self.engine.search(text, k=5)
+        hits = self.engine.search(
+            text,
+            k=5,
+            preference_only=preference_only,
+        )
         prompt = wrap_notes(text, hits)
         return prompt
 
 
 class GraphEngine:
-    def __init__(self):
+    def __init__(self, *, warning_fn=None):
         self.kg = nx.MultiDiGraph()
         self.ontology = OntologyGraph()
+        self.warning_fn = warning_fn or _default_warning
 
     def build(self, notes: List[Note], ontology: str):
         self.ontology.parse(ontology)
@@ -123,7 +148,14 @@ class GraphEngine:
 
             topic_id = topics_map[topic_key]
 
-            self.kg.add_node(note.path, kind="file", content=note.content, date=note.date, turn=note.turn)
+            self.kg.add_node(
+                note.path,
+                kind="file",
+                content=note.content,
+                date=note.date,
+                turn=note.turn,
+                extra_tags=list(note.extra_tags),
+            )
             self.kg.add_edge(topic_id, note.path, kind="topic-file")
 
             for cat, tag in note.tags:
@@ -140,18 +172,37 @@ class GraphEngine:
                     key = (str(note.path), tag)
                     if key not in _WARNED_UNRESOLVED:
                         _WARNED_UNRESOLVED.add(key)
-                        print(f"Warning: skipping unresolved tag {tag!r} in {note.path.name}")
+                        self.warning_fn(
+                            f"Skipping unresolved tag {tag!r} in "
+                            f"{note.path.name}"
+                        )
                     continue
                 if len(canonical_tags) > 1:
-                    print(f"Warning: Tag {tag} resolved to multiple tags: {canonical_tags}")
+                    self.warning_fn(
+                        f"Tag {tag} resolved to multiple tags: "
+                        f"{canonical_tags}"
+                    )
                 for canonical_tag in canonical_tags:
                     self.kg.add_node(canonical_tag, kind="tag")
                     self.kg.add_edge(canonical_tag, topic_id, kind="tag-topic")
 
         self.link_similar_topics()
 
-    def search(self, query: str, k: int, use_tfidf: bool = True) -> List[RetrievalHit]:
-        return retrieve(query, self.kg, self.ontology.graph, k, use_tfidf=use_tfidf)
+    def search(
+        self,
+        query: str,
+        k: int,
+        use_tfidf: bool = True,
+        preference_only: bool | None = None,
+    ) -> List[RetrievalHit]:
+        return retrieve(
+            query,
+            self.kg,
+            self.ontology.graph,
+            k,
+            use_tfidf=use_tfidf,
+            preference_only=preference_only,
+        )
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass

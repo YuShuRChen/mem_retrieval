@@ -257,6 +257,40 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(len(self.artifact_writer.failures), 1)
         self.assertEqual(self.tracker.count("concepts"), 0)
 
+    def test_truncated_json_retry_doubles_small_output_allowance(self):
+        client = ScriptedLLMClient([
+            '{"mappings": [',
+            '{"mappings": []}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=2,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        result = runner.run(
+            stage="mappings",
+            prompt="mapping-batch",
+            expected_keys="mappings",
+            validator=None,
+            max_tokens=1024,
+        )
+
+        self.assertEqual(result.parsed, {"mappings": []})
+        self.assertEqual(
+            client.calls[0]["kwargs"]["max_tokens"],
+            1024,
+        )
+        self.assertEqual(
+            client.calls[1]["kwargs"]["max_tokens"],
+            2048,
+        )
+
     def test_exhausted_invalid_json_is_structural(self):
         client = ScriptedLLMClient(["not json"] * 3)
         runner = IngestionStageRunner(
@@ -572,6 +606,39 @@ class TestStageRunner(unittest.TestCase):
         )
         
         self.assertTrue(any("[worker-1] [LLM ATTEMPT FAILED]" in l for l in self.logs))
+
+    def test_reports_provider_and_validation_attempt_progress(self):
+        events = []
+        client = ScriptedLLMClient([
+            LLMRateLimitError("Transient rate limit"),
+            '{"wrong_key": []}',
+            '{"concepts": []}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3,
+            validation_attempts=3,
+            sleep_fn=lambda _seconds: None,
+            progress_callback=lambda *event: events.append(event),
+        )
+
+        runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None,
+        )
+
+        self.assertEqual(events, [
+            ("concepts", "provider_attempt", 1, 3),
+            ("concepts", "provider_attempt", 2, 3),
+            ("concepts", "validation_attempt", 2, 3),
+            ("concepts", "provider_attempt", 1, 3),
+        ])
 
     def test_stage_isolation(self):
         client = ScriptedLLMClient(['{"concepts": []}'])

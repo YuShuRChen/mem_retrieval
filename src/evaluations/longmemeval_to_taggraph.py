@@ -7,6 +7,13 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
+# Preserve direct-file execution for this deprecated compatibility command.
+if __name__ == "__main__" and __package__ is None:
+    repo_root = str(Path(__file__).resolve().parent.parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    __package__ = "src.evaluations"
+
 from src.evaluations.compatibility.longmemeval_helpers import (
     FatalRunError,
     IngestionTrackerDict,

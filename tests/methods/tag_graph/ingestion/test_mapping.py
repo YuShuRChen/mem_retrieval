@@ -1,4 +1,5 @@
 import unittest
+import json
 from pathlib import Path
 from typing import Dict, Any, List
 from unittest.mock import patch, MagicMock
@@ -6,7 +7,9 @@ from unittest.mock import patch, MagicMock
 from src.methods.tag_graph.ingestion.mapping import (
     map_concepts,
     enrich_mappings,
-    MappingStageResult
+    MappingStageResult,
+    MAPPING_BATCH_MAX_TOKENS,
+    MAPPING_BATCH_SIZE,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner, StageRunResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
@@ -22,6 +25,22 @@ class FakeRunner:
     def run(self, **kwargs) -> StageRunResult:
         self.calls.append(kwargs)
         return StageRunResult(text=self.text, parsed={}, cached=self.cached)
+
+
+class SequencedFakeRunner:
+    def __init__(self, responses, cached):
+        self.responses = responses
+        self.cached = cached
+        self.calls = []
+
+    def run(self, **kwargs) -> StageRunResult:
+        index = len(self.calls)
+        self.calls.append(kwargs)
+        return StageRunResult(
+            text=self.responses[index],
+            parsed={},
+            cached=self.cached[index],
+        )
 
 
 class TestMapping(unittest.TestCase):
@@ -109,6 +128,76 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(res.mappings, [])
         self.assertTrue(res.cached)
         self.assertEqual(len(runner.calls), 0)
+
+    def test_large_candidate_set_is_mapped_in_ordered_batches(self):
+        candidates = [
+            {
+                "id": f"u{index}",
+                "type": "fact",
+                "content": f"concept {index}",
+                "evidence": f"concept {index}",
+            }
+            for index in range(1, 18)
+        ]
+        batches = [
+            candidates[:MAPPING_BATCH_SIZE],
+            candidates[MAPPING_BATCH_SIZE:2 * MAPPING_BATCH_SIZE],
+            candidates[2 * MAPPING_BATCH_SIZE:],
+        ]
+        responses = []
+        for batch in batches:
+            mappings = [
+                {
+                    "candidate_id": candidate["id"],
+                    "category": "what",
+                    "tag": f"concept/{candidate['id']}",
+                }
+                for candidate in batch
+            ]
+            responses.append(json.dumps({
+                "mappings": mappings,
+                "_metrics": {
+                    "proposed": len(batch),
+                    "retained": len(batch),
+                    "discarded": 0,
+                    "expected_candidates": len(batch),
+                    "lost_candidates": 0,
+                    "lost_candidate_ids": [],
+                },
+            }))
+
+        runner = SequencedFakeRunner(
+            responses,
+            cached=[True, False, True],
+        )
+        result = map_concepts(
+            runner=runner,
+            candidates=candidates,
+            current_tags=[],
+            user_text="",
+            assistant_text="",
+        )
+
+        self.assertEqual(len(runner.calls), 3)
+        self.assertEqual(
+            [mapping["candidate_id"] for mapping in result.mappings],
+            [candidate["id"] for candidate in candidates],
+        )
+        self.assertFalse(result.cached)
+        self.assertEqual(result.metrics["proposed"], 17)
+        self.assertEqual(result.metrics["retained"], 17)
+        self.assertEqual(result.metrics["expected_candidates"], 17)
+        for call in runner.calls:
+            self.assertEqual(
+                call["max_tokens"],
+                MAPPING_BATCH_MAX_TOKENS,
+            )
+
+        self.assertIn('"id": "u8"', runner.calls[0]["prompt"])
+        self.assertNotIn('"id": "u9"', runner.calls[0]["prompt"])
+        self.assertIn('"id": "u9"', runner.calls[1]["prompt"])
+        self.assertNotIn('"id": "u17"', runner.calls[1]["prompt"])
+        self.assertIn('"id": "u17"', runner.calls[2]["prompt"])
 
     def test_compatibility_wrapper(self):
         from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient

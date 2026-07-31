@@ -65,6 +65,7 @@ class IngestionStageRunner:
             provider_attempts: int = 6,
             validation_attempts: int = 3,
             sleep_fn: Callable[[float], None] = None,
+            progress_callback: Callable[..., None] | None = None,
     ):
         self.llm = llm
         self.cache = cache
@@ -74,6 +75,22 @@ class IngestionStageRunner:
         self.provider_attempts = provider_attempts
         self.validation_attempts = validation_attempts
         self.sleep_fn = sleep_fn or time.sleep
+        self.progress_callback = progress_callback
+
+    def _report_attempt(
+        self,
+        stage: str,
+        attempt_kind: str,
+        current: int,
+        maximum: int,
+    ) -> None:
+        if self.progress_callback is not None:
+            self.progress_callback(
+                stage,
+                attempt_kind,
+                current,
+                maximum,
+            )
 
     def run(
             self,
@@ -124,10 +141,33 @@ class IngestionStageRunner:
         # 2. Live Generation Flow
         while True:
             self.structural_failure_tracker.raise_if_fatal()
+            self._report_attempt(
+                stage,
+                "provider_attempt",
+                1,
+                self.provider_attempts,
+            )
 
             from src.llm.retry import generate_with_provider_retry
 
             try:
+                def on_provider_retry(
+                    attempt,
+                    max_attempts,
+                    exc,
+                    wait_seconds,
+                ):
+                    self.log_fn(
+                        f"  {prefix}[LLM ATTEMPT FAILED] Attempt "
+                        f"{attempt}/{max_attempts} failed: {exc}"
+                    )
+                    self._report_attempt(
+                        stage,
+                        "provider_attempt",
+                        min(attempt + 1, max_attempts),
+                        max_attempts,
+                    )
+
                 response = generate_with_provider_retry(
                     self.llm,
                     prompt,
@@ -135,9 +175,7 @@ class IngestionStageRunner:
                     max_tokens=gen_max_tokens,
                     max_attempts=self.provider_attempts,
                     sleep_fn=self.sleep_fn,
-                    on_retry=lambda attempt, max_attempts, exc, wait_seconds: self.log_fn(
-                        f"  {prefix}[LLM ATTEMPT FAILED] Attempt {attempt}/{max_attempts} failed: {exc}"
-                    )
+                    on_retry=on_provider_retry,
                 )
                 self.structural_failure_tracker.raise_if_fatal()
             except Exception as error:
@@ -231,14 +269,26 @@ class IngestionStageRunner:
                         raise
                     raise structural_error from error
 
+                self._report_attempt(
+                    stage,
+                    "validation_attempt",
+                    validation_failures + 1,
+                    max_validation_retries,
+                )
+
                 temp = min(
                     1.0,
                     initial_temperature + 0.3 * validation_failures,
                 )
-                if isinstance(error, StructuralResponseError):
+                if isinstance(
+                    error,
+                    (
+                        StructuralResponseError,
+                        LLMResponseParseError,
+                        json.JSONDecodeError,
+                    ),
+                ):
                     gen_max_tokens = min(gen_max_tokens * 2, 16384)
-                elif max_tokens >= 8192:
-                    gen_max_tokens = min(gen_max_tokens * 2, 32768)
 
                 import random
                 wait_time = min(

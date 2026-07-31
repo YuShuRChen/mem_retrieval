@@ -52,3 +52,54 @@ def test_assistant_prompt_change_invalidates_resume(monkeypatch):
             expected_mode="four-pass",
             expected_hashes=changed_hashes,
         )
+
+
+def test_known_prompt_contract_migration_can_resume():
+    legacy_hashes = {
+        "user": "legacy-user",
+        "assistant": "legacy-assistant",
+        "mapping": "legacy-mapping",
+        "pruning": "legacy-pruning",
+    }
+    current_hashes = {
+        **legacy_hashes,
+        "mapping": "current-mapping",
+        "pruning": "current-pruning",
+    }
+    existing = _manifest(legacy_hashes)
+
+    validate_manifest_for_resume(
+        existing,
+        expected_benchmark="atant",
+        expected_mode="four-pass",
+        expected_hashes=current_hashes,
+        expected_config_fingerprint="new-fingerprint",
+        compatible_prompt_hashes=(legacy_hashes,),
+    )
+
+
+def test_unknown_prompt_contract_still_rejects_migration():
+    known_legacy_hashes = {
+        "user": "known-user",
+        "assistant": "known-assistant",
+        "mapping": "known-mapping",
+        "pruning": "known-pruning",
+    }
+    existing = _manifest(
+        {
+            **known_legacy_hashes,
+            "mapping": "unknown-mapping",
+        }
+    )
+
+    with pytest.raises(ValueError, match="mismatching prompt hashes"):
+        validate_manifest_for_resume(
+            existing,
+            expected_benchmark="atant",
+            expected_mode="four-pass",
+            expected_hashes={
+                **known_legacy_hashes,
+                "mapping": "current-mapping",
+            },
+            compatible_prompt_hashes=(known_legacy_hashes,),
+        )

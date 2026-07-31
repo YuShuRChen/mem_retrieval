@@ -157,9 +157,30 @@ class BenchmarkIngestionRunner:
             )
 
             # 18. Execute the Four-Pass Pipeline
-            def turn_status_callback(stage, status):
-                if self.progress_reporter:
+            def turn_status_callback(
+                stage,
+                status,
+                current=None,
+                maximum=None,
+            ):
+                if not self.progress_reporter:
+                    return
+                if current is None or maximum is None:
                     self.progress_reporter.stage_status(interaction.interaction_id, stage, status)
+                    return
+                attempt_callback = getattr(
+                    self.progress_reporter,
+                    "stage_attempt",
+                    None,
+                )
+                if attempt_callback is not None:
+                    attempt_callback(
+                        interaction.interaction_id,
+                        stage,
+                        status,
+                        current,
+                        maximum,
+                    )
 
             turn_result = pipeline.process_turn(
                 turn=turn,

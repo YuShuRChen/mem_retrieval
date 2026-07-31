@@ -102,10 +102,8 @@ class TestAtantRuntime(unittest.TestCase):
             case_idx=1,
             total_cases=1,
             worker_id=0,
-            dashboard_lock=mock.MagicMock(),
-            worker_statuses=["Idle"],
-            draw_dashboard=lambda: None,
-            log_fn=log_fn
+            log_fn=log_fn,
+            output=mock.MagicMock(),
         )
 
         case = BenchmarkCase(

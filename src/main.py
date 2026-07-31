@@ -9,9 +9,10 @@ backend instance. Backends routed through here:
                     install sentence-transformers/chromadb/rank-bm25/scikit-learn,
                     and write an adapter around ``AgenticMemorySystem``.
 """
+import argparse
 import json
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional, Sequence, Union
 
 from src.methods.base import Base
 
@@ -47,7 +48,23 @@ def get_backend(config_path: Optional[Union[str, Path]] = None) -> Base:
     raise ValueError(f"Unknown backend: {backend_name!r}")
 
 
-if __name__ == "__main__":
-    backend = get_backend()
+def main(args_list: Optional[Sequence[str]] = None) -> None:
+    """Load and report the backend selected by a configuration file."""
+
+    parser = argparse.ArgumentParser(
+        description="Load the configured memory-retrieval backend."
+    )
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="Path to config JSON (defaults to the repository config.json)",
+    )
+    args = parser.parse_args(args_list)
+
+    backend = get_backend(args.config)
     print(f"Loaded backend: {type(backend).__name__}")
     print(f"Storage dir   : {backend.storage_dir}")
+
+
+if __name__ == "__main__":
+    main()

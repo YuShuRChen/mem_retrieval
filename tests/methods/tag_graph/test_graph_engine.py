@@ -139,6 +139,184 @@ class TestGraphEngine(unittest.TestCase):
         # Recent should be first
         self.assertEqual(str(hits[0].path), "recent.md")
 
+    def test_normal_search_does_not_double_score_preference_branch(self):
+        engine = GraphEngine()
+        today = date.today()
+        notes = [
+            Note(
+                path=Path("preference.md"),
+                date=today,
+                turn=1,
+                content="I like running.",
+                tags=[
+                    ("what", "activity/running"),
+                    ("extra", "preference/activity/running"),
+                ],
+                five_ws=FiveWs(
+                    who=[NA],
+                    what=["activity/running"],
+                    when=[NA],
+                    where=[NA],
+                    why=[NA],
+                ),
+                extra_tags=["preference/activity/running"],
+            ),
+            Note(
+                path=Path("fact.md"),
+                date=today,
+                turn=1,
+                content="Running was discussed.",
+                tags=[("what", "activity/running")],
+                five_ws=FiveWs(
+                    who=[NA],
+                    what=["activity/running"],
+                    when=[NA],
+                    where=[NA],
+                    why=[NA],
+                ),
+                extra_tags=[],
+            ),
+        ]
+        engine.build(
+            notes,
+            (
+                "- activity\n"
+                "    - running\n"
+                "- preference\n"
+                "    - activity\n"
+                "        - running"
+            ),
+        )
+
+        hits = engine.search("running", k=2, use_tfidf=False)
+
+        self.assertEqual(len(hits), 2)
+        self.assertAlmostEqual(hits[0].score, hits[1].score)
+        for hit in hits:
+            self.assertFalse(
+                any(
+                    tag.startswith("preference/")
+                    for tag in hit.metadata["matched_tags"]
+                )
+            )
+
+    def test_preference_search_filters_files_before_scoring(self):
+        engine = GraphEngine()
+        today = date.today()
+        shared_five_ws = FiveWs(
+            who=[NA],
+            what=["activity/running"],
+            when=[NA],
+            where=[NA],
+            why=[NA],
+        )
+        notes = [
+            Note(
+                path=Path("preference.md"),
+                date=today,
+                turn=1,
+                content="I like running.",
+                tags=[
+                    ("what", "activity/running"),
+                    ("extra", "preference/activity/running"),
+                ],
+                five_ws=shared_five_ws,
+                extra_tags=["preference/activity/running"],
+            ),
+            Note(
+                path=Path("fact.md"),
+                date=today,
+                turn=1,
+                content="This also says running and preference repeatedly.",
+                tags=[("what", "activity/running")],
+                five_ws=shared_five_ws,
+                extra_tags=[],
+            ),
+        ]
+        engine.build(
+            notes,
+            (
+                "- activity\n"
+                "    - running\n"
+                "- preference\n"
+                "    - activity\n"
+                "        - running"
+            ),
+        )
+
+        hits = engine.search("running", k=5, preference_only=True)
+
+        self.assertEqual(
+            [str(hit.path) for hit in hits],
+            ["preference.md"],
+        )
+
+    def test_preference_root_search_supports_deep_and_legacy_paths(self):
+        engine = GraphEngine()
+        today = date.today()
+        notes = [
+            Note(
+                path=Path("deep.md"),
+                date=today,
+                turn=1,
+                content="I prefer pandas.",
+                tags=[
+                    ("what", "software/library/python/pandas"),
+                    (
+                        "extra",
+                        "preference/software/library/python/pandas",
+                    ),
+                ],
+                five_ws=FiveWs(
+                    who=[NA],
+                    what=["software/library/python/pandas"],
+                    when=[NA],
+                    where=[NA],
+                    why=[NA],
+                ),
+                extra_tags=[
+                    "preference/software/library/python/pandas"
+                ],
+            ),
+            Note(
+                path=Path("legacy.md"),
+                date=today,
+                turn=1,
+                content="I love tea.",
+                tags=[("extra", "preference/loves_tea")],
+                five_ws=FiveWs(
+                    who=[NA],
+                    what=[NA],
+                    when=[NA],
+                    where=[NA],
+                    why=[NA],
+                ),
+                extra_tags=["preference/loves_tea"],
+            ),
+        ]
+        engine.build(
+            notes,
+            (
+                "- preference\n"
+                "    - loves_tea\n"
+                "    - software\n"
+                "        - library\n"
+                "            - python\n"
+                "                - pandas\n"
+                "- software\n"
+                "    - library\n"
+                "        - python\n"
+                "            - pandas"
+            ),
+        )
+
+        hits = engine.search("#preference", k=5)
+
+        self.assertEqual(
+            {str(hit.path) for hit in hits},
+            {"deep.md", "legacy.md"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

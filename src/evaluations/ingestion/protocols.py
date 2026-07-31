@@ -87,6 +87,17 @@ class IngestionProgressReporter(Protocol):
         """Event triggered when a pipeline stage status updates."""
         ...
 
+    def stage_attempt(
+        self,
+        interaction_id: str,
+        stage: str,
+        attempt_kind: str,
+        current: int,
+        maximum: int,
+    ) -> None:
+        """Event triggered when a provider or validation attempt changes."""
+        ...
+
     def interaction_completed(
         self,
         result: InteractionIngestionResult,
