@@ -29,7 +29,7 @@ htmlcov/
 __MACOSX/
 
 # Environments & Secrets
-.venv/
+.venv*/
 venv/
 env/
 .env
