@@ -41,8 +41,10 @@ from src.evaluations.ingestion.failure_reporting import (
 )
 from src.evaluations.ingestion.output import (
     IngestionOutput,
-    IngestionWorkPlan,
     NullIngestionOutput,
+)
+from src.evaluations.ingestion.resume_progress import (
+    build_resumable_work_plan,
 )
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 
@@ -380,19 +382,23 @@ def run_longmemeval_ingestion(
     output = output or NullIngestionOutput()
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
+    adapter = LongMemEvalAdapter()
     output.run_started(
         benchmark="longmemeval",
         total_cases=total_cases_count,
         workers=workers,
-        work_plan=IngestionWorkPlan.from_cases(cases_to_run),
+        work_plan=build_resumable_work_plan(
+            cases_to_run,
+            case_dir_for=lambda case: (
+                base_out_dir / adapter.output_case_name(case)
+            ),
+        ),
     )
 
     structural_failure_tracker = StructuralFailureTracker(
         failure_limit=8,
         abort_on_threshold=not retry_failed_cases_until_complete,
     )
-    adapter = LongMemEvalAdapter()
-
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
         resolved_worker_id = 0 if worker_id is None else worker_id
         llm = create_llm_for_worker(resolved_worker_id)

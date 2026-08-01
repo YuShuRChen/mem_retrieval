@@ -180,8 +180,10 @@ The percentage is exact turn progress over all selected cases. Session and
 case counters advance when all work beneath that level has settled. Completed
 turn identities are deduplicated across case retries, and a terminal case
 failure settles its remaining turns so a completed run reaches 100%. The
-overall bar intentionally has no ETA: provider latency and validation retries
-make one unreliable.
+dashboard preloads persisted turns from the deterministic note files before a
+resumed run starts, so restarting does not reset visible progress. Later cache
+callbacks remain idempotent. The overall bar intentionally has no ETA:
+provider latency and validation retries make one unreliable.
 
 On wide terminals, LongMemEval uses a fixed-column table with full field
 names. Turn positions are relative to the current session:

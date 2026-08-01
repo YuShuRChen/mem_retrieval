@@ -130,6 +130,14 @@ class TerminalIngestionOutput:
             self._case_sessions[case.case_id] = frozenset(
                 case_sessions
             )
+        for turn_key in work_plan.completed_turns:
+            self._settle_turn_locked(turn_key)
+        for case in work_plan.cases:
+            if self._case_turns[case.case_id].issubset(
+                self._settled_turns
+            ):
+                self._settled_cases.add(case.case_id)
+                self._successful_cases.add(case.case_id)
 
     def _settle_turn_locked(
         self,

@@ -42,11 +42,14 @@ class IngestionWorkPlan:
     """Selected hierarchical work used for exact progress accounting."""
 
     cases: tuple[IngestionCaseWork, ...]
+    completed_turns: frozenset[tuple[str, str]] = frozenset()
 
     @classmethod
     def from_cases(
         cls,
         cases: Sequence[BenchmarkCase],
+        *,
+        completed_turns: frozenset[tuple[str, str]] = frozenset(),
     ) -> "IngestionWorkPlan":
         case_work = []
         for case_index, case in enumerate(cases, start=1):
@@ -71,7 +74,10 @@ class IngestionWorkPlan:
                     for session_id in session_order
                 ),
             ))
-        return cls(cases=tuple(case_work))
+        return cls(
+            cases=tuple(case_work),
+            completed_turns=completed_turns,
+        )
 
     @property
     def total_sessions(self) -> int:

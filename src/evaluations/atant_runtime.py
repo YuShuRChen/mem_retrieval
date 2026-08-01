@@ -23,7 +23,6 @@ from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTra
 from src.evaluations.ingestion.metrics import add_ingestion_metrics
 from src.evaluations.ingestion.output import (
     IngestionOutput,
-    IngestionWorkPlan,
     NullIngestionOutput,
 )
 
@@ -301,6 +300,9 @@ from src.evaluations.ingestion.failure_policy import (
 from src.evaluations.ingestion.failure_reporting import (
     append_case_failure_disposition,
 )
+from src.evaluations.ingestion.resume_progress import (
+    build_resumable_work_plan,
+)
 
 global_metrics_lock = threading.Lock()
 
@@ -325,19 +327,23 @@ def run_atant_four_pass_ingestion(
     output = output or NullIngestionOutput()
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
+    adapter = AtantAdapter()
     output.run_started(
         benchmark="atant",
         total_cases=total_cases_count,
         workers=workers,
-        work_plan=IngestionWorkPlan.from_cases(cases_to_run),
+        work_plan=build_resumable_work_plan(
+            cases_to_run,
+            case_dir_for=lambda case: (
+                base_out_dir / adapter.output_case_name(case)
+            ),
+        ),
     )
 
     structural_failure_tracker = StructuralFailureTracker(
         failure_limit=8,
         abort_on_threshold=not retry_failed_cases_until_complete,
     )
-    adapter = AtantAdapter()
-
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
         resolved_worker_id = 0 if worker_id is None else worker_id
         llm = create_llm_for_worker(resolved_worker_id)

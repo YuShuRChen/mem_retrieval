@@ -44,8 +44,10 @@ from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.evaluations.ingestion.output import (
     IngestionOutput,
-    IngestionWorkPlan,
     NullIngestionOutput,
+)
+from src.evaluations.ingestion.resume_progress import (
+    build_resumable_work_plan,
 )
 
 
@@ -314,11 +316,17 @@ def run_locomo_ingestion(
     output = output or NullIngestionOutput()
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
+    adapter = LocomoAdapter()
     output.run_started(
         benchmark="locomo",
         total_cases=total_cases_count,
         workers=workers,
-        work_plan=IngestionWorkPlan.from_cases(cases_to_run),
+        work_plan=build_resumable_work_plan(
+            cases_to_run,
+            case_dir_for=lambda case: (
+                base_out_dir / adapter.output_case_name(case)
+            ),
+        ),
     )
 
     structural_failure_tracker = StructuralFailureTracker(
@@ -326,7 +334,6 @@ def run_locomo_ingestion(
         abort_on_threshold=not retry_failed_cases_until_complete,
     )
     renderer = LocomoInteractionRenderer(mode=rendering_mode)
-    adapter = LocomoAdapter()
 
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
         resolved_worker_id = 0 if worker_id is None else worker_id

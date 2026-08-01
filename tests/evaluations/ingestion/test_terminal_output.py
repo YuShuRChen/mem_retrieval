@@ -81,6 +81,41 @@ def test_overall_progress_is_turn_weighted_and_retry_idempotent():
     output.close()
 
 
+def test_overall_progress_starts_from_persisted_turns():
+    base_plan = make_work_plan()
+    work_plan = IngestionWorkPlan(
+        cases=base_plan.cases,
+        completed_turns=frozenset(
+            {
+                ("case-1", "turn-1"),
+                ("case-1", "turn-2"),
+                ("case-1", "turn-3"),
+            }
+        ),
+    )
+    output = TerminalIngestionOutput(
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+        terminal_width=120,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=2,
+        workers=2,
+        work_plan=work_plan,
+    )
+
+    progress = output._progress_line(120)
+    assert "75.0%" in progress
+    assert "Cases 1/2" in progress
+    assert "Sessions 2/3" in progress
+    assert "Turns 3/4" in progress
+
+    output.turn_completed(case_id="case-1", interaction_id="turn-1")
+    assert "75.0%" in output._progress_line(120)
+    output.close()
+
+
 def test_sessions_and_cases_settle_at_their_exact_boundaries():
     output = TerminalIngestionOutput(
         stdout=io.StringIO(),
