@@ -10,7 +10,7 @@ class OpenAILikeClient(LLMClient):
     def __init__(self, model: str, base_url: str = "https://ellm.nrp-nautilus.io/v1",
                  api_key: str = "EMPTY", json_mode: bool = True,
                  enable_thinking: Optional[bool] = False,
-                 timeout: float = 180.0):
+                 timeout: float = 145.0):
         # Defaults to the NRP (Nautilus) OpenAI-compatible endpoint.
         # For local vLLM/LMStudio pass base_url=http://localhost:xxxx/v1
         #

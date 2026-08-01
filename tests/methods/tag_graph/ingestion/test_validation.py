@@ -181,6 +181,39 @@ class TestValidation(unittest.TestCase):
         data = {"concepts": []}
         validator(data)
         self.assertEqual(data["concepts"], [])
+
+    def test_concept_response_limit_keeps_priority_order(self):
+        evidence = [f"item {index}" for index in range(15)]
+        data = {
+            "concepts": [
+                {
+                    "type": "fact",
+                    "content": value,
+                    "evidence": value,
+                }
+                for value in evidence
+            ]
+        }
+        logs = []
+        validator = validate_concept_response_generator(
+            " ".join(evidence),
+            "",
+            log_fn=logs.append,
+            max_concepts=12,
+        )
+
+        validator(data)
+
+        self.assertEqual(len(data["concepts"]), 12)
+        self.assertEqual(
+            [concept["content"] for concept in data["concepts"]],
+            evidence[:12],
+        )
+        self.assertTrue(any("[CONCEPT LIMIT]" in line for line in logs))
+
+        source = "I love eating delicious apples here."
+        history = "Previously user said they hate oranges."
+        validator = validate_concept_response_generator(source, history)
         
         # Mixed valid and malformed concepts
         data = {

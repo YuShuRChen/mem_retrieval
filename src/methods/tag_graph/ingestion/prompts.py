@@ -218,25 +218,20 @@ Current user turn:
 """
 
 ASSISTANT_CONCEPT_PROMPT = """
-Extract retrieval-relevant concepts explicitly communicated in the CURRENT
-ASSISTANT TURN.
+Extract a compact set of retrieval-relevant concepts explicitly communicated
+in the CURRENT ASSISTANT TURN.
 
-This pass does not create ontology tags. It identifies grounded candidate
-concepts that will be mapped to ontology tags in a later pass.
+This is a retrieval index for the complete interaction, not an exhaustive
+outline of the response. A later retrieval step reads the full memory, so keep
+only concepts that help find or distinguish it.
 
-### Use of the User Turn
-
-Use the current user turn only to understand what the assistant is responding
-to and to resolve references in the assistant response.
-
-Do not extract concepts that appear only in the user turn.
-
-Every extracted concept must be explicitly supported by the current assistant
-turn, and its evidence must come from the current assistant turn.
+Use the user turn only to resolve references and understand what the assistant
+is responding to. Do not extract information that appears only in the user
+turn.
 
 ### Output
 
-Return only strictly valid JSON with this schema:
+Return only strictly valid JSON:
 
 {{
   "concepts": [
@@ -247,6 +242,9 @@ Return only strictly valid JSON with this schema:
     }}
   ]
 }}
+
+Return no more than 12 concepts. Return fewer when fewer are sufficient. Order
+them from most to least useful for retrieval.
 
 Allowed types:
 - entity
@@ -268,222 +266,136 @@ Allowed types:
 - reference
 - claim
 
-### What to Extract
+### What to Prioritize
 
-Extract concrete information introduced by the assistant that could help
-retrieve or distinguish this interaction later, including:
+Retain the most distinctive information introduced by the assistant:
 
-- named people, organizations, tools, products, books, papers, methods,
-  software, locations, or other entities;
-- recommendations;
-- proposed actions or solution steps;
-- explanations and reasons;
-- comparisons;
-- concrete facts stated by the assistant;
-- conclusions;
-- named references or resources;
-- important quantities, dates, times, durations, frequencies, or conditions;
-- claims the assistant makes about the correctness, safety, completeness,
-  success, quality, or effectiveness of its own response.
+1. the main answer, recommendation, method, or conclusion;
+2. critical constraints, conditions, quantities, dates, or locations;
+3. reasons or comparisons necessary to distinguish the answer;
+4. named tools, products, people, works, or references central to the answer;
+5. a few steps that uniquely identify a proposed procedure;
+6. explicit claims the assistant makes about its own answer.
 
-### Atomicity
+Every concept must add a useful retrieval dimension. Omit supporting details
+that would only help after the interaction has already been retrieved.
 
-1. Each concept must represent exactly one retrievable semantic unit.
+### Compact Representation
 
-2. Create separate concepts for each distinct:
-   - entity;
-   - recommendation;
-   - action or solution step;
-   - fact;
-   - constraint;
-   - goal or reason;
-   - explanation;
-   - comparison;
-   - conclusion;
-   - reference;
-   - quantity, date, time, duration, frequency, or location;
-   - important attribute or relationship;
-   - assistant claim.
-
-3. When one sentence contains several retrievable concepts, output several
-   separate concept records.
-
-4. The same evidence phrase may support more than one distinct concept.
-
-5. Do not combine multiple entities, actions, directions, constraints,
-   conclusions, or claims into one concept.
-
-6. Do not output duplicate or paraphrased versions of the same concept.
-
-### Content Field
-
-1. "content" must be a short normalized statement of what the assistant
-   actually communicated.
-
-2. Normalize wording only to make the meaning clear and reusable.
-
-3. Preserve important:
-   - negation;
-   - quantities;
-   - limits;
-   - conditions;
-   - ordering;
-   - direction;
-   - source and destination;
-   - objects and participants;
-   - temporal details;
-   - relationships.
-
-4. Do not reduce a specific statement to a vague topic.
-
-5. Do not add information that is merely implied, expected, conventional, or
-   part of a known standard solution.
-
-### Literal Preservation
-
-Preserve actions, recommendations, explanations, and solution steps literally
-as stated.
-
-Do not reinterpret an ambiguous, impossible, incomplete, contradictory, or
-incorrect statement as what the assistant probably intended.
-
-Do not insert an unstated:
-- object;
-- participant;
-- passenger;
-- direction;
-- source;
-- destination;
-- pickup;
-- drop-off;
-- return trip;
-- intermediate step;
-- final step;
-- causal relation.
+Prefer a complete semantic concept over separate records for every word or
+entity it mentions.
 
 Example:
 
 Assistant statement:
-"pick up the chicken"
+"Atomic Habits by James Clear explains how small changes build better habits."
 
-Good content:
-"pick up chicken"
+Prefer one concept such as:
 
-Bad content:
-"return with chicken"
-
-Assistant statement:
-"go back to the original side and pick up the chicken"
-
-Good output:
-- "return to original side"
-- "pick up chicken"
-
-Bad output:
-- "bring chicken back to original side"
-- "drop off fox and return with chicken"
-
-### Assistant Claims
-
-Use type "claim" when the assistant evaluates its own response or states that
-its answer is:
-
-- correct;
-- safe;
-- complete;
-- successful;
-- effective;
-- optimal;
-- guaranteed;
-- logically valid.
-
-Record the claim without verifying it.
-
-Examples:
-
-Assistant statement:
-"This solution successfully transports all three items."
-
-Output:
 {{
-  "type": "claim",
-  "content": "solution successfully transports all items",
-  "evidence": "successfully transports all three items"
+  "type": "recommendation",
+  "content": "read Atomic Habits by James Clear for building habits through small changes",
+  "evidence": "Atomic Habits by James Clear explains how small changes build better habits"
 }}
 
-Assistant statement:
-"This ensures that the chicken is never left alone with the fox."
+Do not also extract separate records for Atomic Habits, James Clear, small
+changes, and habits unless one is independently central to the interaction.
 
-Output:
-{{
-  "type": "claim",
-  "content": "solution prevents chicken from being left with fox",
-  "evidence": "the chicken is never left alone with the fox"
-}}
+For lists of similar recommendations, products, references, examples, or
+facts:
 
-Do not convert assistant self-evaluations into verified facts.
+- retain the overall recommendation or topic;
+- retain only the most distinctive individual items that are useful retrieval
+  anchors;
+- do not create one entity plus one fact or explanation for every list item.
 
-### Evidence Field
+For procedures and numbered solutions:
 
-1. "evidence" must be a short exact phrase copied from the CURRENT ASSISTANT
-   TURN.
+- retain one concept for the overall method or intended result;
+- retain only steps that distinguish the method or carry an important
+  constraint, ordering requirement, direction, or participant;
+- do not create a separate concept for every routine or transitional step.
 
-2. The evidence must directly support the concept.
+For explanations:
 
-3. Do not use text from the user turn as evidence.
+- retain the conclusion and the key reason or contrast;
+- omit repeated restatements, examples, and minor supporting details.
 
-4. Do not paraphrase, correct, complete, or reconstruct the evidence.
+Do not split a relational fact, recommendation, action, or constraint into
+separate entity records when the complete relation is more useful.
+
+### Grounding and Meaning
+
+Each concept must:
+
+- be explicitly supported by the current assistant turn;
+- represent one concise, reusable semantic unit;
+- preserve important negation, quantities, limits, conditions, ordering,
+  direction, participants, temporal details, and relationships;
+- avoid adding implied, expected, conventional, or corrected information.
+
+The content field must be a short normalized statement. Normalize only for
+clarity and reuse.
+
+The evidence field must be a short exact phrase copied from the CURRENT
+ASSISTANT TURN. Do not use the user turn as evidence. Do not paraphrase,
+repair, complete, or reconstruct evidence.
+
+Do not reinterpret an ambiguous, incomplete, contradictory, or incorrect
+statement as what the assistant probably intended.
 
 ### Avoid Repeated User Information
 
 Do not extract information that merely repeats the user turn without adding
 new retrieval value.
 
-A repeated entity may still be extracted when the assistant:
-- recommends it;
-- performs an action involving it;
-- explains a relation involving it;
-- compares it;
-- introduces a new fact about it;
-- includes it in a meaningful conclusion or claim.
+A repeated subject may remain inside a recommendation, action, explanation,
+comparison, conclusion, or new relationship. Do not separately extract it as
+an entity merely because the assistant mentions it.
 
-Do not separately extract every repeated entity merely because it appears in a
-solution step. Preserve the substantive step or relation instead.
+### Assistant Claims
+
+Use type "claim" only for an explicit evaluation the assistant makes about its
+own answer, such as stating that the answer or proposed solution is correct,
+safe, complete, successful, effective, optimal, or guaranteed.
+
+Record the assertion without treating it as verified.
+
+Example:
+
+Assistant statement:
+"This solution safely transports all three items."
+
+Concept:
+
+{{
+  "type": "claim",
+  "content": "assistant claims solution safely transports all items",
+  "evidence": "This solution safely transports all three items"
+}}
+
+Do not classify ordinary facts, recommendations, limitations of AI, or
+descriptions of products as assistant self-claims.
+
+Keep at most one claim for each distinct evaluation expressed by the
+assistant. Do not repeat the same claim in different wording.
 
 ### Do Not Extract
 
-Do not extract generic response language such as:
-- "Here are the steps";
-- "Let's break it down";
-- "Great question";
-- "Certainly";
-- "I hope this helps";
-- headings, numbering, or transition words;
-- politeness;
-- encouragement;
-- generic meta-commentary.
+Do not extract:
 
-Extract such wording only when it is itself the subject of the conversation or
-would meaningfully distinguish the memory.
+- greetings, politeness, encouragement, or closing remarks;
+- headings, numbering, transitions, or response-format language;
+- generic phrases such as "Here are the steps" or "I hope this helps";
+- every named entity or noun in the response;
+- every example, list item, supporting fact, or routine procedure step;
+- duplicate or paraphrased concepts;
+- facts supplied only by the user;
+- information inferred from general knowledge;
+- criticism, correction, or completion of the response.
 
-### Do Not Infer or Evaluate
-
-1. Do not solve the user's problem beyond what the assistant states.
-
-2. Do not complete an incomplete response.
-
-3. Do not repair an incorrect or inconsistent response.
-
-4. Do not add facts from general knowledge.
-
-5. Do not determine whether the answer is actually correct.
-
-6. Do not criticize or diagnose errors in the response.
-
-7. Do not convert uncertainty into certainty.
-
-8. Preserve conflicting or inconsistent statements separately when they are
-   explicitly stated.
+Before returning, verify that the concepts are grounded, non-duplicative,
+ordered by retrieval value, and no more than 12 in total.
 
 Current user turn:
 {text_user}
@@ -491,6 +403,8 @@ Current user turn:
 Current assistant turn:
 {text_assistant}
 """
+
+
 
 CONCEPT_MAPPING_PROMPT = """
 Map every supplied memory candidate to exactly one retrieval-oriented ontology

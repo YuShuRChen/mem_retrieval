@@ -62,6 +62,10 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(res.mappings[0]["tag"], "activity/swimming")
         self.assertFalse(res.cached)
         self.assertEqual(runner.calls[0]["stage"], "mappings")
+        self.assertEqual(
+            runner.calls[0]["request_label"],
+            "pass_3_mapping_batch_1_of_1",
+        )
         self.assertEqual(runner.calls[0]["expected_keys"], "mappings")
 
     def test_category_normalization(self):
@@ -192,6 +196,15 @@ class TestMapping(unittest.TestCase):
                 call["max_tokens"],
                 MAPPING_BATCH_MAX_TOKENS,
             )
+
+        self.assertEqual(
+            [call["request_label"] for call in runner.calls],
+            [
+                "pass_3_mapping_batch_1_of_3",
+                "pass_3_mapping_batch_2_of_3",
+                "pass_3_mapping_batch_3_of_3",
+            ],
+        )
 
         self.assertIn('"id": "u8"', runner.calls[0]["prompt"])
         self.assertNotIn('"id": "u9"', runner.calls[0]["prompt"])

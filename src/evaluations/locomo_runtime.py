@@ -12,6 +12,7 @@ from src.evaluations.benchmarking.contracts import (
     InteractionIngestionResult,
     IngestionCaseResult,
 )
+from src.evaluations.benchmarks.locomo import LocomoAdapter
 from src.evaluations.ingestion.protocols import IngestionProgressReporter
 from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
@@ -31,6 +32,13 @@ from src.evaluations.ingestion.deferred_runtime import (
 from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
     is_fatal_ingestion_exception,
+)
+from src.evaluations.ingestion.failure_policy import (
+    FailureDisposition,
+    classify_case_failure,
+)
+from src.evaluations.ingestion.failure_reporting import (
+    append_case_failure_disposition,
 )
 from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
@@ -318,12 +326,11 @@ def run_locomo_ingestion(
         abort_on_threshold=not retry_failed_cases_until_complete,
     )
     renderer = LocomoInteractionRenderer(mode=rendering_mode)
+    adapter = LocomoAdapter()
 
     def process_one_case_with_retries(case, case_idx, total, worker_id=None):
         resolved_worker_id = 0 if worker_id is None else worker_id
         llm = create_llm_for_worker(resolved_worker_id)
-        from src.evaluations.benchmarks.locomo import LocomoAdapter
-        adapter = LocomoAdapter()
         case_name = adapter.output_case_name(case)
         case_dir = base_out_dir / case_name
         log_file_path = case_dir / "ingestion.log"
@@ -451,10 +458,23 @@ def run_locomo_ingestion(
         )
 
     def on_case_failure(case, error, _completed, concurrent):
+        disposition = classify_case_failure(error)
+        if (
+            not retry_failed_cases_until_complete
+            and disposition is FailureDisposition.DEFER_CASE
+        ):
+            disposition = FailureDisposition.TERMINAL_CASE
+        append_case_failure_disposition(
+            base_out_dir / adapter.output_case_name(case),
+            disposition=disposition,
+            error=error,
+        )
+        if disposition is FailureDisposition.DEFER_CASE:
+            return
         output.case_failed(
             case_id=case.case_id,
             error=error,
-            fatal=is_fatal_ingestion_exception(error),
+            fatal=disposition is FailureDisposition.FATAL_RUN,
             include_traceback=not concurrent,
         )
 

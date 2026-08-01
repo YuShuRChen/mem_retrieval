@@ -235,8 +235,13 @@ def transliterate_tag(tag: str) -> str:
     return "/".join(segments)
 
 
-def validate_concept_response_generator(source_text: str, history_context: str, context_log: str = "",
-                                        log_fn: Callable[[str], None] = print):
+def validate_concept_response_generator(
+    source_text: str,
+    history_context: str,
+    context_log: str = "",
+    log_fn: Callable[[str], None] = print,
+    max_concepts: int | None = None,
+):
     def validator(data: dict, soft: bool = False) -> None:
         if not isinstance(data, dict):
             raise StructuralResponseError("Concept response must be an object")
@@ -313,6 +318,17 @@ def validate_concept_response_generator(source_text: str, history_context: str, 
                     raise StructuralResponseError(
                         "All generated concepts failed validation (malformed or unsupported concepts)"
                     )
+
+        if (
+            max_concepts is not None
+            and len(valid_concepts) > max_concepts
+        ):
+            log_fn(
+                f"  {prefix}[CONCEPT LIMIT] Retaining first "
+                f"{max_concepts} of {len(valid_concepts)} grounded "
+                "concepts."
+            )
+            valid_concepts = valid_concepts[:max_concepts]
 
         data["concepts"] = valid_concepts
 

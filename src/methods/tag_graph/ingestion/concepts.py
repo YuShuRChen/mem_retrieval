@@ -13,6 +13,10 @@ from src.methods.tag_graph.ingestion.validation import (
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
 
+ASSISTANT_CONCEPT_LIMIT = 12
+ASSISTANT_CONCEPT_MAX_TOKENS = 1536
+
+
 @dataclass(frozen=True)
 class ConceptStageResult:
     concepts: List[dict]
@@ -24,8 +28,13 @@ def add_candidate_ids(concepts: List[dict], prefix: str) -> List[dict]:
     return [{"id": f"{prefix}{index}", **concept} for index, concept in enumerate(concepts, start=1)]
 
 
-def validate_concepts(concepts: List[dict], source_text: str, context_log: str = "",
-                      log_fn: Callable[[str], None] = print) -> List[dict]:
+def validate_concepts(
+    concepts: List[dict],
+    source_text: str,
+    context_log: str = "",
+    log_fn: Callable[[str], None] = print,
+    max_concepts: int | None = None,
+) -> List[dict]:
     valid = []
 
     total_generated = len(concepts)
@@ -53,6 +62,13 @@ def validate_concepts(concepts: List[dict], source_text: str, context_log: str =
             "evidence": evidence,
         })
 
+    if max_concepts is not None and len(valid) > max_concepts:
+        log_fn(
+            f"  {prefix}[CONCEPT LIMIT] Retaining first "
+            f"{max_concepts} of {len(valid)} grounded concepts."
+        )
+        valid = valid[:max_concepts]
+
     accepted = len(valid)
     if rejected_evidence > 0 or (total_generated > 0 and accepted == 0):
         log_fn(
@@ -75,6 +91,7 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
         max_tokens=4096,
         use_cache=True,
         context_log=context_log,
+        request_label="pass_1_user_concepts",
         soft_final_validation=True,
     )
 
@@ -97,16 +114,29 @@ def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, 
         stage="concepts",
         prompt=prompt,
         expected_keys="concepts",
-        validator=validate_concept_response_generator(assistant_text, user_text, context_log, log_fn),
+        validator=validate_concept_response_generator(
+            assistant_text,
+            user_text,
+            context_log,
+            log_fn,
+            max_concepts=ASSISTANT_CONCEPT_LIMIT,
+        ),
         initial_temperature=0.0,
-        max_tokens=4096,
+        max_tokens=ASSISTANT_CONCEPT_MAX_TOKENS,
         use_cache=True,
         context_log=context_log,
+        request_label="pass_2_assistant_concepts",
         soft_final_validation=True,
     )
 
     data = extract_json_with_key(result.text, "concepts")
     concepts = data.get("concepts", []) if isinstance(data, dict) else []
-    validated = validate_concepts(concepts, assistant_text, context_log, log_fn)
+    validated = validate_concepts(
+        concepts,
+        assistant_text,
+        context_log,
+        log_fn,
+        max_concepts=ASSISTANT_CONCEPT_LIMIT,
+    )
     concepts_with_ids = add_candidate_ids(validated, "a")
     return ConceptStageResult(concepts=concepts_with_ids, cached=result.cached)

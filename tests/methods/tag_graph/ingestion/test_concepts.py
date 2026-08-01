@@ -4,6 +4,8 @@ import shutil
 from pathlib import Path
 from typing import Optional, List
 from src.methods.tag_graph.ingestion.concepts import (
+    ASSISTANT_CONCEPT_LIMIT,
+    ASSISTANT_CONCEPT_MAX_TOKENS,
     add_candidate_ids,
     validate_concepts,
     extract_user_concepts,
@@ -69,6 +71,10 @@ class TestConcepts(unittest.TestCase):
         
         # Verify run kwargs
         self.assertEqual(runner.calls[0]["stage"], "concepts")
+        self.assertEqual(
+            runner.calls[0]["request_label"],
+            "pass_1_user_concepts",
+        )
         self.assertEqual(runner.calls[0]["expected_keys"], "concepts")
 
     def test_assistant_concept_success(self):
@@ -84,6 +90,40 @@ class TestConcepts(unittest.TestCase):
         self.assertEqual(len(res.concepts), 1)
         self.assertEqual(res.concepts[0]["id"], "a1")
         self.assertEqual(res.concepts[0]["content"], "world")
+        self.assertEqual(
+            runner.calls[0]["request_label"],
+            "pass_2_assistant_concepts",
+        )
+        self.assertEqual(
+            runner.calls[0]["max_tokens"],
+            ASSISTANT_CONCEPT_MAX_TOKENS,
+        )
+
+    def test_assistant_concepts_are_deterministically_limited(self):
+        evidence = [f"item {index}" for index in range(15)]
+        concepts = [
+            {
+                "type": "fact",
+                "content": value,
+                "evidence": value,
+            }
+            for value in evidence
+        ]
+        logs = []
+
+        validated = validate_concepts(
+            concepts,
+            " ".join(evidence),
+            log_fn=logs.append,
+            max_concepts=ASSISTANT_CONCEPT_LIMIT,
+        )
+
+        self.assertEqual(len(validated), ASSISTANT_CONCEPT_LIMIT)
+        self.assertEqual(
+            [concept["content"] for concept in validated],
+            evidence[:ASSISTANT_CONCEPT_LIMIT],
+        )
+        self.assertTrue(any("[CONCEPT LIMIT]" in line for line in logs))
 
     def test_empty_assistant_shortcut(self):
         runner = FakeRunner('{"concepts": []}')

@@ -164,10 +164,11 @@ determines authentication-slot order. A singular `OPENAI_API_KEY` remains
 supported. Repeated `--api-key` arguments take precedence over environment
 keys when supplied explicitly.
 
-OpenAI-compatible requests default to a 180-second client timeout, chosen
-below NRP's observed approximately 200-second server disconnect boundary.
-Override it with `--request-timeout SECONDS` when testing another endpoint.
-This timeout cannot prevent a provider or gateway from disconnecting earlier.
+OpenAI-compatible requests default to a 145-second client timeout. This is
+slightly more than twice the longest successful request observed in the
+August 2026 LongMemEval ingestion logs (71.775 seconds). Override it with
+`--request-timeout SECONDS` when testing another endpoint. This timeout cannot
+prevent a provider or gateway from disconnecting earlier.
 
 The dashboard includes an overall line such as:
 
@@ -182,26 +183,38 @@ failure settles its remaining turns so a completed run reaches 100%. The
 overall bar intentionally has no ETA: provider latency and validation retries
 make one unreliable.
 
-LongMemEval worker rows use session-relative turn positions and structured
-four-pass progress, for example:
+On wide terminals, LongMemEval uses a fixed-column table with full field
+names. Turn positions are relative to the current session:
 
 ```text
-Worker 39: [40/500] ec81a493 · S3/51 T8/10 · P4/4 Prune · A2/3 · V1/3 · 00:17
+Worker     Case  Case ID   Session  Turn  Pass          API  Validate   Elapsed
+    39   40/500  ec81a493     3/51  8/10  4/4 Prune     2/3       1/3     00:17
 ```
 
-`A` is the provider/API attempt and `V` is the structural-validation attempt.
 Worker state changes are recorded immediately and coalesced into at most one
 dashboard redraw every 250 milliseconds. While an interactive multi-worker
-run is active, elapsed pass timers refresh every five seconds. Rows are fitted
-to the terminal width by removing decorative spacing and optional pass words
-before falling back to middle ellipsis; attempt counters and elapsed time at
-the end are preserved.
+run is active, elapsed pass timers and retry countdowns refresh every second.
+If the complete table does not fit, rows fall back to the compact inline form,
+then remove decorative spacing and optional pass words before using middle
+ellipsis. Attempt counters and elapsed time at the end are preserved. The
+dashboard also fits itself to the terminal height, keeps active workers
+visible, and summarizes hidden worker rows instead of letting an oversized
+dashboard scroll during in-place redraws.
 
 ## Artifacts
 
 - Ingestion writes one directory per selected benchmark case beneath the
   requested output root. Each case contains notes, `ontology.md`,
   `ingestion_manifest.json`, and `ingestion.log`.
+- `ingestion.log` records every live provider request as a paired lifecycle:
+  `[LLM REQUEST START]` followed by either `[LLM REQUEST RESULT]` or
+  `[LLM REQUEST ERROR]`. Entries identify the case, turn, pass, mapping batch,
+  provider and validation attempt, elapsed seconds, retry decision, and token
+  counts when the provider returns them. Prompt and response bodies are not
+  written to these lifecycle entries.
+- Exhausted case attempts append a `[CASE DEFERRED]`, `[CASE TERMINAL]`, or
+  `[RUN FATAL]` record with the error type and
+  message to the same log.
 - Prompt-cache JSON and failed-response text artifacts live in the same case
   directory because their lifecycle is tied to that ingestion run.
 - Evaluation writes CSV and optional JSON to the CLI-provided output paths.
@@ -263,7 +276,10 @@ The cooldown applies once between complete execution rounds, not once per
 worker or failed case. Its default progression is 120, 240, 480, then 600
 seconds for subsequent rounds. Workers and their provider clients are released
 while the scheduler waits; deferred cases may be handled by any available
-worker in the next round.
+worker in the next round. Interactive dashboards show the deferred-case count
+and cooldown countdown in the heading. Retryable case errors are not printed
+as persistent lines above the dashboard; their details remain in each case's
+`ingestion.log`. Terminal case failures and fatal run errors remain visible.
 
 | Failure type | Behavior |
 | --- | --- |

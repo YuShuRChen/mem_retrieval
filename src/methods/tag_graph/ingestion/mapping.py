@@ -73,7 +73,7 @@ def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], curren
             f"{len(batches)} batches of up to {MAPPING_BATCH_SIZE}."
         )
 
-    for batch in batches:
+    for batch_index, batch in enumerate(batches, start=1):
         prompt = format_concept_mapping_prompt(
             batch,
             current_tags,
@@ -89,6 +89,9 @@ def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], curren
             max_tokens=MAPPING_BATCH_MAX_TOKENS,
             use_cache=True,
             context_log=context_log,
+            request_label=(
+                f"pass_3_mapping_batch_{batch_index}_of_{len(batches)}"
+            ),
             soft_final_validation=False,
         )
         all_cached = all_cached and result.cached

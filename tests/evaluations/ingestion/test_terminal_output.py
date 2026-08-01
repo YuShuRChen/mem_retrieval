@@ -1,6 +1,7 @@
 import io
 import threading
 
+from src.evaluations.ingestion import terminal_output as terminal_output_module
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.output import (
     IngestionCaseWork,
@@ -15,6 +16,15 @@ from src.evaluations.ingestion.terminal_output import (
 class FakeTTY(io.StringIO):
     def isatty(self):
         return True
+
+
+def test_dashboard_default_elapsed_refresh_is_one_second():
+    output = TerminalIngestionOutput(
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+    )
+
+    assert output._refresh_interval_seconds == 1.0
 
 
 def make_summary():
@@ -164,7 +174,8 @@ def test_tty_dashboard_is_redrawn_around_persistent_messages():
     rendered = stdout.getvalue()
     assert "\033[" in rendered
     assert "LONGMEMEVAL Ingestion Workers Status" in rendered
-    assert "[1/2] case-1 - mapping" in rendered
+    assert "case-1" in rendered
+    assert "mapping" in rendered
     assert "[1/2] done  case-1" in rendered
     assert stderr.getvalue() == "[WARNING] provider is slow\n"
 
@@ -235,6 +246,7 @@ def test_worker_rows_compact_before_middle_elision():
         stdout=FakeTTY(),
         stderr=io.StringIO(),
         terminal_width=72,
+        terminal_height=24,
     )
     output.run_started(
         benchmark="longmemeval",
@@ -253,6 +265,266 @@ def test_worker_rows_compact_before_middle_elision():
     assert " · " not in worker_line
     assert "00:03" in worker_line
     assert "…" not in worker_line
+
+
+def test_worker_and_case_columns_are_aligned():
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        terminal_width=120,
+        terminal_height=30,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=80,
+    )
+    output.worker_status(
+        8,
+        "[9/500] 58ef2f1c · S3/50 T3/6 · P3/4 Map · "
+        "A1/3 · V1/3 · 01:56",
+    )
+    output.worker_status(
+        34,
+        "[35/500] 8550ddae · S1/42 T4/6 · P2/4 Assist · "
+        "A1/3 · V1/3 · 02:37",
+    )
+    output.worker_status(
+        35,
+        "[36/500] abcdef12 · S1/42 T5/6 · P4/4 Prune · "
+        "A1/3 · V1/3 · 02:38",
+    )
+    output.worker_status(
+        36,
+        "[37/500] abcdef34 · S1/42 T6/6 · P1/4 User · "
+        "A1/3 · V1/3 · 02:39",
+    )
+
+    lines = output._dashboard_lines()
+    output.close()
+
+    assert any(
+        "Worker" in line
+        and "Case" in line
+        and "Session" in line
+        and "Turn" in line
+        and "Pass" in line
+        and "Validate" in line
+        for line in lines
+    )
+    worker_rows = {
+        case_id: next(line for line in lines if case_id in line)
+        for case_id in (
+            "58ef2f1c",
+            "8550ddae",
+            "abcdef12",
+            "abcdef34",
+        )
+    }
+    assert "       8    9/500  58ef2f1c" in worker_rows["58ef2f1c"]
+    assert "      34   35/500  8550ddae" in worker_rows["8550ddae"]
+    assert "3/4 Map" in worker_rows["58ef2f1c"]
+    assert "2/4 Assist" in worker_rows["8550ddae"]
+    assert "4/4 Prune" in worker_rows["abcdef12"]
+    assert "1/4 User" in worker_rows["abcdef34"]
+    assert len({row.index("1/3") for row in worker_rows.values()}) == 1
+
+
+def test_case_id_column_fits_selected_case_ids():
+    long_case_id = "gpt4_372c3eed_abs"
+    work_plan = IngestionWorkPlan(
+        cases=(
+            IngestionCaseWork(
+                case_id=long_case_id,
+                sessions=(IngestionSessionWork(("turn-1",)),),
+            ),
+        )
+    )
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        terminal_width=120,
+        terminal_height=24,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=1,
+        workers=2,
+        work_plan=work_plan,
+    )
+    output.worker_status(
+        0,
+        f"[1/1] {long_case_id} · S1/1 T1/1 · "
+        "P2/4 Assist · A1/3 · V1/3 · 00:12",
+    )
+
+    lines = output._dashboard_lines()
+    output.close()
+
+    header = next(line for line in lines if "Case ID" in line)
+    worker_row = next(line for line in lines if long_case_id in line)
+    assert output._case_id_column_width == len(long_case_id)
+    assert header.index("Case ID") == worker_row.index(long_case_id)
+    assert f"{long_case_id}  " in worker_row
+    assert "…" not in worker_row
+
+
+def test_interactive_case_retry_wait_counts_down(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(
+        terminal_output_module.time,
+        "monotonic",
+        lambda: now[0],
+    )
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=2,
+    )
+    output.case_retry(
+        case_id="case-id",
+        attempt=2,
+        max_attempts=3,
+        wait_seconds=60,
+        worker_id=1,
+        case_index=9,
+        total=500,
+    )
+
+    status = output._worker_statuses[1]
+    assert callable(status)
+    assert output._resolve_status(status).endswith("Waiting 60s...")
+
+    now[0] = 130.0
+    assert output._resolve_status(status).endswith("Waiting 30s...")
+
+    now[0] = 160.0
+    assert output._resolve_status(status).endswith("Waiting 0s...")
+    output.close()
+
+
+def test_interactive_retry_round_uses_dashboard_countdown(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(
+        terminal_output_module.time,
+        "monotonic",
+        lambda: now[0],
+    )
+    stdout = FakeTTY()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+        terminal_width=120,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=2,
+    )
+    output.retry_round_completed(
+        round_number=0,
+        initial=True,
+        succeeded=10,
+        terminal=0,
+        deferred=4,
+    )
+    output.retry_round_scheduled(
+        round_number=1,
+        deferred=4,
+        wait_seconds=60,
+    )
+
+    heading = output._dashboard_lines()[1]
+    assert "Deferred 4" in heading
+    assert "Round 1 in 60s" in heading
+    assert "[DEFERRED ROUND" not in stdout.getvalue()
+
+    now[0] = 130.0
+    assert "Round 1 in 30s" in output._dashboard_lines()[1]
+    output.close()
+
+
+def test_redirected_case_retry_wait_is_logged_once():
+    stdout = io.StringIO()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=2,
+    )
+    output.case_retry(
+        case_id="case-id",
+        attempt=2,
+        max_attempts=3,
+        wait_seconds=60,
+        worker_id=1,
+        case_index=9,
+        total=500,
+    )
+    output.close()
+
+    assert stdout.getvalue().count("Waiting 60.0s...") == 1
+
+
+def test_dashboard_caps_worker_rows_to_terminal_height():
+    stdout = FakeTTY()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+        terminal_width=120,
+        terminal_height=12,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=20,
+    )
+    output.worker_status(17, "[18/500] active-case - mapping")
+    output.worker_status(19, "[20/500] active-case - pruning")
+
+    lines = output._dashboard_lines()
+    output.close()
+
+    assert len(lines) == 11
+    assert any("18/500" in line for line in lines)
+    assert any("20/500" in line for line in lines)
+    assert any("worker(s) hidden" in line for line in lines)
+    assert all(len(line) <= 120 for line in lines)
+
+
+def test_dashboard_redraw_uses_capped_drawn_height():
+    stdout = FakeTTY()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+        terminal_width=120,
+        terminal_height=12,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=80,
+    )
+    with output._lock:
+        output._draw_dashboard_locked()
+    output.close()
+
+    rendered = stdout.getvalue()
+    assert "\033[11A" in rendered
+    assert "\033[84A" not in rendered
 
 
 def test_non_tty_output_does_not_start_refresh_thread():

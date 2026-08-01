@@ -32,7 +32,7 @@ def test_ingest_cli_parsing():
     assert parsed.workers == 4
     assert parsed.no_cache is True
     assert parsed.refresh_cache is False
-    assert parsed.request_timeout == 180.0
+    assert parsed.request_timeout == 145.0
 
 
 def test_ingest_cli_workers_without_explicit_api_key():

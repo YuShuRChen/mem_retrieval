@@ -294,6 +294,13 @@ from src.evaluations.ingestion.errors import (
     FatalIngestionRunError as FatalRunError,
     is_fatal_ingestion_exception,
 )
+from src.evaluations.ingestion.failure_policy import (
+    FailureDisposition,
+    classify_case_failure,
+)
+from src.evaluations.ingestion.failure_reporting import (
+    append_case_failure_disposition,
+)
 
 global_metrics_lock = threading.Lock()
 
@@ -431,10 +438,23 @@ def run_atant_four_pass_ingestion(
         )
 
     def on_case_failure(case, error, _completed, concurrent):
+        disposition = classify_case_failure(error)
+        if (
+            not retry_failed_cases_until_complete
+            and disposition is FailureDisposition.DEFER_CASE
+        ):
+            disposition = FailureDisposition.TERMINAL_CASE
+        append_case_failure_disposition(
+            base_out_dir / adapter.output_case_name(case),
+            disposition=disposition,
+            error=error,
+        )
+        if disposition is FailureDisposition.DEFER_CASE:
+            return
         output.case_failed(
             case_id=case.case_id,
             error=error,
-            fatal=is_fatal_ingestion_exception(error),
+            fatal=disposition is FailureDisposition.FATAL_RUN,
             include_traceback=not concurrent,
         )
 

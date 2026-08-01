@@ -112,7 +112,7 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         api_key="secret",
         base_url="http://localhost:8000",
         json_mode=True,
-        request_timeout_seconds=180.0,
+        request_timeout_seconds=145.0,
     )
 
     mock_run_longmemeval.assert_called_once_with(
@@ -171,7 +171,7 @@ def test_four_pass_without_explicit_key_delegates_default_auth(monkeypatch):
         api_key=None,
         base_url=None,
         json_mode=True,
-        request_timeout_seconds=180.0,
+        request_timeout_seconds=145.0,
     )
     assert mock_runtime.call_args.kwargs["workers"] == 8
 

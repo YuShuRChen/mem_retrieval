@@ -70,6 +70,10 @@ class TestPruning(unittest.TestCase):
         self.assertEqual(result.tags["who"], [])
         self.assertFalse(result.cached)
         self.assertEqual(runner.calls[0]["stage"], "pruning")
+        self.assertEqual(
+            runner.calls[0]["request_label"],
+            "pass_4_pruning",
+        )
         self.assertEqual(runner.calls[0]["expected_keys"], "mappings")
         self.assertEqual(runner.calls[0]["max_tokens"], 1024)
 

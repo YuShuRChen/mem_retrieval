@@ -98,6 +98,14 @@ def generate_with_provider_retry(
     sleep_fn: Callable[[float], None] = None,
     random_fn: Callable[[], float] = None,
     on_retry: Callable[[int, int, Exception, float], None] = None,
+    on_attempt_start: Callable[[int, int], None] = None,
+    on_attempt_success: Callable[
+        [int, int, LLMResponse, float], None
+    ] = None,
+    on_attempt_error: Callable[
+        [int, int, Exception, float, str, bool, float | None],
+        None,
+    ] = None,
 ) -> LLMResponse:
     if sleep_fn is None:
         sleep_fn = time.sleep
@@ -111,11 +119,48 @@ def generate_with_provider_retry(
     attempt = 0
     while True:
         attempt += 1
+        if on_attempt_start:
+            on_attempt_start(attempt, max_attempts)
+        attempt_started_at = time.monotonic()
         try:
-            return llm.generate(prompt, temperature=temperature, max_tokens=max_tokens)
+            response = llm.generate(
+                prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            elapsed_seconds = time.monotonic() - attempt_started_at
+            if on_attempt_success:
+                on_attempt_success(
+                    attempt,
+                    max_attempts,
+                    response,
+                    elapsed_seconds,
+                )
+            return response
         except Exception as exc:
+            elapsed_seconds = time.monotonic() - attempt_started_at
             classification = classify_provider_exception(exc)
-            
+            will_retry = (
+                classification == "transient"
+                and attempt < max_attempts
+            )
+            wait_seconds = None
+            if will_retry:
+                base_wait = min(60.0, float(2 ** attempt))
+                jitter = random_fn() * 10.0
+                wait_seconds = base_wait + jitter
+
+            if on_attempt_error:
+                on_attempt_error(
+                    attempt,
+                    max_attempts,
+                    exc,
+                    elapsed_seconds,
+                    classification,
+                    will_retry,
+                    wait_seconds,
+                )
+
             wrapped_exc = exc
             exc_type_name = type(exc).__name__
             err_str = f"{exc} {exc_type_name}".lower()
@@ -135,10 +180,6 @@ def generate_with_provider_retry(
                     else:
                         wrapped_exc = LLMTransientError(str(exc))
                 raise wrapped_exc from exc
-
-            base_wait = min(60.0, float(2 ** attempt))
-            jitter = random_fn() * 10.0
-            wait_seconds = base_wait + jitter
 
             if on_retry:
                 on_retry(attempt, max_attempts, exc, wait_seconds)

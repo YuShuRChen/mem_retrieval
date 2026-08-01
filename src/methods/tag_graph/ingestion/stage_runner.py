@@ -103,6 +103,7 @@ class IngestionStageRunner:
             max_tokens: int = 4096,
             use_cache: bool = True,
             context_log: str = "",
+            request_label: str | None = None,
             soft_final_validation: bool = False,
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
@@ -113,6 +114,7 @@ class IngestionStageRunner:
         )
 
         prefix = f"[{context_log}] " if context_log else ""
+        logged_request = request_label or stage
         cache_path = _safe_call_cache(self.cache.path_for, prompt, stage=stage)
 
         # 1. Cache-hit flow
@@ -151,16 +153,90 @@ class IngestionStageRunner:
             from src.llm.retry import generate_with_provider_retry
 
             try:
+                validation_attempt = validation_failures + 1
+
+                def on_provider_attempt_start(
+                    attempt,
+                    max_attempts,
+                ):
+                    self.log_fn(
+                        f"  {prefix}[LLM REQUEST START] "
+                        f"request={logged_request} "
+                        f"provider_attempt={attempt}/{max_attempts} "
+                        f"validation_attempt={validation_attempt}/"
+                        f"{max_validation_retries} "
+                        f"prompt_chars={len(prompt)} "
+                        f"max_output_tokens={gen_max_tokens} "
+                        f"temperature={temp:.2f}"
+                    )
+
+                def on_provider_attempt_success(
+                    attempt,
+                    max_attempts,
+                    response,
+                    elapsed_seconds,
+                ):
+                    prompt_tokens = (
+                        response.prompt_tokens
+                        if response.prompt_tokens is not None
+                        else "unknown"
+                    )
+                    completion_tokens = (
+                        response.completion_tokens
+                        if response.completion_tokens is not None
+                        else "unknown"
+                    )
+                    self.log_fn(
+                        f"  {prefix}[LLM REQUEST RESULT] "
+                        f"request={logged_request} "
+                        f"provider_attempt={attempt}/{max_attempts} "
+                        f"validation_attempt={validation_attempt}/"
+                        f"{max_validation_retries} "
+                        f"outcome=success "
+                        f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"input_tokens={prompt_tokens} "
+                        f"output_tokens={completion_tokens} "
+                        f"response_chars={len(response.text or '')}"
+                    )
+
+                def on_provider_attempt_error(
+                    attempt,
+                    max_attempts,
+                    error,
+                    elapsed_seconds,
+                    classification,
+                    will_retry,
+                    wait_seconds,
+                ):
+                    error_text = " ".join(
+                        str(error).splitlines()
+                    )[:500]
+                    wait_field = (
+                        f" retry_wait_seconds={wait_seconds:.3f}"
+                        if wait_seconds is not None
+                        else ""
+                    )
+                    self.log_fn(
+                        f"  {prefix}[LLM REQUEST ERROR] "
+                        f"request={logged_request} "
+                        f"provider_attempt={attempt}/{max_attempts} "
+                        f"validation_attempt={validation_attempt}/"
+                        f"{max_validation_retries} "
+                        f"outcome=error "
+                        f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"error_type={type(error).__name__} "
+                        f"classification={classification} "
+                        f"retrying={str(will_retry).lower()}"
+                        f"{wait_field} "
+                        f"error={json.dumps(error_text, ensure_ascii=False)}"
+                    )
+
                 def on_provider_retry(
                     attempt,
                     max_attempts,
                     exc,
                     wait_seconds,
                 ):
-                    self.log_fn(
-                        f"  {prefix}[LLM ATTEMPT FAILED] Attempt "
-                        f"{attempt}/{max_attempts} failed: {exc}"
-                    )
                     self._report_attempt(
                         stage,
                         "provider_attempt",
@@ -176,6 +252,9 @@ class IngestionStageRunner:
                     max_attempts=self.provider_attempts,
                     sleep_fn=self.sleep_fn,
                     on_retry=on_provider_retry,
+                    on_attempt_start=on_provider_attempt_start,
+                    on_attempt_success=on_provider_attempt_success,
+                    on_attempt_error=on_provider_attempt_error,
                 )
                 self.structural_failure_tracker.raise_if_fatal()
             except Exception as error:

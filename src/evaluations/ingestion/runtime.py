@@ -15,6 +15,7 @@ from src.evaluations.ingestion.output import (
     IngestionOutput,
     NullIngestionOutput,
 )
+from src.llm.factory import DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS
 from src.llm.factory import get_llm
 
 
@@ -88,7 +89,8 @@ def ingest_benchmark(
                     "no_json_mode", False
                 ),
                 request_timeout_seconds=resolved_runtime_options.get(
-                    "request_timeout_seconds", 180.0
+                    "request_timeout_seconds",
+                    DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
                 ),
             )
         except Exception:

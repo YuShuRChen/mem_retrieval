@@ -8,7 +8,7 @@ from src.llm.base import LLMClient
 from src.llm.dummy import DummyLLMClient
 
 SUPPORTED_PROVIDERS = ("gemini", "openai", "vllm", "lmstudio", "mock")
-DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS = 180.0
+DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS = 145.0
 
 def get_default_model(provider: str) -> Optional[str]:
     """Get the default model name for a provider."""

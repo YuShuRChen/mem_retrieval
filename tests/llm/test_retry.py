@@ -64,6 +64,41 @@ class TestLLMRetry(unittest.TestCase):
         self.assertEqual(retry_calls[0][1], 6)
         self.assertTrue(isinstance(retry_calls[0][2], Dummy503Error))
 
+    def test_attempt_lifecycle_callbacks_cover_every_request(self):
+        class Dummy503Error(Exception):
+            pass
+
+        client = ScriptedLLMClient([
+            Dummy503Error("503 service unavailable"),
+            '{"concepts": []}',
+        ])
+        starts = []
+        successes = []
+        errors = []
+
+        generate_with_provider_retry(
+            client,
+            prompt="test",
+            max_attempts=3,
+            sleep_fn=self.fake_sleep,
+            random_fn=lambda: 0.0,
+            on_attempt_start=lambda *args: starts.append(args),
+            on_attempt_success=lambda *args: successes.append(args),
+            on_attempt_error=lambda *args: errors.append(args),
+        )
+
+        self.assertEqual(starts, [(1, 3), (2, 3)])
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0][0:2], (1, 3))
+        self.assertIsInstance(errors[0][2], Dummy503Error)
+        self.assertGreaterEqual(errors[0][3], 0)
+        self.assertEqual(errors[0][4], "transient")
+        self.assertTrue(errors[0][5])
+        self.assertEqual(errors[0][6], 2.0)
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(successes[0][0:2], (2, 3))
+        self.assertGreaterEqual(successes[0][3], 0)
+
     def test_several_transient_failures(self):
         class RateLimit(Exception):
             pass

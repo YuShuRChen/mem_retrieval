@@ -74,6 +74,7 @@ def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict
         max_tokens=pruning_max_tokens(len(proposed_mappings)),
         use_cache=True,
         context_log=context_log,
+        request_label="pass_4_pruning",
         soft_final_validation=False,
     )
 

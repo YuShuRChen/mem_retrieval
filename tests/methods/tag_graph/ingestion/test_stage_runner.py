@@ -605,7 +605,98 @@ class TestStageRunner(unittest.TestCase):
             context_log="worker-1"
         )
         
-        self.assertTrue(any("[worker-1] [LLM ATTEMPT FAILED]" in l for l in self.logs))
+        self.assertTrue(any(
+            "[worker-1] [LLM REQUEST ERROR]" in line
+            for line in self.logs
+        ))
+
+    def test_logs_every_provider_attempt_start_and_outcome(self):
+        client = ScriptedLLMClient([
+            LLMRateLimitError("Transient rate limit"),
+            '{"concepts": []}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3,
+            validation_attempts=3,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        runner.run(
+            stage="concepts",
+            request_label="pass_1_user_concepts",
+            prompt="test prompt",
+            expected_keys="concepts",
+            validator=None,
+            context_log="Case c1 Turn s1:t1",
+        )
+
+        starts = [
+            line for line in self.logs
+            if "[LLM REQUEST START]" in line
+        ]
+        errors = [
+            line for line in self.logs
+            if "[LLM REQUEST ERROR]" in line
+        ]
+        results = [
+            line for line in self.logs
+            if "[LLM REQUEST RESULT]" in line
+        ]
+        self.assertEqual(len(starts), 2)
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(len(results), 1)
+        self.assertIn("provider_attempt=1/3", starts[0])
+        self.assertIn("provider_attempt=2/3", starts[1])
+        self.assertIn("request=pass_1_user_concepts", errors[0])
+        self.assertIn("outcome=error", errors[0])
+        self.assertIn("retrying=true", errors[0])
+        self.assertIn("elapsed_seconds=", errors[0])
+        self.assertIn("request=pass_1_user_concepts", results[0])
+        self.assertIn("outcome=success", results[0])
+        self.assertIn("input_tokens=10", results[0])
+        self.assertIn("output_tokens=10", results[0])
+        self.assertIn("response_chars=16", results[0])
+
+    def test_logs_final_provider_error_without_retry(self):
+        client = ScriptedLLMClient([
+            LLMRateLimitError("final rate limit"),
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+        )
+
+        with self.assertRaises(LLMRateLimitError):
+            runner.run(
+                stage="concepts",
+                request_label="pass_2_assistant_concepts",
+                prompt="test",
+                expected_keys="concepts",
+                validator=None,
+            )
+
+        starts = [
+            line for line in self.logs
+            if "[LLM REQUEST START]" in line
+        ]
+        errors = [
+            line for line in self.logs
+            if "[LLM REQUEST ERROR]" in line
+        ]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("provider_attempt=1/1", errors[0])
+        self.assertIn("retrying=false", errors[0])
+        self.assertNotIn("retry_wait_seconds=", errors[0])
 
     def test_reports_provider_and_validation_attempt_progress(self):
         events = []

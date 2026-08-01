@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -7,6 +8,7 @@ from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.concurrent_runtime import ConcurrentRunOutcome
 from src.evaluations.ingestion.deferred_runtime import DeferredRetryConfig
 from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
+from src.llm.errors import LLMConnectionError
 
 
 class ClientRequested(RuntimeError):
@@ -320,3 +322,79 @@ def test_four_pass_runtime_preserves_deferred_scheduler_metrics(
         "mappings": 0,
         "pruning": 0,
     }
+
+
+@pytest.mark.parametrize(
+    ("module_name", "function_name", "case", "extra_options"),
+    [
+        (
+            "src.evaluations.longmemeval_runtime",
+            "run_longmemeval_ingestion",
+            SimpleNamespace(case_id="case-1", metadata={}),
+            {},
+        ),
+        (
+            "src.evaluations.atant_runtime",
+            "run_atant_four_pass_ingestion",
+            SimpleNamespace(
+                case_id="1",
+                metadata={"story_name": "Story"},
+            ),
+            {},
+        ),
+        (
+            "src.evaluations.locomo_runtime",
+            "run_locomo_ingestion",
+            SimpleNamespace(
+                case_id="case-1",
+                metadata={"source_index": 0},
+            ),
+            {"rendering_mode": "speaker_caption"},
+        ),
+    ],
+)
+def test_deferred_failures_are_logged_without_terminal_error(
+    monkeypatch,
+    tmp_path,
+    module_name,
+    function_name,
+    case,
+    extra_options,
+):
+    module = __import__(module_name, fromlist=[function_name])
+    run_ingestion = getattr(module, function_name)
+    output = MagicMock()
+
+    def fake_deferred_run(cases, **kwargs):
+        kwargs["on_case_failure"](
+            cases[0],
+            LLMConnectionError("temporary provider failure"),
+            1,
+            True,
+        )
+        return _empty_outcome(kwargs["metrics"])
+
+    monkeypatch.setattr(
+        module,
+        "run_cases_until_complete",
+        fake_deferred_run,
+    )
+
+    run_ingestion(
+        cases_to_run=[case],
+        base_out_dir=tmp_path,
+        create_llm_for_worker=lambda _worker_id: object(),
+        provider="mock",
+        workers=1,
+        retry_failed_cases_until_complete=True,
+        output=output,
+        **extra_options,
+    )
+
+    output.case_failed.assert_not_called()
+    logs = list(tmp_path.rglob("ingestion.log"))
+    assert len(logs) == 1
+    log_text = logs[0].read_text(encoding="utf-8")
+    assert "[CASE DEFERRED]" in log_text
+    assert "error_type=LLMConnectionError" in log_text
+    assert "temporary provider failure" in log_text

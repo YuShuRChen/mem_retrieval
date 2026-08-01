@@ -64,6 +64,19 @@ class TestPrompts(unittest.TestCase):
         p1 = format_assistant_concept_prompt("hello", "東京")
         self.assertIn("hello", p1)
         self.assertIn("東京", p1)
+        self.assertIn("Return no more than 12 concepts", p1)
+        self.assertIn(
+            "not an exhaustive\noutline of the response",
+            p1,
+        )
+        self.assertIn(
+            "do not create a separate concept for every routine",
+            p1,
+        )
+        self.assertIn(
+            "Do not classify ordinary facts, recommendations",
+            p1,
+        )
 
     def test_pass3_concept_mapping_prompt(self):
         candidates = [
