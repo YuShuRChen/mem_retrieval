@@ -1,0 +1,26 @@
+\subsection{Datasets}
+
+% We evaluate on LongMemEval and ATANT, which test complementary long-term memory retrieval settings. 
+
+\textbf{LongMemEval} \citep{wu2025longmemevalbenchmarkingchatassistants} contains multi-session conversational histories paired with typed memory questions. We use the 500-question LongMemEval-S split, lightly cleaned of malformed entries. Each question is paired with roughly 40--50 past sessions, of which only one or a few are relevant. We use the provided question types, including multi-session, temporal-reasoning, knowledge-update, and single-session-assistant, for per-type analysis. We also evaluate the oracle variant, where each question is given only the gold sessions, as a distractor-free upper-bound check. 
+
+\textbf{ATANT} \citep{tanguturi2026atantevaluationframeworkai} evaluates conversational continuity across persistent narratives spanning six life domains: Career, Daily Life, Health, Learning, Life Events, and Relationships. We evaluate both the Core split and the Stress Round splits, which increase narrative complexity and test retrieval under more tangled memory histories. 
+
+Together, the two benchmarks let us compare retrieval behavior under different memory structures: LongMemEval provides long, distractor-heavy histories, while ATANT provides compact but evolving personal narratives. 
+
+\subsection{Compared retrieval methods}
+
+We compare five retrieval methods: \textbf{OpenClaw}, \textbf{TagGraph-Basic}, \textbf{TagGraph-Stopwords}, \textbf{TagGraph-TFIDF}, and \textbf{AdaptiveGraph}. The four graph-based methods share the same memory ingestion pipeline, ontology construction procedure, markdown storage format, and 5W graph representation. They differ only in the retrieval strategy used to identify and rank memories.
+
+OpenClaw is included as an external production baseline. Unlike the graph-based methods, it indexes raw input directly and does not use the shared 5W extraction pipeline, ontology, or knowledge graph. We therefore use OpenClaw as a deployed dense-retrieval reference point rather than as a controlled graph-configuration ablation.
+
+\subsection{Memory extraction models}
+
+For graph-based methods, each conversation is ingested into a structured 5W+Extra representation. To evaluate extraction robustness, we experiment with three instruction-tuned models: \textbf{Gemma} \citep{gemmateam2025gemma3technicalreport}, \textbf{GPT-OSS} \citep{openai2025gptoss120bgptoss20bmodel}, and \textbf{Qwen3-Small} \citep{qwen3_2025}.
+The full prompt provided in Appendix~\ref{app:prompt}. Holding the prompt fixed allows us to attribute differences in graph-based retrieval performance primarily to the extraction model and retrieval algorithm rather than to prompt variation.
+
+% OpenClaw does not use these extraction models because it retrieves over raw stored input rather than the structured 5W representation.
+
+\subsection{Evaluation metrics}
+
+Retrieval performance is evaluated primarily with \textbf{Mean Reciprocal Rank (MRR)}. For LongMemEval, ranked memory-note hits are mapped back to their source sessions and de-duplicated in rank order at depth 40; relevance is judged using the benchmark's gold session labels. We also report recall@$k$ for per-type analysis. ATANT does not provide gold session labels, so we use content-match relevance. A retrieved memory is counted as relevant if it contains all expected answer substrings for the question under case-insensitive matching. MRR is then computed over the ranked memory list. 

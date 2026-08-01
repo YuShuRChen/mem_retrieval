@@ -1,0 +1,151 @@
+
+\documentclass{article} % For LaTeX2e
+\usepackage[submission]{colm2026_conference}
+
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% NOTE: including geometry package
+% The geometery package modifies some page properties when used. This can dramatically change the page margins, leading to severe template violation, and potential desk rejection. If the package is required, it can be used with the "pass" flag to skip the default page modifications, as in the following line:
+% \usepackage[pass]{geometry}
+
+\usepackage{lineno}
+
+\definecolor{darkblue}{rgb}{0, 0, 0.5}
+\hypersetup{colorlinks=true, citecolor=darkblue, linkcolor=darkblue, urlcolor=darkblue}
+
+
+\title{To Diffuse or Not to Diffuse: Matching Graph Retrieval to Memory Structure in LLM Agents}
+
+% Authors must not appear in the submitted version. This should be be taken care of automatically as long as you are using the "submission" option for the colm2026_conference package. But it's on the authors to verify. Non-anonymous submissions will be rejected without review.
+
+\author{Antiquus S.~Hippocampus, Natalia Cerebro \& Amelie P. Amygdale \thanks{ Use footnote for providing further information
+about author (webpage, alternative address)---\emph{not} for acknowledging
+funding agencies.  Funding acknowledgements go at the end of the paper.} \\
+Department of Computer Science\\
+Cranberry-Lemon University\\
+Pittsburgh, PA 15213, USA \\
+\texttt{\{hippo,brain,jen\}@cs.cranberry-lemon.edu} \\
+\And
+Ji Q. Ren \& Yevgeny LeNet \\
+Department of Computational Neuroscience \\
+University of the Witwatersrand \\
+Joburg, South Africa \\
+\texttt{\{robot,net\}@wits.ac.za} \\
+\AND
+Coauthor \\
+Affiliation \\
+Address \\
+\texttt{email}
+}
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to \LaTeX{} to determine where to break
+% the lines. Using \AND forces a linebreak at that point. So, if \LaTeX{}
+% puts 3 of 4 authors names on the first line, and the last on the second
+% line, try using \AND instead of \And before the third author name.
+
+\newcommand{\fix}{\marginpar{FIX}}
+\newcommand{\new}{\marginpar{NEW}}
+
+\begin{document}
+
+\ifcolmsubmission
+\linenumbers
+\fi
+
+\maketitle
+
+\begin{abstract}
+\input{content/00_abstract}
+\end{abstract}
+
+\section{Introduction}
+
+\input{content/01_intro}
+
+
+\section{Related work}
+
+\input{content/02_related}
+
+
+\section{Methodology}
+
+\input{content/03_method}
+
+
+\section{Experimental setup}
+
+\input{content/04_experiment}
+
+
+\section{Results}
+
+\input{content/05_results}
+
+
+\section{Discussion}
+
+\input{content/06_discussion}
+
+
+
+
+
+\bibliography{content/references}
+\bibliographystyle{colm2026_conference}
+
+\appendix
+\section{Example 5W Memory Note}
+\label{app:5w-example}
+
+Each conversation turn is stored as one markdown note: a tag line holding the
+extracted 5W ontology paths, followed by the raw user/assistant exchange. The
+tag line is the semantic index the graph is built from
+(Section~3.2); the body is preserved verbatim for content scoring and
+auditability. The example below is taken unmodified from the LongMemEval-S
+corpus (Qwen3-Small extraction; assistant response truncated for space).
+
+\begin{verbatim}
+#who:user #what:activity/yoga #what:health/sleep
+#what:topic/yoga_poses #when:time/morning
+#why:goal/sleep_quality #where:n/a
+
+### User
+I've been doing some yoga in the morning, and I'm curious
+to know if there are any specific yoga poses that can help
+improve my sleep quality.
+
+---
+
+### Assistant
+Yoga is an excellent way to start the day! Yes, certain
+yoga poses can indeed help improve sleep quality. Here are
+some sleep-promoting yoga poses you can incorporate into
+your morning routine:
+
+1. **Child's Pose (Balasana)**: This gentle, relaxing pose
+   can help calm your mind and body [...]
+\end{verbatim}
+
+Every tag is a slash-delimited ontology path in one of the 5W categories
+(\texttt{who}, \texttt{what}, \texttt{when}, \texttt{where}, \texttt{why},
+plus \texttt{extra}); \texttt{n/a} marks categories with no explicitly
+supported value, and no fact is inferred beyond what the turn states. Tag
+nodes link this note into the tag$\to$topic$\to$file graph traversed at
+retrieval time.
+
+\input{content/appendix}
+
+\end{document}

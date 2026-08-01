@@ -1,0 +1,227 @@
+% ======================================================================
+% RESULTS — single number source: eval/results/summary_comparison_by_type.csv
+% (teammate's full grid, 2026-07-01: 7 datasets x 3 extractions x 4 configs).
+% Overall rows = per-case_type values weighted by count.
+% openclaw (orig.) column filled 2026-07-02 from the native runs:
+%   LongMemEval-S: fakehome/longmemeval-report.json (MRR 0.880, N=500)
+%   oracle:  eval/results/openclaw_notes/report_native_oracle_n500.json
+%   ATANT:   eval/results/openclaw_atant/report_<split>_native.json
+%            (bench/atant.ts BENCH_MODE=native, content-match strict MRR)
+% Controlled openclaw-on-notes numbers (not in this table) live in
+%   eval/results/summary_comparison_table.md.
+% TODO(confirm with teammate): LongMemEval scoring = session-level MRR,
+% retrieval depth, so the metric section (4.4) matches exactly.
+% ======================================================================
+
+\subsection{Overall Retrieval Performance}
+\label{sec:results-overall}
+
+Table~\ref{tab:main-results} reports MRR for the four retrieval configurations
+across benchmarks and extraction models. All configurations in a row share
+the same memory store, ontology, and knowledge graph; only the retrieval
+algorithm differs.
+
+\begin{table}[htbp]
+\centering
+\caption{Retrieval performance (MRR) across benchmarks and extraction models.
+Basic, Stop, and TFIDF are the three TagGraph variants (TagGraph-Basic,
+TagGraph-Stopwords, TagGraph-TFIDF); Adapt is AdaptiveGraph. These four
+retrieve over the same memory representations. The openclaw column is an
+external reference: the native hybrid dense-plus-keyword system
+\citep{steinberger2026openclaw} indexing raw, unextracted input, so it does
+not depend on the extraction model and its value repeats within each
+benchmark.}
+\label{tab:main-results}
+\small
+\begin{tabular}{llccccc}
+\toprule
+Benchmark & Extraction & Basic & Stop & TFIDF & Adapt & openclaw (orig.) \\
+\midrule
+LongMemEval-S & GPT-OSS     & 0.296 & 0.404 & 0.428 & \textbf{0.768} & 0.880 \\
+LongMemEval-S & Qwen3-Small & 0.263 & 0.419 & 0.435 & \textbf{0.817} & 0.880 \\
+LongMemEval-S & Gemma       & 0.495 & 0.706 & 0.718 & \textbf{0.844} & 0.880 \\
+LongMemEval (oracle)$^{\mathrm{a}}$ & GPT-OSS     & 1.000 & 0.998 & 1.000 & 1.000 & 0.990 \\
+LongMemEval (oracle)$^{\mathrm{a}}$ & Qwen3-Small & 1.000 & 0.996 & 1.000 & 1.000 & 0.990 \\
+LongMemEval (oracle)$^{\mathrm{a}}$ & Gemma       & 1.000 & 0.996 & 1.000 & 1.000 & 0.990 \\
+\midrule
+ATANT (Core)$^{\mathrm{b}}$ & GPT-OSS     & 0.682 & \textbf{0.703} & 0.691 & 0.544 & 0.705 \\
+ATANT (Core)$^{\mathrm{b}}$ & Qwen3-Small & 0.729 & \textbf{0.734} & 0.708 & 0.554 & 0.705 \\
+ATANT (Core)$^{\mathrm{b}}$ & Gemma       & 0.677 & \textbf{0.695} & 0.682 & 0.554 & 0.705 \\
+ATANT (Stress R2--R5)$^{\mathrm{b}}$ & GPT-OSS     & 0.815 & 0.821 & \textbf{0.827} & 0.821 & 0.847 \\
+ATANT (Stress R2--R5)$^{\mathrm{b}}$ & Qwen3-Small & 0.812 & 0.816 & \textbf{0.823} & 0.809 & 0.847 \\
+ATANT (Stress R2--R5)$^{\mathrm{b}}$ & Gemma       & 0.813 & 0.822 & 0.824 & \textbf{0.826} & 0.847 \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+{\small $^{\mathrm{a}}$Distractor-free upper bound; all three extraction
+models saturate to within $\pm 0.004$ MRR of each other.
+$^{\mathrm{b}}$ATANT uses content-match relevance (no gold session labels; see
+Section 4.4); Stress R2--R5 is the mean over the four stress-round splits.}
+\end{table}
+
+Four trends emerge, each detailed in the subsections below.
+\textbf{AdaptiveGraph reaches the highest MRR on LongMemEval-S under every
+extraction model} (Section~\ref{sec:results-diffusion}); within the localized
+family, vocabulary normalization drives most of the gain
+(Section~\ref{sec:results-vocab}); \textbf{no single method wins on both
+benchmarks}, since the ranking flips on ATANT Core
+(Section~\ref{sec:results-benchmarks}); and on the distractor-free oracle
+corpus every configuration saturates ($\geq 0.996$), so all reported
+differences come from ranking under distractor load rather than from the
+ability to parse the memory store. The native hybrid dense-plus-keyword
+reference (openclaw) frames these graph results: on LongMemEval-S it leads
+at 0.880, but AdaptiveGraph over Gemma notes closes to within 0.036 of it
+despite retrieving from a lossy extracted representation with no
+embeddings and no keyword-score fusion, while on ATANT Core the localized
+variants match or beat it (0.734 vs 0.705) and only diffusion falls below.
+
+\subsection{Effect of Graph Diffusion}
+\label{sec:results-diffusion}
+
+AdaptiveGraph's gain over the strongest localized configuration
+(TagGraph-TFIDF) on LongMemEval-S is large and consistent: $+0.340$ MRR with
+GPT-OSS extraction (0.428 $\rightarrow$ 0.768), $+0.382$ with Qwen3-Small,
+and $+0.126$ with Gemma. The gain spans every question type rather than one
+category (Appendix~\ref{app:per-type}): under GPT-OSS extraction AdaptiveGraph
+finds the gold session in its top five for 98.6\% of single-session-user and
+94.9\% of knowledge-update questions, and even the hardest type,
+temporal-reasoning, improves.
+
+The reason is structural: LongMemEval histories have many sessions, long time
+spans, and paraphrased references, so exact tag matches often miss the gold
+session, and graph diffusion recovers memories that share no surface
+vocabulary with the query (mechanism analyzed in
+Section~\ref{sec:discussion-dilution}). This is the strongest empirical result
+of the study, with the important caveat covered in
+Section~\ref{sec:results-benchmarks}.
+
+\subsection{Effect of Vocabulary Normalization}
+\label{sec:results-vocab}
+
+The progression from TagGraph-Basic to TagGraph-Stopwords to TagGraph-TFIDF shows how sensitive
+localized graph retrieval is to noisy lexical matches. Stopword filtering
+(dropping query tokens that appear in more than 15\% of the case's memory
+files before ontology matching) is by far the bigger of the two steps on
+LongMemEval-S: MRR rises from 0.296 to 0.404 ($+36.5\%$ relative) with
+GPT-OSS extraction, from 0.263 to 0.419 ($+59.3\%$) with Qwen3-Small, and
+from 0.495 to 0.706 ($+42.6\%$) with Gemma. Generic tokens such as
+``how'', ``use'', or ``get'' match broad ontology regions and pull
+in files from many unrelated topics; removing them prunes these
+false graph entry points. TF-IDF weighting of the content-overlap score adds
+a smaller but consistently positive gain (final MRR 0.428 / 0.435 / 0.718).
+We also tried two normalization variants that did not help on a
+60-case development sample: applying IDF weighting on the tag-matching side
+($-10$ points recall@5) and BM25-style term weighting of content overlap (no
+change); both were dropped before the full runs.
+
+Appendix~\ref{app:per-type} breaks recall@1, recall@3, and recall@5 down by
+question type. TagGraph-Stopwords improves over TagGraph-Basic on all six
+types under all three extraction models; the largest jump is
+single-session-assistant under Gemma extraction ($50.0 \rightarrow 89.3$,
+$+39.3$ points), with single-session-assistant under Qwen3-Small extraction
+close behind ($21.4 \rightarrow 53.6$, $+32.2$ points). The
+takeaway is architectural: better graph retrieval is not only about better
+traversal algorithms, it depends at least as much on the cleanliness of the
+semantic index the graph is entered through.
+
+\subsection{Performance Across Extraction Models}
+\label{sec:results-extraction}
+
+Holding the retrieval algorithm fixed, swapping the extraction model moves
+performance by as much as the largest algorithmic change. With
+TagGraph-TFIDF retrieval on LongMemEval-S, Gemma notes give MRR 0.718
+versus 0.428 for GPT-OSS, a $+0.290$ swing from extraction alone, bigger
+than the entire TagGraph-Basic$\to$TagGraph-TFIDF progression. Gemma's
+advantage matches the fact that it
+produces the most convergent tag vocabulary of the three extractors: a
+cleaner ontology gives the graph walk fewer noisy entry points.
+
+The extraction effect is also concentrated in specific question types
+(Appendix~\ref{app:per-type}), and the three extraction models do not share
+the same blind spots: on single-session-assistant, GPT-OSS is the weakest
+extraction (67.9 recall@5 with AdaptiveGraph) while Qwen3-Small (98.2) and
+Gemma (100.0) both keep more assistant-side content and do well, while on
+knowledge-update the pattern flips, Qwen3-Small is the weakest extraction
+(70.5) while GPT-OSS (94.9) and Gemma (98.7) both do well
+(Section~\ref{sec:discussion-ingestion}).
+
+\subsection{Performance Across Benchmarks}
+\label{sec:results-benchmarks}
+
+The two benchmarks reward retrieval very differently. On ATANT, localized
+retrieval is strong right away (MRR 0.68--0.73 on Core, 0.81--0.83 on
+the stress rounds) and the algorithmic refinements that dominate LongMemEval
+nearly disappear: the whole TagGraph-Basic$\to$TagGraph-TFIDF progression is
+worth at most $+0.026$ MRR on any ATANT split, and on Core plain
+TagGraph-Stopwords is actually the best localized configuration. ATANT
+stories are short, focused,
+single-topic narratives of at most ten interactions, so the correct memory
+is rarely buried under similar-topic distractors, leaving retrieval
+refinements little room to help.
+
+Most strikingly, \textbf{AdaptiveGraph, the clear winner on LongMemEval,
+finishes last on ATANT Core} (0.544--0.554 vs 0.68--0.73 for the
+localized variants). We analyze this reversal as topic dilution in
+Section~\ref{sec:discussion-dilution}. The effect is specific to compact
+narratives: on the stress rounds, whose stories are longer and more
+tangled, the AdaptiveGraph deficit closes step by step and finally reverses,
+with AdaptiveGraph passing the best localized variant at the hardest round
+under two of the three extraction models (exact per-split MRR in
+Appendix~\ref{app:atant-stress}). LongMemEval
+rewards semantic exploration; ATANT Core rewards precise, localized
+retrieval; and the stress rounds sit in between.
+
+\subsection{Failure Case Diagnostics}
+\label{sec:results-failure}
+
+To separate ingestion failures from retrieval failures directly rather than
+through a single case, we pooled every case where at least one of the four
+retrieval configurations, under at least one of the three extraction models,
+missed the gold note entirely (recall@5 $=0$), giving 658 failure cases
+across LongMemEval-S and ATANT. For each case we check whether the
+extraction attached a helpful tag to the gold note (tagged) and, if so,
+whether retrieval then found it in the top 5 (succeeded), sorting cases into
+four categories: \textbf{C1, complete ingestion failure} (no extraction
+model tags the gold note); \textbf{C2, ingestion discrepancy} (some
+extraction models tag it, others do not); \textbf{C3, complete retrieval
+failure} (every extraction model tags it, but every retrieval configuration
+still misses); and \textbf{C4, partial retrieval success} (every extraction
+model tags it, and some but not all retrieval configurations succeed).
+
+\begin{table}[t]
+\centering
+\caption{Diagnostics over the 658-case pooled failure subset (recall@5 $=0$
+for at least one of 4 retrieval configs $\times$ 3 extraction models). Tagged
+/ Succeeded is the \% of that category's cases where the extraction model
+attached a helpful tag to the gold note, and, of those, the \% where
+retrieval then found it in the top 5. C1--C4 defined in the text; examples
+in Appendix~\ref{app:failure-examples}.}
+\label{tab:failure-diagnostics}
+\small
+\begin{tabular}{lrrccc}
+\toprule
+Category & $n_{\text{LongMem}}$ & $n_{\text{ATANT}}$ & Gemma & GPT-OSS & Qwen3-Small \\
+\midrule
+C1 & 398 & 212 & 0.0 / 0.0 & 0.0 / 0.0 & 0.0 / 0.0 \\
+C2 &   0 &  41 & 43.9 / 100.0 & 36.6 / 100.0 & 53.7 / 100.0 \\
+C3 &   0 &   0 & --- & --- & --- \\
+C4 &   0 &   7 & 100.0 / 85.7 & 100.0 / 100.0 & 100.0 / 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The split is lopsided: 651 of 658 failures (98.9\%) are C1 or C2, meaning
+the gold note was never tagged by at least one extraction model; only 7
+cases (C4) are configuration discrepancies where every extraction model
+tagged the gold note and only some retrieval configurations found it. C3 is
+empty: across all 658 cases, none has every extraction model tagging the
+gold note while every retrieval configuration still misses it. Once
+extraction attaches a helpful tag, retrieval almost always recovers the note
+(C2 and C4 both show 85.7--100\% succeeded once tagged), so the bottleneck
+sits almost entirely upstream of retrieval, at ingestion. This is evidence
+for the retrieval side of the design specifically, not for the pipeline as a
+whole: given a correctly tagged gold note, the four retrieval configurations
+compared in this paper almost never fail outright, so ranking quality is not
+what limits end-to-end performance; the ceiling comes from ingestion, which
+sits upstream of every retrieval algorithm we test.

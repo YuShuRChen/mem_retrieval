@@ -1,0 +1,51 @@
+We evaluate long-term memory retrieval methods for LLM agents under a unified framework. Rather than proposing a single end-to-end memory system, the framework standardizes ingestion, storage, retrieval, and evaluation so that different retrieval strategies can be compared under the same protocol. 
+
+Each backend implements two operations: \textbf{remember()}, which stores conversational memories, and \textbf{query()}, which retrieves memories for a user query. This interface supports both the original OpenClaw pipeline and the graph-based methods studied in this work. For the graph-based methods, all variants share the same extracted memory representation, ontology, and knowledge graph; only the retrieval algorithm changes. 
+
+%The rest of this section describes the shared ingestion procedure, graph construction process, and retrieval methods. 
+
+\subsection{Memory ingestion and extraction}
+
+Each user-assistant interaction is stored as a single markdown document containing the user prompt and assistant response. These markdown files serve as the atomic retrieval units, preserving the original dialogue while allowing multiple retrieval algorithms to operate over the same memory collection.
+
+During ingestion, each conversation is processed by a language model that extracts a structured \textbf{5W+Extra} representation, following the journalistic 5W event frame used previously for automated event extraction \citep{hamborg2019giveme5w1huniversalextractingmain}. The extracted fields are \textbf{Who}, \textbf{What}, \textbf{When}, \textbf{Where}, \textbf{Why}, \textbf{Extra}, and a short \textbf{Summary}; an annotated example is provided in Appendix~\ref{app:5w-example}. The 5W fields capture the participants, actions, time, location, motivation, and additional factual details of an interaction in a compact form suitable for graph construction and retrieval.
+
+Extraction is designed for memory retrieval rather than general summarization. It favors precision over recall, extracts only information clearly supported by the interaction, and avoids inferring user identity, preferences, skill level, or long-term goals. User statements are treated as the primary memory source, while assistant responses are used only to clarify the topic and are not used to introduce new factual memories.
+
+Extracted concepts are represented as short hierarchical ontology tags rather than complete factual statements. For example, \texttt{career/software\_engineering}, \texttt{company/google}, and \texttt{programming/python} are stored as separate ontology paths instead of one long label. Existing ontology entries are reused whenever possible, and new tags are introduced only when no suitable concept already exists. The summary provides a human-readable description of the interaction, while the ontology tags form the primary semantic representation used for graph construction and retrieval.
+
+\subsection{Graph construction}
+
+The graph-based methods organize extracted memories into two complementary structures: a hierarchical ontology and an entity-topic knowledge graph.
+
+The ontology maintains a hierarchical taxonomy of semantic concepts extracted from conversations. Tags are represented as slash-separated paths encoding parent-child relationships, such as \texttt{career/software\_engineering}, \texttt{programming/python}, and \texttt{location/san\_diego}. As new conversations are ingested, the ontology grows to include newly observed concepts while reusing existing entries whenever possible. This reuse encourages semantic consistency across the memory collection and reduces fragmentation caused by near-duplicate labels. A real excerpt of the ontology is shown in Appendix~\ref{app:ontology}.
+
+The knowledge graph is implemented as a directed graph containing four node types. \textbf{Tag nodes} represent ontology concepts extracted from conversations. \textbf{Topic nodes} group semantically related memories. \textbf{File nodes} correspond to individual Markdown conversation files. \textbf{Ontology nodes} represent concepts in the hierarchical taxonomy. Edges encode several relationships among these nodes. Tag-topic edges associate extracted concepts with discussion topics. Topic-file edges connect topic nodes to the underlying conversation files. Similarity edges connect topic nodes that share at least three common attributes among the extracted 5W categories. Ontology edges connect parent and child concepts within the taxonomy. This graph representation allows retrieval methods to move beyond direct lexical overlap. A query can reach relevant memories through ontology concepts, topic groupings, topic similarity relations, and file-level memory nodes. AdaptiveGraph extends this shared graph with chronological edges between consecutive conversation files, allowing retrieval to incorporate the temporal order of interactions. 
+
+\subsection{Retrieval methods}
+
+The framework evaluates the original OpenClaw retrieval pipeline together with four graph-based retrieval configurations. The graph-based methods share the same ingestion pipeline, ontology construction procedure, storage format, and 5W graph representation. They differ only in how they retrieve and rank memories from the shared graph.
+
+\subsubsection{OpenClaw}
+
+OpenClaw serves as the production retrieval baseline in our evaluation. It retrieves memories using the original OpenClaw pipeline, which combines dense semantic retrieval with lexical matching, maximal marginal relevance, and temporal ranking heuristics. Unlike the graph-based methods, OpenClaw does not construct an explicit 5W ontology or knowledge graph. Instead, it retrieves directly over stored memory entries using its original indexing and ranking pipeline. Including OpenClaw allows us to compare the proposed structured graph retrieval methods against an existing AI-agent memory retrieval system under the same evaluation protocol.
+
+\subsubsection{TagGraph}
+
+The TagGraph family performs local retrieval through ontology-guided graph traversal. Given an input query, candidate ontology tags are first identified through lexical matching. These tags are then expanded using a bounded breadth-first search over the ontology hierarchy, allowing related parent and child concepts to contribute to retrieval. Candidate conversation files are reached by traversing $\text{Tag} \rightarrow \text{Topic} \rightarrow \text{File}$ paths in the graph. Each retrieved file is assigned a score based on graph distance, with shorter paths receiving higher weight.
+
+We evaluate three progressively more selective TagGraph variants. \textbf{TagGraph-Basic} performs direct lexical matching with raw content overlap. \textbf{TagGraph-Stopwords} removes generic query tokens before ontology matching, where a token is considered generic if it appears in more than 15\% of the memory files within a case. This reduces noisy matches caused by common vocabulary. \textbf{TagGraph-TFIDF} further incorporates corpus-wide TF-IDF statistics into content-overlap scoring while filtering high-frequency generic terms during ontology matching.
+
+% All TagGraph variants apply the same graph traversal procedure and differ only in the query filtering and content scoring used to identify and rank candidate memories. They also apply a recency decay factor that slightly favors more recent memories during ranking.
+
+\subsubsection{AdaptiveGraph}
+
+AdaptiveGraph extends the graph representation by replacing local traversal with Personalized PageRank \citep{page1999pagerank,haveliwala2002topic}, also known as Random Walk with Restart. Rather than restricting retrieval to direct ontology paths, AdaptiveGraph builds a transition graph containing ontology relationships, topic-file connections, topic similarity edges, and chronological links between consecutive conversation files.
+
+Given a query, matched ontology tags initialize the teleportation vector, together with TF-IDF content-overlap scores assigned to candidate file nodes. Retrieval is then performed using Personalized PageRank, which iteratively updates node relevance according to
+\begin{equation*}
+x^{(k+1)}=\alpha M^\top x^{(k)}+(1-\alpha)s,
+\end{equation*}
+where $M$ is the transition matrix, $s$ is the teleportation vector derived from the query, and $\alpha$ is the damping factor. Conversation files are ranked according to their final PageRank probabilities.
+
+% Unlike local ontology traversal, AdaptiveGraph allows retrieval probability to propagate through semantically related topic nodes, neighboring ontology concepts, and temporally adjacent conversations. This enables retrieval to bridge lexical gaps by leveraging the broader structure of the memory graph rather than relying only on direct ontology matches.
