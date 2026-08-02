@@ -66,7 +66,7 @@ def create_case_ingestion_pipeline(
     structural_failure_tracker,
     no_cache: bool = False,
     refresh_cache: bool = False,
-    provider_attempts: int = 6,
+    provider_attempts: int = 3,
     validation_attempts: int = 3,
     provider: Optional[str] = None,
     model: Optional[str] = None,

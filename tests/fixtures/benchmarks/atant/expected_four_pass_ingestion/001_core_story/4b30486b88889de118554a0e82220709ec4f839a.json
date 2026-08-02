@@ -1,6 +1,0 @@
-{
-  "text": "{\"concepts\": [{\"type\": \"fact\", \"content\": \"Bob beat me\", \"evidence\": \"Bob beat me\"}, {\"type\": \"fact\", \"content\": \"in chess\", \"evidence\": \"in chess\"}]}",
-  "date": "2026-07-22",
-  "prompt_tokens": 100,
-  "completion_tokens": 50
-}

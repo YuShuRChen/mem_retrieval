@@ -4,10 +4,53 @@ import unicodedata
 from typing import Union, List, Tuple, Callable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.canonical import normalize_tag
+from src.methods.tag_graph.preference import is_preference_tag
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
 _TAG_COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+
+LEGACY_CONCEPT_TYPES = frozenset({
+    "who", "what", "when", "where", "why", "extra",
+})
+USER_CONCEPT_TYPES = LEGACY_CONCEPT_TYPES | frozenset({
+    "entity", "topic", "fact", "constraint", "goal", "reason",
+    "preference", "action", "event", "temporal", "location",
+    "attribute",
+})
+ASSISTANT_CONCEPT_TYPES = LEGACY_CONCEPT_TYPES | frozenset({
+    "entity", "topic", "fact", "constraint", "goal", "reason",
+    "action", "event", "temporal", "location", "attribute",
+    "recommendation", "solution_step", "explanation", "comparison",
+    "conclusion", "reference", "claim",
+})
+ALL_CONCEPT_TYPES = USER_CONCEPT_TYPES | ASSISTANT_CONCEPT_TYPES
+FALLBACK_CONCEPT_TYPE = "other"
+
+_CONCEPT_TYPE_ALIASES = {
+    "entities": "entity",
+    "topics": "topic",
+    "facts": "fact",
+    "constraints": "constraint",
+    "goals": "goal",
+    "reasons": "reason",
+    "preferences": "preference",
+    "actions": "action",
+    "events": "event",
+    "time": "temporal",
+    "times": "temporal",
+    "locations": "location",
+    "attributes": "attribute",
+    "recommendations": "recommendation",
+    "solution_steps": "solution_step",
+    "explanations": "explanation",
+    "comparisons": "comparison",
+    "conclusions": "conclusion",
+    "references": "reference",
+    "claims": "claim",
+    "self_claim": "claim",
+    "assistant_claim": "claim",
+}
 
 
 def normalize_match_segment(text: str) -> str:
@@ -31,40 +74,13 @@ def normalize_match_segment(text: str) -> str:
 
 
 def check_evidence_in_source(evidence: str, source_text: str) -> bool:
-    """Check exact normalized token sequences in source order."""
-    source_tokens = normalize_match_segment(source_text).split()
+    """Compatibility wrapper around the designated-source evidence matcher."""
+    from src.methods.tag_graph.ingestion.evidence import match_evidence
 
-    raw_evidence = evidence.replace("\u2026", "...")
-    raw_parts = re.split(r"\.{2,}", raw_evidence)
-
-    parts = [
-        normalize_match_segment(part).split()
-        for part in raw_parts
-        if normalize_match_segment(part)
-    ]
-
-    if not parts:
-        return False
-
-    current_position = 0
-
-    for part_tokens in parts:
-        found = False
-        width = len(part_tokens)
-
-        for index in range(
-            current_position,
-            len(source_tokens) - width + 1,
-        ):
-            if source_tokens[index:index + width] == part_tokens:
-                current_position = index + width
-                found = True
-                break
-
-        if not found:
-            return False
-
-    return True
+    return match_evidence(
+        evidence,
+        current_source=source_text,
+    ).grounded
 
 
 def remove_format_characters(text: str) -> str:
@@ -179,25 +195,6 @@ def validate_tag_path(tag: str) -> None:
             raise StructuralResponseError(f"Invalid period placement in tag: {tag}")
 
 
-def validate_category_tag(category: str, tag: str) -> None:
-    if category == "where" and tag.startswith(
-            ("tool/", "object/", "animal/", "role/", "person/", "vehicle/")
-    ):
-        raise StructuralResponseError(f"Invalid where tag: {tag}")
-
-    if category == "who" and tag.startswith(
-            (
-                    "tool/", "object/", "item/", "location/",
-                    "place/", "strategy/", "constraint/", "goal/", "reason/",
-                    "vehicle/", "food/"
-            )
-    ):
-        raise StructuralResponseError(f"Invalid who tag: {tag}")
-
-
-
-
-
 def coerce_text_field(value, *, allow_scalar=True):
     if isinstance(value, str):
         return value.strip()
@@ -213,6 +210,71 @@ def coerce_text_field(value, *, allow_scalar=True):
         return value[0].strip()
 
     return None
+
+
+def normalize_concept_type(
+    value,
+    *,
+    allowed_types=None,
+) -> str | None:
+    """Normalize a model-provided type without making a semantic judgment."""
+
+    raw_type = coerce_text_field(value, allow_scalar=False)
+    if not raw_type:
+        return None
+
+    normalized = re.sub(
+        r"_+",
+        "_",
+        re.sub(r"[^a-z0-9]+", "_", raw_type.strip().lower()),
+    ).strip("_")
+    normalized = _CONCEPT_TYPE_ALIASES.get(normalized, normalized)
+
+    allowed = ALL_CONCEPT_TYPES if allowed_types is None else allowed_types
+    if normalized in allowed:
+        return normalized
+    return FALLBACK_CONCEPT_TYPE
+
+
+def normalize_concept_entry(
+    concept,
+    *,
+    allowed_types=None,
+) -> dict | None:
+    """Repair the deterministic shape of one extracted concept, if possible."""
+
+    if not isinstance(concept, dict):
+        return None
+
+    concept_type = normalize_concept_type(
+        concept.get("type"),
+        allowed_types=allowed_types,
+    )
+    category = normalize_category_name(concept.get("category"))
+    content = coerce_text_field(concept.get("content"))
+    evidence = coerce_text_field(concept.get("evidence"))
+    if not concept_type or not content or not evidence:
+        return None
+
+    return {
+        "type": concept_type,
+        "category": category,
+        "content": content,
+        "evidence": evidence,
+    }
+
+
+def concept_identity(concept: dict) -> tuple[str, str, str]:
+    """Return an order-preserving exact-deduplication identity."""
+
+    def normalized_field(value) -> str:
+        return re.sub(r"\s+", " ", str(value).strip()).casefold()
+
+    return (
+        normalized_field(concept.get("type", "")),
+        normalized_field(concept.get("content", "")),
+        normalized_field(concept.get("evidence", "")),
+    )
 
 
 def transliterate_tag(tag: str) -> str:
@@ -241,95 +303,50 @@ def validate_concept_response_generator(
     context_log: str = "",
     log_fn: Callable[[str], None] = print,
     max_concepts: int | None = None,
+    allowed_types=None,
 ):
     def validator(data: dict, soft: bool = False) -> None:
-        if not isinstance(data, dict):
-            raise StructuralResponseError("Concept response must be an object")
+        del soft
+        # Compatibility entry point. Production Pass 1/2 calls the complete
+        # recovery orchestrator; this wrapper delegates candidate decisions to
+        # the same contracts instead of maintaining a second validation policy.
+        from src.methods.tag_graph.ingestion.extraction import (
+            assess_response,
+            deduplicate_validated,
+            normalize_concepts_container,
+        )
 
-        concepts = data.get("concepts")
-        # Repair: Single concept object instead of list
-        if isinstance(concepts, dict):
-            concepts = [concepts]
-            data["concepts"] = concepts
-
-        if not isinstance(concepts, list):
-            raise StructuralResponseError("Concept response requires a concepts list")
-
-        original_count = len(concepts)
-        valid_concepts = []
-        malformed_concepts = 0
-        history_leaks = 0
-        unsupported_concepts = 0
+        concepts = normalize_concepts_container(data)
+        assessment = assess_response(
+            concepts,
+            attempt=1,
+            current_source=source_text,
+            previous_context=history_context,
+            allowed_types=allowed_types,
+        )
         prefix = f"[{context_log}] " if context_log else ""
-
-        for concept in concepts:
-            if not isinstance(concept, dict):
-                malformed_concepts += 1
-                continue
-
-            concept_type = coerce_text_field(concept.get("type"), allow_scalar=False)
-            content = coerce_text_field(concept.get("content"))
-            evidence = coerce_text_field(concept.get("evidence"))
-
-            if not concept_type or not content or not evidence:
-                malformed_concepts += 1
-                continue
-
-            normalized_concept = {
-                "type": concept_type,
-                "content": content,
-                "evidence": evidence
-            }
-
-            # 1. Check if evidence is in the current turn
-            if check_evidence_in_source(evidence, source_text):
-                valid_concepts.append(normalized_concept)
-            # 2. Else check if it leaked from the history context
-            elif check_evidence_in_source(evidence, history_context):
-                history_leaks += 1
-                log_fn(f"  {prefix}[STRIPPED] Discarded history leak: {evidence!r}")
-                continue
-            # 3. Else it is a completely invalid/hallucinated concept
-            else:
-                unsupported_concepts += 1
-                if soft:
-                    log_fn(f"  {prefix}[SOFT DISCARD] Discarded invalid concept: {evidence!r}")
-                    continue
-                else:
-                    raise StructuralResponseError(
-                        f"Concept evidence is not in source: {evidence!r}"
-                    )
-
-        if malformed_concepts and not soft:
+        for candidate in assessment.candidates:
+            if candidate.disposition.value in {
+                "llm_repairable",
+                "hard_invalid",
+            }:
+                log_fn(
+                    f"  {prefix}[CONCEPT REJECTED] "
+                    f"{candidate.temporary_id}: {candidate.reason}"
+                )
+        if assessment.needs_full_retry:
             raise StructuralResponseError(
-                f"{malformed_concepts} concept(s) have empty or invalid fields"
+                "Concept response requires a complete extraction retry"
             )
 
-        if soft:
-            # If the model generated concepts but none survived
-            if original_count > 0 and len(valid_concepts) == 0:
-                # If any failed due to malformation or unsupported/hallucination content
-                if malformed_concepts > 0 or unsupported_concepts > 0:
-                    log_fn(
-                        f"  {prefix}[VALIDATION FAILED] All "
-                        f"{original_count} generated concepts were malformed "
-                        "or unsupported."
-                    )
-                    raise StructuralResponseError(
-                        "All generated concepts failed validation (malformed or unsupported concepts)"
-                    )
-
-        if (
-            max_concepts is not None
-            and len(valid_concepts) > max_concepts
-        ):
+        winners = deduplicate_validated(assessment.valid)
+        valid_concepts = [dict(item.candidate) for item in winners]
+        if max_concepts is not None and len(valid_concepts) > max_concepts:
             log_fn(
                 f"  {prefix}[CONCEPT LIMIT] Retaining first "
-                f"{max_concepts} of {len(valid_concepts)} grounded "
-                "concepts."
+                f"{max_concepts} of {len(valid_concepts)} grounded concepts."
             )
             valid_concepts = valid_concepts[:max_concepts]
-
         data["concepts"] = valid_concepts
 
     return validator
@@ -360,11 +377,10 @@ def validate_mapping_response_generator(candidates: list):
         if not isinstance(mappings, list):
             raise StructuralResponseError("Mapping response requires a mappings list")
 
-        # Normalize category names and transliterate tags in-place
+        # Pass 3 proposes tags only. Categories come from grounded Pass 1/2
+        # candidates and are injected deterministically below.
         for mapping in mappings:
             if isinstance(mapping, dict):
-                if "category" in mapping:
-                    mapping["category"] = normalize_category_name(mapping["category"])
                 if "tag" in mapping and isinstance(mapping["tag"], str):
                     mapping["tag"] = transliterate_tag(mapping["tag"])
 
@@ -380,29 +396,21 @@ def validate_mapping_response_generator(candidates: list):
                 raise StructuralResponseError("Mapping entry must be a dictionary")
 
             c_id = str(mapping.get("candidate_id", "")).strip()
-            category = mapping.get("category")
             tag = mapping.get("tag")
 
             if c_id not in expected_ids:
                 raise StructuralResponseError(f"Unknown candidate ID: {c_id!r}")
             if c_id in seen_candidate_ids:
                 raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
-            if category not in ALLOWED_CATEGORIES:
-                raise StructuralResponseError(
-                    f"Invalid mapping category: {category!r}"
-                )
+            category = normalize_category_name(
+                candidate_by_id[c_id].get("category")
+            )
+            mapping["category"] = category
             validate_tag_path(tag)
-            validate_category_tag(category, tag)
-            candidate_type = str(
-                candidate_by_id[c_id].get("type", "")
-            ).strip().lower()
-            if (
-                candidate_type == "preference"
-                and tag.startswith("preference/")
-            ):
+            if is_preference_tag(tag):
                 raise StructuralResponseError(
-                    "Preference candidates must map to a semantic base tag; "
-                    "the preference index is added after pruning"
+                    "preference/... is reserved for the deterministic "
+                    "preference index; mappings must use a semantic base tag"
                 )
 
             seen_candidate_ids.add(c_id)
@@ -427,118 +435,124 @@ def validate_mapping_response_generator(candidates: list):
 
 def validate_pruning_response_generator(proposed_mappings: list):
     def validator(data: dict, soft: bool = False) -> None:
+        del soft
         if not isinstance(data, dict):
-            raise StructuralResponseError("Pruning response must be an object")
+            raise StructuralResponseError(
+                "Consolidation response must be an object"
+            )
+
+        expected_by_id = {}
+        candidate_positions = {}
+        for position, proposed in enumerate(proposed_mappings):
+            if not isinstance(proposed, dict):
+                raise StructuralResponseError(
+                    "Proposed mappings must be objects"
+                )
+            candidate_id = str(proposed.get("candidate_id", "")).strip()
+            if not candidate_id or candidate_id in expected_by_id:
+                raise StructuralResponseError(
+                    "Proposed mappings require unique non-empty candidate IDs"
+                )
+            expected_by_id[candidate_id] = proposed
+            candidate_positions[candidate_id] = position
 
         mappings = data.get("mappings")
         if isinstance(mappings, str):
             try:
-                parsed = json.loads(mappings)
-                if isinstance(parsed, (dict, list)):
-                    mappings = parsed
-            except json.JSONDecodeError:
-                pass
+                mappings = json.loads(mappings)
+            except json.JSONDecodeError as error:
+                raise StructuralResponseError(
+                    "Consolidation mappings are not valid JSON"
+                ) from error
+
+        raw_groups = []
         if isinstance(mappings, dict):
-            mappings = [mappings]
-        if not isinstance(mappings, list):
+            raw_groups = list(mappings.items())
+        elif isinstance(mappings, list):
+            # Canonical cached results use the normalized internal list shape.
+            for mapping in mappings:
+                if not isinstance(mapping, dict):
+                    raise StructuralResponseError(
+                        "Cached consolidation mappings must be objects"
+                    )
+                raw_groups.append((
+                    mapping.get("tag"),
+                    mapping.get("candidate_ids"),
+                ))
+        else:
             raise StructuralResponseError(
-                "Pruning response requires a mappings list"
+                "Consolidation response requires a mappings object"
             )
 
-        expected_ids = {
-            str(mapping.get("candidate_id", "")).strip()
-            for mapping in proposed_mappings
-            if str(mapping.get("candidate_id", "")).strip()
-        }
-        if len(expected_ids) != len(proposed_mappings):
-            raise StructuralResponseError(
-                "Proposed mappings require unique non-empty candidate IDs"
-            )
+        candidate_owner: dict[str, str] = {}
+        ids_by_tag: dict[str, list[str]] = {}
+        for raw_tag, raw_ids in raw_groups:
+            tag = transliterate_tag(raw_tag) if isinstance(raw_tag, str) else raw_tag
+            validate_tag_path(tag)
+            tag = normalize_tag(tag)
 
-        candidate_owner: dict[str, tuple[str, str]] = {}
-        by_identity: dict[tuple[str, str], dict] = {}
-
-        for mapping in mappings:
-            if not isinstance(mapping, dict):
-                raise StructuralResponseError(
-                    "Pruning mapping entry must be a dictionary"
-                )
-
-            raw_ids = mapping.get("candidate_ids")
-            if raw_ids is None and "candidate_id" in mapping:
-                raw_ids = [mapping.get("candidate_id")]
-            elif isinstance(raw_ids, str):
+            if isinstance(raw_ids, str):
                 raw_ids = [raw_ids]
-            if not isinstance(raw_ids, list):
+            if not isinstance(raw_ids, list) or not raw_ids:
                 raise StructuralResponseError(
-                    "Pruning mapping candidate_ids must be a list"
+                    f"Final tag {tag!r} requires at least one candidate ID"
                 )
 
-            candidate_ids = []
-            seen_in_mapping = set()
+            group_ids = ids_by_tag.setdefault(tag, [])
             for raw_id in raw_ids:
                 if not isinstance(raw_id, str):
                     raise StructuralResponseError(
-                        "Retained candidate IDs must be strings"
+                        "Consolidated candidate IDs must be strings"
                     )
                 candidate_id = raw_id.strip()
-                if not candidate_id:
+                if candidate_id not in expected_by_id:
                     raise StructuralResponseError(
-                        "Pruning mapping requires at least one candidate ID"
+                        f"Unknown consolidated candidate ID: {candidate_id!r}"
                     )
-                if candidate_id not in expected_ids:
+                if candidate_id in candidate_owner:
                     raise StructuralResponseError(
-                        f"Unknown retained candidate ID: {candidate_id!r}"
+                        f"Candidate ID {candidate_id!r} appears more than once"
                     )
-                if candidate_id not in seen_in_mapping:
-                    seen_in_mapping.add(candidate_id)
-                    candidate_ids.append(candidate_id)
-
-            if not candidate_ids:
-                raise StructuralResponseError(
-                    "Pruning mapping requires at least one candidate ID"
-                )
-
-            category = normalize_category_name(mapping.get("category"))
-            tag = mapping.get("tag")
-            if isinstance(tag, str):
-                tag = transliterate_tag(tag)
-            validate_tag_path(tag)
-            validate_category_tag(category, tag)
-            tag = normalize_tag(tag)
-            identity = (category, tag)
-
-            for candidate_id in candidate_ids:
-                previous_identity = candidate_owner.get(candidate_id)
-                if previous_identity is not None and previous_identity != identity:
+                if is_preference_tag(tag):
                     raise StructuralResponseError(
-                        f"Candidate ID {candidate_id!r} appears in more than "
-                        "one final mapping"
+                        "preference/... is reserved for the deterministic "
+                        "preference index; consolidation must retain a "
+                        "semantic base tag"
                     )
-                candidate_owner[candidate_id] = identity
+                candidate_owner[candidate_id] = tag
+                group_ids.append(candidate_id)
 
-            canonical_mapping = by_identity.setdefault(
-                identity,
-                {
-                    "candidate_ids": [],
-                    "category": category,
-                    "tag": tag,
-                },
-            )
-            existing_ids = set(canonical_mapping["candidate_ids"])
-            canonical_mapping["candidate_ids"].extend(
-                candidate_id
-                for candidate_id in candidate_ids
-                if candidate_id not in existing_ids
-            )
-
-        normalized_mappings = list(by_identity.values())
-        retained_candidates = len(candidate_owner)
-
-        if proposed_mappings and retained_candidates == 0:
+        missing_ids = set(expected_by_id) - set(candidate_owner)
+        if missing_ids:
             raise StructuralResponseError(
-                "Pruning removed every proposed memory concept"
+                "Consolidation did not assign every candidate ID exactly once: "
+                f"{sorted(missing_ids)}"
             )
+
+        normalized_mappings = []
+        for tag, candidate_ids in ids_by_tag.items():
+            ordered_ids = sorted(
+                candidate_ids,
+                key=candidate_positions.__getitem__,
+            )
+            categories = []
+            for candidate_id in ordered_ids:
+                category = normalize_category_name(
+                    expected_by_id[candidate_id].get("category")
+                )
+                if category not in categories:
+                    categories.append(category)
+            normalized_mappings.append({
+                "candidate_ids": ordered_ids,
+                "categories": categories,
+                "tag": tag,
+            })
+        normalized_mappings.sort(
+            key=lambda mapping: min(
+                candidate_positions[candidate_id]
+                for candidate_id in mapping["candidate_ids"]
+            )
+        )
 
         proposed_count = len(proposed_mappings)
         final_tag_count = len(normalized_mappings)
@@ -546,10 +560,10 @@ def validate_pruning_response_generator(proposed_mappings: list):
         data["mappings"] = normalized_mappings
         data["_metrics"] = {
             "proposed": proposed_count,
-            "retained": retained_candidates,
-            "discarded": proposed_count - retained_candidates,
+            "retained": proposed_count,
+            "discarded": 0,
             "final_tags": final_tag_count,
-            "merged": retained_candidates - final_tag_count,
+            "merged": proposed_count - final_tag_count,
         }
 
     return validator
@@ -572,17 +586,6 @@ def validate_extraction(result: dict) -> dict:
                 continue
 
             if tag in seen:
-                continue
-
-            # Category-specific type-check constraints
-            if category == "where" and tag.startswith(
-                    ("tool/", "object/", "animal/", "role/", "person/")
-            ):
-                continue
-
-            if category == "who" and tag.startswith(
-                    ("tool/", "object/", "item/", "location/", "place/", "strategy/", "constraint/", "goal/", "reason/")
-            ):
                 continue
 
             cleaned.append(tag)

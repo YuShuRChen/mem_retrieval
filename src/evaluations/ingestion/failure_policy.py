@@ -11,6 +11,7 @@ from src.evaluations.ingestion.retry import is_transient_exception
 from src.methods.tag_graph.ingestion.errors import (
     StructuralResponseError,
 )
+from src.methods.tag_graph.ingestion.extraction_contracts import ExtractionFailure
 
 
 class FailureDisposition(Enum):
@@ -24,6 +25,8 @@ def classify_case_failure(error: Exception) -> FailureDisposition:
 
     if is_fatal_ingestion_exception(error):
         return FailureDisposition.FATAL_RUN
+    if isinstance(error, ExtractionFailure):
+        return FailureDisposition.TERMINAL_CASE
     if isinstance(error, StructuralResponseError):
         return FailureDisposition.DEFER_CASE
     if is_transient_exception(error):

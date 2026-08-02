@@ -5,6 +5,49 @@ from pathlib import Path
 from dataclasses import dataclass
 
 
+def _response_hit_output_token_limit(response) -> bool:
+    """Detect a completely received response stopped by its output limit."""
+
+    extra = getattr(response, "extra_info", None)
+    if extra is None:
+        return False
+
+    def value(container, name):
+        if isinstance(container, dict):
+            return container.get(name)
+        return getattr(container, name, None)
+
+    reasons = []
+    for name in ("finish_reason", "stop_reason"):
+        reasons.append(value(extra, name))
+
+    choices = value(extra, "choices") or []
+    if choices:
+        reasons.append(value(choices[0], "finish_reason"))
+    candidates = value(extra, "candidates") or []
+    if candidates:
+        reasons.append(value(candidates[0], "finish_reason"))
+    incomplete_details = value(extra, "incomplete_details")
+    if incomplete_details is not None:
+        reasons.append(value(incomplete_details, "reason"))
+
+    limit_markers = {
+        "length",
+        "max_tokens",
+        "max_output_tokens",
+        "token_limit",
+    }
+    for reason in reasons:
+        if reason is None:
+            continue
+        normalized = str(reason).strip().lower()
+        if normalized in limit_markers or any(
+            normalized.endswith(f".{marker}") for marker in limit_markers
+        ):
+            return True
+    return False
+
+
 def _safe_call_cache(method: Callable, *args, **kwargs):
     import inspect
     try:
@@ -45,6 +88,16 @@ class FailedResponseRecorder(Protocol):
     def save_failed_response(self, *, cache_path: Path, attempt: int, text: str) -> Path:
         ...
 
+    def save_extraction_diagnostic(
+        self,
+        *,
+        pass_identity: str,
+        attempt: int,
+        kind: str,
+        payload: dict,
+    ) -> Path:
+        ...
+
 
 @dataclass(frozen=True)
 class StageRunResult:
@@ -62,7 +115,7 @@ class IngestionStageRunner:
             artifact_writer: FailedResponseRecorder,
             structural_failure_tracker,
             log_fn: Callable[[str], None] = print,
-            provider_attempts: int = 6,
+            provider_attempts: int = 3,
             validation_attempts: int = 3,
             sleep_fn: Callable[[float], None] = None,
             progress_callback: Callable[..., None] | None = None,
@@ -105,6 +158,9 @@ class IngestionStageRunner:
             context_log: str = "",
             request_label: str | None = None,
             soft_final_validation: bool = False,
+            validation_attempts_override: int | None = None,
+            cache_stage: str | None = None,
+            record_structural_failure: bool = True,
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
@@ -115,11 +171,20 @@ class IngestionStageRunner:
 
         prefix = f"[{context_log}] " if context_log else ""
         logged_request = request_label or stage
-        cache_path = _safe_call_cache(self.cache.path_for, prompt, stage=stage)
+        cache_identity = cache_stage or stage
+        cache_path = _safe_call_cache(
+            self.cache.path_for,
+            prompt,
+            stage=cache_identity,
+        )
 
         # 1. Cache-hit flow
         if use_cache:
-            cached_resp = _safe_call_cache(self.cache.get, prompt, stage=stage)
+            cached_resp = _safe_call_cache(
+                self.cache.get,
+                prompt,
+                stage=cache_identity,
+            )
             if cached_resp is not None:
                 try:
                     parsed = extract_json_with_key(cached_resp.text, expected_keys)
@@ -127,19 +192,34 @@ class IngestionStageRunner:
                         validator(parsed, soft=soft_final_validation)
                     cleaned_text = json.dumps(parsed, ensure_ascii=False)
                     if cleaned_text != cached_resp.text:
-                        _safe_call_cache(self.cache.update_text, prompt, cleaned_text, stage=stage)
+                        _safe_call_cache(
+                            self.cache.update_text,
+                            prompt,
+                            cleaned_text,
+                            stage=cache_identity,
+                        )
                     return StageRunResult(text=cleaned_text, parsed=parsed, cached=True)
                 except (
                     StructuralResponseError,
                     LLMResponseParseError,
                     json.JSONDecodeError,
                 ):
-                    _safe_call_cache(self.cache.delete, prompt, stage=stage)
+                    _safe_call_cache(
+                        self.cache.delete,
+                        prompt,
+                        stage=cache_identity,
+                    )
 
         temp = initial_temperature
         gen_max_tokens = max_tokens
         validation_failures = 0
-        max_validation_retries = self.validation_attempts
+        max_validation_retries = (
+            validation_attempts_override
+            if validation_attempts_override is not None
+            else self.validation_attempts
+        )
+        if max_validation_retries < 1:
+            raise ValueError("validation attempts must be at least 1")
         # 2. Live Generation Flow
         while True:
             self.structural_failure_tracker.raise_if_fatal()
@@ -278,6 +358,10 @@ class IngestionStageRunner:
                 raise
 
             try:
+                if _response_hit_output_token_limit(response):
+                    raise StructuralResponseError(
+                        "Provider reported that the output-token limit was reached"
+                    )
                 parsed = extract_json_with_key(response.text, expected_keys)
 
                 is_final_validation = (
@@ -302,7 +386,7 @@ class IngestionStageRunner:
                         date=response.date,
                         prompt_tokens=response.prompt_tokens,
                         completion_tokens=response.completion_tokens,
-                        stage=stage
+                        stage=cache_identity
                     )
                 return StageRunResult(text=cleaned_text, parsed=parsed, cached=False)
             except (
@@ -341,9 +425,10 @@ class IngestionStageRunner:
                             f"{error}"
                         )
                     )
-                    self.structural_failure_tracker.record_structural_failure(
-                        stage
-                    )
+                    if record_structural_failure:
+                        self.structural_failure_tracker.record_structural_failure(
+                            stage
+                        )
                     if structural_error is error:
                         raise
                     raise structural_error from error

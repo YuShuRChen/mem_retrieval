@@ -7,6 +7,19 @@ from datetime import datetime
 from .base import LLMClient, LLMResponse
 
 
+def _json_after_marker(prompt: str, marker: str):
+    """Decode the first JSON value after the final prompt section marker."""
+
+    if marker not in prompt:
+        return None
+    section = prompt.rsplit(marker, 1)[-1].lstrip()
+    try:
+        value, _end = json.JSONDecoder().raw_decode(section)
+        return value
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
 class DummyLLMClient(LLMClient):
     def __init__(self, model_name: str = "dummy"):
         self._model_name = model_name
@@ -32,6 +45,7 @@ class DummyLLMClient(LLMClient):
                 "concepts": [
                     {
                         "type": "fact",
+                        "category": "what",
                         "content": "user upgraded internet speed to 500 mbps",
                         "evidence": evidence
                     }
@@ -48,35 +62,48 @@ class DummyLLMClient(LLMClient):
                 "concepts": [
                     {
                         "type": "recommendation",
+                        "category": "what",
                         "content": "assistant recommended networkx",
                         "evidence": evidence
                     }
                 ]
             })
         elif "MAP EVERY SUPPLIED MEMORY CANDIDATE" in normalized_prompt:
-            ids = re.findall(r'"id":\s*"(\w+)"', full_prompt)
+            candidates = _json_after_marker(
+                full_prompt,
+                "Memory candidates:\n",
+            )
             seen_ids = []
-            for cid in ids:
-                if cid not in seen_ids and (cid.startswith("u") or cid.startswith("a")):
+            for candidate in candidates if isinstance(candidates, list) else []:
+                cid = (
+                    str(candidate.get("id", "")).strip()
+                    if isinstance(candidate, dict)
+                    else ""
+                )
+                if cid and cid not in seen_ids:
                     seen_ids.append(cid)
             mappings = []
             for cid in seen_ids:
                 tag = "software/networkx" if cid.startswith("a") else "internet/speed"
                 mappings.append({
                     "candidate_id": cid,
-                    "category": "what",
                     "tag": tag
                 })
             text = json.dumps({"mappings": mappings})
-        elif "CONVERT THE PROPOSED CONCEPT-TO-TAG" in normalized_prompt or "CONVERT THE PROPOSED" in normalized_prompt:
-            text = json.dumps({
-                "who": [],
-                "what": ["internet/speed", "software/networkx"],
-                "when": [],
-                "where": [],
-                "why": [],
-                "extra": []
-            })
+        elif "CONSOLIDATE THE PROPOSED ONTOLOGY TAGS" in normalized_prompt:
+            proposed = _json_after_marker(
+                full_prompt,
+                "Proposed mappings:\n",
+            )
+            mappings = {}
+            for mapping in proposed if isinstance(proposed, list) else []:
+                if not isinstance(mapping, dict):
+                    continue
+                candidate_id = str(mapping.get("candidate_id", "")).strip()
+                tag = str(mapping.get("tag", "")).strip()
+                if candidate_id and tag:
+                    mappings.setdefault(tag, []).append(candidate_id)
+            text = json.dumps({"mappings": mappings})
         else:
             text = "A dummy response"
             

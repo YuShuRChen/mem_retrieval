@@ -1,4 +1,5 @@
 import unittest
+import json
 import tempfile
 import shutil
 from pathlib import Path
@@ -14,6 +15,7 @@ from src.methods.tag_graph.ingestion.concepts import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner, StageRunResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+from src.methods.tag_graph.ingestion.extraction_contracts import ExtractionStatus
 
 class FakeRunner:
     def __init__(self, text: str, cached: bool = False, is_fatal: bool = False):
@@ -21,18 +23,35 @@ class FakeRunner:
         self.cached = cached
         self.is_fatal = is_fatal
         self.calls = []
+        self.validation_attempts = 3
+        self.cache = FakeCache()
 
     def run(self, **kwargs) -> StageRunResult:
         self.calls.append(kwargs)
         if self.is_fatal:
             from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
             raise FatalRunError("Fatal")
-        return StageRunResult(text=self.text, parsed={}, cached=self.cached)
+        parsed = json.loads(self.text)
+        validator = kwargs.get("validator")
+        if validator is not None:
+            validator(parsed, soft=False)
+        return StageRunResult(
+            text=json.dumps(parsed),
+            parsed=parsed,
+            cached=self.cached,
+        )
 
 
 class FakeCache:
+    def __init__(self):
+        self.values = {}
+
     def path_for(self, prompt: str) -> Path:
         return Path(f"/fake/cache/{prompt}")
+
+    def put(self, prompt, *, text, date, prompt_tokens, completion_tokens):
+        self.values[prompt] = text
+        return self.path_for(prompt)
 
 
 class TestConcepts(unittest.TestCase):
@@ -55,7 +74,7 @@ class TestConcepts(unittest.TestCase):
         self.assertNotIn("id", c1)
 
     def test_user_concept_success(self):
-        runner = FakeRunner('{"concepts": [{"type": "fact", "content": "hello", "evidence": "hello"}]}')
+        runner = FakeRunner('{"concepts": [{"type": "fact", "category": "what", "content": "hello", "evidence": "hello"}]}')
         
         res = extract_user_concepts(
             runner=runner,
@@ -68,6 +87,8 @@ class TestConcepts(unittest.TestCase):
         self.assertEqual(res.concepts[0]["id"], "u1")
         self.assertEqual(res.concepts[0]["content"], "hello")
         self.assertFalse(res.cached)
+        self.assertIs(res.extraction_status, ExtractionStatus.SUCCESS)
+        self.assertEqual(res.diagnostics.hard_invalid_count, 0)
         
         # Verify run kwargs
         self.assertEqual(runner.calls[0]["stage"], "concepts")
@@ -78,7 +99,7 @@ class TestConcepts(unittest.TestCase):
         self.assertEqual(runner.calls[0]["expected_keys"], "concepts")
 
     def test_assistant_concept_success(self):
-        runner = FakeRunner('{"concepts": [{"type": "fact", "content": "world", "evidence": "world"}]}')
+        runner = FakeRunner('{"concepts": [{"type": "fact", "category": "what", "content": "world", "evidence": "world"}]}')
         
         res = extract_assistant_concepts(
             runner=runner,
@@ -136,6 +157,10 @@ class TestConcepts(unittest.TestCase):
         
         self.assertEqual(res.concepts, [])
         self.assertTrue(res.cached)
+        self.assertIs(
+            res.extraction_status,
+            ExtractionStatus.SUCCESS_EMPTY,
+        )
         self.assertEqual(len(runner.calls), 0)
 
     def test_history_leak_stripped(self):

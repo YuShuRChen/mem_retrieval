@@ -326,7 +326,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
         # 1. Call with no_cache=True.
         # It should NOT read cache, should make a client call, and return cached=False.
-        client1 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "content": "new_fact", "evidence": "hello"}]}'])
+        client1 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "category": "what", "content": "new_fact", "evidence": "hello"}]}'])
         res1, cached1 = extract_user_concepts(
             llm=client1,
             user_text="hello",
@@ -345,7 +345,7 @@ class TestWrapperNoCache(unittest.TestCase):
 
         # 2. Call with refresh_cache=True.
         # It should ignore the cache, make a client call, return cached=False, and overwrite the cache file.
-        client2 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "content": "refreshed_fact", "evidence": "hello"}]}'])
+        client2 = ScriptedLLMClient(['{"concepts": [{"id": "u1", "type": "fact", "category": "what", "content": "refreshed_fact", "evidence": "hello"}]}'])
         res2, cached2 = extract_user_concepts(
             llm=client2,
             user_text="hello",
@@ -378,7 +378,7 @@ class TestWrapperNoCache(unittest.TestCase):
             completion_tokens=10
         )
 
-        client = ScriptedLLMClient(['{"concepts": [{"id": "a1", "type": "fact", "content": "new_fact", "evidence": "assistant_hello"}]}'])
+        client = ScriptedLLMClient(['{"concepts": [{"id": "a1", "type": "fact", "category": "what", "content": "new_fact", "evidence": "assistant_hello"}]}'])
         res, cached = extract_assistant_concepts(
             llm=client,
             user_text="user_hi",

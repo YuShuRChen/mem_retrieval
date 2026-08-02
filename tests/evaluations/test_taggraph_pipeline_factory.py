@@ -68,6 +68,7 @@ def test_create_case_ingestion_pipeline_no_cache(tmp_path: Path):
     )
 
     assert isinstance(pipeline.runner.cache, NullCache)
+    assert pipeline.runner.provider_attempts == 3
     inner_cache = pipeline.runner.cache.cache
     assert isinstance(inner_cache, CasePromptCache)
     assert inner_cache.provider == "openai"

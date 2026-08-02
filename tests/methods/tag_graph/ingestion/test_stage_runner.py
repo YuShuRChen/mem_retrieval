@@ -10,6 +10,9 @@ from src.methods.tag_graph.ingestion.errors import (
     IngestionResponseError,
     StructuralResponseError,
 )
+from src.methods.tag_graph.ingestion.validation import (
+    validate_concept_response_generator,
+)
 from src.llm.errors import LLMAuthenticationError, LLMResponseParseError, LLMRateLimitError
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 from src.llm.base import LLMResponse
@@ -97,6 +100,127 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(called_validation_soft, [False])
         self.assertEqual(self.tracker.count("concepts"), 0)
         self.assertIn("test", self.cache.store)
+
+    def test_per_call_validation_attempt_override_keeps_retry_budgets_separate(self):
+        client = ScriptedLLMClient(['{"concepts": null}'])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=3,
+            validation_attempts=3,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        def validator(data, soft=False):
+            if not isinstance(data.get("concepts"), list):
+                raise StructuralResponseError("concepts must be a list")
+
+        with self.assertRaises(StructuralResponseError):
+            runner.run(
+                stage="concepts",
+                prompt="single semantic attempt",
+                expected_keys="concepts",
+                validator=validator,
+                validation_attempts_override=1,
+            )
+
+        self.assertEqual(client.call_count, 1)
+
+    def test_output_token_limit_is_a_model_validation_failure(self):
+        client = ScriptedLLMClient([
+            LLMResponse(
+                prompt="test",
+                text='{"concepts": []}',
+                date="2026-07-21",
+                extra_info={
+                    "choices": [{"finish_reason": "length"}],
+                },
+            ),
+            '{"concepts": []}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=2,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        result = runner.run(
+            stage="concepts",
+            prompt="output-limit",
+            expected_keys="concepts",
+            validator=None,
+        )
+
+        self.assertEqual(client.call_count, 2)
+        self.assertEqual(result.parsed, {"concepts": []})
+        self.assertEqual(len(self.artifact_writer.failures), 1)
+
+    def test_compatibility_validator_salvages_minority_invalid_entry(self):
+        client = ScriptedLLMClient([
+            json.dumps({
+                "concepts": [
+                    {
+                        "type": "fact",
+                        "content": "likes apples",
+                        "evidence": "I like apples",
+                    },
+                    {
+                        "type": "fact",
+                        "content": "likes grapes",
+                        "evidence": "I like grapes",
+                    },
+                    {"type": "fact"},
+                ]
+            })
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=3,
+        )
+
+        result = runner.run(
+            stage="concepts",
+            prompt="salvage",
+            expected_keys="concepts",
+            validator=validate_concept_response_generator(
+                "I like apples and I like grapes",
+                "",
+                log_fn=self.log_fn,
+            ),
+        )
+
+        self.assertEqual(client.call_count, 1)
+        self.assertEqual(
+            result.parsed["concepts"],
+            [
+                {
+                    "type": "fact",
+                    "category": "extra",
+                    "content": "likes apples",
+                    "evidence": "I like apples",
+                },
+                {
+                    "type": "fact",
+                    "category": "extra",
+                    "content": "likes grapes",
+                    "evidence": "I like grapes",
+                },
+            ],
+        )
+        self.assertEqual(self.artifact_writer.failures, [])
 
     def test_strict_stage_never_softens_final_validation_attempt(self):
         client = ScriptedLLMClient(['{"mappings": []}'] * 3)

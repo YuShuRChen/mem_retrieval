@@ -129,10 +129,10 @@ def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:
         if not isinstance(m, dict):
             continue
         candidate_id = str(m.get("candidate_id", "")).strip()
-        category = str(m.get("category", "")).strip().lower()
         tag = str(m.get("tag", "")).strip()
-        if candidate_id in candidate_by_id and category and tag:
+        if candidate_id in candidate_by_id and tag:
             cand = candidate_by_id[candidate_id]
+            category = str(cand.get("category", "extra")).strip().lower()
             proposed_mappings.append({
                 "candidate_id": candidate_id,
                 "candidate_content": cand.get("content", ""),
