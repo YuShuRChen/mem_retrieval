@@ -36,23 +36,25 @@ def categorize_retained_mappings(
     for mapping in mappings:
         if not isinstance(mapping, dict):
             continue
-        category = mapping.get("category")
+        categories_value = mapping.get("categories")
+        if isinstance(categories_value, list):
+            mapping_categories = categories_value
+        else:
+            mapping_categories = [mapping.get("category")]
         tag = mapping.get("tag")
-        identity = (category, tag)
-        if (
-            category in tags
-            and isinstance(tag, str)
-            and tag
-            and identity not in seen
-        ):
-            seen.add(identity)
-            tags[category].append(tag)
+        if not isinstance(tag, str) or not tag:
+            continue
+        for category in mapping_categories:
+            identity = (category, tag)
+            if category in tags and identity not in seen:
+                seen.add(identity)
+                tags[category].append(tag)
     return tags
 
 
 def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict], current_tags: List[str],
                    context_log: str = "", log_fn: Callable[[str], None] = print) -> PruningStageResult:
-    """Pass 4: Canonicalize proposed mappings and prune redundancies against current ontology."""
+    """Pass 4: Consolidate proposed tags against the current ontology."""
     categories = ("who", "what", "when", "where", "why", "extra")
 
     if not proposed_mappings:

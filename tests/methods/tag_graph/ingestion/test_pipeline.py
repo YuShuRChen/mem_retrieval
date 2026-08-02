@@ -5,6 +5,10 @@ from src.methods.tag_graph.ingestion.pipeline import FourPassIngestionPipeline
 from src.methods.tag_graph.ingestion.concepts import ConceptStageResult
 from src.methods.tag_graph.ingestion.mapping import MappingStageResult
 from src.methods.tag_graph.ingestion.pruning import PruningStageResult
+from src.methods.tag_graph.ingestion.extraction_contracts import (
+    ExtractionDiagnostics,
+    ExtractionStatus,
+)
 
 class TestPipeline(unittest.TestCase):
     def setUp(self):
@@ -16,7 +20,15 @@ class TestPipeline(unittest.TestCase):
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
     def test_successful_complete_turn(self, mock_prune, mock_map, mock_assist, mock_user):
-        mock_user.return_value = ConceptStageResult(concepts=[{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}], cached=True)
+        mock_user.return_value = ConceptStageResult(
+            concepts=[{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}],
+            cached=True,
+            extraction_status=ExtractionStatus.PARTIAL_SUCCESS,
+            diagnostics=ExtractionDiagnostics(
+                hard_invalid_count=1,
+                recovery_outcome="repair_returned_unsupported",
+            ),
+        )
         mock_assist.return_value = ConceptStageResult(concepts=[{"id": "a1", "type": "preference", "content": "running", "evidence": "He likes running"}], cached=False)
         mock_map.return_value = MappingStageResult(mappings=[
             {"candidate_id": "u1", "category": "what", "tag": "activity/swimming"},
@@ -66,6 +78,19 @@ class TestPipeline(unittest.TestCase):
             result.tags["extra"],
             ["preference/activity/running"],
         )
+        self.assertEqual(
+            result.metrics["extraction"]["user"]["status"],
+            "partial_success",
+        )
+        self.assertEqual(
+            result.metrics["extraction"]["user"]["diagnostics"]
+            ["recovery_outcome"],
+            "repair_returned_unsupported",
+        )
+        self.assertEqual(
+            result.metrics["extraction"]["assistant"]["status"],
+            "success",
+        )
         
         # Verify status callbacks
         self.assertEqual(callback_records, [
@@ -97,7 +122,7 @@ class TestPipeline(unittest.TestCase):
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
-    def test_pruned_preference_does_not_get_preference_tag(
+    def test_pass4_retains_preference_and_adds_mirrored_tag(
         self,
         mock_prune,
         mock_map,
@@ -139,6 +164,11 @@ class TestPipeline(unittest.TestCase):
         mock_prune.return_value = PruningStageResult(
             mappings=[
                 {
+                    "candidate_ids": ["u1"],
+                    "category": "what",
+                    "tag": "activity/running",
+                },
+                {
                     "candidate_ids": ["u2"],
                     "category": "what",
                     "tag": "product/shoes",
@@ -146,7 +176,7 @@ class TestPipeline(unittest.TestCase):
             ],
             tags={
                 "who": [],
-                "what": ["product/shoes"],
+                "what": ["activity/running", "product/shoes"],
                 "when": [],
                 "where": [],
                 "why": [],
@@ -165,7 +195,10 @@ class TestPipeline(unittest.TestCase):
             current_tags=[],
         )
 
-        self.assertEqual(result.tags["extra"], [])
+        self.assertEqual(
+            result.tags["extra"],
+            ["preference/activity/running"],
+        )
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
@@ -181,14 +214,14 @@ class TestPipeline(unittest.TestCase):
                 {
                     "id": "u1",
                     "type": "preference",
-                    "content": "likes jogging",
-                    "evidence": "I like jogging",
+                    "content": "prefers PostgreSQL",
+                    "evidence": "I prefer PostgreSQL",
                 },
                 {
                     "id": "u2",
                     "type": "fact",
-                    "content": "running",
-                    "evidence": "running",
+                    "content": "Postgres database",
+                    "evidence": "Postgres database",
                 },
             ],
             cached=True,
@@ -198,12 +231,12 @@ class TestPipeline(unittest.TestCase):
                 {
                     "candidate_id": "u1",
                     "category": "what",
-                    "tag": "activity/jogging",
+                    "tag": "software/postgres",
                 },
                 {
                     "candidate_id": "u2",
                     "category": "what",
-                    "tag": "activity/running",
+                    "tag": "software/postgresql",
                 },
             ],
             cached=True,
@@ -214,12 +247,12 @@ class TestPipeline(unittest.TestCase):
                 {
                     "candidate_ids": ["u1", "u2"],
                     "category": "what",
-                    "tag": "activity/running",
+                    "tag": "software/postgresql",
                 }
             ],
             tags={
                 "who": [],
-                "what": ["activity/running"],
+                "what": ["software/postgresql"],
                 "when": [],
                 "where": [],
                 "why": [],
@@ -231,7 +264,7 @@ class TestPipeline(unittest.TestCase):
 
         result = self.pipeline.process_turn(
             turn=TurnInput(
-                user_text="I like jogging and running",
+                user_text="I prefer PostgreSQL",
                 assistant_text="",
                 history_context="None",
             ),
@@ -240,7 +273,7 @@ class TestPipeline(unittest.TestCase):
 
         self.assertEqual(
             result.tags["extra"],
-            ["preference/activity/running"],
+            ["preference/software/postgresql"],
         )
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")

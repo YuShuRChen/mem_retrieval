@@ -1,0 +1,6 @@
+{
+  "text": "{\"mappings\": [{\"candidate_ids\": [\"u1\"], \"categories\": [\"what\"], \"tag\": \"hobby/chess\"}, {\"candidate_ids\": [\"u2\"], \"categories\": [\"who\"], \"tag\": \"people/bob\"}], \"_metrics\": {\"proposed\": 2, \"retained\": 2, \"discarded\": 0, \"final_tags\": 2, \"merged\": 0}}",
+  "date": "2026-07-22",
+  "prompt_tokens": 100,
+  "completion_tokens": 50
+}

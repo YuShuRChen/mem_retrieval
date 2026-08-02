@@ -9,7 +9,6 @@ from src.methods.tag_graph.ingestion.validation import (
     normalize_pruned_response_dict,
     transliterate_tag,
     validate_tag_path,
-    validate_category_tag,
     coerce_text_field,
     coerce_tag_list,
     validate_extraction,
@@ -27,12 +26,10 @@ class TestValidation(unittest.TestCase):
             "mappings": [
                 {
                     "candidate_ids": ["c1"],
-                    "category": "what",
                     "tag": "food/tea",
                 },
                 {
                     "candidate_ids": ["c1"],
-                    "category": "what",
                     "tag": "food/coffee",
                 },
             ],
@@ -40,7 +37,7 @@ class TestValidation(unittest.TestCase):
 
         with self.assertRaisesRegex(
             StructuralResponseError,
-            "more than one final mapping",
+            "appears more than once",
         ):
             validator(response)
 
@@ -54,14 +51,13 @@ class TestValidation(unittest.TestCase):
             for index in range(10)
         ]
         response = {
-            "mappings": [
-                {
-                    "candidate_ids": [f"c{index}"],
-                    "category": "what",
-                    "tag": f"topic/output-{index}",
-                }
-                for index in range(6)
-            ]
+            "mappings": {
+                "topic/output-0": ["c0", "c1", "c2", "c3", "c4"],
+                **{
+                    f"topic/output-{index}": [f"c{index + 4}"]
+                    for index in range(1, 6)
+                },
+            }
         }
 
         validate_pruning_response_generator(proposed)(response)
@@ -70,10 +66,10 @@ class TestValidation(unittest.TestCase):
             response["_metrics"],
             {
                 "proposed": 10,
-                "retained": 6,
-                "discarded": 4,
+                "retained": 10,
+                "discarded": 0,
                 "final_tags": 6,
-                "merged": 0,
+                "merged": 4,
             },
         )
         self.assertEqual(len(response["mappings"]), 6)
@@ -95,11 +91,14 @@ class TestValidation(unittest.TestCase):
         self.assertTrue(check_evidence_in_source("“simple” sentence", source))
         
         # Ellipsized evidence in source order
-        self.assertTrue(check_evidence_in_source("simple...elephant", source))
-        self.assertTrue(check_evidence_in_source("simple…elephant", source))
+        self.assertTrue(check_evidence_in_source("simple sentence...the elephant", source))
+        self.assertTrue(check_evidence_in_source("simple sentence…the elephant", source))
+
+        # Ellipsis fragments must be meaningful, not isolated tokens.
+        self.assertFalse(check_evidence_in_source("simple...elephant", source))
         
         # Ellipsized in wrong order
-        self.assertFalse(check_evidence_in_source("elephant...simple", source))
+        self.assertFalse(check_evidence_in_source("the elephant...simple sentence", source))
         
         # Token-boundary rejection
         self.assertFalse(check_evidence_in_source("cat", source)) # Matches 'concatenate' in character search, but not word-based
@@ -158,7 +157,7 @@ class TestValidation(unittest.TestCase):
                 {"type": "preference", "content": "likes apples"}
             ]
         }
-        with self.assertRaises(ValueError):
+        with self.assertRaises(StructuralResponseError):
             validator(data)
             
         # Empty fields
@@ -167,14 +166,17 @@ class TestValidation(unittest.TestCase):
                 {"type": "preference", "content": "", "evidence": "love eating delicious apples"}
             ]
         }
-        with self.assertRaises(ValueError):
-            validator(data)
+        validator(data)
+        self.assertEqual(
+            data["concepts"][0]["content"],
+            "love eating delicious apples",
+        )
             
         # Non-dictionary concept entry
         data = {
             "concepts": ["invalid_concept"]
         }
-        with self.assertRaises(ValueError):
+        with self.assertRaises(StructuralResponseError):
             validator(data)
             
         # Explicit empty list
@@ -215,25 +217,27 @@ class TestValidation(unittest.TestCase):
         history = "Previously user said they hate oranges."
         validator = validate_concept_response_generator(source, history)
         
-        # Mixed valid and malformed concepts
+        # Mixed valid and malformed concepts retain the valid candidate.
         data = {
             "concepts": [
                 {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"},
                 {"type": "preference"}
             ]
         }
-        with self.assertRaises(ValueError):
-            validator(data)
+        validator(data)
+        self.assertEqual(len(data["concepts"]), 1)
+        self.assertEqual(data["concepts"][0]["content"], "likes apples")
             
-        # Mixed valid and unsupported concepts
+        # Mixed valid and unsupported concepts retain the grounded candidate.
         data = {
             "concepts": [
                 {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"},
                 {"type": "preference", "content": "likes grapes", "evidence": "love eating grapes"}
             ]
         }
-        with self.assertRaises(ValueError):
-            validator(data)
+        validator(data)
+        self.assertEqual(len(data["concepts"]), 1)
+        self.assertEqual(data["concepts"][0]["content"], "likes apples")
             
         # All concepts being history leaks
         data = {
@@ -242,17 +246,63 @@ class TestValidation(unittest.TestCase):
             ]
         }
         validator_soft = validate_concept_response_generator(source, history)
-        validator_soft(data, soft=True)
-        self.assertEqual(data["concepts"], [])
+        with self.assertRaises(StructuralResponseError):
+            validator_soft(data, soft=True)
         
-        # All concepts being malformed or unsupported on final soft attempt
+        # A nonempty all-invalid attempt is not reinterpreted as semantic empty.
         data = {
             "concepts": [
                 {"type": "preference", "content": "likes grapes", "evidence": "love eating grapes"}
             ]
         }
-        with self.assertRaisesRegex(ValueError, "All generated concepts failed validation"):
+        with self.assertRaises(StructuralResponseError):
             validator_soft(data, soft=True)
+
+    def test_concept_response_normalizes_types_and_exact_duplicates(self):
+        validator = validate_concept_response_generator(
+            "I like apples",
+            "",
+            allowed_types={"preference", "fact"},
+        )
+        data = {
+            "concepts": [
+                {
+                    "type": "Preferences",
+                    "content": "likes apples",
+                    "evidence": "I like apples",
+                },
+                {
+                    "type": "preference",
+                    "content": "  likes apples  ",
+                    "evidence": "I like apples",
+                },
+                {
+                    "type": "unexpected label",
+                    "content": "apples are liked",
+                    "evidence": "I like apples",
+                },
+            ]
+        }
+
+        validator(data)
+
+        self.assertEqual(
+            data["concepts"],
+            [
+                {
+                    "type": "preference",
+                    "category": "extra",
+                    "content": "likes apples",
+                    "evidence": "I like apples",
+                },
+                {
+                    "type": "other",
+                    "category": "extra",
+                    "content": "apples are liked",
+                    "evidence": "I like apples",
+                },
+            ],
+        )
 
     def test_tag_normalization_and_validation(self):
         # lowercase conversion & spaces to underscores
@@ -296,17 +346,15 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_tag_path("animal/fox!")
             
-        # Category/tag compatibility
-        validate_category_tag("who", "person/alice")
-        validate_category_tag("where", "location/office")
-        with self.assertRaises(ValueError):
-            validate_category_tag("where", "role/manager")
-        with self.assertRaises(ValueError):
-            validate_category_tag("who", "location/office")
-
     def test_pass3_mapping_validation(self):
         candidates = [
-            {"id": "c1", "type": "fact", "content": "likes tea", "evidence": "love tea"}
+            {
+                "id": "c1",
+                "type": "fact",
+                "category": "what",
+                "content": "likes tea",
+                "evidence": "love tea",
+            }
         ]
         validator = validate_mapping_response_generator(candidates)
         
@@ -353,14 +401,14 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             validator(data)
             
-        # Unknown category becoming extra
+        # An LLM-supplied category is ignored in favor of the candidate.
         data = {
             "mappings": [
                 {"candidate_id": "c1", "category": "topic", "tag": "food/tea"}
             ]
         }
         validator(data)
-        self.assertEqual(data["mappings"][0]["category"], "extra")
+        self.assertEqual(data["mappings"][0]["category"], "what")
         
         # Casing and surrounding whitespace
         data = {
@@ -393,6 +441,37 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             validator(data)
+
+    def test_pass3_allows_semantically_unusual_category_tag_pairs(self):
+        candidates = [
+            {
+                "id": "c1",
+                "type": "entity",
+                "category": "who",
+                "content": "the talking tree",
+                "evidence": "the talking tree",
+            },
+            {
+                "id": "c2",
+                "type": "location",
+                "category": "where",
+                "content": "on the bus",
+                "evidence": "on the bus",
+            },
+        ]
+        data = {
+            "mappings": [
+                {"candidate_id": "c1", "tag": "object/talking_tree"},
+                {"candidate_id": "c2", "tag": "vehicle/bus"},
+            ]
+        }
+
+        validate_mapping_response_generator(candidates)(data)
+
+        self.assertEqual(
+            [(item["category"], item["tag"]) for item in data["mappings"]],
+            [("who", "object/talking_tree"), ("where", "vehicle/bus")],
+        )
 
     def test_pass3_preference_candidate_requires_semantic_base_tag(self):
         candidates = [
@@ -442,9 +521,9 @@ class TestValidation(unittest.TestCase):
 
         data = {
             "mappings": {
-                "candidate_id": "c1",
-                "category": " What ",
-                "tag": "Food/Tea",
+                "Food/Tea": ["c1"],
+                "activity/swimming": ["c2"],
+                "person/bob": ["c3"],
             }
         }
         validator(data)
@@ -453,32 +532,73 @@ class TestValidation(unittest.TestCase):
             [
                 {
                     "candidate_ids": ["c1"],
-                    "category": "what",
+                    "categories": ["what"],
                     "tag": "food/tea",
-                }
+                },
+                {
+                    "candidate_ids": ["c2"],
+                    "categories": ["extra"],
+                    "tag": "activity/swimming",
+                },
+                {
+                    "candidate_ids": ["c3"],
+                    "categories": ["extra"],
+                    "tag": "person/bob",
+                },
             ],
         )
 
         stringified = {
-            "mappings": (
-                '[{"candidate_ids": ["c2"], "category": "what", '
-                '"tag": "activity/swimming"}]'
-            )
+            "mappings": json.dumps({
+                "food/tea": ["c1"],
+                "activity/swimming": ["c2"],
+                "person/bob": ["c3"],
+            })
         }
         validator(stringified)
         self.assertEqual(
-            stringified["mappings"][0]["candidate_ids"],
+            stringified["mappings"][1]["candidate_ids"],
             ["c2"],
         )
 
         with self.assertRaises(StructuralResponseError):
             validator({"mappings": {"nested": "dict"}})
 
-        with self.assertRaisesRegex(ValueError, "Pruning removed every proposed"):
-            validator({"mappings": []})
+        with self.assertRaisesRegex(
+            ValueError,
+            "did not assign every candidate ID exactly once",
+        ):
+            validator({"mappings": {}})
+
+    def test_pass4_allows_semantically_unusual_category_tag_pairs(self):
+        proposed = [
+            {
+                "candidate_id": "c1",
+                "category": "who",
+                "tag": "object/talking_tree",
+            },
+            {
+                "candidate_id": "c2",
+                "category": "where",
+                "tag": "vehicle/bus",
+            },
+        ]
+        data = {
+            "mappings": {
+                "object/talking_tree": ["c1"],
+                "vehicle/bus": ["c2"],
+            }
+        }
+
+        validate_pruning_response_generator(proposed)(data)
+
+        self.assertEqual(
+            [(item["categories"], item["tag"]) for item in data["mappings"]],
+            [(["who"], "object/talking_tree"), (["where"], "vehicle/bus")],
+        )
 
     def test_final_cleanup(self):
-        # Stable valid tags ordering and filtering incompatibilities
+        # Stable ordering and deduplication without semantic parent filtering.
         result = {
             "who": ["person/alice", "location/office"],
             "what": ["food/tea"],
@@ -488,8 +608,11 @@ class TestValidation(unittest.TestCase):
             "extra": ["n/a", "none", "unknown", "valid/tag"]
         }
         cleaned = validate_extraction(result)
-        self.assertEqual(cleaned["who"], ["person/alice"])
-        self.assertEqual(cleaned["where"], ["location/office"])
+        self.assertEqual(cleaned["who"], ["person/alice", "location/office"])
+        self.assertEqual(
+            cleaned["where"],
+            ["location/office", "role/manager", "person/bob"],
+        )
         self.assertEqual(cleaned["extra"], ["valid/tag"])
 
     def test_extract_json_with_key(self):

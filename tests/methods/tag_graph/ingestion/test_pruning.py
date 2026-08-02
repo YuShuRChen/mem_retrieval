@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 import unittest
@@ -21,9 +22,11 @@ class FakeRunner:
 
     def run(self, **kwargs) -> StageRunResult:
         self.calls.append(kwargs)
+        parsed = json.loads(self.text)
+        kwargs["validator"](parsed)
         return StageRunResult(
-            text=self.text,
-            parsed={},
+            text=json.dumps(parsed),
+            parsed=parsed,
             cached=self.cached,
         )
 
@@ -46,8 +49,7 @@ class TestPruning(unittest.TestCase):
     def test_successful_pruning_preserves_candidate_provenance(self):
         proposed = [proposed_mapping()]
         runner = FakeRunner(
-            '{"mappings": [{"candidate_ids": ["u1"], '
-            '"category": "what", "tag": "activity/swimming"}]}'
+            '{"mappings": {"activity/swimming": ["u1"]}}'
         )
 
         result = prune_mappings(
@@ -61,7 +63,7 @@ class TestPruning(unittest.TestCase):
             [
                 {
                     "candidate_ids": ["u1"],
-                    "category": "what",
+                    "categories": ["what"],
                     "tag": "activity/swimming",
                 }
             ],
@@ -100,8 +102,7 @@ class TestPruning(unittest.TestCase):
             proposed_mapping("a1"),
         ]
         runner = FakeRunner(
-            '{"mappings": [{"candidate_ids": ["u1", "a1"], '
-            '"category": "what", "tag": "activity/swimming"}]}'
+            '{"mappings": {"activity/swimming": ["u1", "a1"]}}'
         )
 
         result = prune_mappings(
@@ -129,7 +130,7 @@ class TestPruning(unittest.TestCase):
         self.assertTrue(result.cached)
         self.assertEqual(len(runner.calls), 0)
 
-    def test_total_pruning_fails_validation(self):
+    def test_missing_candidate_assignment_fails_validation(self):
         from src.methods.tag_graph.ingestion.validation import (
             validate_pruning_response_generator,
         )
@@ -137,8 +138,8 @@ class TestPruning(unittest.TestCase):
         validator = validate_pruning_response_generator(
             [proposed_mapping()]
         )
-        with self.assertRaises(ValueError):
-            validator({"mappings": []}, soft=False)
+        with self.assertRaisesRegex(ValueError, "exactly once"):
+            validator({"mappings": {}}, soft=False)
 
     def test_compatibility_wrapper(self):
         from tests.methods.tag_graph.ingestion.test_helpers import (
@@ -150,9 +151,7 @@ class TestPruning(unittest.TestCase):
             proposed = [proposed_mapping()]
             client = ScriptedLLMClient(
                 [
-                    '{"mappings": [{"candidate_ids": ["u1"], '
-                    '"category": "what", '
-                    '"tag": "activity/swimming"}]}'
+                    '{"mappings": {"activity/swimming": ["u1"]}}'
                 ]
             )
 

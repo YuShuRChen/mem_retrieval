@@ -1,6 +1,0 @@
-{
-  "text": "{\"concepts\": [{\"type\": \"fact\", \"content\": \"planning to visit Seattle next week\", \"evidence\": \"I am planning to visit Seattle next week.\"}]}",
-  "date": "2026-07-21",
-  "prompt_tokens": 10,
-  "completion_tokens": 10
-}

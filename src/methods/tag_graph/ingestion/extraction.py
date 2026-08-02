@@ -1,0 +1,1200 @@
+"""Contract-driven candidate validation and recovery for Passes 1 and 2."""
+
+from __future__ import annotations
+
+import json
+import hashlib
+import math
+import re
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable
+
+from src.methods.tag_graph.ingestion.evidence import match_evidence
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.extraction_contracts import (
+    CandidateAssessment,
+    CandidateDisposition,
+    EVIDENCE_MATCHER_VERSION,
+    EXTRACTION_POLICY_VERSION,
+    EXTRACTION_SCHEMA_VERSION,
+    EvidenceStatus,
+    ExtractionDiagnostics,
+    ExtractionFailure,
+    ExtractionResult,
+    ExtractionStatus,
+    REPAIR_POLICY_VERSION,
+    RepairQuality,
+)
+from src.methods.tag_graph.ingestion.stage_runner import _safe_call_cache
+from src.methods.tag_graph.ingestion.validation import (
+    ALLOWED_CATEGORIES,
+    ALL_CONCEPT_TYPES,
+    FALLBACK_CONCEPT_TYPE,
+    normalize_category_name,
+    normalize_concept_type,
+)
+
+
+_MISSING = object()
+_AMBIGUOUS = object()
+
+
+@dataclass
+class ResponseAssessment:
+    attempt: int
+    explicit_empty: bool
+    candidates: list[CandidateAssessment]
+
+    @property
+    def valid(self) -> list[CandidateAssessment]:
+        return [
+            candidate
+            for candidate in self.candidates
+            if candidate.disposition in {
+                CandidateDisposition.VALID,
+                CandidateDisposition.SAFE_REPAIRED,
+            }
+        ]
+
+    @property
+    def repairable(self) -> list[CandidateAssessment]:
+        return [
+            candidate
+            for candidate in self.candidates
+            if candidate.disposition is CandidateDisposition.LLM_REPAIRABLE
+        ]
+
+    @property
+    def hard_invalid(self) -> list[CandidateAssessment]:
+        return [
+            candidate
+            for candidate in self.candidates
+            if candidate.disposition is CandidateDisposition.HARD_INVALID
+        ]
+
+    @property
+    def substantive_count(self) -> int:
+        return len(self.valid) + len(self.repairable) + len(self.hard_invalid)
+
+    @property
+    def unusable_count(self) -> int:
+        return len(self.repairable) + len(self.hard_invalid)
+
+    @property
+    def unusable_rate(self) -> float:
+        if self.substantive_count == 0:
+            return 0.0
+        return self.unusable_count / self.substantive_count
+
+    @property
+    def needs_full_retry(self) -> bool:
+        return (
+            not self.explicit_empty
+            and self.substantive_count > 0
+            and (not self.valid or self.unusable_rate > 0.5)
+        )
+
+
+def normalize_concepts_container(data: dict) -> list[Any]:
+    """Apply only safe response-wide repairs to a concepts container."""
+
+    if not isinstance(data, dict):
+        raise StructuralResponseError("Concept response must be an object")
+    if "concepts" not in data:
+        raise StructuralResponseError("Concept response is missing 'concepts'")
+
+    concepts = data.get("concepts")
+    if isinstance(concepts, str):
+        try:
+            concepts = json.loads(concepts)
+        except json.JSONDecodeError as error:
+            raise StructuralResponseError(
+                "Stringified concepts value is not valid JSON"
+            ) from error
+
+    if isinstance(concepts, dict):
+        if not ({"type", "content", "evidence"} & set(concepts)):
+            raise StructuralResponseError(
+                "Concepts object is not candidate-like"
+            )
+        concepts = [concepts]
+
+    if concepts is None or not isinstance(concepts, list):
+        raise StructuralResponseError("Concept response requires a concepts list")
+    return concepts
+
+
+def _coerce_candidate_field(value) -> tuple[Any, bool]:
+    """Return a normalized field and whether harmless repair was used."""
+
+    if value is None:
+        return _MISSING, False
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return _MISSING, False
+        return stripped, stripped != value
+    if isinstance(value, bool):
+        return _MISSING, False
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            return _MISSING, False
+        return str(value), True
+    if (
+        isinstance(value, list)
+        and len(value) == 1
+        and isinstance(value[0], str)
+    ):
+        stripped = value[0].strip()
+        return (stripped, True) if stripped else (_MISSING, False)
+    if isinstance(value, (list, dict)):
+        return _AMBIGUOUS, False
+    return _MISSING, False
+
+
+def _raw_duplicate_map(raw_entries: list[Any]) -> dict[int, int]:
+    first_by_value: dict[str, int] = {}
+    duplicates = {}
+    for index, raw in enumerate(raw_entries):
+        try:
+            identity = json.dumps(
+                raw,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+        except (TypeError, ValueError):
+            continue
+        if identity in first_by_value:
+            duplicates[index] = first_by_value[identity]
+        else:
+            first_by_value[identity] = index
+    return duplicates
+
+
+def _quality(*, harmless: bool, reconstructed: bool) -> RepairQuality:
+    if reconstructed:
+        return RepairQuality.SAFE_RECONSTRUCTION
+    if harmless:
+        return RepairQuality.HARMLESS_NORMALIZATION
+    return RepairQuality.UNMODIFIED
+
+
+def assess_candidate(
+    assessment: CandidateAssessment,
+    *,
+    current_source: str,
+    previous_context: str,
+    wrong_speaker_source: str,
+    allowed_types,
+) -> CandidateAssessment:
+    raw = assessment.raw
+    if not isinstance(raw, dict):
+        assessment.disposition = CandidateDisposition.HARD_INVALID
+        assessment.reason = "non_object_candidate"
+        return assessment
+
+    raw_type = raw.get("type", _MISSING)
+    type_was_missing = raw_type is _MISSING or raw_type is None or (
+        isinstance(raw_type, str) and not raw_type.strip()
+    )
+    concept_type = normalize_concept_type(
+        None if raw_type is _MISSING else raw_type,
+        allowed_types=allowed_types,
+    )
+    if concept_type is None:
+        concept_type = FALLBACK_CONCEPT_TYPE
+    assessment.type_was_missing = type_was_missing
+
+    raw_category = raw.get("category", _MISSING)
+    category_was_missing = raw_category is _MISSING or raw_category is None or (
+        isinstance(raw_category, str) and not raw_category.strip()
+    )
+    category_value, category_normalized = _coerce_candidate_field(
+        None if raw_category is _MISSING else raw_category
+    )
+    if category_value in {_MISSING, _AMBIGUOUS}:
+        category = "extra"
+    else:
+        category = normalize_category_name(category_value)
+        category_normalized = category_normalized or (
+            category != str(category_value).strip()
+        )
+    assessment.category_was_missing = category_was_missing
+
+    content, content_normalized = _coerce_candidate_field(
+        raw.get("content")
+    )
+    evidence, evidence_normalized = _coerce_candidate_field(
+        raw.get("evidence")
+    )
+    harmless = (
+        category_normalized
+        or content_normalized
+        or evidence_normalized
+    )
+    reconstructed = False
+
+    if evidence not in {_MISSING, _AMBIGUOUS}:
+        evidence_match = match_evidence(
+            evidence,
+            current_source=current_source,
+            previous_context=previous_context,
+            wrong_speaker_source=wrong_speaker_source,
+        )
+        assessment.evidence_match = evidence_match
+    else:
+        evidence_match = None
+
+    if evidence_match is not None and evidence_match.grounded:
+        if evidence_match.canonical_evidence != evidence:
+            harmless = True
+        evidence = evidence_match.canonical_evidence
+        if content is _MISSING:
+            content = evidence
+            reconstructed = True
+        elif content is _AMBIGUOUS:
+            assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
+            assessment.reason = "ambiguous_content"
+            assessment.candidate = {
+                "type": concept_type,
+                "category": category,
+                "evidence": evidence,
+            }
+            return assessment
+    else:
+        content_match = None
+        if content not in {_MISSING, _AMBIGUOUS}:
+            content_match = match_evidence(
+                content,
+                current_source=current_source,
+                previous_context=previous_context,
+                wrong_speaker_source=wrong_speaker_source,
+            )
+        if content_match is not None and content_match.grounded:
+            evidence = content_match.canonical_evidence
+            assessment.evidence_match = content_match
+            reconstructed = True
+        elif content in {_MISSING, _AMBIGUOUS}:
+            assessment.disposition = CandidateDisposition.HARD_INVALID
+            assessment.reason = "no_usable_content_or_evidence"
+            return assessment
+        elif evidence in {_MISSING, _AMBIGUOUS}:
+            assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
+            assessment.reason = (
+                "ambiguous_evidence"
+                if evidence is _AMBIGUOUS
+                else "missing_evidence"
+            )
+            assessment.candidate = {
+                "type": concept_type,
+                "category": category,
+                "content": content,
+            }
+            return assessment
+        else:
+            assessment.disposition = CandidateDisposition.HARD_INVALID
+            assessment.reason = {
+                EvidenceStatus.PREVIOUS_CONTEXT: "previous_context_leak",
+                EvidenceStatus.WRONG_SPEAKER: "wrong_speaker_leak",
+                EvidenceStatus.MALFORMED: "malformed_evidence",
+            }.get(
+                evidence_match.status if evidence_match else None,
+                "evidence_not_found",
+            )
+            return assessment
+
+    assessment.candidate = {
+        "type": concept_type,
+        "category": category,
+        "content": str(content),
+        "evidence": str(evidence),
+    }
+    assessment.repair_quality = _quality(
+        harmless=harmless,
+        reconstructed=reconstructed,
+    )
+    assessment.disposition = (
+        CandidateDisposition.SAFE_REPAIRED
+        if assessment.repair_quality is not RepairQuality.UNMODIFIED
+        else CandidateDisposition.VALID
+    )
+    return assessment
+
+
+def assess_response(
+    raw_entries: list[Any],
+    *,
+    attempt: int,
+    current_source: str,
+    previous_context: str = "",
+    wrong_speaker_source: str = "",
+    allowed_types=None,
+) -> ResponseAssessment:
+    duplicate_map = _raw_duplicate_map(raw_entries)
+    assessments = []
+    for index, raw in enumerate(raw_entries):
+        assessment = CandidateAssessment(
+            temporary_id=f"a{attempt}_r{index + 1}",
+            raw_index=index,
+            raw=raw,
+            extraction_attempt=attempt,
+        )
+        if index in duplicate_map:
+            assessment.disposition = CandidateDisposition.RAW_DUPLICATE
+            assessment.reason = "raw_duplicate"
+            assessment.duplicate_of = (
+                f"a{attempt}_r{duplicate_map[index] + 1}"
+            )
+        else:
+            assess_candidate(
+                assessment,
+                current_source=current_source,
+                previous_context=previous_context,
+                wrong_speaker_source=wrong_speaker_source,
+                allowed_types=allowed_types,
+            )
+        assessments.append(assessment)
+    return ResponseAssessment(
+        attempt=attempt,
+        explicit_empty=not raw_entries,
+        candidates=assessments,
+    )
+
+
+def _normalized_identity(candidate: dict[str, str]) -> tuple[str, str]:
+    def normalized(value: str) -> str:
+        return re.sub(r"\s+", " ", value).strip().casefold()
+
+    return normalized(candidate["content"]), normalized(candidate["evidence"])
+
+
+def deduplicate_validated(
+    assessments: Iterable[CandidateAssessment],
+) -> list[CandidateAssessment]:
+    """Deduplicate grounded candidates using deterministic provenance quality."""
+
+    groups: dict[tuple[str, str], list[CandidateAssessment]] = {}
+    group_order: list[tuple[str, str]] = []
+    for assessment in assessments:
+        if assessment.candidate is None or assessment.disposition not in {
+            CandidateDisposition.VALID,
+            CandidateDisposition.SAFE_REPAIRED,
+        }:
+            continue
+        identity = _normalized_identity(assessment.candidate)
+        if identity not in groups:
+            groups[identity] = []
+            group_order.append(identity)
+        groups[identity].append(assessment)
+
+    winners = []
+    for identity in group_order:
+        candidates = groups[identity]
+        winner = min(
+            candidates,
+            key=lambda item: (
+                int(item.repair_quality),
+                item.candidate.get("type") == FALLBACK_CONCEPT_TYPE,
+                item.candidate.get("category") == "extra",
+                item.extraction_attempt,
+                item.raw_index,
+            ),
+        )
+        winners.append(winner)
+        for candidate in candidates:
+            if candidate is winner:
+                continue
+            candidate.disposition = CandidateDisposition.VALIDATED_DUPLICATE
+            candidate.duplicate_of = winner.temporary_id
+    return winners
+
+
+def _validate_concepts_container(data: dict, soft: bool = False) -> None:
+    del soft
+    data["concepts"] = normalize_concepts_container(data)
+
+
+def _full_retry_prompt(
+    base_prompt: str,
+    *,
+    assessment: ResponseAssessment | None,
+) -> str:
+    reasons: dict[str, int] = {}
+    if assessment is not None:
+        for candidate in assessment.repairable + assessment.hard_invalid:
+            reason = candidate.reason or "unknown"
+            reasons[reason] = reasons.get(reason, 0) + 1
+    feedback = ", ".join(
+        f"{reason}={count}" for reason, count in sorted(reasons.items())
+    ) or "unusable candidate structure"
+    return (
+        f"{base_prompt}\n\n"
+        "### Validation feedback\n\n"
+        "The previous response contained too many unusable candidates "
+        f"({feedback}). Re-extract the complete concept set from the "
+        "designated current source. Copy every evidence value from that "
+        "source exactly. Do not copy evidence from context or the other "
+        "speaker. Return {\"concepts\": []} only when the current source "
+        "contains no retrieval-relevant concepts."
+    )
+
+
+def _repair_prompt(
+    *,
+    current_source: str,
+    candidates: list[CandidateAssessment],
+) -> str:
+    payload = []
+    for candidate in candidates:
+        requested_field = (
+            "content"
+            if candidate.reason == "ambiguous_content"
+            else "evidence"
+        )
+        payload.append({
+            "repair_id": candidate.temporary_id,
+            "requested_field": requested_field,
+            **(candidate.candidate or {}),
+        })
+    return (
+        "Repair only the requested field for every supplied candidate. "
+        "Do not add, remove, merge, or rewrite any frozen field. Evidence "
+        "must be copied exactly from the designated current source. Return "
+        "strict JSON with one result per repair_id using either "
+        "{\"repair_id\":\"r1\",\"status\":\"repaired\","
+        "\"evidence\":\"exact quote\"} (or content when requested) or "
+        "{\"repair_id\":\"r1\",\"status\":\"unsupported\"}.\n\n"
+        f"Current source:\n{current_source}\n\n"
+        f"Candidates:\n{json.dumps(payload, ensure_ascii=False)}\n\n"
+        "Return only: {\"repairs\": [...]}"
+    )
+
+
+def _repair_validator(
+    requested: dict[str, str],
+) -> Callable[[dict, bool], None]:
+    def validator(data: dict, soft: bool = False) -> None:
+        del soft
+        repairs = data.get("repairs") if isinstance(data, dict) else None
+        if not isinstance(repairs, list):
+            raise StructuralResponseError("Repair response requires a repairs list")
+        seen: set[str] = set()
+        for repair in repairs:
+            if not isinstance(repair, dict):
+                raise StructuralResponseError("Repair entry must be an object")
+            repair_id = str(repair.get("repair_id", "")).strip()
+            if repair_id not in requested or repair_id in seen:
+                raise StructuralResponseError(
+                    f"Unknown or duplicate repair ID: {repair_id!r}"
+                )
+            seen.add(repair_id)
+            status = repair.get("status")
+            field = requested[repair_id]
+            allowed_keys = {"repair_id", "status"}
+            if status == "repaired":
+                allowed_keys.add(field)
+                value = repair.get(field)
+                if not isinstance(value, str) or not value.strip():
+                    raise StructuralResponseError(
+                        f"Repaired {repair_id} requires nonempty {field}"
+                    )
+            elif status != "unsupported":
+                raise StructuralResponseError(
+                    f"Invalid repair status for {repair_id}: {status!r}"
+                )
+            if set(repair) - allowed_keys:
+                raise StructuralResponseError(
+                    f"Repair {repair_id} modified or added frozen fields"
+                )
+        missing = set(requested) - seen
+        if missing:
+            raise StructuralResponseError(
+                f"Repair response omitted IDs: {sorted(missing)}"
+            )
+
+    return validator
+
+
+def _classification_repair_prompt(
+    candidates: list[CandidateAssessment],
+    *,
+    field: str,
+    allowed_values,
+) -> str:
+    allowed = sorted(set(allowed_values))
+    plural = "categories" if field == "category" else f"{field}s"
+    payload = []
+    for item in candidates:
+        entry = {
+            "repair_id": item.temporary_id,
+            "content": item.candidate["content"],
+            "evidence": item.candidate["evidence"],
+        }
+        if field != "type" and not item.type_was_missing:
+            entry["type"] = item.candidate["type"]
+        if field != "category" and not item.category_was_missing:
+            entry["category"] = item.candidate["category"]
+        payload.append(entry)
+    return (
+        f"Assign exactly one allowed semantic {field} to every grounded candidate. "
+        "Do not alter content or evidence, and do not add, remove, or merge "
+        "candidates. Return only strict JSON as "
+        f"{{\"{plural}\":[{{\"repair_id\":\"r1\","
+        f"\"{field}\":\"{allowed[0]}\"}}]}}.\n\n"
+        f"Allowed {plural}: {json.dumps(allowed)}\n"
+        f"Candidates: {json.dumps(payload, ensure_ascii=False)}"
+    )
+
+
+def _classification_repair_validator(
+    requested_ids: set[str],
+    *,
+    field: str,
+) -> Callable[[dict, bool], None]:
+    plural = "categories" if field == "category" else f"{field}s"
+
+    def validator(data: dict, soft: bool = False) -> None:
+        del soft
+        entries = data.get(plural) if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            raise StructuralResponseError(
+                f"{field.title()} repair requires a {plural} list"
+            )
+        seen: set[str] = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {"repair_id", field}:
+                raise StructuralResponseError(
+                    f"Malformed {field} repair entry"
+                )
+            repair_id = str(entry["repair_id"]).strip()
+            if repair_id not in requested_ids or repair_id in seen:
+                raise StructuralResponseError(
+                    f"Unknown or duplicate {field} repair ID: {repair_id!r}"
+                )
+            if not isinstance(entry[field], str) or not entry[field].strip():
+                raise StructuralResponseError(
+                    f"{field.title()} repair {repair_id} requires a {field}"
+                )
+            seen.add(repair_id)
+        if seen != requested_ids:
+            raise StructuralResponseError(
+                f"{field.title()} repair omitted IDs: "
+                f"{sorted(requested_ids - seen)}"
+            )
+
+    return validator
+
+
+def _apply_repairs(
+    repairable: list[CandidateAssessment],
+    repairs: list[dict],
+    *,
+    current_source: str,
+    previous_context: str,
+    wrong_speaker_source: str,
+    allowed_types,
+) -> list[CandidateAssessment]:
+    by_id = {str(item["repair_id"]): item for item in repairs}
+    recovered: list[CandidateAssessment] = []
+    for original in repairable:
+        repair = by_id[original.temporary_id]
+        if repair["status"] == "unsupported":
+            original.disposition = CandidateDisposition.HARD_INVALID
+            original.reason = "repair_unsupported"
+            continue
+        raw = dict(original.candidate or {})
+        field = "content" if original.reason == "ambiguous_content" else "evidence"
+        raw[field] = repair[field]
+        repaired = CandidateAssessment(
+            temporary_id=original.temporary_id,
+            raw_index=original.raw_index,
+            raw=raw,
+            extraction_attempt=original.extraction_attempt,
+        )
+        assess_candidate(
+            repaired,
+            current_source=current_source,
+            previous_context=previous_context,
+            wrong_speaker_source=wrong_speaker_source,
+            allowed_types=allowed_types,
+        )
+        if repaired.disposition in {
+            CandidateDisposition.VALID,
+            CandidateDisposition.SAFE_REPAIRED,
+        }:
+            original.raw = raw
+            original.candidate = repaired.candidate
+            original.evidence_match = repaired.evidence_match
+            original.disposition = CandidateDisposition.SAFE_REPAIRED
+            original.repair_quality = RepairQuality.LLM_REPAIR
+            original.reason = "llm_repaired"
+            recovered.append(original)
+        else:
+            original.disposition = CandidateDisposition.HARD_INVALID
+            original.reason = "invalid_llm_repair"
+    return recovered
+
+
+def _diagnostics_for(
+    assessments: list[CandidateAssessment],
+    *,
+    full_retry_count: int,
+    recovery_outcome: str | None,
+) -> ExtractionDiagnostics:
+    diagnostics = ExtractionDiagnostics(
+        raw_count=len(assessments),
+        raw_duplicate_count=sum(
+            item.disposition is CandidateDisposition.RAW_DUPLICATE
+            for item in assessments
+        ),
+        safe_repair_count=sum(
+            item.repair_quality in {
+                RepairQuality.HARMLESS_NORMALIZATION,
+                RepairQuality.SAFE_RECONSTRUCTION,
+            }
+            for item in assessments
+        ),
+        llm_repair_count=sum(
+            item.repair_quality is RepairQuality.LLM_REPAIR
+            for item in assessments
+        ),
+        hard_invalid_count=sum(
+            item.disposition is CandidateDisposition.HARD_INVALID
+            for item in assessments
+        ),
+        full_retry_count=full_retry_count,
+        recovery_outcome=recovery_outcome,
+        assessments=assessments,
+    )
+    diagnostics.rejected_count = diagnostics.hard_invalid_count
+    return diagnostics
+
+
+def _cache_envelope(
+    *,
+    status: ExtractionStatus,
+    source_hash: str,
+    candidates: list[dict[str, str]],
+    diagnostics: ExtractionDiagnostics,
+    reason: str | None = None,
+    attempts: int | None = None,
+) -> dict:
+    metadata: dict[str, Any] = {
+        "status": status.value,
+        "policy_version": EXTRACTION_POLICY_VERSION,
+        "schema_version": EXTRACTION_SCHEMA_VERSION,
+        "evidence_matcher_version": EVIDENCE_MATCHER_VERSION,
+        "repair_policy_version": REPAIR_POLICY_VERSION,
+        "source_hash": source_hash,
+        "diagnostics": diagnostics.as_cache_dict(),
+    }
+    if reason is not None:
+        metadata["reason"] = reason
+    if attempts is not None:
+        metadata["attempts"] = attempts
+    return {"concepts": candidates, "_extraction": metadata}
+
+
+def _write_final_cache(
+    runner,
+    *,
+    prompt: str,
+    cache_stage: str,
+    envelope: dict,
+) -> None:
+    text = json.dumps(envelope, ensure_ascii=False)
+    get_method = getattr(runner.cache, "get", None)
+    update_method = getattr(runner.cache, "update_text", None)
+    if get_method is not None and update_method is not None:
+        cached = _safe_call_cache(
+            get_method,
+            prompt,
+            stage=cache_stage,
+        )
+        if cached is not None:
+            _safe_call_cache(
+                update_method,
+                prompt,
+                text,
+                stage=cache_stage,
+            )
+            return
+    _safe_call_cache(
+        runner.cache.put,
+        prompt,
+        text=text,
+        date=None,
+        prompt_tokens=None,
+        completion_tokens=None,
+        stage=cache_stage,
+    )
+
+
+def _record_diagnostic(
+    runner,
+    *,
+    pass_identity: str,
+    attempt: int,
+    kind: str,
+    payload: dict,
+) -> None:
+    recorder = getattr(
+        getattr(runner, "artifact_writer", None),
+        "save_extraction_diagnostic",
+        None,
+    )
+    if recorder is None:
+        return
+    try:
+        recorder(
+            pass_identity=pass_identity,
+            attempt=attempt,
+            kind=kind,
+            payload=payload,
+        )
+    except Exception as error:
+        runner.log_fn(
+            "  [WARNING] Failed to write extraction diagnostic: "
+            f"{error}"
+        )
+
+
+def _assessment_diagnostic(
+    assessment: ResponseAssessment,
+    *,
+    response: str,
+) -> dict:
+    return {
+        "raw_response": response,
+        "explicit_empty": assessment.explicit_empty,
+        "unusable_rate": assessment.unusable_rate,
+        "candidates": [
+            {
+                "temporary_id": item.temporary_id,
+                "raw_index": item.raw_index,
+                "disposition": (
+                    item.disposition.value if item.disposition else None
+                ),
+                "reason": item.reason,
+                "repair_quality": int(item.repair_quality),
+                "duplicate_of": item.duplicate_of,
+                "evidence_status": (
+                    item.evidence_match.status.value
+                    if item.evidence_match else None
+                ),
+            }
+            for item in assessment.candidates
+        ],
+    }
+
+
+def _result_from_cached_envelope(
+    data: dict,
+    *,
+    pass_identity: str,
+    source_hash: str,
+) -> ExtractionResult | None:
+    metadata = data.get("_extraction") if isinstance(data, dict) else None
+    if not isinstance(metadata, dict):
+        return None
+    if (
+        metadata.get("policy_version") != EXTRACTION_POLICY_VERSION
+        or metadata.get("schema_version") != EXTRACTION_SCHEMA_VERSION
+        or metadata.get("evidence_matcher_version") != EVIDENCE_MATCHER_VERSION
+        or metadata.get("repair_policy_version") != REPAIR_POLICY_VERSION
+        or metadata.get("source_hash") != source_hash
+    ):
+        return None
+    status = ExtractionStatus(metadata["status"])
+    diagnostics_data = metadata.get("diagnostics") or {}
+    diagnostics = ExtractionDiagnostics(**{
+        key: value
+        for key, value in diagnostics_data.items()
+        if key in ExtractionDiagnostics.__dataclass_fields__
+        and key != "assessments"
+    })
+    if status is ExtractionStatus.PERMANENT_FAILURE:
+        raise ExtractionFailure(
+            stage=pass_identity,
+            reason=metadata.get("reason", "cached_permanent_failure"),
+            attempts=int(metadata.get("attempts", 0)),
+            counts=diagnostics.as_cache_dict(),
+        )
+    concepts = data.get("concepts")
+    if not isinstance(concepts, list):
+        return None
+    return ExtractionResult(
+        status=status,
+        candidates=concepts,
+        diagnostics=diagnostics,
+        cached=True,
+    )
+
+
+def run_grounded_extraction(
+    runner,
+    *,
+    pass_identity: str,
+    prompt: str,
+    current_source: str,
+    previous_context: str = "",
+    wrong_speaker_source: str = "",
+    allowed_types=None,
+    max_concepts: int | None = None,
+    max_tokens: int = 4096,
+    context_log: str = "",
+    log_fn: Callable[[str], None] = print,
+) -> ExtractionResult:
+    """Execute the settled Pass 1/2 validation and recovery policy."""
+
+    from src.llm.errors import LLMTransientError
+
+    source_hash = hashlib.sha256(
+        current_source.encode("utf-8")
+    ).hexdigest()
+    cache_stage = (
+        f"concepts:{pass_identity}:{EXTRACTION_POLICY_VERSION}:"
+        f"{EXTRACTION_SCHEMA_VERSION}:max_tokens={max_tokens}:temperature=0"
+    )
+    attempt_budget = max(1, runner.validation_attempts)
+    all_assessments: list[CandidateAssessment] = []
+    preserved: list[CandidateAssessment] = []
+    full_retry_count = 0
+    recovery_outcome: str | None = None
+    last_assessment: ResponseAssessment | None = None
+    received_nonempty = False
+    cached = False
+    classification_repairs_attempted: set[str] = set()
+    diagnostic_events: list[dict[str, Any]] = []
+
+    def finish(status: ExtractionStatus) -> ExtractionResult:
+        nonlocal recovery_outcome
+        winners = deduplicate_validated(preserved)
+        repair_specs = (
+            (
+                "type",
+                "type_was_missing",
+                set(allowed_types or ALL_CONCEPT_TYPES)
+                | {FALLBACK_CONCEPT_TYPE},
+            ),
+            (
+                "category",
+                "category_was_missing",
+                set(ALLOWED_CATEGORIES),
+            ),
+        )
+        for field, missing_attribute, allowed_values in repair_specs:
+            if not (
+                winners
+                and field not in classification_repairs_attempted
+                and all(
+                    getattr(item, missing_attribute)
+                    for item in winners
+                )
+            ):
+                continue
+            classification_repairs_attempted.add(field)
+            requested_ids = {item.temporary_id for item in winners}
+            plural = "categories" if field == "category" else f"{field}s"
+            try:
+                classification_result = runner.run(
+                    stage="concepts",
+                    prompt=_classification_repair_prompt(
+                        winners,
+                        field=field,
+                        allowed_values=allowed_values,
+                    ),
+                    expected_keys=plural,
+                    validator=_classification_repair_validator(
+                        requested_ids,
+                        field=field,
+                    ),
+                    initial_temperature=0.0,
+                    max_tokens=512,
+                    use_cache=False,
+                    context_log=context_log,
+                    request_label=f"{pass_identity}_{field}_repair",
+                    validation_attempts_override=1,
+                    record_structural_failure=False,
+                )
+                repaired_values = {
+                    str(entry["repair_id"]): (
+                        normalize_concept_type(
+                            entry[field],
+                            allowed_types=allowed_types,
+                        ) or FALLBACK_CONCEPT_TYPE
+                        if field == "type"
+                        else normalize_category_name(entry[field])
+                    )
+                    for entry in classification_result.parsed[plural]
+                }
+                for item in winners:
+                    item.candidate[field] = repaired_values[item.temporary_id]
+                    item.repair_quality = RepairQuality.LLM_REPAIR
+                    item.disposition = CandidateDisposition.SAFE_REPAIRED
+                    item.reason = f"{field}_llm_repaired"
+                diagnostic_events.append({
+                    "kind": f"{field}_repair",
+                    "raw_response": classification_result.text,
+                })
+            except (StructuralResponseError, LLMTransientError):
+                recovery_outcome = f"{field}_repair_failed"
+                status = ExtractionStatus.PARTIAL_SUCCESS
+        if max_concepts is not None:
+            winners = winners[:max_concepts]
+        candidates = [dict(item.candidate) for item in winners]
+        diagnostics = _diagnostics_for(
+            all_assessments,
+            full_retry_count=full_retry_count,
+            recovery_outcome=recovery_outcome,
+        )
+        noteworthy = (
+            status is ExtractionStatus.PARTIAL_SUCCESS
+            or full_retry_count > 0
+            or diagnostics.llm_repair_count > 0
+            or diagnostics.hard_invalid_count > 0
+            or recovery_outcome is not None
+        )
+        if noteworthy:
+            _record_diagnostic(
+                runner,
+                pass_identity=pass_identity,
+                attempt=max(1, full_retry_count + 1),
+                kind="recovery",
+                payload={
+                    "events": diagnostic_events,
+                    "status": status.value,
+                    "candidates": candidates,
+                    "diagnostics": diagnostics.as_cache_dict(),
+                },
+            )
+        envelope = _cache_envelope(
+            status=status,
+            source_hash=source_hash,
+            candidates=candidates,
+            diagnostics=diagnostics,
+        )
+        _write_final_cache(
+            runner,
+            prompt=prompt,
+            cache_stage=cache_stage,
+            envelope=envelope,
+        )
+        return ExtractionResult(
+            status=status,
+            candidates=candidates,
+            diagnostics=diagnostics,
+            cached=cached,
+        )
+
+    def fail_permanently(reason: str, attempts: int) -> None:
+        diagnostics = _diagnostics_for(
+            all_assessments,
+            full_retry_count=full_retry_count,
+            recovery_outcome=reason,
+        )
+        _record_diagnostic(
+            runner,
+            pass_identity=pass_identity,
+            attempt=max(1, attempts),
+            kind="permanent_failure",
+            payload={
+                "events": diagnostic_events,
+                "status": ExtractionStatus.PERMANENT_FAILURE.value,
+                "reason": reason,
+                "diagnostics": diagnostics.as_cache_dict(),
+            },
+        )
+        envelope = _cache_envelope(
+            status=ExtractionStatus.PERMANENT_FAILURE,
+            source_hash=source_hash,
+            candidates=[],
+            diagnostics=diagnostics,
+            reason=reason,
+            attempts=attempts,
+        )
+        _write_final_cache(
+            runner,
+            prompt=prompt,
+            cache_stage=cache_stage,
+            envelope=envelope,
+        )
+        raise ExtractionFailure(
+            stage=pass_identity,
+            reason=reason,
+            attempts=attempts,
+            counts=diagnostics.as_cache_dict(),
+        )
+
+    for attempt in range(1, attempt_budget + 1):
+        attempt_prompt = (
+            prompt
+            if attempt == 1
+            else _full_retry_prompt(prompt, assessment=last_assessment)
+        )
+        run_kwargs = {
+            "stage": "concepts",
+            "cache_stage": cache_stage,
+            "prompt": attempt_prompt,
+            "expected_keys": "concepts",
+            "validator": _validate_concepts_container,
+            "initial_temperature": min(1.0, 0.3 * (attempt - 1)),
+            "max_tokens": min(max_tokens * (2 ** (attempt - 1)), 16384),
+            "context_log": context_log,
+            "request_label": (
+                pass_identity
+                if attempt == 1
+                else f"{pass_identity}_full_retry_{attempt}"
+            ),
+            "validation_attempts_override": 1,
+            "record_structural_failure": False,
+        }
+        try:
+            stage_result = runner.run(
+                use_cache=attempt == 1,
+                **run_kwargs,
+            )
+            cached = stage_result.cached
+            if cached:
+                cached_result = _result_from_cached_envelope(
+                    stage_result.parsed,
+                    pass_identity=pass_identity,
+                    source_hash=source_hash,
+                )
+                if cached_result is not None:
+                    return cached_result
+
+                # A raw or differently versioned cache entry is not a hit for
+                # this policy, even in legacy caches whose filename omits stage.
+                _safe_call_cache(
+                    runner.cache.delete,
+                    prompt,
+                    stage=cache_stage,
+                )
+                stage_result = runner.run(use_cache=False, **run_kwargs)
+                cached = False
+        except StructuralResponseError:
+            recovery_outcome = "structural_output_failure"
+            if attempt < attempt_budget:
+                full_retry_count += 1
+                continue
+            if preserved:
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            fail_permanently("received_unusable_output", attempt)
+        except LLMTransientError:
+            if preserved:
+                recovery_outcome = "provider_failure_during_recovery"
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            raise
+
+        raw_entries = normalize_concepts_container(stage_result.parsed)
+        assessment = assess_response(
+            raw_entries,
+            attempt=attempt,
+            current_source=current_source,
+            previous_context=previous_context,
+            wrong_speaker_source=wrong_speaker_source,
+            allowed_types=allowed_types,
+        )
+        last_assessment = assessment
+        all_assessments.extend(assessment.candidates)
+        preserved.extend(assessment.valid)
+        if assessment.repairable or assessment.hard_invalid:
+            diagnostic_events.append({
+                "kind": "extraction_response",
+                "attempt": attempt,
+                **_assessment_diagnostic(
+                    assessment,
+                    response=stage_result.text,
+                ),
+            })
+        received_nonempty = received_nonempty or bool(raw_entries)
+        log_fn(
+            f"  [{context_log}] [EXTRACTION VALIDATION] "
+            f"pass={pass_identity} attempt={attempt}/{attempt_budget} "
+            f"valid={len(assessment.valid)} "
+            f"repairable={len(assessment.repairable)} "
+            f"hard_invalid={len(assessment.hard_invalid)} "
+            f"raw_duplicates={sum(item.disposition is CandidateDisposition.RAW_DUPLICATE for item in assessment.candidates)}"
+        )
+
+        if assessment.explicit_empty:
+            if preserved:
+                recovery_outcome = "full_retry_returned_empty"
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            return finish(ExtractionStatus.SUCCESS_EMPTY)
+
+        if assessment.needs_full_retry:
+            if attempt < attempt_budget:
+                full_retry_count += 1
+                continue
+            if preserved:
+                recovery_outcome = "full_retry_budget_exhausted"
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            fail_permanently(
+                "zero_usable_candidates_after_validation",
+                attempt,
+            )
+
+        if assessment.repairable:
+            repairable = list(assessment.repairable)
+            requested = {
+                item.temporary_id: (
+                    "content" if item.reason == "ambiguous_content" else "evidence"
+                )
+                for item in repairable
+            }
+            try:
+                repair_result = runner.run(
+                    stage="concepts",
+                    prompt=_repair_prompt(
+                        current_source=current_source,
+                        candidates=repairable,
+                    ),
+                    expected_keys="repairs",
+                    validator=_repair_validator(requested),
+                    initial_temperature=0.0,
+                    max_tokens=1024,
+                    use_cache=False,
+                    context_log=context_log,
+                    request_label=f"{pass_identity}_candidate_repair",
+                    validation_attempts_override=1,
+                    record_structural_failure=False,
+                )
+                recovered = _apply_repairs(
+                    repairable,
+                    repair_result.parsed["repairs"],
+                    current_source=current_source,
+                    previous_context=previous_context,
+                    wrong_speaker_source=wrong_speaker_source,
+                    allowed_types=allowed_types,
+                )
+                preserved.extend(recovered)
+                diagnostic_events.append({
+                    "kind": "candidate_repair",
+                    "attempt": attempt,
+                    "requested_ids": sorted(requested),
+                    "raw_response": repair_result.text,
+                    "recovered_ids": [
+                        item.temporary_id for item in recovered
+                    ],
+                })
+                if len(recovered) != len(repairable):
+                    recovery_outcome = "repair_returned_unsupported"
+            except (StructuralResponseError, LLMTransientError):
+                recovery_outcome = "candidate_repair_failed"
+
+        unresolved = any(
+            item.disposition is CandidateDisposition.HARD_INVALID
+            for item in all_assessments
+        ) or recovery_outcome is not None
+        return finish(
+            ExtractionStatus.PARTIAL_SUCCESS
+            if unresolved
+            else ExtractionStatus.SUCCESS
+        )
+
+    if received_nonempty:
+        fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)
+    return finish(ExtractionStatus.SUCCESS_EMPTY)

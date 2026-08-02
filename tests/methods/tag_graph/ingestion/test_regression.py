@@ -13,8 +13,8 @@ class TestPromptHashRegression(unittest.TestCase):
         history_context = "yesterday: user: hi, assistant: hello"
         assistant_text = "how can I help you?"
         candidates = [
-            {"id": "c1", "type": "fact", "content": "user likes coffee", "evidence": "I love coffee"},
-            {"id": "c2", "type": "preference", "content": "user hates tea", "evidence": "I hate tea"}
+            {"id": "c1", "type": "fact", "category": "what", "content": "user likes coffee", "evidence": "I love coffee"},
+            {"id": "c2", "type": "preference", "category": "what", "content": "user hates tea", "evidence": "I hate tea"}
         ]
         current_tags = ["food/coffee", "food/tea"]
         proposed_mappings = [
@@ -27,7 +27,7 @@ class TestPromptHashRegression(unittest.TestCase):
         p3 = format_concept_mapping_prompt(candidates, current_tags, user_text, assistant_text)
         p4 = format_pruning_prompt(proposed_mappings, current_tags)
 
-        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "30893ac04afed44466122da57bd6a6fa9114d32b")
-        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "16d5b878062ade5671e455c6347c423a3c7a7960")
-        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "f1f2114dad36011327f5ca1a36e7ed4b69d942b9")
-        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "91b47053cc5c4e61a5912bed2ce52d63692780cd")
+        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "a9b51a876f9c9e781f0c69b4f1510a2f3d3c0924")
+        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "990aeffcece203bbc320b8dd5013a834fc7351a7")
+        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "fc4000a27a487e99943d13985684c6f0209d8c0f")
+        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "70a4d927fcf7a1608cebebf71070f8cc8e548312")

@@ -1,4 +1,5 @@
 import unittest
+import json
 import tempfile
 import shutil
 from pathlib import Path
@@ -53,6 +54,24 @@ class TestIngestionArtifacts(unittest.TestCase):
             text="café — 東京"
         )
         self.assertEqual(failed_path.read_text(encoding="utf-8"), "café — 東京")
+
+    def test_extraction_diagnostic_is_separate_structured_artifact(self):
+        path = self.writer.save_extraction_diagnostic(
+            pass_identity="pass 1/user",
+            attempt=2,
+            kind="candidate repair",
+            payload={"temporary_id": "r2", "status": "unsupported"},
+        )
+
+        self.assertEqual(
+            path.name,
+            "extraction-pass_1_user-candidate_repair-2-123456789.json",
+        )
+        self.assertEqual(path.parent.name, "_diagnostics")
+        self.assertEqual(
+            json.loads(path.read_text(encoding="utf-8")),
+            {"temporary_id": "r2", "status": "unsupported"},
+        )
 
     def test_missing_directory_created(self):
         nested_dir = self.temp_dir / "nested" / "dir"

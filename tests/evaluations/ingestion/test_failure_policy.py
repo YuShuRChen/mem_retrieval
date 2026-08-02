@@ -17,6 +17,7 @@ from src.llm.errors import (
     LLMTimeoutError,
 )
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.extraction_contracts import ExtractionFailure
 
 
 class UnknownCaseError(Exception):
@@ -90,6 +91,19 @@ def test_unknown_exception_defaults_to_terminal():
     )
 
     assert disposition is FailureDisposition.TERMINAL_CASE
+
+
+def test_exhausted_extraction_failure_is_terminal_not_deferred():
+    error = ExtractionFailure(
+        stage="pass_1_user_concepts",
+        reason="zero_usable_candidates_after_validation",
+        attempts=3,
+        counts={"hard_invalid_count": 4},
+    )
+
+    assert error.retryable is False
+    assert error.cacheable is True
+    assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
 
 
 def test_fatal_classification_has_precedence():

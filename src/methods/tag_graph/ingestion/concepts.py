@@ -1,16 +1,20 @@
 from typing import Callable, List
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.methods.tag_graph.ingestion.prompts import (
     format_user_concept_prompt,
     format_assistant_concept_prompt,
 )
+from src.methods.tag_graph.ingestion.extraction import run_grounded_extraction
 from src.methods.tag_graph.ingestion.validation import (
-    validate_concept_response_generator,
-    check_evidence_in_source,
-    extract_json_with_key,
+    ASSISTANT_CONCEPT_TYPES,
+    USER_CONCEPT_TYPES,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
+from src.methods.tag_graph.ingestion.extraction_contracts import (
+    ExtractionDiagnostics,
+    ExtractionStatus,
+)
 
 
 ASSISTANT_CONCEPT_LIMIT = 12
@@ -21,6 +25,10 @@ ASSISTANT_CONCEPT_MAX_TOKENS = 1536
 class ConceptStageResult:
     concepts: List[dict]
     cached: bool
+    extraction_status: ExtractionStatus = ExtractionStatus.SUCCESS
+    diagnostics: ExtractionDiagnostics = field(
+        default_factory=ExtractionDiagnostics
+    )
 
 
 def add_candidate_ids(concepts: List[dict], prefix: str) -> List[dict]:
@@ -34,33 +42,30 @@ def validate_concepts(
     context_log: str = "",
     log_fn: Callable[[str], None] = print,
     max_concepts: int | None = None,
+    allowed_types=None,
 ) -> List[dict]:
-    valid = []
+    """Compatibility helper using the contract classifier without LLM recovery."""
+    from src.methods.tag_graph.ingestion.extraction import (
+        assess_response,
+        deduplicate_validated,
+    )
 
-    total_generated = len(concepts)
-    rejected_evidence = 0
     prefix = f"[{context_log}] " if context_log else ""
-
-    for concept in concepts:
-        if not isinstance(concept, dict):
-            continue
-        content = str(concept.get("content", "")).strip()
-        evidence = str(concept.get("evidence", "")).strip()
-        concept_type = str(concept.get("type", "")).strip()
-
-        if not content or not evidence or not concept_type:
-            continue
-
-        if not check_evidence_in_source(evidence, source_text):
-            rejected_evidence += 1
-            log_fn(f"  {prefix}[EVIDENCE REJECTED] Content: {content!r} | Evidence: {evidence!r}")
-            continue
-
-        valid.append({
-            "type": concept_type,
-            "content": content,
-            "evidence": evidence,
-        })
+    assessment = assess_response(
+        concepts,
+        attempt=1,
+        current_source=source_text,
+        allowed_types=allowed_types,
+    )
+    for candidate in assessment.hard_invalid + assessment.repairable:
+        log_fn(
+            f"  {prefix}[EVIDENCE REJECTED] "
+            f"{candidate.temporary_id}: {candidate.reason}"
+        )
+    valid = [
+        dict(candidate.candidate)
+        for candidate in deduplicate_validated(assessment.valid)
+    ]
 
     if max_concepts is not None and len(valid) > max_concepts:
         log_fn(
@@ -69,10 +74,11 @@ def validate_concepts(
         )
         valid = valid[:max_concepts]
 
-    accepted = len(valid)
-    if rejected_evidence > 0 or (total_generated > 0 and accepted == 0):
+    if assessment.unusable_count:
         log_fn(
-            f"  {prefix}[CONCEPTS STATS] Generated: {total_generated} | Accepted: {accepted} | Rejected (Evidence Mismatch): {rejected_evidence}")
+            f"  {prefix}[CONCEPTS STATS] Generated: {len(concepts)} | "
+            f"Accepted: {len(valid)} | Unusable: {assessment.unusable_count}"
+        )
 
     return valid
 
@@ -82,61 +88,55 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
     """Pass 1: Extract, validate, and ID user concepts."""
     prompt = format_user_concept_prompt(user_text, history_context)
 
-    result = runner.run(
-        stage="concepts",
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_1_user_concepts",
         prompt=prompt,
-        expected_keys="concepts",
-        validator=validate_concept_response_generator(user_text, history_context, context_log, log_fn),
-        initial_temperature=0.0,
+        current_source=user_text,
+        previous_context=history_context,
+        allowed_types=USER_CONCEPT_TYPES,
         max_tokens=4096,
-        use_cache=True,
         context_log=context_log,
-        request_label="pass_1_user_concepts",
-        soft_final_validation=True,
+        log_fn=log_fn,
     )
-
-    data = extract_json_with_key(result.text, "concepts")
-    concepts = data.get("concepts", []) if isinstance(data, dict) else []
-    validated = validate_concepts(concepts, user_text, context_log, log_fn)
-    concepts_with_ids = add_candidate_ids(validated, "u")
-    return ConceptStageResult(concepts=concepts_with_ids, cached=result.cached)
+    concepts_with_ids = add_candidate_ids(result.candidates, "u")
+    return ConceptStageResult(
+        concepts=concepts_with_ids,
+        cached=result.cached,
+        extraction_status=result.status,
+        diagnostics=result.diagnostics,
+    )
 
 
 def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, assistant_text: str, cache_dir=None,
                                context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 2: Extract, validate, and ID assistant concepts."""
     if not assistant_text:
-        return ConceptStageResult(concepts=[], cached=True)
+        return ConceptStageResult(
+            concepts=[],
+            cached=True,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            diagnostics=ExtractionDiagnostics(),
+        )
 
     prompt = format_assistant_concept_prompt(user_text, assistant_text)
 
-    result = runner.run(
-        stage="concepts",
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
         prompt=prompt,
-        expected_keys="concepts",
-        validator=validate_concept_response_generator(
-            assistant_text,
-            user_text,
-            context_log,
-            log_fn,
-            max_concepts=ASSISTANT_CONCEPT_LIMIT,
-        ),
-        initial_temperature=0.0,
-        max_tokens=ASSISTANT_CONCEPT_MAX_TOKENS,
-        use_cache=True,
-        context_log=context_log,
-        request_label="pass_2_assistant_concepts",
-        soft_final_validation=True,
-    )
-
-    data = extract_json_with_key(result.text, "concepts")
-    concepts = data.get("concepts", []) if isinstance(data, dict) else []
-    validated = validate_concepts(
-        concepts,
-        assistant_text,
-        context_log,
-        log_fn,
+        current_source=assistant_text,
+        wrong_speaker_source=user_text,
+        allowed_types=ASSISTANT_CONCEPT_TYPES,
         max_concepts=ASSISTANT_CONCEPT_LIMIT,
+        max_tokens=ASSISTANT_CONCEPT_MAX_TOKENS,
+        context_log=context_log,
+        log_fn=log_fn,
     )
-    concepts_with_ids = add_candidate_ids(validated, "a")
-    return ConceptStageResult(concepts=concepts_with_ids, cached=result.cached)
+    concepts_with_ids = add_candidate_ids(result.candidates, "a")
+    return ConceptStageResult(
+        concepts=concepts_with_ids,
+        cached=result.cached,
+        extraction_status=result.status,
+        diagnostics=result.diagnostics,
+    )

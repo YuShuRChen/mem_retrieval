@@ -1,0 +1,6 @@
+{
+  "text": "{\"concepts\": [{\"type\": \"fact\", \"category\": \"what\", \"content\": \"hobby of playing chess\", \"evidence\": \"playing chess\"}], \"_extraction\": {\"status\": \"success\", \"policy_version\": \"pass12_validation_v3\", \"schema_version\": \"pass12_concepts_schema_v2\", \"evidence_matcher_version\": \"evidence_match_v2\", \"repair_policy_version\": \"pass12_repair_v2\", \"source_hash\": \"5eb1d1488b7ca80a35493911c43b7aa4f463c3275b0e4124d37aa46cede60e40\", \"diagnostics\": {\"raw_count\": 1, \"raw_duplicate_count\": 0, \"safe_repair_count\": 0, \"llm_repair_count\": 0, \"hard_invalid_count\": 0, \"full_retry_count\": 0, \"rejected_count\": 0, \"recovery_outcome\": null}}}",
+  "date": "2026-07-22",
+  "prompt_tokens": 100,
+  "completion_tokens": 50
+}

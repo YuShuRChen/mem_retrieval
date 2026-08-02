@@ -27,17 +27,17 @@ class TestE2EIngestionAndResume(unittest.TestCase):
         # Session C Turn 1: Pass 1 (User concepts), Pass 3 (Mapping), Pass 4 (Pruning)
         responses = [
             # Session A Turn 1
-            '{"concepts": [{"type": "fact", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
+            '{"concepts": [{"type": "fact", "category": "what", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
             '{"concepts": []}',
-            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "concert/ticket_purchase"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "concert/ticket_purchase"}]}',
             '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Conversational/filler turn, candidate-free)
             '{"concepts": []}',
             
             # Session C Turn 1
-            '{"concepts": [{"type": "fact", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
-            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "travel/flight_checkin"}]}',
+            '{"concepts": [{"type": "fact", "category": "what", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "travel/flight_checkin"}]}',
             '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         
@@ -98,9 +98,9 @@ class TestE2EIngestionAndResume(unittest.TestCase):
         # 1. Run first ingestion where Session A succeeds, but Session B fails
         responses_run1 = [
             # Session A Turn 1 (Success)
-            '{"concepts": [{"type": "fact", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
+            '{"concepts": [{"type": "fact", "category": "what", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
             '{"concepts": []}',
-            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "concert/ticket_purchase"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "concert/ticket_purchase"}]}',
             '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Fails)
@@ -140,8 +140,8 @@ class TestE2EIngestionAndResume(unittest.TestCase):
             '{"concepts": []}',
             
             # Session C Turn 1
-            '{"concepts": [{"type": "fact", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
-            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "travel/flight_checkin"}]}',
+            '{"concepts": [{"type": "fact", "category": "what", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "travel/flight_checkin"}]}',
             '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         

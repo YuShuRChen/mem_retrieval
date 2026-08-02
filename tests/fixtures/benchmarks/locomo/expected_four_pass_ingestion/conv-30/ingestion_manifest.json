@@ -1,4 +1,5 @@
 {
+  "manifest_version": 1,
   "benchmark": "locomo",
   "case_id": "conv-30",
   "ingestion_mode": "four-pass",
@@ -6,12 +7,13 @@
   "input_modality": "caption-augmented-text",
   "pipeline_version": "four_pass_hierarchical_v1",
   "prompt_hashes": {
-    "user": "fba846fbd33064cf",
-    "assistant": "1bc3ef06082ca487",
-    "mapping": "d3ed340ab26a5708",
-    "pruning": "92af45cb6e09d863"
+    "user": "0df07eb6d380473f",
+    "assistant": "66ce8553a2684e77",
+    "mapping": "031e2ae8cf101eb9",
+    "pruning": "6d5c647c141d6ad6"
   },
   "provider": "mock",
   "model": "mock-model",
-  "config_fingerprint": "ce662caa2e8e36a7"
+  "config_fingerprint": "f46602a1da1540d5",
+  "note_identity_version": "compact_v0"
 }

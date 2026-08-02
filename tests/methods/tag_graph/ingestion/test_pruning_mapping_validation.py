@@ -10,163 +10,129 @@ def _proposed():
     return [
         {
             "candidate_id": "u1",
-            "candidate_content": "likes running",
             "candidate_type": "preference",
             "category": "what",
             "tag": "activity/jogging",
         },
         {
             "candidate_id": "a1",
-            "candidate_content": "running",
             "candidate_type": "fact",
             "category": "what",
             "tag": "activity/running",
         },
         {
             "candidate_id": "a2",
-            "candidate_content": "generic encouragement",
             "candidate_type": "claim",
             "category": "extra",
-            "tag": "concept/encouragement",
+            "tag": "claim/assistant/encouraging",
         },
     ]
 
 
-def test_pruning_retains_ids_and_allows_pruning_by_omission():
+def test_consolidation_requires_full_coverage_and_derives_categories():
     response = {
-        "mappings": [
-            {
-                "candidate_ids": ["u1"],
-                "category": "what",
-                "tag": "activity/running",
-            }
-        ]
+        "mappings": {
+            "Activity/Running": ["u1", "a1"],
+            "claim/assistant/encouraging": ["a2"],
+        }
     }
 
     validate_pruning_response_generator(_proposed())(response)
 
     assert response["mappings"] == [
         {
-            "candidate_ids": ["u1"],
-            "category": "what",
+            "candidate_ids": ["u1", "a1"],
+            "categories": ["what"],
             "tag": "activity/running",
-        }
+        },
+        {
+            "candidate_ids": ["a2"],
+            "categories": ["extra"],
+            "tag": "claim/assistant/encouraging",
+        },
     ]
     assert response["_metrics"] == {
         "proposed": 3,
-        "retained": 1,
-        "discarded": 2,
-        "final_tags": 1,
-        "merged": 0,
+        "retained": 3,
+        "discarded": 0,
+        "final_tags": 2,
+        "merged": 1,
     }
 
 
-def test_pruning_can_merge_candidates_into_one_canonical_mapping():
+def test_consolidation_preserves_ordered_category_union():
+    proposed = _proposed()
+    proposed[1]["category"] = "extra"
     response = {
-        "mappings": [
-            {
-                "candidate_ids": ["u1", "a1"],
-                "category": " WHAT ",
-                "tag": "Activity/Running",
-            }
-        ]
+        "mappings": {
+            "activity/running": ["a1", "u1"],
+            "claim/assistant/encouraging": ["a2"],
+        }
     }
 
-    validate_pruning_response_generator(_proposed())(response)
+    validate_pruning_response_generator(proposed)(response)
 
-    assert response["mappings"] == [
-        {
-            "candidate_ids": ["u1", "a1"],
-            "category": "what",
-            "tag": "activity/running",
-        }
-    ]
-    assert response["_metrics"]["retained"] == 2
-    assert response["_metrics"]["final_tags"] == 1
-    assert response["_metrics"]["merged"] == 1
+    assert response["mappings"][0] == {
+        "candidate_ids": ["u1", "a1"],
+        "categories": ["what", "extra"],
+        "tag": "activity/running",
+    }
 
 
-def test_pruning_merges_duplicate_output_tags_and_their_provenance():
+def test_canonical_cached_list_is_revalidated():
     response = {
-        "mappings": [
-            {
-                "candidate_ids": ["u1"],
-                "category": "what",
-                "tag": "activity/running",
-            },
-            {
-                "candidate_ids": ["a1"],
-                "category": "what",
-                "tag": "activity/running",
-            },
-        ]
-    }
-
-    validate_pruning_response_generator(_proposed())(response)
-
-    assert response["mappings"] == [
-        {
-            "candidate_ids": ["u1", "a1"],
-            "category": "what",
-            "tag": "activity/running",
+        "mappings": {
+            "activity/running": ["u1", "a1"],
+            "claim/assistant/encouraging": ["a2"],
         }
-    ]
+    }
+    validator = validate_pruning_response_generator(_proposed())
+    validator(response)
+    validator(response)
+
+    assert len(response["mappings"]) == 2
 
 
 @pytest.mark.parametrize(
     ("response", "message"),
     [
         (
-            {
-                "mappings": [
-                    {
-                        "candidate_ids": ["missing"],
-                        "category": "what",
-                        "tag": "activity/running",
-                    }
-                ]
-            },
-            "Unknown retained candidate ID",
+            {"mappings": {"activity/running": ["missing"]}},
+            "Unknown consolidated candidate ID",
         ),
         (
-            {
-                "mappings": [
-                    {
-                        "candidate_ids": [],
-                        "category": "what",
-                        "tag": "activity/running",
-                    }
-                ]
-            },
+            {"mappings": {"activity/running": []}},
             "at least one candidate ID",
         ),
         (
             {
-                "mappings": [
-                    {
-                        "candidate_ids": ["u1"],
-                        "category": "what",
-                        "tag": "activity/running",
-                    },
-                    {
-                        "candidate_ids": ["u1"],
-                        "category": "what",
-                        "tag": "activity/sprinting",
-                    },
-                ]
+                "mappings": {
+                    "activity/running": ["u1", "a1"],
+                    "activity/sprinting": ["u1", "a2"],
+                }
             },
-            "more than one final mapping",
+            "appears more than once",
+        ),
+        (
+            {
+                "mappings": {
+                    "activity/running": ["u1", "a1"],
+                }
+            },
+            "did not assign every candidate ID exactly once",
+        ),
+        (
+            {
+                "mappings": {
+                    "preference/running": ["u1"],
+                    "activity/running": ["a1"],
+                    "claim/assistant/encouraging": ["a2"],
+                }
+            },
+            "semantic base tag",
         ),
     ],
 )
-def test_pruning_rejects_invalid_candidate_provenance(response, message):
+def test_consolidation_rejects_invalid_coverage(response, message):
     with pytest.raises(StructuralResponseError, match=message):
         validate_pruning_response_generator(_proposed())(response)
-
-
-def test_pruning_rejects_removing_every_candidate():
-    with pytest.raises(
-        StructuralResponseError,
-        match="removed every proposed memory concept",
-    ):
-        validate_pruning_response_generator(_proposed())({"mappings": []})

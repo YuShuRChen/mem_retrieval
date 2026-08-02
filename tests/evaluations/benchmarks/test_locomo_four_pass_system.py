@@ -160,8 +160,8 @@ class TestLocomoFourPassSystem(unittest.TestCase):
         # 3rd call: success
         responses = [
             '{"concepts": []}',  # Try 1: Invalid coverage/empty
-            '{"concepts": [{"type": "who", "content": "Gina", "evidence": "Gina"}, {"type": "who", "content": "Jon", "evidence": "Jon"}]}', # Try 2 (throws on index 1, retries and succeeds)
-            '{"mappings": [{"candidate_id": "u1", "category": "who", "tag": "people/gina"}, {"candidate_id": "u2", "category": "who", "tag": "people/jon"}]}',
+            '{"concepts": [{"type": "who", "category": "who", "content": "Gina", "evidence": "Gina"}, {"type": "who", "category": "who", "content": "Jon", "evidence": "Jon"}]}', # Try 2 (throws on index 1, retries and succeeds)
+            '{"mappings": [{"candidate_id": "u1", "tag": "people/gina"}, {"candidate_id": "u2", "tag": "people/jon"}]}',
             (
                 '{"mappings": [{"candidate_ids": ["u1"], '
                 '"category": "who", "tag": "people/gina"}, '

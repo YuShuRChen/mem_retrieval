@@ -1,6 +1,0 @@
-{
-  "text": "{\"mappings\": [{\"candidate_id\": \"u1\", \"category\": \"what\", \"tag\": \"travel/trip\"}, {\"candidate_id\": \"u2\", \"category\": \"where\", \"tag\": \"location/paris\"}], \"_metrics\": {\"proposed\": 2, \"retained\": 2, \"discarded\": 0, \"expected_candidates\": 2, \"lost_candidates\": 0, \"lost_candidate_ids\": []}}",
-  "date": "2026-07-22",
-  "prompt_tokens": 100,
-  "completion_tokens": 50
-}

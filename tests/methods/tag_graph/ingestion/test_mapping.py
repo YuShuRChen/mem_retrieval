@@ -96,8 +96,8 @@ class TestMapping(unittest.TestCase):
 
     def test_enrich_mappings(self):
         candidates = [
-            {"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"},
-            {"id": "a1", "type": "preference", "content": "running", "evidence": "He likes running"}
+            {"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"},
+            {"id": "a1", "type": "preference", "category": "what", "content": "running", "evidence": "He likes running"}
         ]
         mappings = [
             {"candidate_id": "u1", "category": "what", "tag": "activity/swimming"},

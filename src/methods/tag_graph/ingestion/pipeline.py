@@ -12,6 +12,13 @@ from src.methods.tag_graph.ingestion.validation import validate_extraction
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
 
+def _extraction_metrics(result) -> dict:
+    return {
+        "status": result.extraction_status.value,
+        "diagnostics": result.diagnostics.as_cache_dict(),
+    }
+
+
 class FourPassIngestionPipeline:
     def __init__(self, *, runner: IngestionStageRunner, log_fn: Callable[[str], None] = print):
         self.runner = runner
@@ -38,7 +45,14 @@ class FourPassIngestionPipeline:
         # Pass 2 Assistant concepts
         if not turn.assistant_text:
             p2_status = "skip"
-            assistant_res_concepts = []
+            assistant_res = extract_assistant_concepts(
+                self.runner,
+                user_text=turn.user_text,
+                assistant_text="",
+                context_log=context_log,
+                log_fn=self.log_fn,
+            )
+            assistant_res_concepts = assistant_res.concepts
             if status_callback:
                 status_callback("assistant_concepts", "skip")
         else:
@@ -77,7 +91,12 @@ class FourPassIngestionPipeline:
                     mapping="skip",
                     pruning="skip"
                 ),
-                metrics={},
+                metrics={
+                    "extraction": {
+                        "user": _extraction_metrics(user_res),
+                        "assistant": _extraction_metrics(assistant_res),
+                    },
+                },
                 has_memory_worthy_content=False
             )
 
@@ -153,6 +172,10 @@ class FourPassIngestionPipeline:
             raise error
 
         metrics = {
+            "extraction": {
+                "user": _extraction_metrics(user_res),
+                "assistant": _extraction_metrics(assistant_res),
+            },
             "mapping": map_res.metrics,
             "pruning": pruning_res.metrics if proposed_mappings else {}
         }
