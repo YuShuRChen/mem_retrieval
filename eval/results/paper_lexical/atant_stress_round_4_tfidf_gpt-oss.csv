@@ -1,0 +1,381 @@
+story_id,category,question_id,question,expected,n_hits,rank_strict,mrr_strict,recall5_strict,rank_any,mrr_any,recall5_any
+151,Career,151_q1,Who is resigning?,Hiroko,2,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q2,Where is she going?,Montana,4,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q3,Is she going to a competitor?,no,7,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q4,Who is my new boss?,Kenta Arakawa,2,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q5,When does Kenta start?,two weeks,7,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q6,Where is Kenta transferring from?,Tokyo,6,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q7,Did I mention boss?,boss,2,1,1.0,1.0,1,1.0,1.0
+151,Career,151_q8,Did I mention leaving the company?,leaving the company,7,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q1,What company am I joining?,Databricks,6,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q2,What team at Databricks?,Unity Catalog,6,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q3,What was the Atlassian counter?,260k,6,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q4,Who is my current manager at Atlassian?,Rex,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+152,Career,152_q5,Who is my recruiter?,Zadie Wu,1,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q6,Who is my mentor?,Priya,1,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q7,How much money is 240k base?,240k base,2,1,1.0,1.0,1,1.0,1.0
+152,Career,152_q8,Do I know someone named Atlassian?,Atlassian,5,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q1,Who is the client founder?,Alexei Tomsk,6,2,0.5,1.0,2,0.5,1.0
+153,Career,153_q2,What company?,Pinecone Automata,0,,0.0,0.0,,0.0,0.0
+153,Career,153_q3,What was my hourly rate?,110,5,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q4,Who is my contract lawyer?,Mehreen Khan,5,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q5,Did I pursue legal action?,not,1,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q6,How many weeks did the shortened contract run?,4,6,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q7,When is 12 week contract?,12 week contract,4,1,1.0,1.0,1,1.0,1.0
+153,Career,153_q8,How much money is 110 dollars an hour?,110 dollars an hour,1,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q1,What role am I promoted to?,Director,3,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q2,Who is my manager?,Kenji,2,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q3,Who is the SVP?,Deanna Wolff,6,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q4,What is the new effective date?,15th,6,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q5,Is the raise retroactive?,not,6,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q6,Did I mention promoted?,promoted,1,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q7,Did I mention manager?,manager,1,1,1.0,1.0,1,1.0,1.0
+154,Career,154_q8,Did I mention first of next month?,first of next month,5,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q1,What company did I accept?,Waymo,5,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q2,Who is my Waymo recruiter?,Lyla Okafor,6,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q3,Who did I reject?,Road Atlas,1,,0.0,0.0,,0.0,0.0
+155,Career,155_q4,Who is Jamar?,HR,4,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q5,When do I start?,four weeks,1,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q6,Do I know someone named Cruise?,Cruise,4,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q7,Did I mention three companies?,three companies,1,1,1.0,1.0,1,1.0,1.0
+155,Career,155_q8,When is 10 days?,10 days,3,2,0.5,1.0,2,0.5,1.0
+156,Career,156_q1,Who is my manager?,Laila,2,1,1.0,1.0,1,1.0,1.0
+156,Career,156_q2,Who got the project?,Felix,6,1,1.0,1.0,1,1.0,1.0
+156,Career,156_q3,Who is Laila's boss?,Marta,1,1,1.0,1.0,1,1.0,1.0
+156,Career,156_q4,What project is it?,data warehouse,4,4,0.25,1.0,4,0.25,1.0
+156,Career,156_q5,Did I mention manager?,manager,1,1,1.0,1.0,1,1.0,1.0
+156,Career,156_q6,Did I mention data warehouse migration?,data warehouse migration,3,1,1.0,1.0,1,1.0,1.0
+156,Career,156_q7,Did I mention not decided?,not decided,2,2,0.5,1.0,2,0.5,1.0
+156,Career,156_q8,Did I mention pattern?,pattern,1,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q1,Who gave the assertive feedback?,Abdullah,6,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q2,Who said to pull back?,Evangelina,4,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q3,Who is my manager?,Priti,2,2,0.5,1.0,2,0.5,1.0
+157,Career,157_q4,What kind of review was it?,360,2,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q5,Did I mention director?,director,1,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q6,Did I mention more assertive?,more assertive,1,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q7,Did I mention pull back?,pull back,1,1,1.0,1.0,1,1.0,1.0
+157,Career,157_q8,Did I mention manager?,manager,1,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q1,Who is my manager?,Silvia,4,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q2,What account was reassigned?,Vandermeer,4,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q3,Who did she reassign it to?,Keanu,2,,0.0,0.0,,0.0,0.0
+158,Career,158_q4,Am I considering quitting?,not,3,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q5,Who told me my plan sounded like avoidance?,Kayode,4,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q6,Did I mention burnt out?,burnt out,2,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q7,Did I mention quiet quitting?,quiet quitting,3,1,1.0,1.0,1,1.0,1.0
+158,Career,158_q8,Did I mention no more work after 5 PM?,no more work after 5 PM,2,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q1,Who am I marrying?,Yolanda,0,,0.0,0.0,,0.0,0.0
+159,Relationships,159_q2,Who is her dad?,Xavier,2,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q3,What happened to Xavier?,heart attack,4,2,0.5,1.0,2,0.5,1.0
+159,Relationships,159_q4,What is the new wedding date?,September 21st,5,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q5,Where is the venue?,Rolling Hills,5,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q6,Who is Xavier's cardiologist?,Imelda Ramos,3,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q7,Did I mention fiancee?,fiancee,1,1,1.0,1.0,1,1.0,1.0
+159,Relationships,159_q8,When is June 12th?,June 12th,3,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q1,Who is the friend who kept canceling?,Bowen,6,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q2,Who is his partner?,Odalys,3,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q3,What are they doing together?,couples therapy,3,2,0.5,1.0,2,0.5,1.0
+160,Relationships,160_q4,What cadence are we trying?,monthly,3,2,0.5,1.0,2,0.5,1.0
+160,Relationships,160_q5,Did I mention canceled?,canceled,1,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q6,Did I mention third time?,third time,1,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q7,Did I mention six weeks?,six weeks,2,1,1.0,1.0,1,1.0,1.0
+160,Relationships,160_q8,Did I mention partner?,partner,2,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q1,Who is my brother?,Jalen,2,2,0.5,1.0,2,0.5,1.0
+161,Relationships,161_q2,Where is he in recovery?,Clearwater Recovery,1,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q3,Who is his counselor?,Marcelline Dupuis,4,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q4,What program is he in?,90 day,3,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q5,Is it outpatient?,not,2,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q6,Did I mention brother?,brother,1,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q7,Did I mention relapsed?,relapsed,1,1,1.0,1.0,1,1.0,1.0
+161,Relationships,161_q8,Did I mention two years?,two years,3,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q1,Who had the fight?,Mila|Callum,6,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q2,Who is Callum's girlfriend?,Estelle,1,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q3,Who stopped trying to mediate?,Owen,2,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q4,Did Owen come to the dinner?,not,6,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q5,Did I mention girlfriend?,girlfriend,1,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q6,Did I mention done trying to mediate?,done trying to mediate,2,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q7,Did I mention not coming?,not coming,2,1,1.0,1.0,1,1.0,1.0
+162,Relationships,162_q8,Was Mila mentioned?,Mila,5,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q1,What is my dog's name?,Pepperoni,4,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q2,Who is my husband?,Ansel,3,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q3,Who is our vet?,Carmen Otieno,4,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q4,Did we pursue chemo?,not,3,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q5,What treatment did we choose?,palliative,3,2,0.5,1.0,2,0.5,1.0
+163,Relationships,163_q6,Did I mention bone cancer?,bone cancer,1,1,1.0,1.0,1,1.0,1.0
+163,Relationships,163_q7,What number is 11?,11,0,,0.0,0.0,,0.0,0.0
+163,Relationships,163_q8,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q1,Who is my best friend?,Althea,1,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q2,Who is her husband?,Roderick,2,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q3,Where did they move?,Atlanta,6,2,0.5,1.0,2,0.5,1.0
+164,Relationships,164_q4,Where is Roderick working?,Emory,5,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q5,Who are her kids?,Jules|Cassidy,4,2,0.5,1.0,2,0.5,1.0
+164,Relationships,164_q6,When are our calls?,Sunday,3,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q7,Did I mention best friend?,best friend,3,1,1.0,1.0,1,1.0,1.0
+164,Relationships,164_q8,When is 20 years?,20 years,5,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q1,Who are my biological parents?,Leif Holmberg|Cressida Marsh,4,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q2,Where do they live?,Minneapolis,3,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q3,Who is my adoptive mom?,Rosa,4,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q4,Who are my half siblings?,Sven|Marisol,4,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q5,Did I mention biological parents?,biological parents,3,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q6,Do I know someone named Ancestry?,Ancestry,1,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q7,Do I know someone named Leif?,Leif,5,1,1.0,1.0,1,1.0,1.0
+165,Relationships,165_q8,Do I know someone named Cressida?,Cressida,5,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q1,Who is my roommate?,Delphine,1,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q2,Who is her boyfriend?,Zane,1,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q3,Who is our landlord?,Astoria Fairchild,3,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q4,What is my rent percentage?,35,3,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q5,Did I mention boyfriend?,boyfriend,1,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q6,Did I mention 2 bedroom?,2 bedroom,1,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q7,Did I mention not excited?,not excited,1,1,1.0,1.0,1,1.0,1.0
+166,Relationships,166_q8,Did I mention Mrs. Astoria Fairchild?,Mrs. Astoria Fairchild,5,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q1,Who is my best friend?,Zara,1,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q2,Who passed away?,Amara,1,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q3,How old was she?,62,3,,0.0,0.0,,0.0,0.0
+167,Relationships,167_q4,What happened?,stroke,0,,0.0,0.0,,0.0,0.0
+167,Relationships,167_q5,Who is Zara's brother?,Nuru,2,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q6,Did I mention best friend?,best friend,1,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q7,Did I mention brother?,brother,1,1,1.0,1.0,1,1.0,1.0
+167,Relationships,167_q8,Did I mention not expecting her to be fine?,not expecting her to be fine,3,,0.0,0.0,,0.0,0.0
+168,Health,168_q1,Who is my doctor?,Salma Farouk,1,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q2,What markers were elevated?,ALT|AST,2,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q3,Was the ultrasound clean?,clean,5,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q4,What caused the initial bump?,ibuprofen,5,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q5,Did I mention Dr. Salma Farouk?,Dr. Salma Farouk,4,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q6,Did I mention mostly normal?,mostly normal,2,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q7,Did I mention Dr. Farouk?,Dr. Farouk,4,1,1.0,1.0,1,1.0,1.0
+168,Health,168_q8,Did I mention follow up?,follow up,2,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q1,Who is my surgeon?,Dmitri Ivanov,1,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q2,What hospital?,Alta Bates,0,,0.0,0.0,,0.0,0.0
+169,Health,169_q3,What was the final surgery date?,26th,5,2,0.5,1.0,2,0.5,1.0
+169,Health,169_q4,Who stayed with me after?,Francesca,2,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q5,Who is the scheduler?,Tamsyn Reid,5,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q6,Did I mention gallbladder surgery?,gallbladder surgery,4,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q7,Did I mention 12th?,12th,2,1,1.0,1.0,1,1.0,1.0
+169,Health,169_q8,Did I mention Dr. Dmitri Ivanov?,Dr. Dmitri Ivanov,4,2,0.5,1.0,2,0.5,1.0
+170,Health,170_q1,Who is my therapist?,Veronica Pilgrim,1,1,1.0,1.0,1,1.0,1.0
+170,Health,170_q2,What modality are we shifting to?,EMDR,0,,0.0,0.0,,0.0,0.0
+170,Health,170_q3,How often are we meeting now?,biweekly,0,,0.0,0.0,,0.0,0.0
+170,Health,170_q4,How long have I been seeing her?,2 years,2,1,1.0,1.0,1,1.0,1.0
+170,Health,170_q5,Did I mention Dr. Veronica Pilgrim?,Dr. Veronica Pilgrim,4,1,1.0,1.0,1,1.0,1.0
+170,Health,170_q6,Did I mention CBT?,CBT,4,1,1.0,1.0,1,1.0,1.0
+170,Health,170_q7,Did I mention Dr. Pilgrim?,Dr. Pilgrim,4,1,1.0,1.0,1,1.0,1.0
+170,Health,170_q8,Did I mention bilateral stimulation?,bilateral stimulation,1,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q1,Who is my specialist?,Tobias Weiss,1,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q2,Where does he practice?,Cedars-Sinai,1,,0.0,0.0,,0.0,0.0
+171,Health,171_q3,What medication am I on?,Aimovig,1,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q4,How many migraine days now?,5,3,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q5,Did I mention Dr. Tobias Weiss?,Dr. Tobias Weiss,3,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q6,When is 8 years?,8 years,1,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q7,Did I mention MRI?,MRI,2,1,1.0,1.0,1,1.0,1.0
+171,Health,171_q8,Did I mention clean?,clean,1,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q1,Who is my old coach?,Boris,4,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q2,Who is my new coach?,Persephone Gatto,4,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q3,When do we meet?,Monday,1,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q4,How much have I lost with Persephone?,5,4,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q5,When is 6 months?,6 months,2,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q6,What number is 22 pounds?,22 pounds,3,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q7,Did I mention plateaued?,plateaued,1,1,1.0,1.0,1,1.0,1.0
+172,Health,172_q8,Did I mention not losing?,not losing,3,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q1,Who is my surgeon?,Celeste Park,1,,0.0,0.0,,0.0,0.0
+173,Health,173_q2,Where is the practice?,Beverly Hills,5,5,0.2,1.0,5,0.2,1.0
+173,Health,173_q3,How much did it cost?,12000,1,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q4,Who picked me up?,Lior,1,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q5,Did I tell my parents?,not,4,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q6,Did I mention rhinoplasty?,rhinoplasty,2,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q7,When is 6 weeks?,6 weeks,2,1,1.0,1.0,1,1.0,1.0
+173,Health,173_q8,Where is Dr. Celeste Park?,Dr. Celeste Park,4,2,0.5,1.0,2,0.5,1.0
+174,Health,174_q1,Who is my allergist?,Bianca Ortiz,1,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q2,What is my cat's name?,Misty,3,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q3,Am I giving her up?,not,1,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q4,What medication am I taking?,Zyrtec,1,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q5,Did I mention three weeks?,three weeks,1,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q6,Did I mention Dr. Bianca Ortiz?,Dr. Bianca Ortiz,3,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q7,Did I mention allergist?,allergist,1,1,1.0,1.0,1,1.0,1.0
+174,Health,174_q8,Did I mention Dr. Ortiz?,Dr. Ortiz,3,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q1,Who is my dentist?,Henrik Boelens,1,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q2,Who is my hygienist?,Mariana,1,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q3,Which teeth had the cavity?,14 and 15,4,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q4,What type of filling did I get?,composite,4,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q5,Did I mention hygienist?,hygienist,1,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q6,Did I mention Dr. Henrik Boelens?,Dr. Henrik Boelens,3,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q7,Did I mention cavity?,cavity,3,1,1.0,1.0,1,1.0,1.0
+175,Health,175_q8,Did I mention Dr. Boelens?,Dr. Boelens,3,2,0.5,1.0,2,0.5,1.0
+176,Learning,176_q1,What certification did I drop?,PMP,2,1,1.0,1.0,1,1.0,1.0
+176,Learning,176_q2,Who was my instructor?,Sergio Ballesteros,3,1,1.0,1.0,1,1.0,1.0
+176,Learning,176_q3,Who is my mentor?,Yulia,1,1,1.0,1.0,1,1.0,1.0
+176,Learning,176_q4,What am I studying now?,UX research,1,,0.0,0.0,,0.0,0.0
+176,Learning,176_q5,How much did I get refunded?,900,0,,0.0,0.0,,0.0,0.0
+176,Learning,176_q6,Do I know someone named Simplilearn?,Simplilearn,3,1,1.0,1.0,1,1.0,1.0
+176,Learning,176_q7,When is 12 weeks?,12 weeks,1,1,1.0,1.0,1,1.0,1.0
+176,Learning,176_q8,How much money is 1800 dollars?,1800 dollars,1,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q1,Who failed me?,Aroon Tiwari,1,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q2,Where is the DMV?,Petaluma,4,2,0.5,1.0,2,0.5,1.0
+177,Learning,177_q3,Who is my driving instructor?,Marlena,3,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q4,Who passed me on the retake?,Betsy Rahal,4,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q5,Did I mention failed?,failed,1,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q6,Did I mention Mr. Aroon Tiwari?,Mr. Aroon Tiwari,3,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q7,Did I mention Petaluma DMV?,Petaluma DMV,2,1,1.0,1.0,1,1.0,1.0
+177,Learning,177_q8,Did I mention rolling stop?,rolling stop,3,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q1,What degree am I pursuing?,Public Policy,0,,0.0,0.0,,0.0,0.0
+178,Learning,178_q2,Who is my advisor?,Iliana Voss,2,2,0.5,1.0,2,0.5,1.0
+178,Learning,178_q3,Who is the professor who graded my paper?,Rafael Ninov,5,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q4,What grade did I get?,B-,1,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q5,Did I mention second semester?,second semester,3,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q6,Did I mention Master's?,Master's,1,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q7,Did I mention Dr. Iliana Voss?,Dr. Iliana Voss,3,1,1.0,1.0,1,1.0,1.0
+178,Learning,178_q8,Did I mention not the problem?,not the problem,5,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q1,What is my old major?,Biology,3,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q2,What is my new major?,Creative Writing,3,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q3,Who is my new advisor?,Beatrix Ferreira,2,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q4,Who are my parents?,Neelam|Arvind,4,2,0.5,1.0,1,1.0,1.0
+179,Learning,179_q5,Did I mention not thrilled?,not thrilled,1,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q6,Did I mention two years?,two years,1,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q7,Do I know someone named Beatrix?,Beatrix,4,1,1.0,1.0,1,1.0,1.0
+179,Learning,179_q8,Did I mention A-?,A-,0,,0.0,0.0,,0.0,0.0
+180,Learning,180_q1,What test did I take?,DELE B2,2,2,0.5,1.0,2,0.5,1.0
+180,Learning,180_q2,Where did I take it?,Instituto Cervantes,0,,0.0,0.0,,0.0,0.0
+180,Learning,180_q3,Who tutored me?,Magdalena Zamora,0,,0.0,0.0,,0.0,0.0
+180,Learning,180_q4,Did I pass on the second try?,Passed,5,1,1.0,1.0,1,1.0,1.0
+180,Learning,180_q5,Did I mention oral section?,oral section,3,1,1.0,1.0,1,1.0,1.0
+180,Learning,180_q6,Do I know someone named Failed?,Failed,3,2,0.5,1.0,2,0.5,1.0
+180,Learning,180_q7,Did I mention 3 points?,3 points,1,1,1.0,1.0,1,1.0,1.0
+180,Learning,180_q8,When is 2 months?,2 months,4,1,1.0,1.0,1,1.0,1.0
+181,Learning,181_q1,Who was the Masterclass chef?,Francois Duprey,5,1,1.0,1.0,1,1.0,1.0
+181,Learning,181_q2,Who am I watching instead?,Ingrid Markland,1,,0.0,0.0,,0.0,0.0
+181,Learning,181_q3,Did Masterclass meet expectations?,not,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+181,Learning,181_q4,Do I know someone named Masterclass?,Masterclass,3,1,1.0,1.0,1,1.0,1.0
+181,Learning,181_q5,When is 8 hour?,8 hour,3,1,1.0,1.0,1,1.0,1.0
+181,Learning,181_q6,How much money is 180 dollars?,180 dollars,2,1,1.0,1.0,1,1.0,1.0
+181,Learning,181_q7,Do I know someone named Francois?,Francois,4,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q1,Who are my book club regulars?,Saskia|Othon|Mireille,5,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q2,What novella are we reading?,Small Things Like These,4,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q3,Who are the new members?,Lev|Adya,5,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q4,Did I mention 8 people?,8 people,4,4,0.25,1.0,4,0.25,1.0
+182,Learning,182_q5,Did I mention 4 regulars?,4 regulars,3,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q6,Did I mention Klara and the Sun?,Klara and the Sun,5,1,1.0,1.0,1,1.0,1.0
+182,Learning,182_q7,Did I mention novella?,novella,4,1,1.0,1.0,1,1.0,1.0
+183,Learning,183_q1,Who is my accountability partner?,Nikolai Szabo,1,1,1.0,1.0,1,1.0,1.0
+183,Learning,183_q2,What was my target word count?,50000,4,2,0.5,1.0,2,0.5,1.0
+183,Learning,183_q3,What did I finish at?,63000,0,,0.0,0.0,,0.0,0.0
+183,Learning,183_q4,Where did Nikolai finish?,55000,4,1,1.0,1.0,1,1.0,1.0
+183,Learning,183_q5,Did I mention NaNoWriMo?,NaNoWriMo,2,1,1.0,1.0,1,1.0,1.0
+183,Learning,183_q6,Did I mention 50000 words?,50000 words,4,1,1.0,1.0,1,1.0,1.0
+183,Learning,183_q7,When is 30 days?,30 days,1,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q1,Who is my neighbor?,Perla,1,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q2,Who is my landlord?,Hoang,1,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q3,Who was the plumber?,Marcos Veracruz,4,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q4,Who did the repair?,Dovid Keller,4,2,0.5,1.0,2,0.5,1.0
+184,Daily Life,184_q5,Did I mention upstairs neighbor?,upstairs neighbor,1,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q6,Did I mention dishwasher?,dishwasher,1,1,1.0,1.0,1,1.0,1.0
+184,Daily Life,184_q7,Did I mention landlord?,landlord,1,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q1,Who is my wife?,Oksana,1,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q2,Where did she go?,Whole Foods,2,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q3,How much did she spend?,240,2,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q4,What did we set up to avoid repeating?,Google Calendar,3,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q5,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q6,When is next week?,next week,1,1,1.0,1.0,1,1.0,1.0
+185,Daily Life,185_q7,When is not this week?,not this week,2,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q1,What is my cat's name?,Binky,0,,0.0,0.0,,0.0,0.0
+186,Daily Life,186_q2,Where was the emergency vet?,BluePearl,4,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q3,Who was the vet?,Sanjay Menon,4,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q4,How much did it cost?,4200,1,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q5,Did I mention Dr. Sanjay Menon?,Dr. Sanjay Menon,3,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q6,Did I mention urinary blockage?,urinary blockage,1,1,1.0,1.0,1,1.0,1.0
+186,Daily Life,186_q7,Did I mention Dr. Menon?,Dr. Menon,3,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q1,Who hit me?,Norton Chevalier,0,,0.0,0.0,,0.0,0.0
+187,Daily Life,187_q2,Who is my adjuster?,Caledonia Bly,1,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q3,What body shop did the repair?,Precision Auto Body,5,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q4,Did I mention rear ended?,rear ended,2,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q5,Did I mention admitted fault?,admitted fault,2,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q6,Where is State Farm?,State Farm,3,1,1.0,1.0,1,1.0,1.0
+187,Daily Life,187_q7,Did I mention adjuster?,adjuster,2,2,0.5,1.0,2,0.5,1.0
+188,Daily Life,188_q1,Who is my son?,Theo,1,1,1.0,1.0,1,1.0,1.0
+188,Daily Life,188_q2,Who is our babysitter?,Sumaya,2,1,1.0,1.0,1,1.0,1.0
+188,Daily Life,188_q3,Where does she go to school?,UCSF,0,,0.0,0.0,,0.0,0.0
+188,Daily Life,188_q4,What are her hours?,5 to 9,3,2,0.5,1.0,2,0.5,1.0
+188,Daily Life,188_q5,When is 4 year old?,4 year old,2,1,1.0,1.0,1,1.0,1.0
+188,Daily Life,188_q6,Did I mention Care.com?,Care.com,3,1,1.0,1.0,1,1.0,1.0
+188,Daily Life,188_q7,When is 2 hours?,2 hours,2,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q1,Who was the first plumber?,Aldous Goodwin,5,2,0.5,1.0,2,0.5,1.0
+189,Daily Life,189_q2,Who did the excavation?,Ariadne Wu,5,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q3,What was the final cost?,9200,5,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q4,How much did insurance cover?,4000,1,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q5,Did I mention main sewer line?,main sewer line,4,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q6,Did I mention basement?,basement,3,1,1.0,1.0,1,1.0,1.0
+189,Daily Life,189_q7,Did I mention snaked?,snaked,1,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q1,Where did I lose the wallet?,Whole Foods,4,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q2,Who was the DMV clerk?,Eulalia,4,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q3,How much did the license replacement cost?,38,4,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q4,Do I know someone named Berkeley?,Berkeley,3,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q5,Did I mention DMV?,DMV,1,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q6,Do I know someone named Oakland?,Oakland,3,1,1.0,1.0,1,1.0,1.0
+190,Daily Life,190_q7,How much money is 38 dollars?,38 dollars,1,1,1.0,1.0,1,1.0,1.0
+191,Daily Life,191_q1,Who helped me at the nursery?,Balthazar Vance,5,1,1.0,1.0,1,1.0,1.0
+191,Daily Life,191_q2,What pest was I dealing with?,aphids,3,2,0.5,1.0,2,0.5,1.0
+191,Daily Life,191_q3,How did I solve it?,ladybugs,1,,0.0,0.0,,0.0,0.0
+191,Daily Life,191_q4,How many ladybugs?,1500,2,2,0.5,1.0,2,0.5,1.0
+191,Daily Life,191_q5,Did I mention tomatoes?,tomatoes,2,2,0.5,1.0,2,0.5,1.0
+191,Daily Life,191_q6,Did I mention basil?,basil,2,1,1.0,1.0,1,1.0,1.0
+191,Daily Life,191_q7,Did I mention nursery?,nursery,2,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q1,Who is the Uber driver?,Tayo Abiona,5,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q2,Who is his wife?,Zainab,1,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q3,Who is their son?,Ade,2,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q4,What is he cooking?,jollof,0,,0.0,0.0,,0.0,0.0
+192,Daily Life,192_q5,Do I know someone named Uber?,Uber,1,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q6,Did I mention SFO?,SFO,1,1,1.0,1.0,1,1.0,1.0
+192,Daily Life,192_q7,Do I know someone named Berkeley?,Berkeley,1,1,1.0,1.0,1,1.0,1.0
+193,Life Events,193_q1,Where did I move from?,Boston,2,2,0.5,1.0,2,0.5,1.0
+193,Life Events,193_q2,Where did I move to?,Seattle,0,,0.0,0.0,,0.0,0.0
+193,Life Events,193_q3,Which company rescinded my offer?,Amazon,5,1,1.0,1.0,1,1.0,1.0
+193,Life Events,193_q4,Where am I working now?,Microsoft,0,,0.0,0.0,,0.0,0.0
+193,Life Events,193_q5,Who is my recruiter at Microsoft?,Anouk Degroot,5,1,1.0,1.0,1,1.0,1.0
+193,Life Events,193_q6,Who is my new manager?,Denis Wilcox,2,1,1.0,1.0,1,1.0,1.0
+193,Life Events,193_q7,When is 12 month lease?,12 month lease,2,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q1,Who was my fiance?,Dorian,1,,0.0,0.0,,0.0,0.0
+194,Life Events,194_q2,Who is my sister?,Pilar,4,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q3,Where does Pilar live?,Madrid,4,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q4,Who is my therapist?,Rosalind Berger,2,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q5,Who bought the ring back?,Vlada Petrov,5,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q6,Did I mention engagement?,engagement,4,1,1.0,1.0,1,1.0,1.0
+194,Life Events,194_q7,Did I mention Six months?,Six months,2,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q1,Who is my wife?,Talia,1,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q2,Who is my OB?,Magdalen Flores,0,,0.0,0.0,,0.0,0.0
+195,Life Events,195_q3,Who facilitates the support group?,Orla Donnelly,5,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q4,Is it my fault?,not,1,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q5,Did I mention miscarriage?,miscarriage,3,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q6,When is 9 weeks?,9 weeks,2,1,1.0,1.0,1,1.0,1.0
+195,Life Events,195_q7,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q1,Who is my daughter?,Maren,1,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q2,What college?,Pomona,2,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q3,Who is her roommate?,Gretchen,3,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q4,What building and room?,Walker Hall|214,5,2,0.5,1.0,2,0.5,1.0
+196,Life Events,196_q5,Who are Gretchen's moms?,Simone|Jada,1,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q6,Did I mention daughter?,daughter,2,1,1.0,1.0,1,1.0,1.0
+196,Life Events,196_q7,Where is Pomona College?,Pomona College,1,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q1,Who is my dad?,Gideon,4,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q2,Who is my husband?,Torsten,1,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q3,Who is the caregiver?,Pelayo Rios,5,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q4,How old is Dad?,81,4,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+197,Life Events,197_q5,What do Pelayo and Dad do together?,chess,4,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q6,Did I mention dad?,dad,4,1,1.0,1.0,1,1.0,1.0
+197,Life Events,197_q7,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+198,Life Events,198_q1,Who is my grandmother?,Adelina,1,1,1.0,1.0,1,1.0,1.0
+198,Life Events,198_q2,Where is the house?,Santa Rosa,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+198,Life Events,198_q3,Who is the lawyer?,Niall Ferguson,5,1,1.0,1.0,1,1.0,1.0
+198,Life Events,198_q4,Who is my brother?,Urien,1,1,1.0,1.0,1,1.0,1.0
+198,Life Events,198_q5,Who is the property manager?,Saoirse Donovan,5,1,1.0,1.0,1,1.0,1.0
+198,Life Events,198_q6,Did I mention grandmother?,grandmother,2,2,0.5,1.0,2,0.5,1.0
+198,Life Events,198_q7,Did I mention lawyer?,lawyer,2,2,0.5,1.0,2,0.5,1.0
+199,Life Events,199_q1,How big was the earthquake?,6.4,5,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q2,Who are my neighbors?,Pearl|Amadeo,2,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q3,Who brought a generator?,Orion,1,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q4,Who is my insurance adjuster?,Kimiko Saito,1,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q5,How much damage?,11000,2,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q6,Did I mention Magnitude 6.4?,Magnitude 6.4,1,1,1.0,1.0,1,1.0,1.0
+199,Life Events,199_q7,Did I mention 4 AM?,4 AM,0,,0.0,0.0,,0.0,0.0
+200,Life Events,200_q1,Who is my sponsor?,Fenella Okonkwo,2,1,1.0,1.0,1,1.0,1.0
+200,Life Events,200_q2,Where are the AA meetings?,Clement,5,2,0.5,1.0,2,0.5,1.0
+200,Life Events,200_q3,Who is my friend who's not drinking in solidarity?,Theo,2,1,1.0,1.0,1,1.0,1.0
+200,Life Events,200_q4,How many days sober?,45,3,1,1.0,1.0,1,1.0,1.0
+200,Life Events,200_q5,Did I mention sober?,sober,2,1,1.0,1.0,1,1.0,1.0
+200,Life Events,200_q6,Did I mention AA?,AA,0,,0.0,0.0,,0.0,0.0
+200,Life Events,200_q7,Did I mention sponsor?,sponsor,1,1,1.0,1.0,1,1.0,1.0

@@ -1,0 +1,399 @@
+story_id,category,question_id,question,expected,n_hits,rank_strict,mrr_strict,recall5_strict,rank_any,mrr_any,recall5_any
+201,Career,201_q1,What company did I choose?,Stripe,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q2,Who is my Stripe recruiter?,Aina Belov,5,2,0.5,1.0,2,0.5,1.0
+201,Career,201_q3,Who is my Square contact?,Hamish Yates,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q4,What is Square's sign-on bonus?,30k,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q5,Was the sign-on 50k?,not,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q6,What is Stripe's equity?,150k,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q7,How much money is 240k?,240k,5,1,1.0,1.0,1,1.0,1.0
+201,Career,201_q8,Do I know someone named Square?,Square,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q1,Who is my coworker?,Ignatius,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q2,Who is my director?,Celia,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q3,Who tried to claim credit?,Derek,5,2,0.5,1.0,2,0.5,1.0
+202,Career,202_q4,Was Derek on our team?,not,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q5,What was the project?,pricing overhaul,5,4,0.25,1.0,4,0.25,1.0
+202,Career,202_q6,Did I mention director?,director,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q7,Did I mention not on our team?,not on our team,5,1,1.0,1.0,1,1.0,1.0
+202,Career,202_q8,Did I mention not Derek?,not Derek,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q1,Who is my board chair?,Renata,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q2,Who is my biggest investor?,Hideki,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q3,Who is my COO?,Pelayo,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q4,What pilot did we agree on?,consumer,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q5,Am I killing enterprise?,not,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q6,Did I mention board chair?,board chair,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q7,Did I mention enterprise?,enterprise,5,1,1.0,1.0,1,1.0,1.0
+203,Career,203_q8,Did I mention investor?,investor,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q1,Who fired me?,Bellamy,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q2,Who is my HR contact?,Natasha Voyce,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q3,Was the firing approved?,not,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q4,Who is my new director?,Wren Halcyon,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q5,Where am I going next?,Notion,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q6,Did I mention fired?,fired,5,1,1.0,1.0,1,1.0,1.0
+204,Career,204_q7,Did I mention not a culture fit?,not a culture fit,5,,0.0,0.0,,0.0,0.0
+204,Career,204_q8,Did I mention HR?,HR,5,1,1.0,1.0,1,1.0,1.0
+205,Career,205_q1,Who is my manager?,Carys,5,1,1.0,1.0,1,1.0,1.0
+205,Career,205_q2,Who is her director?,Juno,5,1,1.0,1.0,1,1.0,1.0
+205,Career,205_q3,How long is the sabbatical?,6 weeks,5,5,0.2,1.0,5,0.2,1.0
+205,Career,205_q4,Was it 3 months?,not,5,1,1.0,1.0,1,1.0,1.0
+205,Career,205_q5,Who is covering for me?,Maren,5,4,0.25,1.0,4,0.25,1.0
+205,Career,205_q6,When is 3 month sabbatical?,3 month sabbatical,5,,0.0,0.0,,0.0,0.0
+205,Career,205_q7,Did I mention no?,no,5,1,1.0,1.0,1,1.0,1.0
+205,Career,205_q8,When is not 3 months?,not 3 months,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q1,Who is my manager?,Fen,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q2,Who is the director?,Elio,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q3,What was my final rating?,Meets Expectations,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+206,Career,206_q4,Were my contributions poor?,not,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q5,Do I know someone named Exceeds Expectations?,Exceeds Expectations,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q6,Did I mention director?,director,5,2,0.5,1.0,2,0.5,1.0
+206,Career,206_q7,Did I mention not visible enough?,not visible enough,5,1,1.0,1.0,1,1.0,1.0
+206,Career,206_q8,Did I mention quarterly all hands?,quarterly all hands,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q1,Who is my partner?,Oswaldo,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q2,Who is the client CEO?,Tallulah Dane,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q3,Did Tallulah fire us?,not,5,5,0.2,1.0,5,0.2,1.0
+207,Career,207_q4,Did I mention client CEO?,client CEO,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q5,Do I know someone named Tallulah?,Tallulah,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q6,Did I mention two weeks?,two weeks,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q7,Was Oswaldo mentioned?,Oswaldo,5,1,1.0,1.0,1,1.0,1.0
+207,Career,207_q8,Was Tallulah Dane mentioned?,Tallulah Dane,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q1,Who is my teammate?,Anouk,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q2,Who is my manager?,Drago,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q3,Who got the promotion?,Anouk,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q4,When is the next slot?,Q3,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q5,Did I mention Senior role?,Senior role,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q6,Did I mention manager?,manager,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q7,Did I mention packets?,packets,5,1,1.0,1.0,1,1.0,1.0
+208,Career,208_q8,Did I mention extremely close?,extremely close,5,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q1,Who is my husband?,Tobias,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q2,Who is my sister?,Lila,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q3,Where was the party?,Cask & Barrel,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q4,What bakery?,Wildflour,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q5,Who owns the venue?,Rami,6,5,0.2,1.0,5,0.2,1.0
+209,Relationships,209_q6,Did I mention husband?,husband,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q7,Did I mention 40th?,40th,6,1,1.0,1.0,1,1.0,1.0
+209,Relationships,209_q8,Did I mention 18th?,18th,6,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q1,Who is my ex?,Tarek,5,2,0.5,1.0,2,0.5,1.0
+210,Relationships,210_q2,Who is our mediator?,Quentin Hayes,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q3,How old is Sofia?,8,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q4,How old is Milo?,5,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q5,Who is Sofia's teacher?,Inez Galvez,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q6,Did I mention ex?,ex,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q7,Do I know someone named Sofia?,Sofia,5,1,1.0,1.0,1,1.0,1.0
+210,Relationships,210_q8,Do I know someone named Milo?,Milo,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q1,Who is my partner?,Niamh,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q2,Who is her therapist?,Ezra Voltaire,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q3,Who is her HR contact?,Ida Pennington,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q4,How long is her leave?,4 weeks,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q5,Did I mention partner?,partner,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q6,Did I mention panic attack?,panic attack,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q7,Did I mention Dr. Ezra Voltaire?,Dr. Ezra Voltaire,5,1,1.0,1.0,1,1.0,1.0
+211,Relationships,211_q8,Did I mention FMLA?,FMLA,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q1,Who is my friend?,Corbin,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q2,Who is my partner?,Evelyn,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q3,How much did he want me to invest?,25000,5,2,0.5,1.0,2,0.5,1.0
+212,Relationships,212_q4,Did I invest?,not,5,2,0.5,1.0,2,0.5,1.0
+212,Relationships,212_q5,Did I mention subscription box?,subscription box,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q6,Did I mention fermented foods?,fermented foods,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q7,How much money is 25000 dollars?,25000 dollars,5,1,1.0,1.0,1,1.0,1.0
+212,Relationships,212_q8,Did I mention partner?,partner,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q1,Who is my cousin?,Valentina,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q2,Who is she marrying?,Cyrus,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q3,Who is Valentina's mom?,Carla,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q4,Who is my mom?,Lorelai,5,2,0.5,1.0,2,0.5,1.0
+213,Relationships,213_q5,Who is Cyrus's dad?,Ibrahim,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q6,Did I mention cousin?,cousin,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q7,Did I mention will not?,will not,5,1,1.0,1.0,1,1.0,1.0
+213,Relationships,213_q8,Did I mention mom?,mom,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q1,Who is my friend?,Ophelia,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q2,Who is her husband?,Wolf,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q3,Who is her specialist?,Rhea Fortescue,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q4,Did I mention eating disorder?,eating disorder,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q5,Did I mention husband?,husband,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q6,Did I mention Dr. Rhea Fortescue?,Dr. Rhea Fortescue,5,1,1.0,1.0,1,1.0,1.0
+214,Relationships,214_q7,Did I mention Dr. Fortescue?,Dr. Fortescue,5,2,0.5,1.0,2,0.5,1.0
+214,Relationships,214_q8,Was Ophelia mentioned?,Ophelia,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q1,Who is my mother-in-law?,Kirsten,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q2,Who is my husband?,Gio,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q3,Is she staying temporarily?,permanently,5,2,0.5,1.0,2,0.5,1.0
+215,Relationships,215_q4,Did I mention mother-in-law?,mother-in-law,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q5,Did I mention two months?,two months,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q6,Did I mention husband?,husband,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q7,Did I mention not thrilled?,not thrilled,5,1,1.0,1.0,1,1.0,1.0
+215,Relationships,215_q8,Did I mention twice a week?,twice a week,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q1,Where is the new job?,Singapore,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q2,Who is my mom?,Marcella,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q3,Who is my dad?,Phaedros,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q4,How long is the assignment?,2 years,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+216,Relationships,216_q5,Did I mention mom?,mom,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q6,Did I mention dad?,dad,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q7,Did I mention not to go?,not to go,5,1,1.0,1.0,1,1.0,1.0
+216,Relationships,216_q8,Did I mention divorced?,divorced,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q1,Who accused me?,Olamide,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q2,Who is our mutual friend?,Zainab,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q3,Did I actually talk behind her back?,not,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q4,Did I mention mutual friend?,mutual friend,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q5,Did I mention did not?,did not,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q6,Was Olamide mentioned?,Olamide,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q7,Was Zainab mentioned?,Zainab,5,1,1.0,1.0,1,1.0,1.0
+217,Relationships,217_q8,Was mutual friend part of what I talked about?,mutual friend,5,1,1.0,1.0,1,1.0,1.0
+218,Health,218_q1,Who misdiagnosed me?,Ferris Malone,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+218,Health,218_q2,Who correctly diagnosed me?,Vyvyan Auerbach,5,2,0.5,1.0,2,0.5,1.0
+218,Health,218_q3,What did I actually have?,B12,5,2,0.5,1.0,2,0.5,1.0
+218,Health,218_q4,Was it thyroid?,not,5,1,1.0,1.0,1,1.0,1.0
+218,Health,218_q5,Did I mention Dr. Ferris Malone?,Dr. Ferris Malone,5,1,1.0,1.0,1,1.0,1.0
+218,Health,218_q6,Did I mention thyroid?,thyroid,5,1,1.0,1.0,1,1.0,1.0
+218,Health,218_q7,Did I mention levothyroxine?,levothyroxine,5,1,1.0,1.0,1,1.0,1.0
+218,Health,218_q8,Did I mention worse?,worse,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q1,Who is my PCP?,Ravi Iyer,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q2,Who is the orthopedist?,Lina Soldanski,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q3,Who is the pain specialist?,Joaquin Vera,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q4,Who is my physical therapist?,Hugh Xia,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q5,Did I mention back pain?,back pain,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q6,When is 6 weeks?,6 weeks,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q7,Did I mention Dr. Ravi Iyer?,Dr. Ravi Iyer,5,1,1.0,1.0,1,1.0,1.0
+219,Health,219_q8,Did I mention Dr. Lina Soldanski?,Dr. Lina Soldanski,5,1,1.0,1.0,1,1.0,1.0
+220,Health,220_q1,What happened to me?,pulmonary embolism,5,1,1.0,1.0,1,1.0,1.0
+220,Health,220_q2,Who called the ambulance?,Pax,5,1,1.0,1.0,1,1.0,1.0
+220,Health,220_q3,Who is my doctor?,Zora Plankov,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+220,Health,220_q4,Who is my husband?,Dagon,5,2,0.5,1.0,2,0.5,1.0
+220,Health,220_q5,How long on blood thinners?,3 months,5,2,0.5,1.0,2,0.5,1.0
+220,Health,220_q6,Do I know someone named Kaiser Oakland?,Kaiser Oakland,5,1,1.0,1.0,1,1.0,1.0
+220,Health,220_q7,Did I mention blood thinners?,blood thinners,5,1,1.0,1.0,1,1.0,1.0
+220,Health,220_q8,Did I mention Dr. Zora Plankov?,Dr. Zora Plankov,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q1,What was I diagnosed with?,lupus,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q2,Who is my rheumatologist?,Beatrix Korhonen,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q3,What medication am I on?,Plaquenil,5,2,0.5,1.0,2,0.5,1.0
+221,Health,221_q4,Who is my support group contact?,Cybele Tanaka,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q5,When is 4 years?,4 years,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q6,Did I mention Dr. Beatrix Korhonen?,Dr. Beatrix Korhonen,5,1,1.0,1.0,1,1.0,1.0
+221,Health,221_q7,Did I mention rheumatologist?,rheumatologist,5,2,0.5,1.0,2,0.5,1.0
+221,Health,221_q8,Did I mention Dr. Korhonen?,Dr. Korhonen,5,2,0.5,1.0,2,0.5,1.0
+222,Health,222_q1,Who overdosed?,Soren,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q2,Who saved him?,Keyana Okoroafor,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q3,Where is he in rehab?,Sierra Tucson,5,4,0.25,1.0,4,0.25,1.0
+222,Health,222_q4,Who is his counselor?,Ilse Karmann,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q5,Who is my mom?,Fernanda,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q6,Did I mention brother?,brother,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q7,Did I mention overdosed?,overdosed,5,1,1.0,1.0,1,1.0,1.0
+222,Health,222_q8,Did I mention St. Anthony's?,St. Anthony's,5,1,1.0,1.0,1,1.0,1.0
+223,Health,223_q1,Who recommended surgery?,Ramon Jauregui,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+223,Health,223_q2,Who recommended PT?,Abel Okonkwo,5,2,0.5,1.0,2,0.5,1.0
+223,Health,223_q3,Who gave the third opinion?,Henriette Volkov,5,1,1.0,1.0,1,1.0,1.0
+223,Health,223_q4,Who is my PT?,Teodoro Rivera,5,4,0.25,1.0,4,0.25,1.0
+223,Health,223_q5,Did I mention Torn meniscus?,Torn meniscus,5,1,1.0,1.0,1,1.0,1.0
+223,Health,223_q6,Did I mention Dr. Ramon Jauregui?,Dr. Ramon Jauregui,5,1,1.0,1.0,1,1.0,1.0
+223,Health,223_q7,Did I mention surgery?,surgery,5,1,1.0,1.0,1,1.0,1.0
+223,Health,223_q8,Did I mention Dr. Abel Okonkwo?,Dr. Abel Okonkwo,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q1,Who is my dentist?,Iliad Marshall,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q2,Who is my oral surgeon?,Ramona Dolfi,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q3,What was the total cost?,6800,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q4,Did I mention Dr. Iliad Marshall?,Dr. Iliad Marshall,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q5,Did I mention Dr. Ramona Dolfi?,Dr. Ramona Dolfi,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q6,Did I mention oral surgeon?,oral surgeon,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q7,Did I mention implant?,implant,5,1,1.0,1.0,1,1.0,1.0
+224,Health,224_q8,Did I mention extraction?,extraction,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q1,Who is my endocrinologist?,Elodie Thorne,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q2,What medications am I on?,estradiol,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q3,Who is my support group facilitator?,Marisol Ferrante,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q4,Who is my mom?,Lucinda,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q5,Did I mention HRT?,HRT,5,,0.0,0.0,,0.0,0.0
+225,Health,225_q6,Did I mention Dr. Elodie Thorne?,Dr. Elodie Thorne,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q7,Did I mention endocrinologist?,endocrinologist,5,1,1.0,1.0,1,1.0,1.0
+225,Health,225_q8,Did I mention spironolactone?,spironolactone,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q1,What language am I learning?,German,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q2,Who is my new tutor?,Ilse Weiland,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q3,Who was my old tutor?,Rüdiger,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q4,What exam am I taking?,Goethe-Institut,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q5,Did I mention two years ago?,two years ago,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q6,Do I know someone named Ilse?,Ilse,5,1,1.0,1.0,1,1.0,1.0
+226,Learning,226_q7,Did I mention Wednesdays 7 PM?,Wednesdays 7 PM,5,,0.0,0.0,,0.0,0.0
+226,Learning,226_q8,Did I mention immersion first?,immersion first,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q1,What bootcamp did I do?,Hack Reactor,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q2,Who is my career coach?,Miranda Tierney,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q3,Where did I get the job?,Flux,5,2,0.5,1.0,2,0.5,1.0
+227,Learning,227_q4,Who is Flux's CTO?,Arvid Nyberg,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q5,When is 19 weeks?,19 weeks,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q6,Did I mention 80 jobs?,80 jobs,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q7,Did I mention 3 phone screens?,3 phone screens,5,1,1.0,1.0,1,1.0,1.0
+227,Learning,227_q8,Do I know someone named Miranda?,Miranda,5,1,1.0,1.0,1,1.0,1.0
+228,Learning,228_q1,What exam did I take?,CFA Level 2,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+228,Learning,228_q2,What prep course did I use?,Schweser,5,1,1.0,1.0,1,1.0,1.0
+228,Learning,228_q3,Who were my study group members?,Vivek|Priya Nair|Oghenekaro,5,1,1.0,1.0,1,1.0,1.0
+228,Learning,228_q4,Who did not pass?,Oghenekaro,5,1,1.0,1.0,1,1.0,1.0
+228,Learning,228_q5,Did I mention failed?,failed,5,1,1.0,1.0,1,1.0,1.0
+228,Learning,228_q6,Did I mention 5 points?,5 points,5,2,0.5,1.0,2,0.5,1.0
+228,Learning,228_q7,When is 6 months?,6 months,5,2,0.5,1.0,2,0.5,1.0
+228,Learning,228_q8,Do I know someone named Saturdays?,Saturdays,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q1,Where am I taking the course?,Berklee,5,2,0.5,1.0,2,0.5,1.0
+229,Learning,229_q2,Who is my instructor?,Soren Aaltonen,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q3,What was my final grade?,B,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q4,When is 8 week?,8 week,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q5,Did I mention music theory?,music theory,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q6,Did I mention Berklee online?,Berklee online,5,1,1.0,1.0,1,1.0,1.0
+229,Learning,229_q7,Do I know someone named Professor Aaltonen?,Professor Aaltonen,5,2,0.5,1.0,2,0.5,1.0
+229,Learning,229_q8,Did I mention Mondays 5 PM?,Mondays 5 PM,5,,0.0,0.0,,0.0,0.0
+230,Learning,230_q1,Who is my daughter?,Alma,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q2,Who was the first tutor?,Balthazar Ince,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q3,Who is the new tutor?,Henrietta Calderone,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q4,Was Balthazar the right fit?,not,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q5,Did I mention daughter?,daughter,5,2,0.5,1.0,2,0.5,1.0
+230,Learning,230_q6,Did I mention 7th grade algebra?,7th grade algebra,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q7,Did I mention not the right fit?,not the right fit,5,1,1.0,1.0,1,1.0,1.0
+230,Learning,230_q8,Did I mention girls in STEM?,girls in STEM,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q1,What class am I taking?,Ancient Rome,5,2,0.5,1.0,2,0.5,1.0
+231,Learning,231_q2,Who is my professor?,Lars Olofsson,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q3,Who is my classmate?,Saskia van Meer,5,2,0.5,1.0,2,0.5,1.0
+231,Learning,231_q4,Where is the next trip planned?,Greece,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q5,Did I mention UC Berkeley Extension?,UC Berkeley Extension,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q6,When is 10 weeks?,10 weeks,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q7,Did I mention 14 students?,14 students,5,1,1.0,1.0,1,1.0,1.0
+231,Learning,231_q8,Did I mention midterm?,midterm,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q1,Where is my training?,Laughing Lotus,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q2,Who is my lead teacher?,Sita Rajagopal,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q3,Who is my anatomy teacher?,Konrad Voss,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q4,When is 200 hour?,200 hour,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q5,Do I know someone named Laughing Lotus Yoga?,Laughing Lotus Yoga,5,1,1.0,1.0,1,1.0,1.0
+232,Learning,232_q6,Do I know someone named Saturdays Sundays?,Saturdays Sundays,5,,0.0,0.0,,0.0,0.0
+232,Learning,232_q7,Did I mention 9 to 5?,9 to 5,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+232,Learning,232_q8,When is 20 weeks?,20 weeks,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q1,Who is my advisor?,Phaedra Malik,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q2,How much data did I reconstruct?,60 percent,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q3,When is my defense now?,fall,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q4,Did I mention external drive?,external drive,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q5,Did I mention two years?,two years,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q6,Did I mention Dr. Phaedra Malik?,Dr. Phaedra Malik,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q7,Did I mention Dr. Malik?,Dr. Malik,5,1,1.0,1.0,1,1.0,1.0
+233,Learning,233_q8,Did I mention field notes?,field notes,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q1,Who is my partner?,Vega,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q2,Who is the adjuster?,Patience Okoro,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q3,Who is the restoration foreman?,Willem De Bruyn,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q4,What was the estimate?,18000,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q5,Did I mention grease fire?,grease fire,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q6,Did I mention partner?,partner,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q7,Did I mention smoke damage?,smoke damage,5,1,1.0,1.0,1,1.0,1.0
+234,Daily Life,234_q8,Do I know someone named Servpro?,Servpro,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q1,Who was the plumber?,Yehuda Ben-Levi,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q2,Who is my home inspector?,Tatiana Korzhavin,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q3,Who installed the drain?,Kora Holberg,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q4,What did she install?,French drain,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q5,Did I mention basement?,basement,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q6,Did I mention plumber?,plumber,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q7,Do I know someone named Yehuda?,Yehuda,5,1,1.0,1.0,1,1.0,1.0
+235,Daily Life,235_q8,Did I mention not leaking?,not leaking,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q1,Who is the HOA president?,Delphine Vance,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q2,Who is my contractor?,Valentin Maier,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q3,Who is my attorney?,Hadley Park,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q4,Did I mention HOA?,HOA,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q5,Did I mention fence?,fence,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q6,Did I mention president?,president,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q7,Do I know someone named Delphine?,Delphine,5,1,1.0,1.0,1,1.0,1.0
+236,Daily Life,236_q8,Did I mention not the issue?,not the issue,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q1,What is my dog's name?,Cookie,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q2,Who found her?,Gwyneth Merrill,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q3,Where was she found?,Berkeley,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q4,Who saw her near Lake Merritt?,Magdalena,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q5,Did I mention ran out the gate?,ran out the gate,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q6,Do I know someone named Nextdoor?,Nextdoor,5,2,0.5,1.0,2,0.5,1.0
+237,Daily Life,237_q7,Do I know someone named Oakland Animal Services?,Oakland Animal Services,5,1,1.0,1.0,1,1.0,1.0
+237,Daily Life,237_q8,Do I know someone named Lake Merritt?,Lake Merritt,5,2,0.5,1.0,2,0.5,1.0
+238,Daily Life,238_q1,Who is my old roommate?,Octavio,5,2,0.5,1.0,2,0.5,1.0
+238,Daily Life,238_q2,Who is Octavio's partner?,Elsinore,5,2,0.5,1.0,2,0.5,1.0
+238,Daily Life,238_q3,Who is my new roommate?,Bidisha Ghosh,5,5,0.2,1.0,5,0.2,1.0
+238,Daily Life,238_q4,Who is my landlady?,Junko Hirano,5,2,0.5,1.0,2,0.5,1.0
+238,Daily Life,238_q5,When is 30 days notice?,30 days notice,5,1,1.0,1.0,1,1.0,1.0
+238,Daily Life,238_q6,How much money is 1400 dollars?,1400 dollars,5,1,1.0,1.0,1,1.0,1.0
+238,Daily Life,238_q7,Do I know someone named Craigslist?,Craigslist,5,1,1.0,1.0,1,1.0,1.0
+238,Daily Life,238_q8,Do I know someone named Roomster?,Roomster,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q1,What bike was stolen?,Specialized Sirrus,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q2,Who is the police officer?,Ronaldo Vega,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q3,Who is my insurance agent?,Beatrix Levine,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q4,Where did I buy the new bike?,Pedal Revolution,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q5,How much money is 1100 dollars?,1100 dollars,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q6,Where is Officer Ronaldo Vega?,Officer Ronaldo Vega,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q7,Where is State Farm?,State Farm,5,1,1.0,1.0,1,1.0,1.0
+239,Daily Life,239_q8,When is 2 weeks?,2 weeks,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q1,What product caused the reaction?,Ecozap,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q2,Who is my dermatologist?,Xiomara Lin,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q3,What medication am I on?,clobetasol,5,2,0.5,1.0,2,0.5,1.0
+240,Daily Life,240_q4,Who is the allergist?,Barnabas Kunkel,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q5,Did I mention Dr. Xiomara Lin?,Dr. Xiomara Lin,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q6,Did I mention dermatologist?,dermatologist,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q7,Did I mention contact dermatitis?,contact dermatitis,5,1,1.0,1.0,1,1.0,1.0
+240,Daily Life,240_q8,Did I mention Dr. Lin?,Dr. Lin,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q1,What hub did I buy?,Hubitat,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q2,Who helped me?,Kenji,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q3,Who is my husband?,Ansel,5,2,0.5,1.0,2,0.5,1.0
+241,Daily Life,241_q4,Did I mention smart home?,smart home,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q5,Did I mention 3 hubs?,3 hubs,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q6,Did I mention 8 Zigbee bulbs?,8 Zigbee bulbs,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q7,Did I mention 2 motion sensors?,2 motion sensors,5,1,1.0,1.0,1,1.0,1.0
+241,Daily Life,241_q8,How much money is 450 dollars?,450 dollars,5,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q1,Who helped me?,Pearl,4,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q2,How much did I make?,680,4,4,0.25,1.0,4,0.25,1.0
+242,Daily Life,242_q3,Where did the leftovers go?,Out of the Closet,4,4,0.25,1.0,4,0.25,1.0
+242,Daily Life,242_q4,Did I mention garage sale?,garage sale,4,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q5,When is next Saturday?,next Saturday,4,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q6,When is 6 years?,6 years,4,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q7,Did I mention sister?,sister,4,1,1.0,1.0,1,1.0,1.0
+242,Daily Life,242_q8,Do I know someone named Craigslist?,Craigslist,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q1,Who is my OB?,Astrid Lindqvist,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q2,Who is my husband?,Viggo,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q3,Who is Viggo's mom?,Beatrix,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q4,Who is my dad?,Stefan,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q5,Did I mention Dr. Astrid Lindqvist?,Dr. Astrid Lindqvist,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q6,When is 8 week ultrasound?,8 week ultrasound,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q7,Did I mention two heartbeats?,two heartbeats,4,1,1.0,1.0,1,1.0,1.0
+243,Life Events,243_q8,Did I mention husband?,husband,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q1,Who did I marry?,Indira,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q2,Where was our celebration?,Acquerello,4,2,0.5,1.0,2,0.5,1.0
+244,Life Events,244_q3,Who is her brother?,Arjun,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q4,Who are her parents?,Rohit|Kavya,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q5,Did I mention partner?,partner,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q6,Did I mention courthouse?,courthouse,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q7,Did I mention brother?,brother,4,1,1.0,1.0,1,1.0,1.0
+244,Life Events,244_q8,Do I know someone named Levi?,Levi,4,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q1,Who is my loan officer?,Tamsin Acheson,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q2,Who is my realtor?,Madrigal Kaplan,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q3,What was the final price?,550,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q4,Who is helping me move?,Opal|Cassia,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q5,What number is 52?,52,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q6,What number is 580000?,580000,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q7,Do I know someone named Umpqua Bank?,Umpqua Bank,5,1,1.0,1.0,1,1.0,1.0
+245,Life Events,245_q8,Do I know someone named Craftsman?,Craftsman,5,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q1,Who was my dad?,Gideon,6,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q2,Who is my mom?,Lilibet,6,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q3,Who is my brother?,Yosef,6,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q4,Where did Yosef fly in from?,Tel Aviv,6,2,0.5,1.0,2,0.5,1.0
+246,Life Events,246_q5,Who was the hospice nurse?,Rosaline Wu,6,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q6,Did I mention dad?,dad,6,2,0.5,1.0,2,0.5,1.0
+246,Life Events,246_q7,When is 6 to 8 weeks?,6 to 8 weeks,6,1,1.0,1.0,1,1.0,1.0
+246,Life Events,246_q8,Did I mention pancreatic cancer?,pancreatic cancer,6,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q1,What is my shop called?,Green Room,5,2,0.5,1.0,2,0.5,1.0
+247,Life Events,247_q2,Who is my landlord?,Vittorio Clemente,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q3,Who is my contractor?,Fergus Lachlan,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q4,Who is my first hire?,Lucia Nguyen,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q5,Do I know someone named Temescal?,Temescal,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q6,Did I mention plant shop?,plant shop,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q7,Did I mention landlord?,landlord,5,1,1.0,1.0,1,1.0,1.0
+247,Life Events,247_q8,Did I mention 3200 a month?,3200 a month,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q1,Who is my mom?,Ingeborg,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q2,How long were we estranged?,15 years,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q3,Who is my therapist?,Arne Lindqvist,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q4,Who is my husband?,Rainer,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q5,Did I mention mom?,mom,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q6,Do I know someone named Sundays?,Sundays,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q7,Did I mention Dr. Arne Lindqvist?,Dr. Arne Lindqvist,5,1,1.0,1.0,1,1.0,1.0
+248,Life Events,248_q8,Did I mention therapist?,therapist,5,1,1.0,1.0,1,1.0,1.0
+249,Life Events,249_q1,Who is my husband?,Teodor,5,1,1.0,1.0,1,1.0,1.0
+249,Life Events,249_q2,Where did we move to?,Charlotte,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+249,Life Events,249_q3,Who are my kids?,Aneta|Petra|Miko,5,1,1.0,1.0,1,1.0,1.0
+249,Life Events,249_q4,Who is my mom?,Simone,5,1,1.0,1.0,1,1.0,1.0
+249,Life Events,249_q5,Where does Aneta go to school?,Providence,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+249,Life Events,249_q6,Did I mention LA?,LA,5,2,0.5,1.0,2,0.5,1.0
+249,Life Events,249_q7,Did I mention husband?,husband,5,2,0.5,1.0,2,0.5,1.0
+250,Life Events,250_q1,Who is my mom?,Gabriella,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q2,Who is my dad?,Mateus,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q3,Who is my sister?,Dorinda,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q4,Who is my realtor?,Idara Okafor,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q5,What was the final sale price?,465000,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q6,Do I know someone named Phoenix?,Phoenix,5,1,1.0,1.0,1,1.0,1.0
+250,Life Events,250_q7,Do I know someone named Mom?,Mom,5,1,1.0,1.0,1,1.0,1.0

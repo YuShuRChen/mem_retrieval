@@ -1,0 +1,387 @@
+story_id,category,question_id,question,expected,n_hits,rank_strict,mrr_strict,recall5_strict,rank_any,mrr_any,recall5_any
+101,Career,101_q1,Who am I co-leading the launch with?,Isadora,7,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q2,What is the product called?,Atlas,7,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q3,Who is our VP?,Marco Grasso,3,2,0.5,1.0,2,0.5,1.0
+101,Career,101_q4,What area am I handling?,engineering,1,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q5,What area is Isadora handling?,marketing,6,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q6,How many beta testers saw the dry run?,200,7,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q7,How many pieces of feedback did we get?,18,5,1,1.0,1.0,1,1.0,1.0
+101,Career,101_q8,Why was the launch pushed?,infrastructure,7,2,0.5,1.0,2,0.5,1.0
+102,Career,102_q1,Who is my design partner?,Bastian,2,1,1.0,1.0,1,1.0,1.0
+102,Career,102_q2,Who is our director?,Imani,2,1,1.0,1.0,1,1.0,1.0
+102,Career,102_q3,Who is the new engineer?,Tallulah Burke,7,2,0.5,1.0,2,0.5,1.0
+102,Career,102_q4,Where is Tallulah coming from?,Palantir,5,2,0.5,1.0,2,0.5,1.0
+102,Career,102_q5,Who is the new researcher?,Hayden Pak,7,2,0.5,1.0,2,0.5,1.0
+102,Career,102_q6,Where did we go for lunch?,Daikokuya,6,1,1.0,1.0,1,1.0,1.0
+102,Career,102_q7,Who presented a research plan to Imani?,Hayden,6,1,1.0,1.0,1,1.0,1.0
+102,Career,102_q8,Who did I pair with on API work?,Tallulah,1,1,1.0,1.0,1,1.0,1.0
+103,Career,103_q1,Who is my hiring manager?,Sloane,4,1,1.0,1.0,1,1.0,1.0
+103,Career,103_q2,Who is my teammate?,Julianne,1,1,1.0,1.0,1,1.0,1.0
+103,Career,103_q3,Who was the candidate?,Gregor Malkovich,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+103,Career,103_q4,Who did the second technical panel?,Chika Obi,7,2,0.5,1.0,2,0.5,1.0
+103,Career,103_q5,What technical gap did I flag?,distributed systems,6,1,1.0,1.0,1,1.0,1.0
+103,Career,103_q6,What did Julianne flag?,communication,6,5,0.2,1.0,5,0.2,1.0
+103,Career,103_q7,Did we end up hiring Gregor?,no,6,2,0.5,1.0,2,0.5,1.0
+103,Career,103_q8,Did I mention hiring manager?,hiring manager,4,2,0.5,1.0,2,0.5,1.0
+104,Career,104_q1,Who am I co-speaking with?,Dashiell,3,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q2,What is our open source tool called?,Flamewatch,3,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q3,What conference are we at?,PyCon,1,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q4,Where is PyCon?,Pittsburgh,1,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q5,Who is our director?,Henrietta Chen,4,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q6,How long is our talk?,30 minutes,5,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q7,How many people watched?,120,1,1,1.0,1.0,1,1.0,1.0
+104,Career,104_q8,Did I mention profiling tool?,profiling tool,1,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q1,Who is my skip-level?,Gianna,2,2,0.5,1.0,2,0.5,1.0
+105,Career,105_q2,Who left the team?,Abel,6,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q3,Who are my team members?,Preston|Zola|Tim|Uma,5,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q4,Who helped me re-scope the project?,Preston,6,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q5,How many integration targets did we cut?,two,1,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q6,What project is the team on?,migration,6,2,0.5,1.0,2,0.5,1.0
+105,Career,105_q7,Did I mention skip-level?,skip-level,1,1,1.0,1.0,1,1.0,1.0
+105,Career,105_q8,Did I mention competitor?,competitor,1,1,1.0,1.0,1,1.0,1.0
+106,Career,106_q1,Who is my director?,Azariah,2,2,0.5,1.0,2,0.5,1.0
+106,Career,106_q2,Who is the CFO?,Priti Goswami,6,2,0.5,1.0,2,0.5,1.0
+106,Career,106_q3,Who is the CFO's assistant?,Nora Kellerman,6,1,1.0,1.0,1,1.0,1.0
+106,Career,106_q4,What was our original ask?,2.4 million,1,1,1.0,1.0,1,1.0,1.0
+106,Career,106_q5,What was the final approved budget?,2.2 million,6,2,0.5,1.0,2,0.5,1.0
+106,Career,106_q6,How much did we cut from tools?,200k,4,2,0.5,1.0,2,0.5,1.0
+106,Career,106_q7,Did I mention director?,director,2,2,0.5,1.0,2,0.5,1.0
+106,Career,106_q8,Did I mention CFO?,CFO,2,2,0.5,1.0,2,0.5,1.0
+107,Career,107_q1,Who is my peer mentor?,Vihaan,2,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q2,When do we meet?,Monday,1,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q3,Who is Vihaan's skip-level?,Rohit,2,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q4,What template did Vihaan share with me?,brag doc,5,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q5,Who is the peer I had a contentious meeting with?,Sara,6,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q6,How long are our sessions?,an hour,1,,0.0,0.0,,0.0,0.0
+107,Career,107_q7,Did I mention peer mentors?,peer mentors,2,1,1.0,1.0,1,1.0,1.0
+107,Career,107_q8,When is every other Monday?,every other Monday,1,1,1.0,1.0,1,1.0,1.0
+108,Career,108_q1,Who is our CEO?,Yara Bashir,3,1,1.0,1.0,1,1.0,1.0
+108,Career,108_q2,Who is acquiring us?,Oracle,0,,0.0,0.0,,0.0,0.0
+108,Career,108_q3,For how much?,1.4 billion,2,2,0.5,1.0,2,0.5,1.0
+108,Career,108_q4,Who is my HR contact?,Nadim Raza,1,1,1.0,1.0,1,1.0,1.0
+108,Career,108_q5,Who is my manager?,Peyton,1,1,1.0,1.0,1,1.0,1.0
+108,Career,108_q6,How much is my retention bonus?,140k,2,2,0.5,1.0,2,0.5,1.0
+108,Career,108_q7,Who is my lawyer?,Marguerite,1,1,1.0,1.0,1,1.0,1.0
+108,Career,108_q8,Who is the Oracle integration lead?,Beatrix Fenn,7,1,1.0,1.0,1,1.0,1.0
+109,Relationships,109_q1,Who is my brother?,Omar,1,1,1.0,1.0,1,1.0,1.0
+109,Relationships,109_q2,Who is my sister?,Renata,1,1,1.0,1.0,1,1.0,1.0
+109,Relationships,109_q3,How old is Mom?,82,6,4,0.25,1.0,4,0.25,1.0
+109,Relationships,109_q4,Who is Mom's doctor?,Hae-Won Cho,4,2,0.5,1.0,2,0.5,1.0
+109,Relationships,109_q5,Who is the geriatric care manager?,Simone Petrov,7,1,1.0,1.0,1,1.0,1.0
+109,Relationships,109_q6,Who is Mom's caregiver?,Margarita,6,2,0.5,1.0,2,0.5,1.0
+109,Relationships,109_q7,How many days a week is the day program?,three,7,1,1.0,1.0,1,1.0,1.0
+109,Relationships,109_q8,Who is handling finances?,Renata,1,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q1,Who is my wife?,Yara,1,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q2,Who is our therapist?,Lionel Barrett,0,,0.0,0.0,,0.0,0.0
+110,Relationships,110_q3,When are our sessions?,Thursday,1,,0.0,0.0,,0.0,0.0
+110,Relationships,110_q4,What communication exercise did we start?,check-in,2,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q5,How long is the check-in?,10 minute,7,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q6,How often are we meeting now?,monthly,1,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q7,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+110,Relationships,110_q8,Did I mention couples therapy?,couples therapy,2,2,0.5,1.0,2,0.5,1.0
+111,Relationships,111_q1,Who asked to borrow money?,Declan,3,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q2,How much did he borrow?,4000,1,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q3,Who is my partner?,Linh,1,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q4,Who is Declan's landlord?,Vogel,1,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q5,Where did Declan get a new job?,Hardwood,4,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q6,Who runs Hardwood & Co?,Gio Bellini,1,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q7,What are the repayment terms?,12 months,6,1,1.0,1.0,1,1.0,1.0
+111,Relationships,111_q8,How much money is 4000 dollars?,4000 dollars,2,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q1,Who is my husband?,Dion,1,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q2,What is the cat's name?,Clementine,6,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q3,What is the dog's name?,Pepper,6,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q4,Who is our vet?,Amalia Rossi,2,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q5,How did the first contact go?,30 seconds,6,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q6,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q7,Did I mention cat?,cat,5,1,1.0,1.0,1,1.0,1.0
+112,Relationships,112_q8,Did I mention dog?,dog,5,1,1.0,1.0,1,1.0,1.0
+113,Relationships,113_q1,Who is my twin brother?,Ezra,3,1,1.0,1.0,1,1.0,1.0
+113,Relationships,113_q2,Who is his wife?,Tabitha,3,1,1.0,1.0,1,1.0,1.0
+113,Relationships,113_q3,Who is their daughter?,Florence,5,2,0.5,1.0,2,0.5,1.0
+113,Relationships,113_q4,What does Tabitha do?,nurse,6,2,0.5,1.0,2,0.5,1.0
+113,Relationships,113_q5,Who is our dad?,Richard,3,2,0.5,1.0,2,0.5,1.0
+113,Relationships,113_q6,Who is our mom?,Gloria,4,1,1.0,1.0,1,1.0,1.0
+113,Relationships,113_q7,Where do Ezra and Tabitha live?,Santa Fe,6,1,1.0,1.0,1,1.0,1.0
+113,Relationships,113_q8,Did I mention twin brother?,twin brother,4,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q1,What app am I using?,Hinge,1,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q2,Who is my best friend?,Mayumi,1,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q3,Who is the guy I'm dating now?,Terrence,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+114,Relationships,114_q4,Who was my second date?,Rafi,4,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q5,Who is Terrence's sister?,Cindy,1,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q6,What artist exhibit did Terrence and I see?,Kandinsky,6,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+114,Relationships,114_q7,When is 14 years?,14 years,2,1,1.0,1.0,1,1.0,1.0
+114,Relationships,114_q8,Did I mention friend?,friend,1,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q1,Who is my friend?,Matteo,2,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q2,Who is Matteo's husband?,Kaito,3,2,0.5,1.0,2,0.5,1.0
+115,Relationships,115_q3,What is the baby's name?,Nori Lucia,6,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q4,How much did she weigh?,5 pounds,0,,0.0,0.0,,0.0,0.0
+115,Relationships,115_q5,What crib did we pick?,Ubbi,2,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q6,Where did we celebrate Matteo's birthday?,Shizen,4,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q7,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+115,Relationships,115_q8,Did I mention godparent?,godparent,2,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q1,Who is my oldest friend?,Sunday,3,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q2,Who is her husband?,Alistair,4,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q3,How many pages was my letter?,three,5,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q4,Where did we meet to reconcile?,Copa Vida,1,,0.0,0.0,,0.0,0.0
+116,Relationships,116_q5,How long did our phone call last?,two hours,6,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q6,Did I mention oldest friend?,oldest friend,2,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q7,Did I mention ten days?,ten days,3,1,1.0,1.0,1,1.0,1.0
+116,Relationships,116_q8,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q1,Who is my dad?,Reynold,5,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q2,Who is my late mom?,Elena,5,4,0.25,1.0,4,0.25,1.0
+117,Relationships,117_q3,Who is my dad remarrying?,Giselle,5,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q4,Who is my sister?,Iris,1,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q5,Who is Giselle's late husband?,Stanton,3,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q6,Who is Giselle's daughter?,Marlowe,2,1,1.0,1.0,1,1.0,1.0
+117,Relationships,117_q7,When was the wedding?,August 15,6,2,0.5,1.0,2,0.5,1.0
+117,Relationships,117_q8,Did I mention dad?,dad,5,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q1,Who is my wife?,Rosalind,3,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q2,What did she get diagnosed with?,MS,3,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q3,Who is her neurologist?,Kenji Arita,3,2,0.5,1.0,2,0.5,1.0
+118,Health,118_q4,Where does he practice?,Stanford,1,,0.0,0.0,,0.0,0.0
+118,Health,118_q5,What medication is she on?,Ocrevus,4,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q6,Who did she meet at the support group?,Odette,6,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q7,How often are the infusions?,6 months,6,1,1.0,1.0,1,1.0,1.0
+118,Health,118_q8,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q1,Who is my mom?,Benedetta,4,4,0.25,1.0,4,0.25,1.0
+119,Health,119_q2,Who is my dad?,Enzo,1,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q3,What hospital is he at?,Mount Sinai,1,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q4,Who is his neurologist?,Mira Shah,3,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q5,Who is my sister?,Natasha,1,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q6,Who is his speech therapist?,Olivier Cadieux,3,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q7,Did I mention mom?,mom,4,1,1.0,1.0,1,1.0,1.0
+119,Health,119_q8,Did I mention dad?,dad,1,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q1,Who was I with?,Lola,5,2,0.5,1.0,2,0.5,1.0
+120,Health,120_q2,What injury did I have?,whiplash,1,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q3,What injury did Lola have?,wrist,5,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q4,Who was our ER doctor?,Francisco Morales,3,,0.0,0.0,,0.0,0.0
+120,Health,120_q5,Who is our lawyer?,Marion Silver,3,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q6,Who is the other driver?,Calvin Teague,6,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q7,Who is my PT?,Ahmad Rashidi,2,1,1.0,1.0,1,1.0,1.0
+120,Health,120_q8,Did I mention friend?,friend,1,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q1,Who is my wife?,Imogen,1,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q2,Who is our fertility doctor?,Aisha Okonkwo,6,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+121,Health,121_q3,Where is the clinic?,Pacific Reproductive,7,7,0.14285714285714285,0.0,7,0.14285714285714285,0.0
+121,Health,121_q4,Who is the nurse who trained us?,Bree,7,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q5,How many eggs were retrieved?,14,2,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q6,How many embryos made it to day 5?,6,4,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q7,What was the beta number?,186,7,1,1.0,1.0,1,1.0,1.0
+121,Health,121_q8,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q1,Who is my partner?,Noelani,3,2,0.5,1.0,2,0.5,1.0
+122,Health,122_q2,How long had I been smoking?,9 years,4,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q3,Who is my doctor?,Pablo Vega,2,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q4,What app are we using?,Quit Genius,3,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q5,How strong is our patch?,21 mg,2,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q6,Where did we celebrate?,Marin,0,,0.0,0.0,,0.0,0.0
+122,Health,122_q7,Did I mention partner?,partner,1,1,1.0,1.0,1,1.0,1.0
+122,Health,122_q8,Did I mention quit smoking?,quit smoking,4,1,1.0,1.0,1,1.0,1.0
+123,Health,123_q1,Who is my wife?,Priyanka,2,2,0.5,1.0,2,0.5,1.0
+123,Health,123_q2,Where did the reaction happen?,Saltyard,6,1,1.0,1.0,1,1.0,1.0
+123,Health,123_q3,Who is my allergist?,Hina Deshmukh,2,2,0.5,1.0,2,0.5,1.0
+123,Health,123_q4,What am I allergic to?,shellfish,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+123,Health,123_q5,What device did I get?,EpiPen,0,,0.0,0.0,,0.0,0.0
+123,Health,123_q6,Who was the ER doctor?,Marcus Fisher,6,1,1.0,1.0,1,1.0,1.0
+123,Health,123_q7,Did I mention allergic reaction?,allergic reaction,5,1,1.0,1.0,1,1.0,1.0
+123,Health,123_q8,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q1,Who is my optometrist?,Camille Leung,2,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q2,Who performed the LASIK?,Vincent Moreau,6,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q3,Who drove me home?,Jamal,1,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q4,How much did LASIK cost?,4600,4,2,0.5,1.0,2,0.5,1.0
+124,Health,124_q5,What is my final vision?,20/15,3,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q6,How long did the surgery take?,20 minutes,6,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q7,Did I mention Dr. Camille Leung?,Dr. Camille Leung,2,1,1.0,1.0,1,1.0,1.0
+124,Health,124_q8,Did I mention optometrist?,optometrist,2,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q1,Who is my roommate?,Delia,1,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q2,What hospital was I at?,St. Francis,3,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q3,Who was my surgeon?,Anya Petrov,4,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q4,What kind of surgery did I have?,appendectomy,3,2,0.5,1.0,2,0.5,1.0
+125,Health,125_q5,Who is my mom?,Olivia,2,2,0.5,1.0,2,0.5,1.0
+125,Health,125_q6,Where did Mom fly in from?,Sacramento,2,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q7,Did I mention abdominal pain?,abdominal pain,2,1,1.0,1.0,1,1.0,1.0
+125,Health,125_q8,Did I mention roommate?,roommate,1,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q1,What program am I in?,Computational Neuroscience,0,,0.0,0.0,,0.0,0.0
+126,Learning,126_q2,Who is my advisor?,Satomi Kurosawa,1,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q3,Who is my rotation partner?,Elias Whitaker,2,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q4,Where is Elias from?,Utah,5,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q5,Who teaches statistical methods?,Malia Ford,2,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q6,What are we researching?,theta,0,,0.0,0.0,,0.0,0.0
+126,Learning,126_q7,What conference did we submit to?,Cognitive Neuroscience,1,1,1.0,1.0,1,1.0,1.0
+126,Learning,126_q8,Did I mention PhD?,PhD,2,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q1,Who are my friends in the class?,Lucia|Felix,6,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q2,Who is our instructor?,Hector Delgado,1,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q3,Where is the studio?,Rumba Room,6,6,0.16666666666666666,0.0,6,0.16666666666666666,0.0
+127,Learning,127_q4,Where is Felix's birthday party?,Cafe Cocomo,1,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q5,What is Felix switching to?,bachata,4,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q6,When does the class meet?,Wednesdays,6,2,0.5,1.0,2,0.5,1.0
+127,Learning,127_q7,Did I mention salsa?,salsa,5,1,1.0,1.0,1,1.0,1.0
+127,Learning,127_q8,Did I mention Wednesdays 7 PM?,Wednesdays 7 PM,1,,0.0,0.0,,0.0,0.0
+128,Learning,128_q1,Who is my reading partner?,Rashida,6,1,1.0,1.0,1,1.0,1.0
+128,Learning,128_q2,Who moderates the book club?,Elena Vidarte,7,2,0.5,1.0,2,0.5,1.0
+128,Learning,128_q3,What was my favorite book early on?,Piranesi,5,2,0.5,1.0,2,0.5,1.0
+128,Learning,128_q4,Who wrote Pachinko?,Min Jin Lee,6,1,1.0,1.0,1,1.0,1.0
+128,Learning,128_q5,How many books did I finish?,51,5,2,0.5,1.0,2,0.5,1.0
+128,Learning,128_q6,How many did Rashida finish?,50,7,2,0.5,1.0,2,0.5,1.0
+128,Learning,128_q7,Did I mention 50 books?,50 books,4,2,0.5,1.0,2,0.5,1.0
+128,Learning,128_q8,Did I mention friend?,friend,1,1,1.0,1.0,1,1.0,1.0
+129,Learning,129_q1,Who is my master?,Calder Strickland,2,2,0.5,1.0,2,0.5,1.0
+129,Learning,129_q2,Where is the shop?,Petaluma,6,2,0.5,1.0,2,0.5,1.0
+129,Learning,129_q3,Who is my fellow apprentice?,Beatrice Yuen,1,1,1.0,1.0,1,1.0,1.0
+129,Learning,129_q4,What did Beatrice used to be?,architect,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+129,Learning,129_q5,What was my first piece?,side table,2,1,1.0,1.0,1,1.0,1.0
+129,Learning,129_q6,What did I finish at the end?,Windsor chair,6,1,1.0,1.0,1,1.0,1.0
+129,Learning,129_q7,Did I mention Saturdays 9 to 4?,Saturdays 9 to 4,1,1,1.0,1.0,1,1.0,1.0
+129,Learning,129_q8,How much money is 75 dollars?,75 dollars,1,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q1,Who is my deaf cousin?,Isla,4,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q2,Who is my ASL instructor?,Beau Ferry,4,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q3,Where does he teach?,Deaf Community Center,0,,0.0,0.0,,0.0,0.0
+130,Learning,130_q4,Who is Beau's wife?,Sage,2,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q5,How long was my real conversation with Isla?,30 minutes,5,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q6,Did I mention cousin?,cousin,2,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q7,Did I mention deaf?,deaf,3,1,1.0,1.0,1,1.0,1.0
+130,Learning,130_q8,Did I mention ASL?,ASL,3,1,1.0,1.0,1,1.0,1.0
+131,Learning,131_q1,Who is my surf instructor?,Indigo Rivera,3,2,0.5,1.0,2,0.5,1.0
+131,Learning,131_q2,Where do I surf?,Pacifica,3,2,0.5,1.0,2,0.5,1.0
+131,Learning,131_q3,Where did I buy my board?,Aqua Surf,1,1,1.0,1.0,1,1.0,1.0
+131,Learning,131_q4,Who do I surf with on Sundays?,Wyatt,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+131,Learning,131_q5,How much was my board?,380,2,1,1.0,1.0,1,1.0,1.0
+131,Learning,131_q6,Where is Salty School?,Salty School,2,1,1.0,1.0,1,1.0,1.0
+131,Learning,131_q7,When is Saturday 8 AM?,Saturday 8 AM,3,,0.0,0.0,,0.0,0.0
+131,Learning,131_q8,Did I mention soft top longboard?,soft top longboard,2,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q1,What class am I taking?,Philosophy,2,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q2,Who is my professor?,Magnus Holt,1,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q3,Who is my classmate?,Vera Greco,1,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q4,What philosopher did I write about?,Nietzsche,1,,0.0,0.0,,0.0,0.0
+132,Learning,132_q5,What grade did I get on my paper?,A minus,2,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q6,What class are we taking next semester?,Ethics,2,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q7,Did I mention Intro to Philosophy?,Intro to Philosophy,4,1,1.0,1.0,1,1.0,1.0
+132,Learning,132_q8,Where is City College?,City College,1,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q1,Who gave me my starter?,Moira,6,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q2,How old was her culture?,3 years,5,2,0.5,1.0,2,0.5,1.0
+133,Learning,133_q3,Who do I give bread to?,Ramona,6,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q4,What brand Dutch oven did I buy?,Le Creuset,3,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q5,How many loaves a week do I make?,two,1,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q6,Did I mention sourdough?,sourdough,3,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q7,Did I mention coworker?,coworker,1,1,1.0,1.0,1,1.0,1.0
+133,Learning,133_q8,Did I mention starter?,starter,5,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q1,Who is my mechanic?,Dario,1,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q2,Where is his shop?,Park Auto,1,,0.0,0.0,,0.0,0.0
+134,Daily Life,134_q3,Who helped me car shop?,Miguel,4,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q4,What car did I buy?,Corolla,4,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q5,Who is my finance manager?,Raven Kozlov,2,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q6,What is my monthly payment?,285,1,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q7,Did I mention 2009 Honda Civic?,2009 Honda Civic,5,1,1.0,1.0,1,1.0,1.0
+134,Daily Life,134_q8,Did I mention transmission?,transmission,5,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q1,What is my library number?,143892,4,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q2,Who helped me build it?,Winslow,1,,0.0,0.0,,0.0,0.0
+135,Daily Life,135_q3,Who is Winslow's daughter?,Aurelia,2,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q4,Who donates books?,Ingrid Volkov,3,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q5,What colors did we paint it?,barn red,0,,0.0,0.0,,0.0,0.0
+135,Daily Life,135_q6,Do I know someone named Little Free Library?,Little Free Library,4,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q7,Did I mention plaque?,plaque,5,1,1.0,1.0,1,1.0,1.0
+135,Daily Life,135_q8,Did I mention neighbor?,neighbor,1,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q1,Who got me into pickleball?,Gabriel,2,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q2,Where do we play?,Rainbow Rec Center,1,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q3,Who is the regular who's played for 5 years?,Naila Hassan,6,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q4,Who are the father-son pair we played?,Stefan|Nicholas Voss,6,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q5,What paddle did I buy?,Selkirk,2,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q6,Did I mention pickleball?,pickleball,2,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q7,Do I know someone named Selkirk Invikta?,Selkirk Invikta,3,1,1.0,1.0,1,1.0,1.0
+136,Daily Life,136_q8,Did I mention 10 games?,10 games,2,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q1,Who is my husband?,Caspian,3,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q2,Who are the core regulars?,Beatriz|Hans|Nadia,6,2,0.5,1.0,2,0.5,1.0
+137,Daily Life,137_q3,Who is Nadia's new partner?,Prisha Goswami,3,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q4,Who couldn't come anymore?,Oleg,1,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q5,Who replaced him?,Lars,1,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q6,Did I mention husband?,husband,3,1,1.0,1.0,1,1.0,1.0
+137,Daily Life,137_q7,When is Sunday dinners?,Sunday dinners,2,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q1,Who is my wife?,Annika,1,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q2,What farm is our CSA from?,Pine Ridge,4,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q3,Who is our farmer?,Jemima Cruz,2,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q4,What day does the box arrive?,Tuesday,6,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q5,How many jars of tomato sauce did we make?,14,4,1,1.0,1.0,1,1.0,1.0
+138,Daily Life,138_q6,How much did the winter squash cost?,60,6,2,0.5,1.0,2,0.5,1.0
+138,Daily Life,138_q7,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q1,What is my current dog's name?,Biscuit,2,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q2,What is the new puppy's name?,Hopper,6,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q3,Who is my partner?,Cora,1,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q4,Who is our trainer?,Kwame,3,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q5,Who is our neighbor?,Theo,3,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q6,Did I mention partner?,partner,1,1,1.0,1.0,1,1.0,1.0
+139,Daily Life,139_q7,When is 5 years old?,5 years old,1,1,1.0,1.0,1,1.0,1.0
+140,Daily Life,140_q1,Where did I camp?,Desolation Wilderness,0,,0.0,0.0,,0.0,0.0
+140,Daily Life,140_q2,What is my permit number?,7742,1,1,1.0,1.0,1,1.0,1.0
+140,Daily Life,140_q3,What emergency device did I buy?,Garmin inReach,1,1,1.0,1.0,1,1.0,1.0
+140,Daily Life,140_q4,Who helped me pack?,Jude,2,1,1.0,1.0,1,1.0,1.0
+140,Daily Life,140_q5,What lake was my first site at?,Aloha,4,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+140,Daily Life,140_q6,How many miles total?,32,2,1,1.0,1.0,1,1.0,1.0
+140,Daily Life,140_q7,Did I mention solo camping?,solo camping,4,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q1,Who is my husband?,Abel,1,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q2,What blog are we using?,Good Cheap Eats,2,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q3,Who gave us the tagine recipe?,Celestine,6,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q4,Who wants our meal plan?,Denis,3,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q5,How much are we saving per week?,70,2,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q6,Did I mention husband?,husband,1,1,1.0,1.0,1,1.0,1.0
+141,Daily Life,141_q7,When is Sunday meal prep?,Sunday meal prep,4,1,1.0,1.0,1,1.0,1.0
+142,Daily Life,142_q1,What is the group called?,Rim Runners,6,4,0.25,1.0,4,0.25,1.0
+142,Daily Life,142_q2,Who leads the group?,Harvey Tomlinson,6,4,0.25,1.0,4,0.25,1.0
+142,Daily Life,142_q3,Who is Harvey's partner?,Imelda,3,1,1.0,1.0,1,1.0,1.0
+142,Daily Life,142_q4,Who is training for an ultra?,Amaya Reyes,2,1,1.0,1.0,1,1.0,1.0
+142,Daily Life,142_q5,Where do we meet?,Tilden,1,1,1.0,1.0,1,1.0,1.0
+142,Daily Life,142_q6,What book did Imelda lend me?,Born to Run,5,1,1.0,1.0,1,1.0,1.0
+142,Daily Life,142_q7,When is Thursday evenings 6 PM?,Thursday evenings 6 PM,1,,0.0,0.0,,0.0,0.0
+143,Life Events,143_q1,Who was my husband?,Nate,3,2,0.5,1.0,2,0.5,1.0
+143,Life Events,143_q2,How long were we married?,11 years,2,,0.0,0.0,,0.0,0.0
+143,Life Events,143_q3,Who is my attorney?,Priscilla Hartmann,2,1,1.0,1.0,1,1.0,1.0
+143,Life Events,143_q4,Who let me stay with her?,Ingrid,4,1,1.0,1.0,1,1.0,1.0
+143,Life Events,143_q5,Where did I move to?,Albany,3,2,0.5,1.0,2,0.5,1.0
+143,Life Events,143_q6,Who is my brother?,Amir,2,2,0.5,1.0,2,0.5,1.0
+143,Life Events,143_q7,Did I mention husband?,husband,2,2,0.5,1.0,2,0.5,1.0
+144,Life Events,144_q1,Where am I moving from?,Brooklyn,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+144,Life Events,144_q2,Where am I moving to?,Portland,3,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+144,Life Events,144_q3,Who is my sister?,Lavinia,1,1,1.0,1.0,1,1.0,1.0
+144,Life Events,144_q4,Who is my ex?,Anselm,0,,0.0,0.0,,0.0,0.0
+144,Life Events,144_q5,Who helped me pack?,Theodora,1,1,1.0,1.0,1,1.0,1.0
+144,Life Events,144_q6,Where is my new apartment?,Alberta Arts,1,1,1.0,1.0,1,1.0,1.0
+144,Life Events,144_q7,Did I mention ex?,ex,0,,0.0,0.0,,0.0,0.0
+145,Life Events,145_q1,Who is my husband?,Santiago,3,1,1.0,1.0,1,1.0,1.0
+145,Life Events,145_q2,Where was he deployed?,Bahrain,2,2,0.5,1.0,2,0.5,1.0
+145,Life Events,145_q3,Who is his best friend in the unit?,Raimundo,7,1,1.0,1.0,1,1.0,1.0
+145,Life Events,145_q4,Who is Raimundo's wife?,Carla,2,1,1.0,1.0,1,1.0,1.0
+145,Life Events,145_q5,How long was the deployment?,9 months,7,1,1.0,1.0,1,1.0,1.0
+145,Life Events,145_q6,Where did Carla and I take a trip?,Monterey,6,1,1.0,1.0,1,1.0,1.0
+145,Life Events,145_q7,Did I mention husband?,husband,3,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q1,Who is my wife?,Rania,2,2,0.5,1.0,2,0.5,1.0
+146,Life Events,146_q2,What agency did we use?,Open Hearts,1,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q3,Who is our case worker?,Delphine Bouchard,3,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q4,Who is the birth mother?,Juniper,7,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q5,What is our daughter's name?,Maren,3,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q6,How long was the wait before matching?,12 months,7,1,1.0,1.0,1,1.0,1.0
+146,Life Events,146_q7,Did I mention wife?,wife,1,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q1,Where am I spending my sabbatical?,Buenos Aires,1,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q2,Where do I work?,Genentech,0,,0.0,0.0,,0.0,0.0
+147,Life Events,147_q3,What neighborhood am I in?,Palermo,3,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q4,Who is my landlord?,Tomas Lippi,1,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q5,Who is my Spanish teacher?,Aurelia Monforte,2,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q6,Who runs the literacy program?,Luciana Cortez,7,1,1.0,1.0,1,1.0,1.0
+147,Life Events,147_q7,When is 12 months?,12 months,1,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q1,What was my story called?,Night Ferry,4,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q2,What prize did I win?,Boulder Review,3,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q3,Who was the judge?,Pavel Okonkwo,6,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q4,How much was the prize?,5000,6,2,0.5,1.0,2,0.5,1.0
+148,Life Events,148_q5,Who is my writing group friend?,Talia,2,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q6,Do I know someone named The Night Ferry?,The Night Ferry,6,1,1.0,1.0,1,1.0,1.0
+148,Life Events,148_q7,Did I mention annual prize?,annual prize,3,1,1.0,1.0,1,1.0,1.0
+149,Life Events,149_q1,Who is my therapist?,Raymond Holst,4,4,0.25,1.0,4,0.25,1.0
+149,Life Events,149_q2,Who is my sister?,Cecelia,3,1,1.0,1.0,1,1.0,1.0
+149,Life Events,149_q3,Who is my best friend?,Rajiv,5,1,1.0,1.0,1,1.0,1.0
+149,Life Events,149_q4,Who are my parents?,Franco|Lidia,4,2,0.5,1.0,2,0.5,1.0
+149,Life Events,149_q5,Who am I dating?,Tobias Schneider,5,4,0.25,1.0,4,0.25,1.0
+149,Life Events,149_q6,Did I mention gay?,gay,1,1,1.0,1.0,1,1.0,1.0
+149,Life Events,149_q7,What number is 47?,47,0,,0.0,0.0,,0.0,0.0
+150,Life Events,150_q1,Who is my late husband?,Emmerich,1,1,1.0,1.0,1,1.0,1.0
+150,Life Events,150_q2,Who is my financial advisor?,Dalia Obi,1,1,1.0,1.0,1,1.0,1.0
+150,Life Events,150_q3,Who is my son?,Dominic,1,1,1.0,1.0,1,1.0,1.0
+150,Life Events,150_q4,Where does Dominic live?,Chicago,5,2,0.5,1.0,2,0.5,1.0
+150,Life Events,150_q5,What did we pay for the house originally?,185000,6,1,1.0,1.0,1,1.0,1.0
+150,Life Events,150_q6,What is it worth now?,1.2 million,2,1,1.0,1.0,1,1.0,1.0
+150,Life Events,150_q7,Did I mention final mortgage payment?,final mortgage payment,3,1,1.0,1.0,1,1.0,1.0
