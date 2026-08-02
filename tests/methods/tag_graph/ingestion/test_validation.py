@@ -473,11 +473,11 @@ class TestValidation(unittest.TestCase):
             [("who", "object/talking_tree"), ("where", "vehicle/bus")],
         )
 
-    def test_pass3_preference_candidate_requires_semantic_base_tag(self):
+    def test_pass3_preference_index_is_reserved_for_all_candidates(self):
         candidates = [
             {
                 "id": "u1",
-                "type": "preference",
+                "type": "fact",
                 "content": "likes running",
                 "evidence": "I like running",
             }

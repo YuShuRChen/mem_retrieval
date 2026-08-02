@@ -195,6 +195,81 @@ class TestPrompts(unittest.TestCase):
         self.assertNotIn("activity/recreation/hiking", filtered)
         self.assertNotIn("food/sushi", filtered)
 
+    def test_pass3_excludes_preference_index_paths_from_ontology(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "preference",
+                "category": "what",
+                "content": "prefers running",
+                "evidence": "I prefer running",
+            }
+        ]
+        tags = [
+            "activity/running",
+            "preference/activity/running",
+            "preference/running",
+        ]
+
+        filtered = filter_ontology_for_ingestion(
+            "I prefer running",
+            "",
+            tags,
+        )
+        prompt = format_concept_mapping_prompt(
+            candidates,
+            tags,
+            "I prefer running",
+            "",
+        )
+        ontology_section = prompt.split(
+            "Existing ontology candidates:",
+            1,
+        )[1].split(
+            "Memory candidates:",
+            1,
+        )[0]
+
+        self.assertIn("activity/running", filtered)
+        self.assertFalse(
+            any(tag.startswith("preference/") for tag in filtered)
+        )
+        self.assertIn("activity/running", ontology_section)
+        self.assertNotIn("preference/activity/running", ontology_section)
+        self.assertNotIn("preference/running", ontology_section)
+
+    def test_pass4_excludes_preference_index_paths_from_ontology(self):
+        proposed_mappings = [
+            {
+                "candidate_id": "u1",
+                "candidate_type": "preference",
+                "tag": "activity/running",
+            }
+        ]
+        tags = [
+            "activity/running",
+            "preference/activity/running",
+            "preference/running",
+        ]
+
+        filtered = filter_ontology_for_pruning(proposed_mappings, tags)
+        prompt = format_pruning_prompt(proposed_mappings, tags)
+        ontology_section = prompt.split(
+            "Relevant existing ontology candidates:",
+            1,
+        )[1].split(
+            "Proposed mappings:",
+            1,
+        )[0]
+
+        self.assertIn("activity/running", filtered)
+        self.assertFalse(
+            any(tag.startswith("preference/") for tag in filtered)
+        )
+        self.assertIn("activity/running", ontology_section)
+        self.assertNotIn("preference/activity/running", ontology_section)
+        self.assertNotIn("preference/running", ontology_section)
+
     def test_pass4_caps_unrelated_siblings_under_broad_parent(self):
         proposed_mappings = [
             {

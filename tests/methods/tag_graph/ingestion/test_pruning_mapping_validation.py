@@ -131,6 +131,16 @@ def test_canonical_cached_list_is_revalidated():
             },
             "semantic base tag",
         ),
+        (
+            {
+                "mappings": {
+                    "activity/running": ["u1"],
+                    "preference/activity/running": ["a1"],
+                    "claim/assistant/encouraging": ["a2"],
+                }
+            },
+            "semantic base tag",
+        ),
     ],
 )
 def test_consolidation_rejects_invalid_coverage(response, message):

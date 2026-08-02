@@ -1,6 +1,7 @@
 import json
 from typing import List
 
+from src.methods.tag_graph.preference import is_preference_tag
 from src.methods.tag_graph.util import query_tokens, tag_leaf_tokens
 
 USER_CONCEPT_PROMPT = """
@@ -909,7 +910,14 @@ def _ontology_nodes_and_children(
     for raw_tag in current_tags:
         if not isinstance(raw_tag, str) or not raw_tag.strip():
             continue
-        parts = [part.strip() for part in raw_tag.strip().split("/")]
+        normalized_tag = raw_tag.strip()
+        # preference/... paths are deterministic retrieval mirrors, not
+        # canonical semantic ontology vocabulary. Showing them to Passes 3
+        # and 4 conflicts with the prompts and encourages the model to copy a
+        # path that validation must reject.
+        if is_preference_tag(normalized_tag):
+            continue
+        parts = [part.strip() for part in normalized_tag.split("/")]
         if not all(parts):
             continue
         for depth in range(1, len(parts) + 1):
@@ -944,7 +952,11 @@ def select_relevant_ontology(
     anchor_paths = {
         str(anchor).strip()
         for anchor in (anchors or set())
-        if isinstance(anchor, str) and str(anchor).strip()
+        if (
+            isinstance(anchor, str)
+            and str(anchor).strip()
+            and not is_preference_tag(str(anchor))
+        )
     }
     if not relevance_tokens and not anchor_paths:
         return []

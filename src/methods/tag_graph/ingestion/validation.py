@@ -4,6 +4,7 @@ import unicodedata
 from typing import Union, List, Tuple, Callable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.canonical import normalize_tag
+from src.methods.tag_graph.preference import is_preference_tag
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
@@ -406,16 +407,10 @@ def validate_mapping_response_generator(candidates: list):
             )
             mapping["category"] = category
             validate_tag_path(tag)
-            candidate_type = str(
-                candidate_by_id[c_id].get("type", "")
-            ).strip().lower()
-            if (
-                candidate_type == "preference"
-                and tag.startswith("preference/")
-            ):
+            if is_preference_tag(tag):
                 raise StructuralResponseError(
-                    "Preference candidates must map to a semantic base tag; "
-                    "the preference index is added after pruning"
+                    "preference/... is reserved for the deterministic "
+                    "preference index; mappings must use a semantic base tag"
                 )
 
             seen_candidate_ids.add(c_id)
@@ -518,16 +513,11 @@ def validate_pruning_response_generator(proposed_mappings: list):
                     raise StructuralResponseError(
                         f"Candidate ID {candidate_id!r} appears more than once"
                     )
-                candidate_type = str(
-                    expected_by_id[candidate_id].get("candidate_type", "")
-                ).strip().lower()
-                if (
-                    candidate_type == "preference"
-                    and tag.startswith("preference/")
-                ):
+                if is_preference_tag(tag):
                     raise StructuralResponseError(
-                        "Preference candidates must retain a semantic base tag; "
-                        "the preference index is added by Python"
+                        "preference/... is reserved for the deterministic "
+                        "preference index; consolidation must retain a "
+                        "semantic base tag"
                     )
                 candidate_owner[candidate_id] = tag
                 group_ids.append(candidate_id)
