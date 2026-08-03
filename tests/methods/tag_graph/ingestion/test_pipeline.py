@@ -278,6 +278,76 @@ class TestPipeline(unittest.TestCase):
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_pass3_inferred_preference_adds_final_mirror(
+        self,
+        mock_prune,
+        mock_map,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[
+                {
+                    "id": "u1",
+                    "type": "fact",
+                    "category": "what",
+                    "content": "likes running",
+                    "evidence": "I like running",
+                }
+            ],
+            cached=True,
+        )
+        mock_map.return_value = MappingStageResult(
+            mappings=[
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "running",
+                    "is_preference": True,
+                }
+            ],
+            cached=False,
+            metrics={},
+        )
+        mock_prune.return_value = PruningStageResult(
+            mappings=[
+                {
+                    "candidate_ids": ["u1"],
+                    "categories": ["what"],
+                    "tag": "running",
+                    "is_preference": True,
+                }
+            ],
+            tags={
+                "who": [],
+                "what": ["running"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": [],
+            },
+            cached=False,
+            metrics={},
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="I like running",
+                assistant_text="",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertEqual(result.tags["what"], ["running"])
+        self.assertEqual(result.tags["extra"], ["preference/running"])
+        self.assertEqual(
+            result.proposed_mappings[0]["candidate_type"],
+            "preference",
+        )
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
     def test_final_cleanup_removes_all_tags_raises(self, mock_map, mock_user):
         mock_user.return_value = ConceptStageResult(concepts=[{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}], cached=True)
         mock_map.return_value = MappingStageResult(mappings=[], cached=True, metrics={}) # No mappings returned

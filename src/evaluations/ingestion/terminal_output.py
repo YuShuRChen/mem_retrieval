@@ -419,6 +419,27 @@ class TerminalIngestionOutput:
             )
             return columns
 
+        deferred_retry = re.match(
+            r"^\[(?P<case>\d+/\d+)\]\s+"
+            r"(?P<case_id>\S+)\s+-\s+deferred retry\s+"
+            r"(?P<attempt>\d+)\.\s+"
+            r"Waiting (?P<remaining>\d+)s\.\.\.$",
+            status,
+        )
+        if deferred_retry is not None:
+            columns.update(
+                {
+                    "Case": deferred_retry.group("case"),
+                    "Case ID": deferred_retry.group("case_id"),
+                    "Pass": (
+                        "Deferred "
+                        f"{deferred_retry.group('attempt')}"
+                    ),
+                    "Elapsed": f"{deferred_retry.group('remaining')}s",
+                }
+            )
+            return columns
+
         positioned = re.match(
             r"^\[(?P<case>\d+/\d+)\]\s+"
             r"(?P<case_id>\S+)\s+·\s+"
@@ -496,7 +517,7 @@ class TerminalIngestionOutput:
         return f"{fitted:<{cell_width}}"
 
     def _worker_table_header(self, width: int) -> str | None:
-        if self._benchmark.lower() != "longmemeval":
+        if self._benchmark.lower() not in {"longmemeval", "locomo"}:
             return None
         header = "  " + "  ".join(
             self._format_table_cell(label, cell_width, alignment)

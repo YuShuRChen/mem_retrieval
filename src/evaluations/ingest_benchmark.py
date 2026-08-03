@@ -149,7 +149,8 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         default=DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
         metavar="SECONDS",
         help=(
-            "Seconds to wait before the first deferred retry round. "
+            "Seconds each failed case waits before its first independent "
+            "deferred retry. "
             f"Default: {DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS:g}."
         ),
     )
@@ -159,7 +160,7 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         default=DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
         metavar="FACTOR",
         help=(
-            "Multiplier applied to the wait between deferred rounds. "
+            "Multiplier applied to each case's successive deferred waits. "
             f"Default: {DEFAULT_DEFERRED_BACKOFF_MULTIPLIER:g}."
         ),
     )
@@ -169,7 +170,7 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         default=DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
         metavar="SECONDS",
         help=(
-            "Maximum wait between deferred retry rounds. "
+            "Maximum wait before an individual case's deferred retry. "
             f"Default: {DEFAULT_DEFERRED_MAX_WAIT_SECONDS:g}."
         ),
     )

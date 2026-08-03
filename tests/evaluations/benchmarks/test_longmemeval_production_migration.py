@@ -47,7 +47,8 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
         args, kwargs = mock_run_retry.call_args
         self.assertEqual(kwargs["case_id"], "test-q1")
         self.assertEqual(kwargs["config"].max_attempts, 3)
-        self.assertEqual(kwargs["config"].initial_wait_seconds, 60.0)
+        self.assertEqual(kwargs["config"].initial_wait_seconds, 15.0)
+        self.assertEqual(kwargs["config"].max_wait_seconds, 30.0)
 
     @patch("src.evaluations.ingestion.runner.BenchmarkIngestionRunner.ingest_case")
     def test_shared_runner_use(self, mock_ingest_case):

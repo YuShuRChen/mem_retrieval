@@ -674,6 +674,17 @@ Examples of valid paths:
 Do not return a single component or only a broad parent such as animal,
 action, constraint, location, or goal.
 
+Anticipate semantic ambiguity when choosing the parent, even if the other
+possible meaning does not appear in the current candidates or existing
+ontology. Use a distinguishing semantic parent whenever the same leaf name
+could reasonably refer to different kinds of things. For example:
+
+- an apple described as food or fruit -> fruit/apple
+- Apple described as a company -> company/apple
+
+Choose the distinguishing parent only from meaning established by the
+candidate. Do not guess a domain that the candidate does not support.
+
 The supplied category and ontology tag serve different purposes. Do not add
 the category to the tag path.
 

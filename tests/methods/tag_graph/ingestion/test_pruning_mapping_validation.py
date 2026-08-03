@@ -121,28 +121,57 @@ def test_canonical_cached_list_is_revalidated():
             },
             "did not assign every candidate ID exactly once",
         ),
-        (
-            {
-                "mappings": {
-                    "preference/running": ["u1"],
-                    "activity/running": ["a1"],
-                    "claim/assistant/encouraging": ["a2"],
-                }
-            },
-            "semantic base tag",
-        ),
-        (
-            {
-                "mappings": {
-                    "activity/running": ["u1"],
-                    "preference/activity/running": ["a1"],
-                    "claim/assistant/encouraging": ["a2"],
-                }
-            },
-            "semantic base tag",
-        ),
     ],
 )
 def test_consolidation_rejects_invalid_coverage(response, message):
     with pytest.raises(StructuralResponseError, match=message):
         validate_pruning_response_generator(_proposed())(response)
+
+
+def test_consolidation_recovers_preference_prefix_and_root_tag():
+    proposed = [
+        {
+            "candidate_id": "u1",
+            "candidate_type": "fact",
+            "category": "what",
+            "tag": "running",
+        }
+    ]
+    response = {"mappings": {"preference/running": ["u1"]}}
+
+    validate_pruning_response_generator(proposed)(response)
+
+    assert response["mappings"] == [
+        {
+            "candidate_ids": ["u1"],
+            "categories": ["what"],
+            "tag": "running",
+            "is_preference": True,
+        }
+    ]
+
+
+def test_consolidation_merges_prefixed_and_base_versions_of_same_tag():
+    response = {
+        "mappings": {
+            "preference/activity/running": ["u1"],
+            "activity/running": ["a1"],
+            "claim/assistant/encouraging": ["a2"],
+        }
+    }
+
+    validate_pruning_response_generator(_proposed())(response)
+
+    assert response["mappings"] == [
+        {
+            "candidate_ids": ["u1", "a1"],
+            "categories": ["what"],
+            "tag": "activity/running",
+            "is_preference": True,
+        },
+        {
+            "candidate_ids": ["a2"],
+            "categories": ["extra"],
+            "tag": "claim/assistant/encouraging",
+        },
+    ]

@@ -4,7 +4,8 @@ import shutil
 import json
 import hashlib
 from pathlib import Path
-from datetime import date
+from datetime import date, datetime
+from unittest.mock import MagicMock
 
 from src.evaluations.benchmarks.locomo import LocomoAdapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction, RetrievedNote, RelevanceAnnotation
@@ -51,6 +52,81 @@ class TestLocomoFourPassSystem(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir)
+
+    def test_progress_reporter_uses_hierarchical_dashboard_format(self):
+        from src.evaluations.locomo_runtime import LocomoProgressReporter
+
+        interactions = (
+            BenchmarkInteraction(
+                interaction_id="D1:1",
+                source_id="D1:1",
+                session_id="session_1",
+                user_text="First",
+                assistant_text="",
+                occurred_at=datetime.now(),
+                note_date=date.today(),
+                note_ordinal=1,
+            ),
+            BenchmarkInteraction(
+                interaction_id="D1:2",
+                source_id="D1:2",
+                session_id="session_1",
+                user_text="Second",
+                assistant_text="",
+                occurred_at=datetime.now(),
+                note_date=date.today(),
+                note_ordinal=2,
+            ),
+            BenchmarkInteraction(
+                interaction_id="D2:1",
+                source_id="D2:1",
+                session_id="session_2",
+                user_text="Third",
+                assistant_text="",
+                occurred_at=datetime.now(),
+                note_date=date.today(),
+                note_ordinal=1,
+            ),
+        )
+        case = BenchmarkCase(
+            "locomo",
+            "conv-26",
+            "conv-26",
+            interactions,
+        )
+        output = MagicMock()
+        now = [100.0]
+        reporter = LocomoProgressReporter(
+            case_idx=1,
+            total_cases=10,
+            worker_id=0,
+            log_fn=lambda _message: None,
+            total_sessions=2,
+            output=output,
+            provider_attempts=3,
+            validation_attempts=3,
+            clock=lambda: now[0],
+        )
+
+        reporter.case_started(case)
+        reporter.interaction_started(case, interactions[1], 1, 3)
+        reporter.stage_status("D1:2", "mapping", "running")
+        now[0] = 112.0
+        reporter.stage_attempt(
+            "D1:2",
+            "mapping",
+            "provider_attempt",
+            2,
+            3,
+        )
+
+        status_fn = output.worker_status.call_args.args[1]
+        self.assertTrue(callable(status_fn))
+        self.assertEqual(
+            status_fn(),
+            "[1/10] conv-26 · S1/2 T2/2 · P3/4 Map · "
+            "A2/3 · V1/3 · 00:12",
+        )
 
     def test_four_pass_clean_system_golden_comparison(self):
         # 1. Load cases

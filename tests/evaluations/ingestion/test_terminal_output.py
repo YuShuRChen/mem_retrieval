@@ -366,6 +366,45 @@ def test_worker_and_case_columns_are_aligned():
     assert len({row.index("1/3") for row in worker_rows.values()}) == 1
 
 
+def test_locomo_dashboard_uses_aligned_worker_columns():
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        terminal_width=120,
+        terminal_height=24,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="locomo",
+        total_cases=10,
+        workers=8,
+    )
+    output.worker_status(
+        0,
+        "[1/10] conv-26 · S1/19 T2/24 · P3/4 Map · "
+        "A1/3 · V1/3 · 00:12",
+    )
+
+    lines = output._dashboard_lines()
+    output.close()
+
+    assert any(
+        "Worker" in line
+        and "Case" in line
+        and "Session" in line
+        and "Turn" in line
+        and "Pass" in line
+        and "Validate" in line
+        for line in lines
+    )
+    worker_row = next(line for line in lines if "conv-26" in line)
+    assert "1/10" in worker_row
+    assert "1/19" in worker_row
+    assert "2/24" in worker_row
+    assert "3/4 Map" in worker_row
+    assert "00:12" in worker_row
+
+
 def test_case_id_column_fits_selected_case_ids():
     long_case_id = "gpt4_372c3eed_abs"
     work_plan = IngestionWorkPlan(
@@ -443,6 +482,34 @@ def test_interactive_case_retry_wait_counts_down(monkeypatch):
     now[0] = 160.0
     assert output._resolve_status(status).endswith("Waiting 0s...")
     output.close()
+
+
+def test_dashboard_aligns_independent_deferred_retry_status():
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        terminal_width=140,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="locomo",
+        total_cases=10,
+        workers=2,
+    )
+    output.worker_status(
+        1,
+        "[4/10] conv-42 - deferred retry 2. Waiting 73s...",
+    )
+
+    worker_row = next(
+        line for line in output._dashboard_lines()
+        if "conv-42" in line
+    )
+    output.close()
+
+    assert "4/10" in worker_row
+    assert "Deferred 2" in worker_row
+    assert worker_row.rstrip().endswith("73s")
 
 
 def test_interactive_retry_round_uses_dashboard_countdown(monkeypatch):

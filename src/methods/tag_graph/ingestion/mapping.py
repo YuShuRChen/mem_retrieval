@@ -133,11 +133,20 @@ def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:
         if candidate_id in candidate_by_id and tag:
             cand = candidate_by_id[candidate_id]
             category = str(cand.get("category", "extra")).strip().lower()
-            proposed_mappings.append({
+            inferred_preference = m.get("is_preference") is True
+            candidate_type = (
+                "preference"
+                if inferred_preference
+                else cand.get("type", "")
+            )
+            proposed_mapping = {
                 "candidate_id": candidate_id,
                 "candidate_content": cand.get("content", ""),
-                "candidate_type": cand.get("type", ""),
+                "candidate_type": candidate_type,
                 "category": category,
                 "tag": tag
-            })
+            }
+            if inferred_preference:
+                proposed_mapping["is_preference"] = True
+            proposed_mappings.append(proposed_mapping)
     return proposed_mappings

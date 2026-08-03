@@ -107,6 +107,18 @@ class TestPrompts(unittest.TestCase):
         )
         self.assertIn("not `fact/owns_blue_tesla`", p1)
         self.assertIn('"tag": "activity/running"', p1)
+        self.assertIn("fruit/apple", p1)
+        self.assertIn("company/apple", p1)
+        self.assertIn("Anticipate semantic ambiguity", p1)
+        self.assertIn(
+            "does not appear in the current candidates or existing\n"
+            "ontology",
+            p1,
+        )
+        self.assertIn(
+            "Do not guess a domain that the candidate does not support",
+            p1,
+        )
         self.assertEqual(candidates, original_candidates)
 
     def test_pass4_pruning_prompt(self):

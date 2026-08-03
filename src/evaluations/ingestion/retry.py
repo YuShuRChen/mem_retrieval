@@ -8,9 +8,9 @@ from src.evaluations.benchmarking.contracts import IngestionCaseResult
 @dataclass(frozen=True)
 class CaseRetryConfig:
     max_attempts: int = 3
-    initial_wait_seconds: float = 60.0
+    initial_wait_seconds: float = 15.0
     backoff_multiplier: float = 2.0
-    max_wait_seconds: float = 120.0
+    max_wait_seconds: float = 30.0
 
     def __post_init__(self):
         if self.max_attempts < 1:

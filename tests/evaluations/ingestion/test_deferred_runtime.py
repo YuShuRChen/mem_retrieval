@@ -128,7 +128,7 @@ def test_deferred_retry_config_rejects_invalid_values(
         DeferredRetryConfig(**kwargs)
 
 
-def test_deferred_case_runs_after_rest_of_current_round():
+def test_deferred_case_retries_before_later_sequential_cases():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
 
@@ -146,7 +146,7 @@ def test_deferred_case_runs_after_rest_of_current_round():
         sleep_fn=lambda _seconds: None,
     )
 
-    assert attempts == ["a", "b", "c", "d", "b"]
+    assert attempts == ["a", "b", "b", "c", "d"]
     assert outcome.summary.succeeded_cases == 4
     assert outcome.summary.failed_cases == 0
 
@@ -174,7 +174,7 @@ def test_successful_cases_are_removed_from_future_rounds():
     assert outcome.summary.succeeded_cases == 2
 
 
-def test_deferred_cases_preserve_original_relative_order():
+def test_each_deferred_case_retries_before_next_sequential_case():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
     counts = Counter()
@@ -194,7 +194,7 @@ def test_deferred_cases_preserve_original_relative_order():
         sleep_fn=lambda _seconds: None,
     )
 
-    assert attempts == ["a", "b", "c", "d", "e", "b", "d"]
+    assert attempts == ["a", "b", "b", "c", "d", "d", "e"]
 
 
 def test_case_can_fail_multiple_rounds_before_succeeding():
@@ -266,8 +266,8 @@ def test_deferred_case_keeps_original_index_and_total():
     assert calls == [
         ("a", 1, 3),
         ("b", 2, 3),
-        ("c", 3, 3),
         ("b", 2, 3),
+        ("c", 3, 3),
     ]
 
 
@@ -351,7 +351,7 @@ def test_deferred_wait_is_capped():
     assert sleeps == [120, 240, 300, 300]
 
 
-def test_one_wait_per_round_not_per_failed_case():
+def test_each_failed_case_starts_its_own_deferred_wait():
     DeferredRetryConfig, run_cases_until_complete = _runtime_api()
     sleeps = []
     calls = Counter()
@@ -372,7 +372,7 @@ def test_one_wait_per_round_not_per_failed_case():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == [30]
+    assert sleeps == [30] * len(cases)
     assert outcome.summary.succeeded_cases == 20
 
 
@@ -400,7 +400,42 @@ def test_failed_case_releases_worker_for_later_cases():
     assert later_case_ran.is_set()
 
 
-def test_callbacks_receive_original_cases_across_rounds():
+def test_deferred_retry_starts_while_another_initial_case_is_running():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    long_case_started = threading.Event()
+    deferred_retry_started = threading.Event()
+    attempts = Counter()
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts[case] += 1
+        if case == "retry":
+            assert long_case_started.wait(timeout=1)
+            if attempts[case] == 1:
+                raise LLMConnectionError("temporary failure")
+            deferred_retry_started.set()
+            return _result(case)
+        long_case_started.set()
+        assert deferred_retry_started.wait(timeout=1)
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["retry", "long"],
+        run_case=run_case,
+        max_workers=2,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+        ),
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == Counter({"retry": 2, "long": 1})
+    assert outcome.summary.succeeded_cases == 2
+
+
+def test_callbacks_receive_original_cases_across_deferred_attempts():
     _config, run_cases_until_complete = _runtime_api()
     attempts = Counter()
     successes = []
@@ -422,7 +457,7 @@ def test_callbacks_receive_original_cases_across_rounds():
         on_case_failure=lambda case, *_args: failures.append(case),
     )
 
-    assert successes == ["a", "c", "b"]
+    assert successes == ["a", "b", "c"]
     assert failures == ["b"]
 
 
@@ -548,7 +583,7 @@ def test_scheduler_reports_round_metrics_without_mutating_input():
     }
 
 
-def test_scheduler_logs_round_progress():
+def test_scheduler_logs_independent_case_deferral():
     DeferredRetryConfig, run_cases_until_complete = _runtime_api()
     attempts = 0
     messages = []
@@ -574,15 +609,13 @@ def test_scheduler_logs_round_progress():
         log_fn=messages.append,
     )
 
-    assert any("INITIAL ROUND COMPLETE" in message for message in messages)
-    assert any("[DEFERRED ROUND 1]" in message for message in messages)
-    assert any(
-        "DEFERRED ROUND 1 COMPLETE" in message
-        for message in messages
-    )
+    assert messages == [
+        "[CASE DEFERRED] case-1 will retry independently "
+        "(attempt 1) after 0 seconds."
+    ]
 
 
-def test_scheduler_logs_no_progress_round():
+def test_scheduler_logs_each_successive_case_deferral():
     DeferredRetryConfig, run_cases_until_complete = _runtime_api()
     attempts = 0
     messages = []
@@ -608,7 +641,12 @@ def test_scheduler_logs_no_progress_round():
         log_fn=messages.append,
     )
 
-    assert sum("No cases completed" in message for message in messages) == 2
+    assert messages == [
+        "[CASE DEFERRED] case-1 will retry independently "
+        "(attempt 1) after 0 seconds.",
+        "[CASE DEFERRED] case-1 will retry independently "
+        "(attempt 2) after 0 seconds.",
+    ]
 
 
 def test_empty_input_reports_zero_scheduler_metrics():

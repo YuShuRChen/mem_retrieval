@@ -18,3 +18,14 @@ def to_preference_tag(tag: str) -> str:
     if is_preference_tag(normalized):
         return normalized
     return f"{PREFERENCE_TAG_PREFIX}{normalized}"
+
+
+def strip_preference_tag_prefix(tag: str) -> tuple[str, bool]:
+    """Return the semantic base path and whether a preference prefix existed."""
+
+    normalized = str(tag).strip().lower()
+    if normalized == PREFERENCE_TAG_ROOT:
+        return "", True
+    if normalized.startswith(PREFERENCE_TAG_PREFIX):
+        return normalized[len(PREFERENCE_TAG_PREFIX):], True
+    return normalized, False

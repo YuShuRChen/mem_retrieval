@@ -1,4 +1,4 @@
-"""Round-based retry scheduling for failed benchmark ingestion cases."""
+"""Per-case deferred retry scheduling for benchmark ingestion."""
 
 from __future__ import annotations
 
@@ -115,6 +115,11 @@ class DeferredRetryConfig:
         )
         return min(wait, self.max_wait_seconds)
 
+    def wait_seconds_for_attempt(self, deferred_attempt: int) -> float:
+        """Return one case's cooldown before a deferred retry attempt."""
+
+        return self.wait_seconds_for_round(deferred_attempt)
+
 
 @dataclass(frozen=True)
 class _PendingCase(Generic[CaseT]):
@@ -152,33 +157,107 @@ def run_cases_until_complete(
     ),
     concurrent_failure_message: str = "Worker failure: {error}",
 ) -> ConcurrentRunOutcome[CaseT]:
-    """Run failed cases in later rounds until none remain deferred."""
+    """Retry each deferred case independently until it settles.
+
+    A case starts its deferred cooldown as soon as its current execution
+    fails. It does not wait for unrelated cases in the initial batch (or in
+    any later retry generation) to finish first.
+    """
 
     retry_config = retry_config or DeferredRetryConfig()
     original_total = len(cases)
-    pending = [
+    pending_cases = [
         _PendingCase(original_index=index, case=case)
         for index, case in enumerate(cases, start=1)
     ]
-    successes_by_original_index: dict[int, IngestionCaseResult] = {}
-    terminal_failures: list[CaseExecutionFailure[CaseT]] = []
-    current_deferred_round = 0
+    scheduler_lock = threading.Lock()
     deferred_rounds_completed = 0
     deferred_case_attempts = 0
     unique_deferred_original_indexes: set[int] = set()
 
     def run_pending_case(
         pending_case: _PendingCase[CaseT],
-        _round_index: int,
-        _round_total: int,
+        _input_index: int,
+        _input_total: int,
         worker_id: int | None,
     ) -> IngestionCaseResult:
-        return run_case(
-            pending_case.case,
-            pending_case.original_index,
-            original_total,
-            worker_id,
-        )
+        nonlocal deferred_rounds_completed, deferred_case_attempts
+
+        deferred_attempt = 0
+        try:
+            while True:
+                try:
+                    return run_case(
+                        pending_case.case,
+                        pending_case.original_index,
+                        original_total,
+                        worker_id,
+                    )
+                except Exception as error:
+                    disposition = classify_failure(error)
+                    if disposition is not FailureDisposition.DEFER_CASE:
+                        raise
+
+                    deferred_attempt += 1
+                    wait_seconds = retry_config.wait_seconds_for_attempt(
+                        deferred_attempt
+                    )
+                    with scheduler_lock:
+                        deferred_case_attempts += 1
+                        deferred_rounds_completed = max(
+                            deferred_rounds_completed,
+                            deferred_attempt,
+                        )
+                        unique_deferred_original_indexes.add(
+                            pending_case.original_index
+                        )
+
+                    if on_case_failure is not None:
+                        on_case_failure(
+                            pending_case.case,
+                            error,
+                            deferred_case_attempts,
+                            max_workers > 1,
+                        )
+
+                    if log_fn is not None:
+                        log_fn(
+                            "[CASE DEFERRED] "
+                            f"{pending_case.case_id} will retry "
+                            f"independently (attempt {deferred_attempt}) "
+                            f"after {wait_seconds:g} seconds."
+                        )
+
+                    if output is not None and worker_id is not None:
+                        wait_deadline = (
+                            time.monotonic() + max(0.0, wait_seconds)
+                        )
+
+                        def deferred_status(
+                            *,
+                            deadline: float = wait_deadline,
+                            attempt: int = deferred_attempt,
+                        ) -> str:
+                            remaining = max(
+                                0,
+                                math.ceil(deadline - time.monotonic()),
+                            )
+                            return (
+                                f"[{pending_case.original_index}/"
+                                f"{original_total}] "
+                                f"{pending_case.case_id} - deferred retry "
+                                f"{attempt}. Waiting {remaining}s..."
+                            )
+
+                        output.worker_status(
+                            worker_id,
+                            deferred_status,
+                        )
+
+                    sleep_fn(wait_seconds)
+        finally:
+            if output is not None and worker_id is not None:
+                output.worker_status(worker_id, "Idle")
 
     def pending_success_callback(
         pending_case: _PendingCase[CaseT],
@@ -208,146 +287,48 @@ def run_cases_until_complete(
                 concurrent,
             )
 
-    while pending:
-        if current_deferred_round > 0:
-            deferred_rounds_completed += 1
-            deferred_case_attempts += len(pending)
-
-        round_outcome = run_cases_concurrently(
-            pending,
-            run_case=run_pending_case,
-            max_workers=max_workers,
-            metrics=metrics,
-            on_concurrent_start=on_concurrent_start,
-            on_case_success=pending_success_callback,
-            on_case_failure=pending_failure_callback,
-            fail_fast=fail_fast,
-            is_fatal_exception=is_fatal_exception,
-            cancel_event=cancel_event,
-            cancellation_state=cancellation_state,
-            sequential_failure_message=sequential_failure_message,
-            concurrent_failure_message=concurrent_failure_message,
+    def effective_fatal_classifier(error: BaseException) -> bool:
+        if isinstance(error, Exception):
+            if classify_failure(error) is FailureDisposition.FATAL_RUN:
+                return True
+        return (
+            is_fatal_exception(error)
+            if is_fatal_exception is not None
+            else False
         )
 
-        failed_round_indices = {
-            failure.input_index
-            for failure in round_outcome.case_failures
-        }
-        successful_result_iter = iter(
-            round_outcome.successful_results
-        )
-        for round_index, pending_case in enumerate(pending, start=1):
-            if round_index in failed_round_indices:
-                continue
-            successes_by_original_index[
-                pending_case.original_index
-            ] = next(successful_result_iter)
-
-        deferred: list[_PendingCase[CaseT]] = []
-        round_terminal = 0
-        for failure in round_outcome.case_failures:
-            pending_case = failure.case
-            disposition = classify_failure(failure.error)
-            if disposition is FailureDisposition.DEFER_CASE:
-                deferred.append(pending_case)
-                unique_deferred_original_indexes.add(
-                    pending_case.original_index
-                )
-                continue
-            normalized_failure = CaseExecutionFailure(
-                input_index=pending_case.original_index,
-                case_id=failure.case_id,
-                case=pending_case.case,
-                error=failure.error,
-            )
-            if disposition is FailureDisposition.TERMINAL_CASE:
-                terminal_failures.append(normalized_failure)
-                round_terminal += 1
-                if output is not None:
-                    output.case_settled(
-                        case_id=failure.case_id,
-                        succeeded=False,
-                    )
-                continue
-            if disposition is FailureDisposition.FATAL_RUN:
-                raise failure.error
-            raise AssertionError(
-                "Unsupported failure disposition: "
-                f"{disposition!r}"
-            )
-
-        round_successes = len(round_outcome.successful_results)
-        initial_round = current_deferred_round == 0
-        if output is not None:
-            output.retry_round_completed(
-                round_number=current_deferred_round,
-                initial=initial_round,
-                succeeded=round_successes,
-                terminal=round_terminal,
-                deferred=len(deferred),
-            )
-        elif log_fn is not None and initial_round:
-            log_fn(
-                "[INITIAL ROUND COMPLETE] "
-                f"{round_successes} succeeded, "
-                f"{round_terminal} terminal, "
-                f"{len(deferred)} deferred."
-            )
-        elif log_fn is not None:
-            log_fn(
-                f"[DEFERRED ROUND {current_deferred_round} COMPLETE] "
-                f"{round_successes} succeeded, "
-                f"{round_terminal} terminal, "
-                f"{len(deferred)} still deferred."
-            )
-
-        if not deferred:
-            break
-
-        next_deferred_round = current_deferred_round + 1
-        wait_seconds = retry_config.wait_seconds_for_round(
-            next_deferred_round
-        )
-        no_progress = round_successes == 0 and round_terminal == 0
-        if output is not None:
-            output.retry_round_scheduled(
-                round_number=next_deferred_round,
-                deferred=len(deferred),
-                wait_seconds=wait_seconds,
-                no_progress=no_progress,
-            )
-        elif log_fn is not None and no_progress:
-            round_label = (
-                "INITIAL ROUND"
-                if current_deferred_round == 0
-                else f"DEFERRED ROUND {current_deferred_round}"
-            )
-            log_fn(
-                f"[{round_label}] No cases completed; "
-                "all failed cases will be retried after cooldown."
-            )
-        if output is None and log_fn is not None:
-            log_fn(
-                f"[DEFERRED ROUND {next_deferred_round}] "
-                f"Retrying {len(deferred)} case(s) "
-                f"after {wait_seconds:g} seconds."
-            )
-        sleep_fn(wait_seconds)
-        pending = deferred
-        current_deferred_round = next_deferred_round
-
-    ordered_successes = tuple(
-        result
-        for _, result in sorted(
-            successes_by_original_index.items()
-        )
+    run_outcome = run_cases_concurrently(
+        pending_cases,
+        run_case=run_pending_case,
+        max_workers=max_workers,
+        metrics=metrics,
+        on_concurrent_start=on_concurrent_start,
+        on_case_success=pending_success_callback,
+        on_case_failure=pending_failure_callback,
+        fail_fast=fail_fast,
+        is_fatal_exception=effective_fatal_classifier,
+        cancel_event=cancel_event,
+        cancellation_state=cancellation_state,
+        sequential_failure_message=sequential_failure_message,
+        concurrent_failure_message=concurrent_failure_message,
     )
+
+    ordered_successes = run_outcome.successful_results
     ordered_terminal_failures = tuple(
-        sorted(
-            terminal_failures,
-            key=lambda failure: failure.input_index,
+        CaseExecutionFailure(
+            input_index=failure.case.original_index,
+            case_id=failure.case_id,
+            case=failure.case.case,
+            error=failure.error,
         )
+        for failure in run_outcome.case_failures
     )
+    if output is not None:
+        for failure in ordered_terminal_failures:
+            output.case_settled(
+                case_id=failure.case_id,
+                succeeded=False,
+            )
     scheduler_metrics = {
         "deferred_rounds_completed": deferred_rounds_completed,
         "deferred_case_attempts": deferred_case_attempts,

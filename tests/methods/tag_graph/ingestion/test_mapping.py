@@ -120,6 +120,31 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(enriched[1]["category"], "what")
         self.assertEqual(enriched[1]["tag"], "activity/running")
 
+    def test_enrich_mappings_promotes_inferred_preference_downstream(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "fact",
+                "category": "what",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+        mappings = [
+            {
+                "candidate_id": "u1",
+                "category": "what",
+                "tag": "running",
+                "is_preference": True,
+            }
+        ]
+
+        enriched = enrich_mappings(mappings, candidates)
+
+        self.assertEqual(enriched[0]["candidate_type"], "preference")
+        self.assertIs(enriched[0]["is_preference"], True)
+        self.assertEqual(enriched[0]["tag"], "running")
+
     def test_empty_candidates_skip(self):
         runner = FakeRunner('{"mappings": []}')
         res = map_concepts(

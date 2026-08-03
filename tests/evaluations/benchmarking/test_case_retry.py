@@ -130,7 +130,9 @@ class TestCaseRetry(unittest.TestCase):
             )
             
         self.assertEqual(calls, 3)
-        self.assertEqual(len(self.sleep_calls), 2)  # sleep on attempt 1, attempt 2. Exhausted on 3 (no sleep after final failure).
+        # The default case cooldown is deliberately short because every case
+        # failure has already exhausted the provider-request retry budget.
+        self.assertEqual(self.sleep_calls, [15.0, 30.0])
 
     def test_nontransient_failures_no_retry(self):
         # ValueError is non-transient

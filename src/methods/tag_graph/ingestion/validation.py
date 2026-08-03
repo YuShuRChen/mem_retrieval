@@ -4,7 +4,7 @@ import unicodedata
 from typing import Union, List, Tuple, Callable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.canonical import normalize_tag
-from src.methods.tag_graph.preference import is_preference_tag
+from src.methods.tag_graph.preference import strip_preference_tag_prefix
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
@@ -173,6 +173,9 @@ def validate_tag_path(tag: str) -> None:
     if not tag:
         raise StructuralResponseError("Tag cannot be empty")
 
+    if tag.lower() in FORBIDDEN_EMPTY_TAGS:
+        raise StructuralResponseError(f"Tag cannot be an empty placeholder: {tag}")
+
     if tag.startswith("/") or tag.endswith("/"):
         raise StructuralResponseError(f"Tag cannot start or end with '/': {tag}")
 
@@ -184,8 +187,8 @@ def validate_tag_path(tag: str) -> None:
 
     parts = tag.split("/")
 
-    if not 2 <= len(parts) <= 4:
-        raise StructuralResponseError(f"Tag must have depth 2-4: {tag}")
+    if not 1 <= len(parts) <= 4:
+        raise StructuralResponseError(f"Tag must have depth 1-4: {tag}")
 
     for part in parts:
         if not _TAG_COMPONENT_RE.fullmatch(part):
@@ -402,16 +405,22 @@ def validate_mapping_response_generator(candidates: list):
                 raise StructuralResponseError(f"Unknown candidate ID: {c_id!r}")
             if c_id in seen_candidate_ids:
                 raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
+            if not isinstance(tag, str):
+                raise StructuralResponseError("Tag must be a string")
             category = normalize_category_name(
                 candidate_by_id[c_id].get("category")
             )
             mapping["category"] = category
-            validate_tag_path(tag)
-            if is_preference_tag(tag):
-                raise StructuralResponseError(
-                    "preference/... is reserved for the deterministic "
-                    "preference index; mappings must use a semantic base tag"
-                )
+            # The prompt keeps semantic mapping and preference indexing
+            # separate. If the model nevertheless emits the reserved prefix,
+            # recover its useful intent instead of spending another request.
+            base_tag, inferred_preference = strip_preference_tag_prefix(tag)
+            if inferred_preference:
+                mapping["tag"] = base_tag
+                mapping["is_preference"] = True
+            else:
+                mapping["tag"] = tag
+            validate_tag_path(mapping["tag"])
 
             seen_candidate_ids.add(c_id)
 
@@ -467,7 +476,10 @@ def validate_pruning_response_generator(proposed_mappings: list):
 
         raw_groups = []
         if isinstance(mappings, dict):
-            raw_groups = list(mappings.items())
+            raw_groups = [
+                (tag, candidate_ids, False)
+                for tag, candidate_ids in mappings.items()
+            ]
         elif isinstance(mappings, list):
             # Canonical cached results use the normalized internal list shape.
             for mapping in mappings:
@@ -478,6 +490,7 @@ def validate_pruning_response_generator(proposed_mappings: list):
                 raw_groups.append((
                     mapping.get("tag"),
                     mapping.get("candidate_ids"),
+                    mapping.get("is_preference") is True,
                 ))
         else:
             raise StructuralResponseError(
@@ -486,8 +499,14 @@ def validate_pruning_response_generator(proposed_mappings: list):
 
         candidate_owner: dict[str, str] = {}
         ids_by_tag: dict[str, list[str]] = {}
-        for raw_tag, raw_ids in raw_groups:
-            tag = transliterate_tag(raw_tag) if isinstance(raw_tag, str) else raw_tag
+        inferred_preference_by_tag: dict[str, bool] = {}
+        for raw_tag, raw_ids, carried_preference in raw_groups:
+            if not isinstance(raw_tag, str):
+                raise StructuralResponseError("Tag must be a string")
+            tag = transliterate_tag(raw_tag)
+            # Apply the same recovery to Pass 4, including cached normalized
+            # responses that already carry the inferred preference facet.
+            tag, prefixed_preference = strip_preference_tag_prefix(tag)
             validate_tag_path(tag)
             tag = normalize_tag(tag)
 
@@ -513,14 +532,12 @@ def validate_pruning_response_generator(proposed_mappings: list):
                     raise StructuralResponseError(
                         f"Candidate ID {candidate_id!r} appears more than once"
                     )
-                if is_preference_tag(tag):
-                    raise StructuralResponseError(
-                        "preference/... is reserved for the deterministic "
-                        "preference index; consolidation must retain a "
-                        "semantic base tag"
-                    )
                 candidate_owner[candidate_id] = tag
                 group_ids.append(candidate_id)
+                if expected_by_id[candidate_id].get("is_preference") is True:
+                    inferred_preference_by_tag[tag] = True
+            if carried_preference or prefixed_preference:
+                inferred_preference_by_tag[tag] = True
 
         missing_ids = set(expected_by_id) - set(candidate_owner)
         if missing_ids:
@@ -542,11 +559,14 @@ def validate_pruning_response_generator(proposed_mappings: list):
                 )
                 if category not in categories:
                     categories.append(category)
-            normalized_mappings.append({
+            normalized_mapping = {
                 "candidate_ids": ordered_ids,
                 "categories": categories,
                 "tag": tag,
-            })
+            }
+            if inferred_preference_by_tag.get(tag):
+                normalized_mapping["is_preference"] = True
+            normalized_mappings.append(normalized_mapping)
         normalized_mappings.sort(
             key=lambda mapping: min(
                 candidate_positions[candidate_id]

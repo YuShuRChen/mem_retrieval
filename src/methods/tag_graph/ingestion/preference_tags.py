@@ -27,11 +27,13 @@ def retained_preference_tags(
         candidate_ids = mapping.get("candidate_ids", [])
         if not isinstance(candidate_ids, list):
             continue
-        if not any(
+        inferred_preference = mapping.get("is_preference") is True
+        original_preference = any(
             candidate_types.get(str(candidate_id).strip())
             == PREFERENCE_CANDIDATE_TYPE
             for candidate_id in candidate_ids
-        ):
+        )
+        if not inferred_preference and not original_preference:
             continue
 
         tag = mapping.get("tag")

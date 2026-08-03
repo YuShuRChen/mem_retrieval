@@ -8,12 +8,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
-    BenchmarkInteraction,
-    InteractionIngestionResult,
     IngestionCaseResult,
 )
 from src.evaluations.benchmarks.locomo import LocomoAdapter
-from src.evaluations.ingestion.protocols import IngestionProgressReporter
 from src.evaluations.ingestion.runner import (
     BenchmarkIngestionRunner,
     BenchmarkIngestionConfig,
@@ -49,128 +46,13 @@ from src.evaluations.ingestion.output import (
 from src.evaluations.ingestion.resume_progress import (
     build_resumable_work_plan,
 )
+from src.evaluations.longmemeval_runtime import (
+    LongMemEvalProgressReporter,
+)
 
 
-class LocomoProgressReporter(IngestionProgressReporter):
-    """Translates generic progress events into LoCoMo dashboard and log updates."""
-
-    def __init__(
-        self,
-        case_idx: Optional[int],
-        total_cases: Optional[int],
-        worker_id: Optional[int],
-        log_fn: Callable[[str], None],
-        output: IngestionOutput | None = None,
-    ):
-        self.case_idx = case_idx
-        self.total_cases = total_cases
-        self.worker_id = worker_id
-        self.log_fn = log_fn
-        self.output = output or NullIngestionOutput()
-
-        # Runtime state
-        self.current_case_id = ""
-        self.stage_stats = {
-            "user_concepts": "pending",
-            "assistant_concepts": "skip",  # Always skip assistant for user-only turns
-            "mapping": "pending",
-            "pruning": "pending",
-        }
-        self.current_interaction_index = -1
-        self.total_interactions = 0
-        self.current_speaker = ""
-        self.current_session_id = ""
-
-    def _update_status(self, status_msg: str):
-        if self.case_idx is not None and self.worker_id is not None:
-            message = (
-                f"[{self.case_idx}/{self.total_cases}] "
-                f"{self.current_case_id} - {status_msg}"
-            )
-            self.output.worker_status(self.worker_id, message)
-
-    def case_started(self, case: BenchmarkCase) -> None:
-        self.current_case_id = case.case_id
-        self.total_interactions = len(case.interactions)
-        start_prefix = (
-            f"[{self.case_idx}/{self.total_cases}] Starting LoCoMo Case {case.case_id}..."
-            if (self.case_idx is not None and self.total_cases is not None)
-            else f"[{case.case_id}] Starting LoCoMo Case..."
-        )
-        self.log_fn(start_prefix)
-        self._update_status("Starting...")
-
-    def interaction_started(
-        self,
-        case: BenchmarkCase,
-        interaction: BenchmarkInteraction,
-        index: int,
-        total: int,
-    ) -> None:
-        self.current_interaction_index = index
-        self.current_speaker = interaction.metadata.get("speaker", "Unknown")
-        self.current_session_id = interaction.session_id or ""
-
-        self._update_status(
-            f"Turn {index+1}/{total} (Session {self.current_session_id}): checking cache/resuming"
-        )
-        self.stage_stats = {
-            "user_concepts": "pending",
-            "assistant_concepts": "skip",
-            "mapping": "pending",
-            "pruning": "pending",
-        }
-
-    def stage_status(
-        self,
-        interaction_id: str,
-        stage: str,
-        status: str,
-    ) -> None:
-        if stage == "assistant_concepts":
-            self.stage_stats[stage] = "skip"
-        else:
-            self.stage_stats[stage] = status
-
-        u_stat = self.stage_stats["user_concepts"]
-        m_stat = self.stage_stats["mapping"]
-        p_stat = self.stage_stats["pruning"]
-        self._update_status(
-            f"Turn {self.current_interaction_index+1}/{self.total_interactions} ({self.current_speaker}): User={u_stat} Assist=skip Map={m_stat} Prune={p_stat}"
-        )
-
-    def interaction_completed(
-        self,
-        result: InteractionIngestionResult,
-    ) -> None:
-        self.output.turn_completed(
-            case_id=self.current_case_id,
-            interaction_id=result.interaction_id,
-        )
-        if result.skipped_existing:
-            self.log_fn(
-                f"[{self.current_case_id}] Turn "
-                f"{self.current_interaction_index + 1}/"
-                f"{self.total_interactions}: cached"
-            )
-        else:
-            u_stat = result.stage_status.get("user_concepts", "complete")
-            m_stat = result.stage_status.get("mapping", "complete")
-            p_stat = result.stage_status.get("pruning", "complete")
-            prefix = (
-                f"[{self.case_idx}/{self.total_cases} {self.current_case_id}]"
-                if (self.case_idx is not None and self.total_cases is not None)
-                else f"[{self.current_case_id}]"
-            )
-            self.log_fn(
-                f"{prefix} Turn {self.current_interaction_index+1}/{self.total_interactions} ({self.current_speaker}): User={u_stat} Assist=skip Map={m_stat} Prune={p_stat}"
-            )
-            self._update_status(
-                f"Turn {self.current_interaction_index+1}/{self.total_interactions} ({self.current_speaker}): User={u_stat} Assist=skip Map={m_stat} Prune={p_stat}"
-            )
-
-    def case_completed(self, result: IngestionCaseResult) -> None:
-        pass
+class LocomoProgressReporter(LongMemEvalProgressReporter):
+    """Render LoCoMo progress with the shared hierarchical dashboard."""
 
 
 def make_locomo_pipeline_factory(
@@ -377,12 +259,19 @@ def run_locomo_ingestion(
                 )
 
             def operation():
+                total_sessions = len({
+                    interaction.session_id
+                    for interaction in case.interactions
+                })
                 progress_reporter = LocomoProgressReporter(
                     case_idx=case_idx,
                     total_cases=total,
                     worker_id=worker_id,
                     log_fn=log_fn,
+                    total_sessions=total_sessions,
                     output=output,
+                    provider_attempts=provider_attempts,
+                    validation_attempts=validation_attempts,
                 )
                 
                 runner = BenchmarkIngestionRunner(

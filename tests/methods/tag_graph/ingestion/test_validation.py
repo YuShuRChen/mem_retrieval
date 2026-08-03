@@ -310,14 +310,13 @@ class TestValidation(unittest.TestCase):
         # Latin diacritic removal
         self.assertEqual(transliterate_tag("café/boisson"), "cafe/boisson")
         
-        # Valid depth
+        # Valid depth, including a root-level fallback
+        validate_tag_path("animal")
         validate_tag_path("animal/fox")
         validate_tag_path("animal/fox/red")
         validate_tag_path("animal/fox/red/north")
         
         # Invalid depth
-        with self.assertRaises(ValueError):
-            validate_tag_path("animal")
         with self.assertRaises(ValueError):
             validate_tag_path("animal/fox/red/north/extra")
             
@@ -473,7 +472,7 @@ class TestValidation(unittest.TestCase):
             [("who", "object/talking_tree"), ("where", "vehicle/bus")],
         )
 
-    def test_pass3_preference_index_is_reserved_for_all_candidates(self):
+    def test_pass3_recovers_preference_prefix_as_additive_facet(self):
         candidates = [
             {
                 "id": "u1",
@@ -484,21 +483,18 @@ class TestValidation(unittest.TestCase):
         ]
         validator = validate_mapping_response_generator(candidates)
 
-        with self.assertRaisesRegex(
-            StructuralResponseError,
-            "semantic base tag",
-        ):
-            validator(
+        data = {
+            "mappings": [
                 {
-                    "mappings": [
-                        {
-                            "candidate_id": "u1",
-                            "category": "what",
-                            "tag": "preference/running",
-                        }
-                    ]
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "preference/running",
                 }
-            )
+            ]
+        }
+        validator(data)
+        self.assertEqual(data["mappings"][0]["tag"], "running")
+        self.assertIs(data["mappings"][0]["is_preference"], True)
 
         data = {
             "mappings": [
@@ -510,6 +506,32 @@ class TestValidation(unittest.TestCase):
             ]
         }
         validator(data)
+
+    def test_pass3_rejects_bare_preference_without_a_subject(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "fact",
+                "category": "what",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            "Tag cannot be empty",
+        ):
+            validate_mapping_response_generator(candidates)(
+                {
+                    "mappings": [
+                        {
+                            "candidate_id": "u1",
+                            "tag": "preference",
+                        }
+                    ]
+                }
+            )
 
     def test_pass4_pruning_validation(self):
         proposed = [
