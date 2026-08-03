@@ -55,3 +55,48 @@ config.json
 
 # Local Tools
 alert.sh
+
+# Archives. src/methods/tag_graph/ingestion.zip is a macOS Archive Utility zip
+# of the ingestion/ sources that sit unzipped next to it; it arrived via
+# upstream d421370 and stays tracked so removing it does not delete it for
+# everyone else. This pattern only stops new ones from being added.
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# Run logs. Individual *.log files were already covered; nothing under logs/
+# is tracked, so the whole directory is local.
+logs/
+nohup.out
+
+# Editor and merge leftovers
+*.swp
+*.bak
+*.orig
+*.rej
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Superpowers / SDD scratch state (local workflow, not project content)
+.superpowers/
+
+# Smoke-test eval outputs written to the repo root by offline_eval runs
+/test.csv
+/test.csv.metadata.json
+/eval_out_test.csv
+/eval_out_test.csv.metadata.json
+/test-q1/
+
+# LaTeX build artifacts (paper dir lives in-repo; only .tex/.bib/.sty belong)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
