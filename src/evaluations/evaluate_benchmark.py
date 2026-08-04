@@ -56,6 +56,10 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--rendering-mode", default=None, help="Explicit override for corpus rendering mode provenance")
     parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1"],
                         help="Explicit override for corpus note numbering identity policy")
+    parser.add_argument("--retrieval-mode", default="baseline",
+                        choices=["baseline", "no_recency", "no_siblings", "token_idf_match", "complete_tag_idf", "max_per_branch", "full_specificity"],
+                        help="Retrieval mode / ablation configuration")
+    parser.add_argument("--debug-diagnostics", action="store_true", help="Enable detailed retrieval diagnostics")
 
     return parser.parse_args(args_list)
 
@@ -103,14 +107,11 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     selected_case_ids = {c.case_id for c in cases_to_run}
     
     queries = adapter.load_queries(options.dataset_path, split=options.split)
-    # 1. Restrict queries to selected case IDs
     queries = [q for q in queries if q.case_id in selected_case_ids]
     
-    # 2. Apply question-type filtering
     if options.question_type:
         queries = [q for q in queries if q.question_type == options.question_type]
         
-    # 3. Apply query limit
     if options.query_limit is not None:
         queries = queries[:options.query_limit]
         
@@ -136,7 +137,7 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     print(f"\nEvaluating benchmark: {options.benchmark}")
     print(f"  Pre-extracted root: {options.preextracted_root}")
     print(f"  Corpus provenance:  mode={provenance.ingestion_mode}, rendering_mode={provenance.rendering_mode}, source={provenance.source}, note_identity={provenance.note_identity_version}")
-    print(f"  Retrieval method:   {options.method}")
+    print(f"  Retrieval method:   {options.method} (mode={options.retrieval_mode})")
     print(f"  Selected case list: {len(valid_cases)} valid case dirs found ({len(cases_to_run)} selected)")
     print(f"  Retrieval-only:     {retrieval_only_flag}")
 
@@ -159,7 +160,12 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
 
     # 6. Retriever factory
     from .evaluation.retriever_factory import create_retriever_factory
-    retriever_factory = create_retriever_factory(method=options.method, method_options={})
+    method_options = {
+        "mode": options.retrieval_mode,
+        "debug_diagnostics": options.debug_diagnostics,
+    }
+    retriever_factory = create_retriever_factory(method=options.method, method_options=method_options)
+
 
     # 7. Instantiate runner
     from .evaluation.runner import BenchmarkEvaluationRunner
@@ -234,7 +240,9 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         retrieval_only=args.retrieval_only,
         ingestion_mode=args.ingestion_mode,
         rendering_mode=args.rendering_mode,
-        note_identity_version=args.note_identity_version
+        note_identity_version=args.note_identity_version,
+        retrieval_mode=args.retrieval_mode,
+        debug_diagnostics=args.debug_diagnostics
     )
 
     runtime_options = {

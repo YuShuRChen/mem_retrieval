@@ -1,4 +1,5 @@
 import ast
+import json
 import tempfile
 import shutil
 import unittest
@@ -9,7 +10,12 @@ from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
 from src.evaluations.benchmarking.errors import BenchmarkDataError
 from src.evaluations.benchmarking.registry import register_adapter, has_adapter, clear_registry
-from src.evaluations.benchmarks.locomo import LocomoAdapter, _synthesize_interaction_datetime, parse_locomo_date
+from src.evaluations.benchmarks.locomo import (
+    LocomoAdapter,
+    _synthesize_interaction_datetime,
+    normalize_locomo_evidence_ids,
+    parse_locomo_date,
+)
 
 
 class TestLocomoAdapter(unittest.TestCase):
@@ -143,6 +149,89 @@ class TestLocomoAdapter(unittest.TestCase):
         self.assertEqual(q2.relevance.evidence_ids, ("D1:7", "D1:6"))
         self.assertEqual(q2.relevance.source_ids, ("D1:7", "D1:6"))
         self.assertEqual(q2.metadata["session_references"], ("session_1",))
+
+    def test_evidence_id_normalization_repairs_recoverable_defects(self):
+        self.assertEqual(
+            normalize_locomo_evidence_ids([
+                "D8:6; D9:17",
+                "D:11:26",
+                "D30:05",
+                "D8:6",
+                "D",
+                "D10:19",
+            ]),
+            (
+                "D8:6",
+                "D9:17",
+                "D11:26",
+                "D30:5",
+                "D",
+                "D10:19",
+            ),
+        )
+
+    def test_evidence_id_normalization_accepts_combined_string(self):
+        self.assertEqual(
+            normalize_locomo_evidence_ids("D9:1 D4:4 D4:6"),
+            ("D9:1", "D4:4", "D4:6"),
+        )
+
+    def test_query_metadata_preserves_raw_evidence_ids(self):
+        queries = self.adapter.load_queries(self.fixture_path)
+
+        self.assertEqual(
+            queries[0].metadata["raw_evidence_ids"],
+            ("D1:2",),
+        )
+        self.assertFalse(
+            queries[0].metadata["evidence_ids_normalized"]
+        )
+
+    def test_query_loading_uses_normalized_ids_for_session_metadata(self):
+        dataset = self.temp_dir / "combined_evidence.json"
+        dataset.write_text(json.dumps([{
+            "sample_id": "conv-test",
+            "conversation": {
+                "speaker_a": "A",
+                "speaker_b": "B",
+                "session_1_date_time": (
+                    "4:04 pm on 20 January, 2023"
+                ),
+                "session_1": [{
+                    "dia_id": "D8:6",
+                    "speaker": "A",
+                    "text": "First evidence",
+                }],
+                "session_2_date_time": (
+                    "4:04 pm on 21 January, 2023"
+                ),
+                "session_2": [{
+                    "dia_id": "D9:17",
+                    "speaker": "B",
+                    "text": "Second evidence",
+                    "blip_caption": "a relevant image",
+                }],
+            },
+            "qa": [{
+                "question": "What happened?",
+                "answer": "Two things",
+                "category": 1,
+                "evidence": ["D8:6; D9:17"],
+            }],
+        }]), encoding="utf-8")
+
+        query = self.adapter.load_queries(dataset)[0]
+
+        self.assertEqual(
+            query.relevance.evidence_ids,
+            ("D8:6", "D9:17"),
+        )
+        self.assertEqual(
+            query.metadata["session_references"],
+            ("session_1", "session_2"),
+        )
+        self.assertTrue(query.metadata["multimodal"])
+        self.assertTrue(query.metadata["evidence_ids_normalized"])
 
     def test_relevance_judgment_and_gold_count(self):
         queries = self.adapter.load_queries(self.fixture_path)

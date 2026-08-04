@@ -163,3 +163,5 @@ class EvaluationOptions:
     ingestion_mode: Optional[str]
     rendering_mode: Optional[str] = None
     note_identity_version: Optional[str] = None
+    retrieval_mode: str = "baseline"
+    debug_diagnostics: bool = False

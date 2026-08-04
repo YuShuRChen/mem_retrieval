@@ -23,15 +23,17 @@ class TagGraphRetriever:
         *,
         depth: int,
     ) -> Sequence[RawRetrievedItem]:
-        use_tfidf = self.method_options.get("use_tfidf", False)
-        hits = self.tg.engine.search(query, k=depth, use_tfidf=use_tfidf)
+        options = dict(self.method_options)
+        use_tfidf = options.pop("use_tfidf", False)
+        hits = self.tg.engine.search(query, k=depth, use_tfidf=use_tfidf, **options)
         results = []
         for hit in hits:
             results.append(
                 RawRetrievedItem(
                     filename=Path(hit.path).name,
                     score=hit.score,
-                    path=Path(hit.path)
+                    path=Path(hit.path),
+                    metadata=hit.metadata,
                 )
             )
         return results

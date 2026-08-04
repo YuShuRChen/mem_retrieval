@@ -14,6 +14,48 @@ from src.evaluations.benchmarking.contracts import (
 from src.evaluations.benchmarking.errors import BenchmarkDataError
 
 
+_EVIDENCE_ID_PATTERN = re.compile(r"\bD:?(\d+):(\d+)\b", re.IGNORECASE)
+
+
+def _coerce_evidence_values(raw_values: object) -> tuple[str, ...]:
+    if raw_values is None:
+        return ()
+    if isinstance(raw_values, str):
+        values = (raw_values,)
+    elif isinstance(raw_values, Sequence):
+        values = tuple(raw_values)
+    else:
+        values = (raw_values,)
+    return tuple(str(value).strip() for value in values if str(value).strip())
+
+
+def normalize_locomo_evidence_ids(raw_values: object) -> tuple[str, ...]:
+    """Normalize recoverable LoCoMo evidence-ID formatting defects.
+
+    A few dataset entries combine several dialogue IDs in one string, add an
+    extra colon after ``D``, or zero-pad an utterance number. Unrecognized
+    values are retained so genuinely unresolved annotations remain visible.
+    """
+
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for raw_value in _coerce_evidence_values(raw_values):
+        matches = list(_EVIDENCE_ID_PATTERN.finditer(raw_value))
+        candidates = (
+            [
+                f"D{int(match.group(1))}:{int(match.group(2))}"
+                for match in matches
+            ]
+            if matches
+            else [raw_value]
+        )
+        for candidate in candidates:
+            if candidate not in seen:
+                seen.add(candidate)
+                normalized.append(candidate)
+    return tuple(normalized)
+
+
 def parse_locomo_date(date_str: str) -> date:
     """Parse LoCoMo date string (e.g. '4:04 pm on 20 January, 2023')."""
     match = re.search(r"on\s+(\d+)\s+([A-Za-z]+),\s+(\d+)", date_str, re.IGNORECASE)
@@ -231,7 +273,12 @@ class LocomoAdapter:
             for q_idx, qa in enumerate(qa_list, start=1):
                 question_text = qa.get("question", "")
                 answer = qa.get("answer", "")
-                evidence_ids = qa.get("evidence", [])
+                raw_evidence_ids = _coerce_evidence_values(
+                    qa.get("evidence", [])
+                )
+                evidence_ids = normalize_locomo_evidence_ids(
+                    raw_evidence_ids
+                )
                 category = qa.get("category")
 
                 query_id = f"{sample_id}_q{q_idx}"
@@ -257,7 +304,11 @@ class LocomoAdapter:
                 query_metadata = {
                     "question_category": category,
                     "conversation_id": sample_id,
-                    "evidence_ids": tuple(evidence_ids),
+                    "evidence_ids": evidence_ids,
+                    "raw_evidence_ids": raw_evidence_ids,
+                    "evidence_ids_normalized": (
+                        evidence_ids != raw_evidence_ids
+                    ),
                     "multimodal": has_multimodal_evidence,
                     "session_references": tuple(session_references),
                     "source_index": source_idx,

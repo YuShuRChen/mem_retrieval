@@ -12,10 +12,9 @@ from .models import Note, FiveWs, RetrievalHit, NA
 from .notes import parse_note, to_filename, to_note
 from .ontology import parse_ontology, to_markdown
 from .prompts import format_response, wrap_notes
-from .retrieval import retrieve
+from .retrieval import retrieve, build_retrieval_context, RetrievalContext
 
-# Tracks (note, tag) pairs we've already warned about so the per-turn graph
-# rebuild doesn't reprint the same "unresolved tag" warning on every remember().
+
 _WARNED_UNRESOLVED: set = set()
 
 
@@ -131,8 +130,10 @@ class GraphEngine:
         self.kg = nx.MultiDiGraph()
         self.ontology = OntologyGraph()
         self.warning_fn = warning_fn or _default_warning
+        self.retrieval_context: RetrievalContext | None = None
 
     def build(self, notes: List[Note], ontology: str):
+        self.retrieval_context = None
         self.ontology.parse(ontology)
         self.kg.clear()
 
@@ -164,11 +165,6 @@ class GraphEngine:
                 try:
                     canonical_tags = self.ontology.resolve(tag)
                 except ValueError:
-                    # A note tag can be missing from the ontology when its leaf is
-                    # an "empty word" (none/null/na): add_tag keeps "visa/none" but
-                    # parse_ontology normalizes the "none" leaf to NA, so the round
-                    # trip drops it. Skip the tag instead of aborting the whole
-                    # ingest — such a tag carries no retrieval signal anyway.
                     key = (str(note.path), tag)
                     if key not in _WARNED_UNRESOLVED:
                         _WARNED_UNRESOLVED.add(key)
@@ -187,6 +183,18 @@ class GraphEngine:
                     self.kg.add_edge(canonical_tag, topic_id, kind="tag-topic")
 
         self.link_similar_topics()
+        self.retrieval_context = build_retrieval_context(
+            self.kg,
+            self.ontology.graph,
+        )
+
+    def get_retrieval_context(self) -> RetrievalContext:
+        if self.retrieval_context is None:
+            self.retrieval_context = build_retrieval_context(
+                self.kg,
+                self.ontology.graph,
+            )
+        return self.retrieval_context
 
     def search(
         self,
@@ -194,6 +202,7 @@ class GraphEngine:
         k: int,
         use_tfidf: bool = True,
         preference_only: bool | None = None,
+        **kwargs,
     ) -> List[RetrievalHit]:
         return retrieve(
             query,
@@ -202,6 +211,8 @@ class GraphEngine:
             k,
             use_tfidf=use_tfidf,
             preference_only=preference_only,
+            context=self.get_retrieval_context(),
+            **kwargs,
         )
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
