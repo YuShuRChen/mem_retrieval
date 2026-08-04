@@ -33,6 +33,7 @@ def get_llm(
     request_timeout_seconds: float = (
         DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS
     ),
+    reasoning_effort: Optional[str] = None,
 ) -> LLMClient:
     """Canonical factory to create the appropriate LLM client."""
     provider_norm = provider.lower()
@@ -83,6 +84,7 @@ def get_llm(
             api_key=key or "EMPTY",
             json_mode=json_mode,
             timeout=float(request_timeout_seconds),
+            reasoning_effort=reasoning_effort,
         )
     else:
         raise ValueError(f"Unknown LLM provider: {provider}")

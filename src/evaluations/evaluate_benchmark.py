@@ -20,6 +20,32 @@ from .evaluation.provenance import resolve_corpus_provenance
 from .evaluation.runtime import resolve_case_directory, group_queries_by_case
 
 
+def parse_method_options(pairs: Optional[Sequence[str]]) -> dict:
+    """Turn repeated KEY=VALUE strings into a retriever options dict.
+
+    Values are coerced so a sweep can pass `iterations=0` or `file_seed=false`
+    without the retriever receiving the strings "0" and "false", both of which
+    are truthy and would silently run the unablated configuration.
+    """
+    options: dict = {}
+    for raw in pairs or ():
+        if "=" not in raw:
+            raise ValueError(f"--method-option expects KEY=VALUE, got: {raw!r}")
+        key, value = raw.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if not key:
+            raise ValueError(f"--method-option has an empty key: {raw!r}")
+        lowered = value.lower()
+        if lowered in ("true", "false"):
+            options[key] = lowered == "true"
+        else:
+            try:
+                options[key] = int(value)
+            except ValueError:
+                options[key] = value
+    return options
+
+
 def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Unified Evaluation CLI for Benchmarks.")
     parser.add_argument("--benchmark", required=True, choices=["longmemeval", "atant", "locomo"],
@@ -40,6 +66,19 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     
     parser.add_argument("--method", required=True, choices=["tag_graph", "tag_graph_tfidf", "adaptive_graph"],
                         help="Retrieval method name")
+    parser.add_argument(
+        "--method-option",
+        dest="method_options",
+        action="append",
+        default=None,
+        metavar="KEY=VALUE",
+        help=(
+            "Retriever option, repeatable. adaptive_graph accepts iterations "
+            "(power-iteration steps; 0 disables diffusion), temporal_edges, and "
+            "file_seed, which exist to isolate the three ways it differs from "
+            "bounded ontology traversal. Example: --method-option iterations=0"
+        ),
+    )
     parser.add_argument("--retrieval-depth", type=int, default=None, help="Overrides raw retrieval search depth")
     parser.add_argument("--result-limit", type=int, default=None, help="Overrides result serialization limit")
     parser.add_argument("--answer-context-limit", type=int, default=None, help="Overrides context notes limit sent to LLM")
@@ -159,7 +198,10 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
 
     # 6. Retriever factory
     from .evaluation.retriever_factory import create_retriever_factory
-    retriever_factory = create_retriever_factory(method=options.method, method_options={})
+    retriever_factory = create_retriever_factory(
+        method=options.method,
+        method_options=parse_method_options(getattr(options, "method_options", None)),
+    )
 
     # 7. Instantiate runner
     from .evaluation.runner import BenchmarkEvaluationRunner

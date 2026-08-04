@@ -92,6 +92,9 @@ def ingest_benchmark(
                     "request_timeout_seconds",
                     DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
                 ),
+                reasoning_effort=resolved_runtime_options.get(
+                    "reasoning_effort"
+                ),
             )
         except Exception:
             raise LLMClientCreationError(

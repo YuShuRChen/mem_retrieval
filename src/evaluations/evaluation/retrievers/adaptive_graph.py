@@ -12,9 +12,10 @@ class AdaptiveGraphRetriever:
         method_options: Optional[Mapping[str, Any]] = None,
     ):
         self.case_dir = case_dir
-        self.method_options = method_options or {}
+        self.method_options = dict(method_options or {})
         from src.methods.adaptive_graph.graph import AdaptiveGraph
-        self.tg = AdaptiveGraph(storage_dir=self.case_dir, llm=None)
+        self.tg = AdaptiveGraph(storage_dir=self.case_dir, llm=None,
+                                retrieval_options=self.method_options)
         self.tg._refresh_engine()
 
     def search(

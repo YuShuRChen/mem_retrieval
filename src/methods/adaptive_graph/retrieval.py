@@ -26,7 +26,30 @@ def _get_tag_leaf_tokens(tag: str) -> Set[str]:
     return parts
 
 
-def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) -> List[RetrievalHit]:
+def retrieve(
+    query: str,
+    kg: nx.MultiDiGraph,
+    ontology: nx.DiGraph,
+    k: int = 3,
+    *,
+    iterations: int = 20,
+    temporal_edges: bool = True,
+    file_seed: bool = True,
+) -> List[RetrievalHit]:
+    """Rank note files by random walk with restart over the 5W knowledge graph.
+
+    The three keyword switches exist to answer a reviewer's objection that this
+    method differs from bounded ontology traversal along more than one axis, so
+    a win cannot be attributed to diffusion. Each isolates one difference and
+    defaults to the behaviour the paper reports:
+
+    - iterations: power-iteration steps. 0 skips propagation entirely, leaving
+      the normalized restart vector, which is the same graph and the same
+      initial query scores without any diffusion.
+    - temporal_edges: chronological edges chaining files in (date, turn) order.
+    - file_seed: whether the restart vector also scores file nodes by IDF-
+      weighted content overlap, on top of ontology-tag matches.
+    """
     # 1. Classify all nodes in the workspace
     node_kinds = {}
     for n, d in kg.nodes(data=True):
@@ -99,7 +122,7 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
             TG.add_edge(v, u)
 
     # Add temporal sequence edges between consecutive files
-    def get_file_key(fpath):
+    def get_file_key(fpath):  # noqa: D401 - local helper
         if fpath in kg.nodes:
             node_data = kg.nodes[fpath]
             f_date = node_data.get("date")
@@ -114,9 +137,10 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
             return (f_date, f_turn)
         return (date.min, 0)
 
-    sorted_files = sorted(files, key=get_file_key)
-    for i in range(len(sorted_files) - 1):
-        TG.add_edge(sorted_files[i], sorted_files[i + 1])
+    if temporal_edges:
+        sorted_files = sorted(files, key=get_file_key)
+        for i in range(len(sorted_files) - 1):
+            TG.add_edge(sorted_files[i], sorted_files[i + 1])
 
     # 6. Compute transition probabilities (uniform edge distribution over neighbors)
     for u in list(TG.nodes):
@@ -133,15 +157,16 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
             s[tag] = s.get(tag, 0.0) + 1.0
 
     # Content overlap weighted by dynamic IDF
-    for fpath in files:
-        tokens = file_tokens[fpath]
-        matched_tokens = qtokens & tokens
-        if matched_tokens:
-            matched_idf_sum = sum(idf.get(t, 1.0) for t in matched_tokens)
-            total_idf_sum = sum(idf.get(t, 1.0) for t in qtokens)
-            overlap = matched_idf_sum / total_idf_sum if total_idf_sum > 0 else 0.0
-            if overlap > 0.0:
-                s[fpath] = s.get(fpath, 0.0) + overlap
+    if file_seed:
+        for fpath in files:
+            tokens = file_tokens[fpath]
+            matched_tokens = qtokens & tokens
+            if matched_tokens:
+                matched_idf_sum = sum(idf.get(t, 1.0) for t in matched_tokens)
+                total_idf_sum = sum(idf.get(t, 1.0) for t in qtokens)
+                overlap = matched_idf_sum / total_idf_sum if total_idf_sum > 0 else 0.0
+                if overlap > 0.0:
+                    s[fpath] = s.get(fpath, 0.0) + overlap
 
     if not s:
         # Fallback: uniform restart across all nodes
@@ -154,7 +179,7 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
     # 8. Run Random Walk with Restart (Power Iteration)
     scores = s.copy()
     alpha = 0.85
-    for _ in range(20):
+    for _ in range(iterations):
         next_scores = {node: (1.0 - alpha) * s.get(node, 0.0) for node in TG.nodes}
         dangling_sum = 0.0
         for u in TG.nodes:

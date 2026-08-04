@@ -195,6 +195,16 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
             f"Default: {DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS:g}."
         ),
     )
+    parser.add_argument(
+        "--reasoning-effort",
+        default=None,
+        choices=["low", "medium", "high"],
+        help=(
+            "Reasoning budget for models that accept the field. NRP serves "
+            "gpt-oss as gpt-oss-120b, which reasons on every call unless this "
+            "is set. Omitted by default, leaving other models unchanged."
+        ),
+    )
     parser.add_argument("--no-json-mode", action="store_true", help="Disable strict JSON mode")
 
     return parser.parse_args(args_list)
@@ -417,6 +427,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         "url": args.url,
         "no_json_mode": args.no_json_mode,
         "request_timeout_seconds": args.request_timeout,
+        "reasoning_effort": args.reasoning_effort,
     }
 
     try:
