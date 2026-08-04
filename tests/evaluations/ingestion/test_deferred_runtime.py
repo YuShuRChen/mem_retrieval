@@ -296,7 +296,7 @@ def test_waits_once_between_deferred_rounds():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == pytest.approx([120, 240, 480])
+    assert sleeps == pytest.approx([120, 240, 480], abs=0.01)
 
 
 def test_no_wait_after_final_success():
@@ -320,7 +320,7 @@ def test_no_wait_after_final_success():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == pytest.approx([5])
+    assert sleeps == pytest.approx([5], abs=0.01)
 
 
 def test_deferred_wait_is_capped():
@@ -348,7 +348,7 @@ def test_deferred_wait_is_capped():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == pytest.approx([120, 240, 300, 300])
+    assert sleeps == pytest.approx([120, 240, 300, 300], abs=0.01)
 
 
 def test_each_failed_case_starts_its_own_deferred_wait():

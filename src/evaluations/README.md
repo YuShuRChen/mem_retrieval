@@ -69,6 +69,27 @@ dynamically assigned to whichever worker becomes available. Keys therefore
 need not process equal numbers of cases, and cases are not statically
 partitioned into key-specific batches.
 
+When numbered keys are loaded from `.env`, an inclusive 1-based range can
+select a non-overlapping subset for one process:
+
+```bash
+# Uses OPENAI_API_KEY_1 through OPENAI_API_KEY_5.
+python -m src.evaluations.ingest_benchmark ... \
+  --api-key-start 1 \
+  --api-key-end 5
+
+# Uses OPENAI_API_KEY_6 through OPENAI_API_KEY_10.
+python -m src.evaluations.ingest_benchmark ... \
+  --api-key-start 6 \
+  --api-key-end 10
+```
+
+The same selection applies to repeated `--api-key` values in command-line
+order. Either boundary may be omitted to select from the first key or through
+the last key. Key ranges isolate provider credentials only; concurrent runs
+must also target different benchmarks or non-overlapping case selections to
+avoid writing the same case directory at the same time.
+
 Multiple explicit keys are currently supported only for instance-scoped
 provider clients. Gemini multi-key ingestion is rejected while the legacy
 Gemini SDK wrapper uses process-global configuration.

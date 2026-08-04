@@ -9,6 +9,7 @@ from src.evaluations.ingest_benchmark import (
     normalize_api_keys,
     parse_ingestion_args,
     run_ingestion,
+    select_api_key_range,
 )
 from src.evaluations.cli_contracts import IngestionOptions, CaseSelection, CacheMode
 
@@ -62,6 +63,20 @@ def test_ingest_cli_workers_with_one_explicit_api_key():
     assert parsed.api_keys == ["TEST_KEY"]
 
 
+def test_ingest_cli_parses_inclusive_api_key_range():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+        "--api-key-start", "2",
+        "--api-key-end", "5",
+    ])
+
+    assert parsed.api_key_start == 2
+    assert parsed.api_key_end == 5
+
+
 def test_load_environment_file_preserves_exported_values(tmp_path):
     dotenv = tmp_path / ".env"
     dotenv.write_text(
@@ -94,6 +109,93 @@ def test_environment_api_keys_uses_numeric_order_and_singular_fallback():
         "openai",
         environ={"OPENAI_API_KEY": "singular"},
     ) == ("singular",)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        (None, None, ("one", "two", "three", "four")),
+        (2, 3, ("two", "three")),
+        (None, 2, ("one", "two")),
+        (3, None, ("three", "four")),
+        (4, 4, ("four",)),
+    ],
+)
+def test_select_api_key_range_is_one_based_and_inclusive(
+    start,
+    end,
+    expected,
+):
+    assert select_api_key_range(
+        ("one", "two", "three", "four"),
+        start=start,
+        end=end,
+    ) == expected
+
+
+@pytest.mark.parametrize(
+    ("keys", "start", "end", "message"),
+    [
+        ((), 1, 1, "requires at least one resolved API key"),
+        (("one",), 0, 1, "start must be at least 1"),
+        (("one",), 1, 0, "end must be at least 1"),
+        (("one", "two"), 2, 1, "start must not be greater"),
+        (("one", "two"), 1, 3, "exceeds the 2 resolved API keys"),
+    ],
+)
+def test_select_api_key_range_rejects_invalid_ranges(
+    keys,
+    start,
+    end,
+    message,
+):
+    with pytest.raises(ValueError, match=message):
+        select_api_key_range(keys, start=start, end=end)
+
+
+def test_environment_api_key_range_is_applied_after_numeric_order(
+    monkeypatch,
+    tmp_path,
+):
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.REPOSITORY_ROOT",
+        tmp_path,
+    )
+    for index, value in enumerate(
+        ("first-secret", "second-secret", "third-secret"),
+        start=1,
+    ):
+        monkeypatch.setenv(f"OPENAI_API_KEY_{index}", value)
+
+    captured = {}
+    summary = MagicMock(total_cases=0, succeeded_cases=0, failed_cases=0)
+    dataset = tmp_path / "dataset.json"
+    dataset.write_text("[]", encoding="utf-8")
+
+    def fake_run_ingestion(options, runtime_options, *, output):
+        captured["keys"] = options.api_keys
+        captured["primary"] = runtime_options["api_key"]
+        return summary
+
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.run_ingestion",
+        fake_run_ingestion,
+    )
+
+    main([
+        "--benchmark", "longmemeval",
+        "--dataset", str(dataset),
+        "--output-root", str(tmp_path / "output"),
+        "--provider", "openai",
+        "--model", "test-model",
+        "--api-key-start", "2",
+        "--api-key-end", "3",
+    ])
+
+    assert captured == {
+        "keys": ("second-secret", "third-secret"),
+        "primary": "second-secret",
+    }
 
 
 def test_explicit_cli_api_keys_override_environment(
@@ -234,6 +336,8 @@ def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     help_text = " ".join(capsys.readouterr().out.split())
     assert "--workers is interpreted as workers per API key" in help_text
     assert "Number of concurrent workers per authentication slot" in help_text
+    assert "--api-key-start" in help_text
+    assert "--api-key-end" in help_text
     assert "--retry-failed-cases-until-complete" in help_text
     assert "--deferred-initial-wait" in help_text
     assert "--deferred-backoff-multiplier" in help_text

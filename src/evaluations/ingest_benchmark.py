@@ -104,6 +104,49 @@ def normalize_api_keys(values: Sequence[str] | None) -> tuple[str, ...]:
     return keys
 
 
+def select_api_key_range(
+    api_keys: Sequence[str],
+    *,
+    start: int | None = None,
+    end: int | None = None,
+) -> tuple[str, ...]:
+    """Select a 1-based inclusive range from ordered resolved API keys."""
+
+    keys = normalize_api_keys(api_keys)
+    if start is None and end is None:
+        return keys
+    if isinstance(start, bool) or (
+        start is not None and not isinstance(start, int)
+    ):
+        raise TypeError("API key range start must be an integer.")
+    if isinstance(end, bool) or (
+        end is not None and not isinstance(end, int)
+    ):
+        raise TypeError("API key range end must be an integer.")
+    if not keys:
+        raise ValueError(
+            "API key range selection requires at least one resolved API key."
+        )
+
+    first = 1 if start is None else start
+    last = len(keys) if end is None else end
+    if first < 1:
+        raise ValueError("API key range start must be at least 1.")
+    if last < 1:
+        raise ValueError("API key range end must be at least 1.")
+    if first > last:
+        raise ValueError(
+            "API key range start must not be greater than its end."
+        )
+    if last > len(keys):
+        raise ValueError(
+            f"API key range end {last} exceeds the {len(keys)} resolved "
+            "API keys."
+        )
+
+    return keys[first - 1:last]
+
+
 def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Unified Ingestion CLI for Benchmarks.")
     parser.add_argument("--benchmark", required=True, choices=["longmemeval", "atant", "locomo"],
@@ -183,6 +226,26 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         help=(
             "Provider API key. Repeat this option to provide multiple keys. "
             "--workers is interpreted as workers per API key."
+        ),
+    )
+    parser.add_argument(
+        "--api-key-start",
+        type=int,
+        default=None,
+        metavar="INDEX",
+        help=(
+            "First resolved API key to use (1-based, inclusive). Keys from "
+            ".env are ordered by their numeric suffix."
+        ),
+    )
+    parser.add_argument(
+        "--api-key-end",
+        type=int,
+        default=None,
+        metavar="INDEX",
+        help=(
+            "Last resolved API key to use (1-based, inclusive). Omit either "
+            "range boundary to select through the beginning or end."
         ),
     )
     parser.add_argument("--url", default=None, help="LLM base URL overrides")
@@ -325,7 +388,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
 
     # Validation checks
     try:
-        api_keys = (
+        resolved_api_keys = (
             normalize_api_keys(args.api_keys)
             if args.api_keys is not None
             else environment_api_keys(
@@ -333,7 +396,12 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
                 environ=resolved_environment,
             )
         )
-    except ValueError as error:
+        api_keys = select_api_key_range(
+            resolved_api_keys,
+            start=args.api_key_start,
+            end=args.api_key_end,
+        )
+    except (TypeError, ValueError) as error:
         output.error(f"[Validation Error] {error}")
         sys.exit(1)
 
