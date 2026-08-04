@@ -16,6 +16,7 @@ for _p in (str(_REPO), str(_HERE)):
         sys.path.insert(0, _p)
 
 from src.methods.tag_graph.graph import TagGraph
+from src.methods.tag_graph.retrieval import VARIANTS
 from longmemeval_loader import load_dataset, TestCase
 from metrics import recall_at_k, mrr, precision_at_k, token_f1, exact_match
 
@@ -128,6 +129,10 @@ def main():
                         choices=["lexical", "dense", "hybrid"],
                         help="Retrieval method: lexical (TagGraph graph walk), "
                              "dense (nomic cosine over notes), hybrid (RRF of both).")
+    parser.add_argument("--lexical-variant", default="tfidf", choices=list(VARIANTS),
+                        help="Lexical ablation variant (--retrieval lexical only): "
+                             "basic (tag overlap), stopwords (+ generic-token "
+                             "filtering), tfidf (+ TF-IDF-weighted content overlap).")
     parser.add_argument("--embed-model", default="text-embedding-nomic-embed-text-v1.5",
                         help="Embedding model for dense/hybrid (LM Studio).")
     parser.add_argument("--embed-url", default="http://localhost:1234/v1",
@@ -210,7 +215,8 @@ def main():
             # 3. Retrieve matching turns. Pull a deeper file-level list so that
             #    after de-dup to sessions we still have >= k distinct sessions.
             if args.retrieval == "lexical":
-                hits = tg.engine.search(case.question, k=max(args.retrieval_depth, args.k))
+                hits = tg.engine.search(case.question, k=max(args.retrieval_depth, args.k),
+                                        variant=args.lexical_variant)
             else:
                 from src.methods.tag_graph.dense import DenseScorer
                 from src.methods.tag_graph.hybrid import dense_search, hybrid_search
