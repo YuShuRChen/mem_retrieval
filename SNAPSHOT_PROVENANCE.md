@@ -23,6 +23,10 @@ Read this before treating any file here as "what we submitted".
 | `references/evaluations/longmemeval_to_taggraph.py` | disk, mtime 07-21 | **no**, earliest surviving version |
 | `artifacts/evaluation_results/summaries/summary_comparison*.csv` | `HEAD`, mtime 07-27 | **no**, earliest surviving version |
 | `eval/results/paper_lexical/*.csv` | disk, content from the 07-02 runs | yes in content; mtimes reset to 08-01 by the recovery commit `e402127` |
+| `eval/results/**/*.log` (55 files) | disk, mtimes 06-30 to 07-02 | yes |
+
+The logs are force-added too (`*.log` is gitignored) and they are load-bearing,
+not decoration. See "Numbers that survive only in the logs" below.
 
 `references/` is matched by `.gitignore` and every file under it was dropped
 from tracking by the 07-31 hard reset to `origin/main`. The files here are
@@ -75,15 +79,33 @@ Swap `--lexical-variant` for basic / stopwords, and `gpt-oss` for
 `qwen3-small` or `gemma`, to fill the rest of the grid. `--llm dummy` keeps
 it retrieval-only. Omit `--limit` for the full N=500.
 
+## Numbers that survive only in the logs
+
+The 07-31 hard reset deleted the openclaw JSON reports and the 08-01/08-02
+recovery never got them back. Only
+`eval/results/openclaw_notes/report_s_cleaned_gpt-oss_n500.json` survives,
+because `32d0ade` had committed it. Everything else openclaw produced now
+exists only as console output:
+
+- `eval/results/openclaw_atant/run_*.log` — per-category MRR_strict /
+  MRR_any / recall@5 / search_p50 tables for ATANT core and stress rounds
+  2-5, native plus all three note extractions. This is the openclaw column
+  of Table 1. Each log signs off by pointing at a `report_*.json` in the
+  same directory; none of those files exist.
+- `eval/results/openclaw_notes/run_*.log` — the LongMemEval-S and oracle
+  runs, including the `run_dense_pfx_*` pair behind the negative nomic
+  prefix result.
+- `eval/results/paper_lexical/bm25_runs.log` — the BM25 baseline numbers
+  (kept out of the paper by decision, repo record only).
+- `eval/results/paper_lexical/depth_sweep.log` — the retrieval-depth sweep.
+
+If a reviewer asks for an openclaw number that no CSV here backs, it comes
+from these logs.
+
 ## What is not here
 
-- **Run logs.** Excluded by choice; the CSVs under
-  `eval/results/paper_lexical/` carry the numbers those logs describe.
-- **openclaw ATANT and notes JSON reports.** `eval/results/openclaw_atant/`
-  and most of `eval/results/openclaw_notes/` held only `.log` files by the
-  time this was assembled; the JSON reports were deleted by the 07-31 reset
-  and never recovered. `eval/results/openclaw_notes/report_s_cleaned_gpt-oss_n500.json`
-  survives because it was committed in `32d0ade`.
+- **The 08-04 A-MEM logs** under `eval/results/amem_atant_core/`. That work
+  postdates the submission.
 - **The paper LaTeX.** `Knowledge_Graph_For_AI_Agents__Long_Term_Memory/`
   stays out of this branch by decision; it is a code artifact branch.
 - **The teammate's AdaptiveGraph implementation.** It was never in this repo.
