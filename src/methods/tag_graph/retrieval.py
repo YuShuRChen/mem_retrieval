@@ -15,6 +15,7 @@ match but strong content overlap still surfaces.
 
 import math
 import re
+import collections
 from datetime import date
 from typing import List, Set, Dict
 
@@ -22,11 +23,18 @@ import networkx as nx
 
 from .models import RetrievalHit
 
-THRESHOLD = 0.3
+THRESHOLD = 0.0
 TOPIC_WALK_DIST = 2
+
+# Lexical-variant ablation switch (paper: TagGraph-Basic / -Stopwords / -TFIDF).
+#   basic     — raw query tokens for tag matching, unweighted content overlap
+#   stopwords — generic-token filtering (corpus DF > 15%) for tag matching only
+#   tfidf     — stopwords + TF-IDF-weighted content overlap (default)
+VARIANTS = ("basic", "stopwords", "tfidf")
 
 
 def _query_tokens(query: str) -> Set[str]:
+    """Tokenize and normalize text to alphanumeric words longer than 2 characters."""
     tokens = {re.sub(r"\W+", "", w) for w in query.lower().split()}
     return {t for t in tokens if len(t) > 2}
 
@@ -46,10 +54,15 @@ def _tag_leaf_tokens(tag: str) -> Set[str]:
     return parts
 
 
-def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGraph = None) -> List[str]:
+def extract_tags_from_query(query: str, ontology: nx.DiGraph, kg: nx.MultiDiGraph = None, specific_tokens: Set[str] = None) -> List[str]:
     found: Set[str] = set()
     query_lower = query.lower()
-    tokens = _query_tokens(query)
+    
+    # Use filtered/specific tokens if provided, otherwise default to raw query tokens
+    if specific_tokens is not None:
+        tokens = specific_tokens
+    else:
+        tokens = _query_tokens(query)
 
     tags_pool = set(str(n) for n in ontology.nodes)
     if kg is not None:
@@ -93,16 +106,63 @@ def _topic_of_file(kg: nx.MultiDiGraph, fpath: str) -> str:
     return ""
 
 
-def get_related_tags_with_distances(graph: nx.DiGraph, tag: str, max_dist: int = 2) -> Dict[str, int]:
-    if tag not in graph:
-        return {tag: 0}
-    undirected = graph.to_undirected()
-    return nx.single_source_shortest_path_length(undirected, tag, cutoff=max_dist)
+def get_related_tags_with_distances(ontology: nx.DiGraph, root_tag: str, max_dist: int = 2) -> Dict[str, int]:
+    """Retrieve related tags within max_dist using BFS (horizontal & vertical)."""
+    visited = {root_tag: 0}
+    queue = [root_tag]
+    
+    while queue:
+        curr = queue.pop(0)
+        curr_dist = visited[curr]
+        if curr_dist >= max_dist:
+            continue
+            
+        # Vertical walking (parents & children)
+        neighbors = list(ontology.successors(curr)) + list(ontology.predecessors(curr))
+        for n in neighbors:
+            if n not in visited:
+                visited[n] = curr_dist + 1
+                queue.append(n)
+                
+    return visited
 
 
-def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) -> List[RetrievalHit]:
-    query_tags = extract_tags_from_query(query, ontology, kg)
+def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3,
+             variant: str = "tfidf") -> List[RetrievalHit]:
+    if variant not in VARIANTS:
+        raise ValueError(f"variant must be one of {VARIANTS}, got {variant!r}")
+    files = [n for n, d in kg.nodes(data=True) if d.get("kind") == "file"]
+    N = len(files)
+
+    if N == 0:
+        return []
+
+    # Calculate DF and IDF across the case corpus
+    df = collections.Counter()
+    file_tokens = {}
+    for fpath in files:
+        content = kg.nodes[fpath].get("content", "")
+        tokens = _query_tokens(content)
+        file_tokens[fpath] = tokens
+        for t in tokens:
+            df[t] += 1
+            
+    idf = {}
+    for token, count in df.items():
+        # Smooth IDF
+        idf[token] = math.log((N + 1) / (count + 1)) + 1.0
+
     qtokens = _query_tokens(query)
+
+    # Generic word threshold: if a word appears in > 15% of all files, it is skipped for tag matching
+    if variant == "basic":
+        specific_qtokens = qtokens
+    else:
+        generic_threshold = max(3, int(0.15 * N))
+        specific_qtokens = {qt for qt in qtokens if df.get(qt, 0) <= generic_threshold}
+
+    # Extract query tags using only specific/non-generic tokens
+    query_tags = extract_tags_from_query(query, ontology, kg, specific_qtokens)
     today = date.today()
     scores: dict = {}
 
@@ -153,20 +213,30 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
                                 if f in scores:
                                     scores[f]["suggestions"].append(suggestion)
 
-    # Path 2: content overlap fallback. Every file gets scored against
-    # the query keywords, regardless of whether its tag aligned. This is
-    # what carries paraphrased questions where the ingest-side tag ("Glass
-    # Menagerie") never appears in the surface form of the question.
-    for fpath, fdata in kg.nodes(data=True):
-        if fdata.get("kind") != "file":
+    # Path 2: content overlap fallback (TF-IDF-weighted for the tfidf variant,
+    # plain token fraction for basic/stopwords)
+    for fpath in files:
+        tokens = file_tokens[fpath]
+        matched_tokens = qtokens & tokens
+        if not matched_tokens:
             continue
-        overlap = _content_overlap(qtokens, fdata.get("content", ""))
+
+        if variant == "tfidf":
+            matched_idf_sum = sum(idf.get(t, 1.0) for t in matched_tokens)
+            total_idf_sum = sum(idf.get(t, 1.0) for t in qtokens)
+            overlap = matched_idf_sum / total_idf_sum if total_idf_sum > 0 else 0.0
+            reason = f"TF-IDF overlap {overlap:.2f}"
+        else:
+            overlap = len(matched_tokens) / len(qtokens) if qtokens else 0.0
+            reason = f"Content overlap {overlap:.2f}"
+
         if overlap <= 0:
             continue
+
         topic_id = _topic_of_file(kg, fpath)
         s = _bucket(fpath, topic_id)
-        s["score"] += overlap  # full weight; can dominate when tags miss
-        s["reasons"].append(f"Content overlap {overlap:.2f}")
+        s["score"] += overlap
+        s["reasons"].append(reason)
 
     hits: List[RetrievalHit] = []
     for path, data in scores.items():
@@ -177,8 +247,7 @@ def retrieve(query: str, kg: nx.MultiDiGraph, ontology: nx.DiGraph, k: int = 3) 
         
         if file_date:
             days_old = (today - file_date).days
-            # Use turn index to break ties on the same day. 
-            # Subtraction makes higher turns look "newer" (smaller effective age).
+            # Use turn index to break ties on the same day.
             effective_age = max(0.0, float(days_old) - (file_turn * 0.001))
             recency_factor = 1.0 / (1.0 + 0.1 * math.log(1.0 + effective_age))
             final_score *= recency_factor

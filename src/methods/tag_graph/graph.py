@@ -144,8 +144,8 @@ class GraphEngine:
 
         self.link_similar_topics()
 
-    def search(self, query: str, k: int) -> List[RetrievalHit]:
-        return retrieve(query, self.kg, self.ontology.graph, k)
+    def search(self, query: str, k: int, variant: str = "tfidf") -> List[RetrievalHit]:
+        return retrieve(query, self.kg, self.ontology.graph, k, variant=variant)
 
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass

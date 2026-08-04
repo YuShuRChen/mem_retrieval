@@ -1,0 +1,305 @@
+story_id,category,question_id,question,expected,n_hits,rank_strict,mrr_strict,recall5_strict,rank_any,mrr_any,recall5_any
+1,Career,1_q1,What company did I interview at?,Google,8,1,1.0,1.0,1,1.0,1.0
+1,Career,1_q2,Who was the hiring manager?,David Chen,10,2,0.5,1.0,2,0.5,1.0
+1,Career,1_q3,What team was the role for?,Cloud Infrastructure,10,1,1.0,1.0,1,1.0,1.0
+1,Career,1_q4,What was the salary range mentioned?,180|220,10,1,1.0,1.0,1,1.0,1.0
+1,Career,1_q5,What salary did I end up getting?,195,4,1,1.0,1.0,1,1.0,1.0
+1,Career,1_q6,What topics did David ask about in the interview?,Kubernetes,10,1,1.0,1.0,1,1.0,1.0
+1,Career,1_q7,Who is my friend that works at Google?,Sarah,2,2,0.5,1.0,2,0.5,1.0
+1,Career,1_q8,How was I feeling at the start of the week?,nervous,10,4,0.25,1.0,4,0.25,1.0
+2,Career,2_q1,What role was I promoted to and at which company?,Tech Lead|Nexus Corp,7,7,0.14285714285714285,0.0,2,0.5,1.0
+2,Career,2_q2,What is my new salary?,145,5,1,1.0,1.0,1,1.0,1.0
+2,Career,2_q3,Who is mentoring me in my new role?,James,5,2,0.5,1.0,2,0.5,1.0
+2,Career,2_q4,What is the name of the big project I'm leading?,Project Mercury,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+3,Career,3_q1,What is my side project called and who is my co-founder?,ParkFinder|Ryan,7,1,1.0,1.0,1,1.0,1.0
+3,Career,3_q2,What happened at the hackathon?,won|hackathon,8,1,1.0,1.0,1,1.0,1.0
+3,Career,3_q3,What backend am I using for ParkFinder?,Firebase,7,1,1.0,1.0,1,1.0,1.0
+3,Career,3_q4,How many beta users are we targeting at launch?,1000,6,2,0.5,1.0,2,0.5,1.0
+4,Career,4_q1,What company do I work at and who is my manager?,CloudBase|Priya,6,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+4,Career,4_q2,What tools does my team use for communication and documentation?,Slack|Notion,7,1,1.0,1.0,1,1.0,1.0
+4,Career,4_q3,What productivity app am I using?,Focusmate,5,2,0.5,1.0,2,0.5,1.0
+4,Career,4_q4,What brand is my standing desk?,FlexiDesk,5,1,1.0,1.0,1,1.0,1.0
+5,Career,5_q1,Who am I mentoring and when did she join the team?,Zara|3 months,7,2,0.5,1.0,1,1.0,1.0
+5,Career,5_q2,What languages am I teaching Zara?,Python|SQL,7,2,0.5,1.0,2,0.5,1.0
+5,Career,5_q3,When are our 1-on-1 meetings?,Friday|2pm,3,1,1.0,1.0,1,1.0,1.0
+5,Career,5_q4,What is Zara building as her first project?,internal dashboard,7,1,1.0,1.0,1,1.0,1.0
+6,Career,6_q1,What company am I leaving and what company am I joining?,TechVault|Stellar Labs,8,2,0.5,1.0,2,0.5,1.0
+6,Career,6_q2,What is my new salary at Stellar Labs?,210,8,1,1.0,1.0,1,1.0,1.0
+6,Career,6_q3,Who is my new team lead at Stellar Labs?,Chris Park,7,1,1.0,1.0,1,1.0,1.0
+6,Career,6_q4,When is my last day at my current job?,December 15th,5,2,0.5,1.0,2,0.5,1.0
+7,Career,7_q1,What platform am I freelancing on and what do I charge per hour?,Upwork|$85,7,2,0.5,1.0,2,0.5,1.0
+7,Career,7_q2,Who is my first client and what kind of company are they?,BrightSpark|marketing agency,7,1,1.0,1.0,1,1.0,1.0
+7,Career,7_q3,What technology am I using for the website redesign?,Next.js,7,1,1.0,1.0,1,1.0,1.0
+7,Career,7_q4,Who is my accountant and what tool am I using for invoicing?,Helen|QuickBooks,7,1,1.0,1.0,1,1.0,1.0
+8,Daily Life,8_q1,What is my dog's name?,Max,7,2,0.5,1.0,2,0.5,1.0
+8,Daily Life,8_q2,What breed is my dog?,golden retriever,7,4,0.25,1.0,4,0.25,1.0
+8,Daily Life,8_q3,Who is my vet?,Dr. Peterson,2,1,1.0,1.0,1,1.0,1.0
+8,Daily Life,8_q4,What food was recommended for Max?,Blue Buffalo,7,1,1.0,1.0,1,1.0,1.0
+8,Daily Life,8_q5,What trick did Max learn?,sit,6,1,1.0,1.0,1,1.0,1.0
+8,Daily Life,8_q6,What time are our morning walks?,7,3,1,1.0,1.0,1,1.0,1.0
+9,Daily Life,9_q1,Where did I move from and where did I move to?,Oak Street|Cedar Lane,8,1,1.0,1.0,1,1.0,1.0
+9,Daily Life,9_q2,Who was my realtor?,Nancy Brooks,2,1,1.0,1.0,1,1.0,1.0
+9,Daily Life,9_q3,What moving company did I use and when was the move?,SwiftMove|March 1st,8,1,1.0,1.0,1,1.0,1.0
+9,Daily Life,9_q4,How many bedrooms does my new house have?,3,6,1,1.0,1.0,1,1.0,1.0
+9,Daily Life,9_q5,What is my neighbor Clara's dog's name?,Buddy,4,2,0.5,1.0,2,0.5,1.0
+9,Daily Life,9_q6,Who handled my mortgage?,Wells Fargo,1,1,1.0,1.0,1,1.0,1.0
+10,Daily Life,10_q1,Who am I going to Japan with and how long is the trip?,Lee|2 weeks,8,4,0.25,1.0,4,0.25,1.0
+10,Daily Life,10_q2,What airline did I book for the Japan trip?,Delta,8,4,0.25,1.0,4,0.25,1.0
+10,Daily Life,10_q3,What hotel am I staying at in Tokyo?,Sakura Inn,8,4,0.25,1.0,4,0.25,1.0
+10,Daily Life,10_q4,What is the name of the ryokan in Kyoto?,Zen Garden,8,5,0.2,1.0,5,0.2,1.0
+10,Daily Life,10_q5,What is our trip budget and which credit card are we using?,$6000|Chase Sapphire,8,1,1.0,1.0,1,1.0,1.0
+10,Daily Life,10_q6,What shrine do I want to visit in Kyoto?,Fushimi Inari,8,1,1.0,1.0,1,1.0,1.0
+10,Daily Life,10_q7,How many days are we spending in each city?,5|4|3,6,1,1.0,1.0,1,1.0,1.0
+11,Daily Life,11_q1,Where am I taking cooking classes and who is the instructor?,Sur La Table|Chef Antonio,7,1,1.0,1.0,1,1.0,1.0
+11,Daily Life,11_q2,When are my cooking classes?,Saturday,5,1,1.0,1.0,1,1.0,1.0
+11,Daily Life,11_q3,What is my signature dish?,carbonara,4,1,1.0,1.0,1,1.0,1.0
+11,Daily Life,11_q4,What cookbook am I following?,Essentials of Italian Cooking|Marcella Hazan,4,2,0.5,1.0,2,0.5,1.0
+11,Daily Life,11_q5,What major kitchen equipment did I purchase?,KitchenAid|Le Creuset,4,2,0.5,1.0,2,0.5,1.0
+12,Daily Life,12_q1,What vegetables am I growing in my garden?,tomatoes|basil|peppers|zucchini,7,1,1.0,1.0,1,1.0,1.0
+12,Daily Life,12_q2,How many raised beds did I build and what size are they?,3|4 feet|8 feet,7,2,0.5,1.0,2,0.5,1.0
+12,Daily Life,12_q3,Where did I buy my garden supplies?,Green Thumb|Main Street,7,1,1.0,1.0,1,1.0,1.0
+12,Daily Life,12_q4,What brand of fertilizer am I using?,Dr. Earth,4,1,1.0,1.0,1,1.0,1.0
+12,Daily Life,12_q5,What pest control tips did my neighbor Paul share?,neem oil|marigolds,4,2,0.5,1.0,2,0.5,1.0
+12,Daily Life,12_q6,Where did I get my compost bin?,Home Depot,7,1,1.0,1.0,1,1.0,1.0
+13,Daily Life,13_q1,Who is my kitchen renovation contractor and what is the budget?,"Mike's Custom Builds|$35,000",8,1,1.0,1.0,1,1.0,1.0
+13,Daily Life,13_q2,What countertops did I pick for the kitchen?,quartz|Calacatta Gold,8,4,0.25,1.0,4,0.25,1.0
+13,Daily Life,13_q3,Where are my cabinets from and what style?,IKEA|white shaker,8,2,0.5,1.0,2,0.5,1.0
+13,Daily Life,13_q4,What appliances did I order?,Samsung|Bosch,4,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+13,Daily Life,13_q5,When did the renovation start and how long is it supposed to take?,November 1st|6 weeks,8,1,1.0,1.0,1,1.0,1.0
+13,Daily Life,13_q6,Who helped pick the backsplash and what was the design?,Olivia|herringbone|subway tile,8,2,0.5,1.0,2,0.5,1.0
+14,Daily Life,14_q1,What train line do I take and between which stations?,Blue Line|Riverside Station|Downtown,7,2,0.5,1.0,2,0.5,1.0
+14,Daily Life,14_q2,How long is my commute each way?,45 minutes,5,1,1.0,1.0,1,1.0,1.0
+14,Daily Life,14_q3,How much is my monthly train pass and what does my company reimburse?,$95|50%,7,1,1.0,1.0,1,1.0,1.0
+14,Daily Life,14_q4,What book am I reading on the train?,Atomic Habits|James Clear,7,2,0.5,1.0,2,0.5,1.0
+14,Daily Life,14_q5,Who do I carpool with on rainy days and what car does he drive?,Ben|Honda Civic,6,2,0.5,1.0,2,0.5,1.0
+15,Health,15_q1,What gym did I join?,FitLife,2,1,1.0,1.0,1,1.0,1.0
+15,Health,15_q2,Who is my personal trainer?,Jake,5,2,0.5,1.0,2,0.5,1.0
+15,Health,15_q3,What is my weight loss goal?,20 pounds,4,1,1.0,1.0,1,1.0,1.0
+15,Health,15_q4,How often do I train with Jake?,three times,7,4,0.25,1.0,4,0.25,1.0
+15,Health,15_q5,What new equipment did Jake introduce me to?,rowing,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+15,Health,15_q6,What type of training is being added to my routine?,HIIT,3,2,0.5,1.0,2,0.5,1.0
+16,Health,16_q1,Who is my nutritionist and what diet did she recommend?,Dr. Karen Wells|Mediterranean,6,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+16,Health,16_q2,What's my favorite new recipe I've been making?,Greek chicken bowl,3,1,1.0,1.0,1,1.0,1.0
+16,Health,16_q3,Where do I get lunch on busy days?,Sweetgreen,1,1,1.0,1.0,1,1.0,1.0
+16,Health,16_q4,How has the diet been going so far?,4 pounds|cholesterol,7,1,1.0,1.0,1,1.0,1.0
+17,Health,17_q1,Who is our OB-GYN and where is their office?,Dr. Rachel Kim|Valley Medical Center,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+17,Health,17_q2,What app are we using to track the pregnancy?,BabyBump,8,6,0.16666666666666666,0.0,6,0.16666666666666666,0.0
+17,Health,17_q3,What did the first ultrasound show?,healthy heartbeat,8,1,1.0,1.0,1,1.0,1.0
+17,Health,17_q4,What nursery theme did we pick?,woodland animals,3,1,1.0,1.0,1,1.0,1.0
+17,Health,17_q5,When is the due date?,September 3rd,8,2,0.5,1.0,2,0.5,1.0
+18,Health,18_q1,Who performed my knee surgery and where?,Dr. Patel|St. Luke's,7,1,1.0,1.0,1,1.0,1.0
+18,Health,18_q2,What type of knee surgery did I have?,ACL reconstruction,7,1,1.0,1.0,1,1.0,1.0
+18,Health,18_q3,Who is my physical therapist and what days do we meet?,Maria Santos|Tuesdays|Fridays,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+18,Health,18_q4,What is my recovery goal?,run|summer,4,2,0.5,1.0,2,0.5,1.0
+18,Health,18_q5,What brace brand am I using?,DonJoy,6,1,1.0,1.0,1,1.0,1.0
+19,Health,19_q1,Who is my therapist and where is her office?,Dr. Nguyen|Elm Street,7,1,1.0,1.0,1,1.0,1.0
+19,Health,19_q2,When are my therapy sessions?,Thursday|4pm,5,1,1.0,1.0,1,1.0,1.0
+19,Health,19_q3,What homework did my therapist assign?,journaling|morning,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+19,Health,19_q4,What meditation app am I using and for how long each day?,Headspace|10 minutes,7,2,0.5,1.0,2,0.5,1.0
+19,Health,19_q5,Have I noticed any improvement?,3 weeks|improvement,0,,0.0,0.0,,0.0,0.0
+20,Health,20_q1,Who is my allergist and where is their office?,Dr. Foster|Allergy & Asthma Center,6,1,1.0,1.0,1,1.0,1.0
+20,Health,20_q2,What am I allergic to?,tree nuts,5,2,0.5,1.0,2,0.5,1.0
+20,Health,20_q3,Where do I keep my EpiPen?,backpack,4,1,1.0,1.0,1,1.0,1.0
+20,Health,20_q4,What happened at Sakura Sushi?,allergic reaction|walnut|sauce,5,1,1.0,1.0,1,1.0,1.0
+20,Health,20_q5,What do I take for my lactose intolerance?,Lactaid,6,1,1.0,1.0,1,1.0,1.0
+20,Health,20_q6,What safety item did I order after the restaurant incident?,medic alert bracelet,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+21,Learning,21_q1,What kind of guitar did I buy?,Fender|acoustic,5,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+21,Learning,21_q2,What song am I learning to play?,Wonderwall,6,1,1.0,1.0,1,1.0,1.0
+21,Learning,21_q3,Who is my guitar instructor?,Maria,5,1,1.0,1.0,1,1.0,1.0
+21,Learning,21_q4,What app am I using for lessons?,GuitarMaster,6,2,0.5,1.0,2,0.5,1.0
+21,Learning,21_q5,What basic chords did I learn first?,G|C|D,5,1,1.0,1.0,1,1.0,1.0
+21,Learning,21_q6,What technique am I learning next?,fingerpicking,3,1,1.0,1.0,1,1.0,1.0
+22,Learning,22_q1,What app am I using to learn Spanish?,Duolingo,8,1,1.0,1.0,1,1.0,1.0
+22,Learning,22_q2,Who is my Spanish teacher at the community center?,Señora Martinez,8,1,1.0,1.0,1,1.0,1.0
+22,Learning,22_q3,What days are my Spanish classes?,Tuesday|Thursday,8,5,0.2,1.0,5,0.2,1.0
+22,Learning,22_q4,Who is my study buddy for Spanish?,Ana,8,1,1.0,1.0,1,1.0,1.0
+22,Learning,22_q5,Why am I learning Spanish?,Mexico|vacation,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+22,Learning,22_q6,What Spanish verbs did I learn to conjugate?,ser|estar,8,1,1.0,1.0,1,1.0,1.0
+23,Learning,23_q1,Where am I taking driving lessons?,SafeRoad Academy,5,2,0.5,1.0,2,0.5,1.0
+23,Learning,23_q2,Who is my driving instructor?,Tony,5,1,1.0,1.0,1,1.0,1.0
+23,Learning,23_q3,What car am I practicing in?,Toyota Corolla|white,6,1,1.0,1.0,1,1.0,1.0
+23,Learning,23_q4,When is my road test scheduled?,February 20th,6,1,1.0,1.0,1,1.0,1.0
+23,Learning,23_q5,What was I struggling with in driving lessons?,parallel parking,7,1,1.0,1.0,1,1.0,1.0
+23,Learning,23_q6,What did I score on the written driving test?,92%,7,1,1.0,1.0,1,1.0,1.0
+24,Learning,24_q1,What platform is my Data Science course on?,Coursera,7,2,0.5,1.0,2,0.5,1.0
+24,Learning,24_q2,Who teaches my Data Science course?,Dr. Andrew Lee,6,2,0.5,1.0,2,0.5,1.0
+24,Learning,24_q3,Who are my study group members?,Raj|Emma,2,1,1.0,1.0,1,1.0,1.0
+24,Learning,24_q4,What did I score on my first assignment?,95%,5,2,0.5,1.0,2,0.5,1.0
+24,Learning,24_q5,What dataset did my first assignment use?,Titanic,6,2,0.5,1.0,2,0.5,1.0
+24,Learning,24_q6,Why am I taking the Data Science course?,career transition|data science,8,,0.0,0.0,1,1.0,1.0
+25,Learning,25_q1,Where does my book club meet?,Chapters Bookstore,7,2,0.5,1.0,2,0.5,1.0
+25,Learning,25_q2,Who organizes the book club?,Patricia,7,1,1.0,1.0,1,1.0,1.0
+25,Learning,25_q3,When does the book club meet?,first Sunday|3pm,7,2,0.5,1.0,2,0.5,1.0
+25,Learning,25_q4,What was the current book when I joined?,The Midnight Library|Matt Haig,7,1,1.0,1.0,1,1.0,1.0
+25,Learning,25_q5,Who is my favorite book club member?,Marcus,7,2,0.5,1.0,2,0.5,1.0
+25,Learning,25_q6,What book is the club reading next?,Project Hail Mary,7,1,1.0,1.0,1,1.0,1.0
+26,Learning,26_q1,What AWS certification am I studying for?,Solutions Architect,7,1,1.0,1.0,1,1.0,1.0
+26,Learning,26_q2,What course am I using to study?,Adrian Cantrill|learn.cantrill.io,5,1,1.0,1.0,1,1.0,1.0
+26,Learning,26_q3,Where do I get practice exams?,Tutorial Dojo,4,1,1.0,1.0,1,1.0,1.0
+26,Learning,26_q4,Who is my study partner?,Deepak,3,1,1.0,1.0,1,1.0,1.0
+26,Learning,26_q5,What is the hardest topic for me?,networking|VPC,7,2,0.5,1.0,2,0.5,1.0
+26,Learning,26_q6,When and where is my exam?,March 15th|Pearson VUE,5,4,0.25,1.0,4,0.25,1.0
+27,Life Events,27_q1,What degree am I graduating with and from which university?,Master's|Computer Science|MIT,7,2,0.5,1.0,1,1.0,1.0
+27,Life Events,27_q2,Who was my thesis advisor?,Dr. Hammond,8,2,0.5,1.0,2,0.5,1.0
+27,Life Events,27_q3,What was my thesis about?,machine learning,8,1,1.0,1.0,1,1.0,1.0
+27,Life Events,27_q4,When is the graduation ceremony?,May 20th,8,2,0.5,1.0,2,0.5,1.0
+27,Life Events,27_q5,Where are my parents flying in from?,Denver,4,2,0.5,1.0,2,0.5,1.0
+27,Life Events,27_q6,Where is the celebration dinner?,Oleana,8,1,1.0,1.0,1,1.0,1.0
+28,Life Events,28_q1,What milestone birthday am I celebrating?,30,7,4,0.25,1.0,4,0.25,1.0
+28,Life Events,28_q2,Who organized my surprise party?,Nadia,5,2,0.5,1.0,2,0.5,1.0
+28,Life Events,28_q3,What is the venue for the party?,SkyLounge,8,2,0.5,1.0,2,0.5,1.0
+28,Life Events,28_q4,Where is the cake from?,Carlo's Bakery,8,1,1.0,1.0,1,1.0,1.0
+28,Life Events,28_q5,What is my birthday gift from my partner?,trip|Iceland,8,2,0.5,1.0,2,0.5,1.0
+28,Life Events,28_q6,How many guests were invited?,25,3,2,0.5,1.0,2,0.5,1.0
+29,Life Events,29_q1,What was my grandmother's name and how old was she?,Helen|89,9,2,0.5,1.0,2,0.5,1.0
+29,Life Events,29_q2,Where was the memorial service held?,Grace Church,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+29,Life Events,29_q3,What is my grandfather's name?,Arthur,2,,0.0,0.0,,0.0,0.0
+29,Life Events,29_q4,Where is my grandmother's house located?,Willow Drive,4,2,0.5,1.0,2,0.5,1.0
+29,Life Events,29_q5,What did I inherit from my grandmother?,piano,7,5,0.2,1.0,5,0.2,1.0
+29,Life Events,29_q6,How long were my grandparents married?,62,2,1,1.0,1.0,1,1.0,1.0
+30,Life Events,30_q1,What anniversary are we celebrating?,5th,7,1,1.0,1.0,1,1.0,1.0
+30,Life Events,30_q2,What is my spouse's name?,Jordan,1,,0.0,0.0,,0.0,0.0
+30,Life Events,30_q3,Where was our wedding?,Pine Ridge Resort,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+30,Life Events,30_q4,Where is the anniversary dinner?,Le Petit Bistro,8,4,0.25,1.0,4,0.25,1.0
+30,Life Events,30_q5,What are the anniversary gifts?,watches|Tissot,8,4,0.25,1.0,4,0.25,1.0
+30,Life Events,30_q6,Where was our first date?,Cafe Luna,7,2,0.5,1.0,2,0.5,1.0
+31,Life Events,31_q1,What is my father's name and where did he work?,George|Boeing,7,,0.0,0.0,6,0.16666666666666666,0.0
+31,Life Events,31_q2,How many years did my dad work before retiring?,35,5,2,0.5,1.0,2,0.5,1.0
+31,Life Events,31_q3,Where is the retirement party?,Hilton,8,1,1.0,1.0,1,1.0,1.0
+31,Life Events,31_q4,What gift is Boeing giving my dad?,gold watch,7,1,1.0,1.0,1,1.0,1.0
+31,Life Events,31_q5,What is my mother's name?,Dorothy,3,2,0.5,1.0,2,0.5,1.0
+31,Life Events,31_q6,What family car are they selling?,Ford Mustang,8,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+31,Life Events,31_q7,Where are my parents traveling to?,Italy,4,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+32,Life Events,32_q1,Who is my partner?,Taylor,0,,0.0,0.0,,0.0,0.0
+32,Life Events,32_q2,Who is our OB-GYN?,Dr. Simmons,4,1,1.0,1.0,1,1.0,1.0
+32,Life Events,32_q3,What color is the nursery?,sage green,9,2,0.5,1.0,2,0.5,1.0
+32,Life Events,32_q4,Where is our baby registry?,Target,7,2,0.5,1.0,2,0.5,1.0
+32,Life Events,32_q5,What name did we choose for our baby boy?,Oliver,9,1,1.0,1.0,1,1.0,1.0
+32,Life Events,32_q6,Where is the birthing class and what day?,Community Hospital|Wednesday,9,1,1.0,1.0,1,1.0,1.0
+33,Life Events,33_q1,Who is my realtor?,Vanessa Cruz,1,1,1.0,1.0,1,1.0,1.0
+33,Life Events,33_q2,What type of property am I buying and where?,2-bedroom|condo|Lakewood,8,1,1.0,1.0,1,1.0,1.0
+33,Life Events,33_q3,What is the price and down payment percentage?,320|20%,8,2,0.5,1.0,2,0.5,1.0
+33,Life Events,33_q4,When is the closing date?,January 30,8,1,1.0,1.0,1,1.0,1.0
+33,Life Events,33_q5,What issue did the home inspector find?,roof,8,1,1.0,1.0,1,1.0,1.0
+33,Life Events,33_q6,Who is my mortgage lender?,First National Bank,8,1,1.0,1.0,1,1.0,1.0
+34,Life Events,34_q1,Who is my partner in the adoption?,Robin,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+34,Life Events,34_q2,What adoption agency are we using?,Bright Futures,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+34,Life Events,34_q3,Who is our social worker?,Ms. Chen,4,1,1.0,1.0,1,1.0,1.0
+34,Life Events,34_q4,What is the child's name and age?,Ellie|4,9,2,0.5,1.0,2,0.5,1.0
+34,Life Events,34_q5,Where is Ellie from?,foster care,6,1,1.0,1.0,1,1.0,1.0
+34,Life Events,34_q6,When is the court date?,February,9,2,0.5,1.0,2,0.5,1.0
+34,Life Events,34_q7,What does Ellie love to do?,drawing,9,1,1.0,1.0,1,1.0,1.0
+35,Life Events,35_q1,What is the name of the coffee shop?,Bean & Leaf,9,2,0.5,1.0,2,0.5,1.0
+35,Life Events,35_q2,Who is my business partner?,Theo,7,1,1.0,1.0,1,1.0,1.0
+35,Life Events,35_q3,Where is the shop located?,Harbor Street,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+35,Life Events,35_q4,How much was the SBA loan?,"75,000",9,1,1.0,1.0,1,1.0,1.0
+35,Life Events,35_q5,When is the grand opening?,April,9,1,1.0,1.0,1,1.0,1.0
+35,Life Events,35_q6,What is the signature drink?,lavender honey latte,9,1,1.0,1.0,1,1.0,1.0
+36,Life Events,36_q1,Who is my spouse that I'm divorcing?,Blake,3,2,0.5,1.0,2,0.5,1.0
+36,Life Events,36_q2,Who is my lawyer and what firm?,Jennifer Walsh|Walsh & Associates,9,1,1.0,1.0,1,1.0,1.0
+36,Life Events,36_q3,Who is the mediator?,Dr. Howard,9,4,0.25,1.0,4,0.25,1.0
+36,Life Events,36_q4,What is my daughter's name and age?,Chloe|7,9,1,1.0,1.0,1,1.0,1.0
+36,Life Events,36_q5,Where is the house we're selling?,Birch Road,9,1,1.0,1.0,1,1.0,1.0
+36,Life Events,36_q6,Who is my therapist?,Dr. Simone,7,2,0.5,1.0,2,0.5,1.0
+36,Life Events,36_q7,What custody arrangement are we aiming for?,50/50,8,1,1.0,1.0,1,1.0,1.0
+37,Life Events,37_q1,Where did I move from?,Brazil,2,2,0.5,1.0,2,0.5,1.0
+37,Life Events,37_q2,Who is my immigration lawyer?,Mr. Reeves,1,1,1.0,1.0,1,1.0,1.0
+37,Life Events,37_q3,What visa am I on and who is my employer?,H-1B|TechGlobal,7,3,0.3333333333333333,1.0,2,0.5,1.0
+37,Life Events,37_q4,Where do I live in the US?,Brooklyn,8,7,0.14285714285714285,0.0,7,0.14285714285714285,0.0
+37,Life Events,37_q5,Where am I learning English?,NYU extension,2,1,1.0,1.0,1,1.0,1.0
+37,Life Events,37_q6,Where is my family?,Sao Paulo,2,2,0.5,1.0,2,0.5,1.0
+38,Life Events,38_q1,What organization am I volunteering with?,Habitat for Humanity,8,1,1.0,1.0,1,1.0,1.0
+38,Life Events,38_q2,Who is the team leader?,Sandra,8,1,1.0,1.0,1,1.0,1.0
+38,Life Events,38_q3,Where are the houses being built?,Eastside,8,5,0.2,1.0,5,0.2,1.0
+38,Life Events,38_q4,What is the volunteer schedule?,Saturday|8am|12pm,8,1,1.0,1.0,1,1.0,1.0
+38,Life Events,38_q5,Who is Carlos and what does he do?,Carlos|architect,6,3,0.3333333333333333,1.0,1,1.0,1.0
+38,Life Events,38_q6,How many houses are we building?,3,6,1,1.0,1.0,1,1.0,1.0
+39,Life Events,39_q1,What kind of car do I drive?,Honda Accord,8,5,0.2,1.0,5,0.2,1.0
+39,Life Events,39_q2,What is my insurance company and claim number?,Progressive|4829,9,1,1.0,1.0,1,1.0,1.0
+39,Life Events,39_q3,Where is my car being repaired?,AutoCare Plus|Route 9,7,1,1.0,1.0,1,1.0,1.0
+39,Life Events,39_q4,Where did I get a rental car?,Enterprise,7,2,0.5,1.0,2,0.5,1.0
+39,Life Events,39_q5,Who is my chiropractor?,Dr. Blake,4,1,1.0,1.0,1,1.0,1.0
+39,Life Events,39_q6,What caused the accident?,red light,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+39,Life Events,39_q7,What injury did I sustain?,whiplash|neck,6,3,0.3333333333333333,1.0,1,1.0,1.0
+40,Life Events,40_q1,What temple do I attend?,Zen Mind Center,3,,0.0,0.0,,0.0,0.0
+40,Life Events,40_q2,Who is my meditation teacher?,Sensei Yuki,5,1,1.0,1.0,1,1.0,1.0
+40,Life Events,40_q3,When does the meditation group meet?,Sunday|9am,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+40,Life Events,40_q4,What book am I reading?,Art of Happiness|Dalai Lama,5,1,1.0,1.0,1,1.0,1.0
+40,Life Events,40_q5,Where did I do my silent retreat?,Spirit Rock,6,2,0.5,1.0,2,0.5,1.0
+40,Life Events,40_q6,How long was the retreat?,10,9,2,0.5,1.0,2,0.5,1.0
+41,Life Events,41_q1,What marathon am I training for?,Chicago Marathon,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+41,Life Events,41_q2,Who is my running coach?,Dave,9,1,1.0,1.0,1,1.0,1.0
+41,Life Events,41_q3,How long is the training plan?,16,9,4,0.25,1.0,4,0.25,1.0
+41,Life Events,41_q4,What running club do I belong to?,Lakeside Runners,9,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+41,Life Events,41_q5,What is my goal finish time?,4 hours,8,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+41,Life Events,41_q6,What running shoes am I using?,Brooks Ghost,9,1,1.0,1.0,1,1.0,1.0
+41,Life Events,41_q7,What is my current pace?,9 min,7,2,0.5,1.0,2,0.5,1.0
+42,Life Events,42_q1,What park is the cleanup project focused on?,Riverside Park,8,1,1.0,1.0,1,1.0,1.0
+42,Life Events,42_q2,Who is the city council member involved?,Patricia Hayes,8,2,0.5,1.0,2,0.5,1.0
+42,Life Events,42_q3,How many volunteers are on the team?,15,8,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+42,Life Events,42_q4,How much was the grant and who provided it?,"5,000|Green City Foundation",8,2,0.5,1.0,2,0.5,1.0
+42,Life Events,42_q5,Where are the monthly meetings held?,community center,8,1,1.0,1.0,1,1.0,1.0
+43,Life Events,43_q1,Where do I take art classes?,Creative Arts Studio,7,5,0.2,1.0,5,0.2,1.0
+43,Life Events,43_q2,Who is my art instructor?,Helen Park,8,1,1.0,1.0,1,1.0,1.0
+43,Life Events,43_q3,What day are the classes?,Wednesday,9,2,0.5,1.0,2,0.5,1.0
+43,Life Events,43_q4,What was my first painting?,sunset|ocean,9,1,1.0,1.0,1,1.0,1.0
+43,Life Events,43_q5,What art show did I enter?,City Gallery,7,1,1.0,1.0,1,1.0,1.0
+43,Life Events,43_q6,What brand of paints do I use?,Winsor & Newton,4,2,0.5,1.0,2,0.5,1.0
+43,Life Events,43_q7,Who is my art mentor?,Kenji,8,2,0.5,1.0,2,0.5,1.0
+44,Relationships,44_q1,What is my sister's name?,Emily,5,1,1.0,1.0,1,1.0,1.0
+44,Relationships,44_q2,What is my niece's name?,Lily,5,1,1.0,1.0,1,1.0,1.0
+44,Relationships,44_q3,Who is Emily's husband?,Marcus,1,,0.0,0.0,,0.0,0.0
+44,Relationships,44_q4,When was the baby due?,March,8,6,0.16666666666666666,0.0,6,0.16666666666666666,0.0
+44,Relationships,44_q5,How much did the baby weigh?,7 pounds|3 ounces,8,1,1.0,1.0,1,1.0,1.0
+44,Relationships,44_q6,What theme was the baby shower?,garden,8,1,1.0,1.0,1,1.0,1.0
+45,Relationships,45_q1,Who is my partner?,Alex,1,,0.0,0.0,,0.0,0.0
+45,Relationships,45_q2,When is the wedding?,June 15th,8,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+45,Relationships,45_q3,What is the wedding venue?,Riverside Gardens,8,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+45,Relationships,45_q4,Who is the best man?,Tom,8,1,1.0,1.0,1,1.0,1.0
+45,Relationships,45_q5,Who is the maid of honor?,Jessica,8,1,1.0,1.0,1,1.0,1.0
+45,Relationships,45_q6,Who is the caterer for the wedding?,Bella Cucina,8,6,0.16666666666666666,0.0,6,0.16666666666666666,0.0
+45,Relationships,45_q7,Who is the DJ for the wedding?,Mike,8,4,0.25,1.0,4,0.25,1.0
+45,Relationships,45_q8,Who is handling wedding photography?,Studio Luna,6,2,0.5,1.0,2,0.5,1.0
+45,Relationships,45_q9,What is the wedding budget?,"25,000",8,2,0.5,1.0,2,0.5,1.0
+45,Relationships,45_q10,How many guests are expected?,120,2,2,0.5,1.0,2,0.5,1.0
+46,Relationships,46_q1,Where is the family reunion?,Lake Tahoe,7,1,1.0,1.0,1,1.0,1.0
+46,Relationships,46_q2,What is the name of the cabin?,Pine View Lodge,7,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+46,Relationships,46_q3,How old is Grandma Rose?,82,4,2,0.5,1.0,2,0.5,1.0
+46,Relationships,46_q4,Who is organizing the fishing trip?,Uncle Frank,7,1,1.0,1.0,1,1.0,1.0
+46,Relationships,46_q5,Who is handling the BBQ?,Aunt Diana,7,1,1.0,1.0,1,1.0,1.0
+46,Relationships,46_q6,Where is cousin Michael coming from?,Australia,5,1,1.0,1.0,1,1.0,1.0
+46,Relationships,46_q7,Who is bringing twins to the reunion?,Lisa,7,4,0.25,1.0,4,0.25,1.0
+46,Relationships,46_q8,What evening activity is planned?,bonfire,3,1,1.0,1.0,1,1.0,1.0
+47,Relationships,47_q1,What is the name of my childhood friend?,Danny,7,1,1.0,1.0,1,1.0,1.0
+47,Relationships,47_q2,How long had it been since we talked?,15,2,2,0.5,1.0,2,0.5,1.0
+47,Relationships,47_q3,What street did we grow up on?,Maple Street,3,2,0.5,1.0,2,0.5,1.0
+47,Relationships,47_q4,What school did we attend together?,Lincoln Elementary,3,3,0.3333333333333333,1.0,3,0.3333333333333333,1.0
+47,Relationships,47_q5,What does Danny do for work?,chef,7,4,0.25,1.0,4,0.25,1.0
+47,Relationships,47_q6,What restaurant does Danny work at?,Olive & Vine,7,2,0.5,1.0,2,0.5,1.0
+47,Relationships,47_q7,Where does Danny live?,Portland,7,1,1.0,1.0,1,1.0,1.0
+47,Relationships,47_q8,What is Danny's daughter's name?,Sophie,3,,0.0,0.0,,0.0,0.0
+47,Relationships,47_q9,How old is Danny's daughter?,5,2,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q1,What is my roommate's name?,Kevin,6,2,0.5,1.0,2,0.5,1.0
+48,Relationships,48_q2,What is the dog's name?,Biscuit,8,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q3,Where is the apartment?,5th Avenue,8,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q4,How much is the rent?,"1,800",8,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q5,Who is the landlord?,Mr. Gomez,8,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q6,What was the pet deposit amount?,500,8,1,1.0,1.0,1,1.0,1.0
+48,Relationships,48_q7,What did Kevin sign up for to train the dog?,obedience training,8,4,0.25,1.0,4,0.25,1.0
+48,Relationships,48_q8,What did Biscuit keep chewing?,shoes,5,1,1.0,1.0,1,1.0,1.0
+49,Relationships,49_q1,What is my dad's name?,Robert,5,,0.0,0.0,,0.0,0.0
+49,Relationships,49_q2,What is my mom's name?,Linda,4,,0.0,0.0,,0.0,0.0
+49,Relationships,49_q3,Where are my parents from?,Chicago,3,1,1.0,1.0,1,1.0,1.0
+49,Relationships,49_q4,What hotel are my parents staying at?,Hampton Inn,5,1,1.0,1.0,1,1.0,1.0
+49,Relationships,49_q5,What health issue does my dad have?,knee,6,2,0.5,1.0,2,0.5,1.0
+49,Relationships,49_q6,What is my mom allergic to?,shellfish,6,1,1.0,1.0,1,1.0,1.0
+49,Relationships,49_q7,What restaurant am I taking my parents to?,Trattoria Roma,6,1,1.0,1.0,1,1.0,1.0
+49,Relationships,49_q8,What is Mom making for Thanksgiving?,apple pie,7,2,0.5,1.0,2,0.5,1.0
+50,Relationships,50_q1,What is my partner's name?,Mia,2,1,1.0,1.0,1,1.0,1.0
+50,Relationships,50_q2,Where does Mia live?,London,6,2,0.5,1.0,2,0.5,1.0
+50,Relationships,50_q3,Where does Mia work?,Barclays,6,2,0.5,1.0,2,0.5,1.0
+50,Relationships,50_q4,When do we video call?,Wednesday|Sunday,3,3,0.3333333333333333,1.0,1,1.0,1.0
+50,Relationships,50_q5,What is Mia's cat's name?,Oliver,3,2,0.5,1.0,2,0.5,1.0
+50,Relationships,50_q6,When is Mia's birthday?,April,4,1,1.0,1.0,1,1.0,1.0
+50,Relationships,50_q7,What gift did I buy for Mia?,bracelet,7,1,1.0,1.0,1,1.0,1.0
+50,Relationships,50_q8,How long is my visit to London?,ten days,3,2,0.5,1.0,2,0.5,1.0
