@@ -1,0 +1,938 @@
+Loading dataset: benchmark/longmemeval/longmemeval_s_cleaned.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   0%|          | 1/500 [00:00<02:03,  4.03it/s]Offline Eval:   0%|          | 2/500 [00:00<01:54,  4.36it/s]Offline Eval:   1%|          | 3/500 [00:00<02:01,  4.11it/s]Offline Eval:   1%|          | 4/500 [00:01<02:11,  3.76it/s]Offline Eval:   1%|          | 5/500 [00:01<02:05,  3.95it/s]Offline Eval:   1%|          | 6/500 [00:01<01:57,  4.20it/s]Offline Eval:   1%|▏         | 7/500 [00:01<01:55,  4.26it/s]Offline Eval:   2%|▏         | 8/500 [00:01<01:48,  4.53it/s]Offline Eval:   2%|▏         | 9/500 [00:02<02:00,  4.06it/s]Offline Eval:   2%|▏         | 10/500 [00:02<01:57,  4.16it/s]Offline Eval:   2%|▏         | 11/500 [00:02<01:56,  4.18it/s]Offline Eval:   2%|▏         | 12/500 [00:02<01:52,  4.35it/s]Offline Eval:   3%|▎         | 13/500 [00:03<01:52,  4.32it/s]Offline Eval:   3%|▎         | 14/500 [00:03<01:49,  4.43it/s]Offline Eval:   3%|▎         | 15/500 [00:03<01:47,  4.50it/s]Offline Eval:   3%|▎         | 16/500 [00:03<01:47,  4.51it/s]Offline Eval:   3%|▎         | 17/500 [00:03<01:49,  4.42it/s]Offline Eval:   4%|▎         | 18/500 [00:04<01:43,  4.64it/s]Offline Eval:   4%|▍         | 19/500 [00:04<01:47,  4.47it/s]Offline Eval:   4%|▍         | 20/500 [00:04<01:48,  4.44it/s]Offline Eval:   4%|▍         | 21/500 [00:04<01:45,  4.53it/s]Offline Eval:   4%|▍         | 22/500 [00:05<01:36,  4.93it/s]Offline Eval:   5%|▍         | 23/500 [00:05<01:36,  4.95it/s]Offline Eval:   5%|▍         | 24/500 [00:05<01:32,  5.17it/s]Offline Eval:   5%|▌         | 25/500 [00:05<01:32,  5.12it/s]Offline Eval:   5%|▌         | 26/500 [00:05<01:22,  5.71it/s]Offline Eval:   5%|▌         | 27/500 [00:05<01:16,  6.18it/s]Offline Eval:   6%|▌         | 28/500 [00:05<01:07,  6.94it/s]Offline Eval:   6%|▌         | 29/500 [00:06<01:04,  7.33it/s]Offline Eval:   6%|▌         | 30/500 [00:06<01:00,  7.81it/s]Offline Eval:   6%|▌         | 31/500 [00:06<00:58,  8.06it/s]Offline Eval:   6%|▋         | 32/500 [00:06<00:54,  8.54it/s]Offline Eval:   7%|▋         | 33/500 [00:06<00:54,  8.61it/s]Offline Eval:   7%|▋         | 34/500 [00:06<01:00,  7.73it/s]Offline Eval:   7%|▋         | 35/500 [00:06<00:56,  8.21it/s]Offline Eval:   7%|▋         | 36/500 [00:06<00:55,  8.30it/s]Offline Eval:   8%|▊         | 38/500 [00:07<00:49,  9.34it/s]
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ec81a493. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/15745da0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e01b8e2f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc8a6e93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ccb36322. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/001be529. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b320f3f8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/19b5f2b3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4fd1909e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/545bd2b5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8a137a7f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/76d63226. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/86f00804. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8e9d538c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/311778f1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c19f7a0b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4100d0a0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/29f2956b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1faac195. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/faba32e5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f4f1d8a4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c14c00dd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/36580ce8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3d86fd0a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a82c026e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0862e8bf_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/15745da0_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc8a6e93_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/19b5f2b3_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/29f2956b_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f4f1d8a4_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0a995998. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6d550036. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59c863d7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b5ef892d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e831120c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3a704032. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d84a3211. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/aae3761f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f2262a51. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dd2973ad. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4a1ceb8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a56e767c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6cb6f249. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/46a3abf7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/36b9f61e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/28dc39ac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f8be40d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2e6d26dc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_15e38248. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/88432d0a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/80ec1f4f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d23cf73b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7fce9456. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d682f1a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7024f17c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5501fe77. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2ba83207. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2318644b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ce6a0f2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d12ceb0e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/00ca467f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b3c15d39. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_31ff4165. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eeda8a6d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2788b940. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60bf93ed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9d25d4e0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/129d1232. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60472f9c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_194be4b3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a9f6b44c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d851d5ba. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5a7937c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_ab202e7f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e05b82a6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_731e37d7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/edced276. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/10d9b85a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e3038f8c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2b8f3739. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1a8a66a6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c2ac3c61. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bf659f65. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_372c3eed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f91af09. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/81507db6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/88432d0a_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/80ec1f4f_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eeda8a6d_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60bf93ed_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/edced276_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_372c3eed_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8a2466db. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06878be2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/75832dbd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0edc2aef. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/35a27287. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/32260d93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/195a1a1b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/afdc33df. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/caf03d32. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/54026fce. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06f04340. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6b7dfb22. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1a1907b4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09d032c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/38146c39. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d24813b1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/57f827a0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/95228167. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/505af2f5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/75f70248. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d6233ab6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1da05512. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fca70973. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b6025781. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a89d7624. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b0479f84. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1d4e3b97. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07b6f563. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1c0ddc50. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0a34ad58. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d3ab962e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2311e44b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc06de0d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a11281a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4f54b7c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/85fa3a3f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9aaed6a3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1f2b8d4f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e6041065. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/51c32626. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d905b33f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7405e8b1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f35224e0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6456829e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a4996e51. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3c1045c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60036106. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/681a1674. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e25c3b8d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4adc0475. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4bc144e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ef66a6e5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5025383b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a1cc6108. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9ee3ecd6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3fdac837. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/91b15a6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/27016adc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/720133ac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/77eafa52. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8979f9ec. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0100672e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a96c20ee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/92a0aa75. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3fe836c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1c549ce4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6c49646a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1192316e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ea62687. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/67e0d0f2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bb7c3b45. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba358f49. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/61f8c8f8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60159905. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ef9cf60a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/73d42213. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc149d6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/099778bb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09ba9854. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d6062bb9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/157a136e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c18a7dc8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3332713. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/55241a1f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a08a253f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f0e564bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/078150f1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8cf4d046. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a346bb18. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/37f165cf. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8e91e7d9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/87f22b4a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e56a43b9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/efc3f7c2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/21d02d0d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2311e44b_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6456829e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e5ba910e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a96c20ee_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba358f49_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09ba9854_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59149c77. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f49edff3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71017276. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b46e15ed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fa19884c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bc8ad92. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/af082822. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4929293a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b5700ca9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9a707b81. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1d4ab0c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e072b769. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0db4c65d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1d80365e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7f6b06db. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_6dc9b45b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8279ba02. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_18c2b244. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a1b77f9c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1916e0ea. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7a0daae1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_468eb063. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7abb270c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1e4a8aeb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4fc4f797. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4dfccbf7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_61e13b3c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_45189cb4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ebe6c90. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e061b84f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/370a8ff4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d6585ce8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4ef30696. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_ec93e27f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6e984301. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8077ef71. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f420262c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8e165409. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_74aed68e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bcbe585f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_21adecb5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5e1b23de. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_98f46fc6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_af6db32f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eac54adc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7ddcf75f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a2d1d1f6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_85da3956. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b0863698. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_68e94287. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e414231e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7ca326fa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7bc6cf22. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ebe6c92. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e061b84g. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71017277. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b46e15ee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d6585ce9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1e4a8aec. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f420262d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59149c78. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e414231f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4929293b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_468eb064. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fa19884d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9a707b82. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eac54add. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4dfccbf8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bc8ad93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6e984302. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8279ba03. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b5700ca0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_68e94288. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2655b836. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2487a7cb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_76048e76. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2312f94c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bb5a684. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/08f4fc43. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2c63a862. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_385a5000. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2a1811e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bbf86515. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5dcc0aab. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_0b2f1d21. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f0853d11. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_6ed717ea. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_70e84552. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3838d2b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93159ced. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2d58bcd6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_65aabe59. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/982b5123. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b9cfe692. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4edbafa2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8090214. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_483dd43c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e4e14d04. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c9f37c46. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2c50253f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dcfa8644. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b4a80587. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_9a159967. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc6d1ec1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8c8961ae. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d9af6064. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7de946e7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d01c6aa8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/993da5e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3045048. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d31cdae3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_cd90e484. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_88806d6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4cd9eba1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93f6379c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b29f3365. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f56ae70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6613b389. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_78cf46a3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_0a05b494. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1a1dc16d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f584639. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_213fd887. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5438fa52. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_c27434e8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fe651585. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8c18457d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_70e84552_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93159ced_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/982b5123_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8090214_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_c27434e8_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fe651585_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6a1eabeb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6aeb4375. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/830ce83f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/852ce960. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/945e3d21. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d7c942c3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71315a70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89941a93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ce6d2d27. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9ea5eabc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07741c44. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a1eacc2a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/184da446. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/031748ae. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4d6b87c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0f05491a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/08e075c7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f9e8c073. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/41698283. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2698e78f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b6019101. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/45dc21b6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5a4f22c0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6071bd76. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e493bb7c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/618f13b2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/72e3ee87. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4ea545c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/01493427. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6a27ffc2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2133c1b5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/18bc8abd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/db467c8c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7a87bd0c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e61a7584. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1cea1afa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ed4ddc30. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8fb83627. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b01defab. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/22d2cb42. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0e4e4c46. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4b24c848. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7e974930. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/603deb26. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/59524333. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5831f84d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eace081b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/affe2881. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/50635ada. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e66b632c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ddfec37. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f685340e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc5ded98. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dfde3500. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/69fee5aa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7401057b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cf22b7bf. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a2f3aa27. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c7dc5443. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06db6396. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3ba21379. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9bbe84a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/10e09553. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dad224aa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba61f0b9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/42ec0761. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5c40ec5b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c6853660. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/26bdc477. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0977f2af. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6aeb4375_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/031748ae_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2698e78f_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2133c1b5_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ddfec37_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f685340e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89941a94. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07741c45. Skipping.
+Offline Eval: 100%|██████████| 500/500 [00:07<00:00, 69.93it/s]
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7161e7e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4f10528. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89527b6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e9327a54. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4c36ccef. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6ae235be. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7e00a6cb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1903aded. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ceb54acb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f523d9fe. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0e5e2d1a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fea54f57. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc539528. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dc439ea3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/18dcd5a5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/488d3006. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/58470ed2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8cf51dda. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1d4da289. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8464fc84. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8aef76bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71a3fd6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2bf43736. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/70b3e69b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8752c811. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3249768e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1b9b7252. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1568498a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6222b6eb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e8a79c70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d596882b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e3fc4d6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/51b23612. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3e321797. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e982271f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/352ab8bd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fca762bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7a8d0b71. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a40e080f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8b9d4367. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5809eb10. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/41275add. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4388e9dd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4baee567. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/561fabcd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b759caee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ac031881. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/28bcfaac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/16c90bf4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8f1aeed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eaca4986. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c7cf7dfd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e48988bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1de5cff2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/65240037. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/778164c6. Skipping.
+
+Results successfully written to eval/results/paper_lexical/tfidf_gemma.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 39)
+==================================================
+  Recall@1:        0.4615
+  Recall@3:        0.6923
+  Recall@5:        0.7179
+  MRR:             0.5800
+  Answer F1:       0.0000
+  Exact Match:     0.0000
+==================================================

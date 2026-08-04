@@ -1,0 +1,27 @@
+Loading dataset: benchmark/longmemeval/longmemeval_oracle.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   4%|▎         | 18/500 [00:00<00:02, 170.45it/s]Offline Eval:   8%|▊         | 42/500 [00:00<00:02, 210.32it/s]Offline Eval:  14%|█▎        | 68/500 [00:00<00:01, 230.79it/s]Offline Eval:  18%|█▊        | 92/500 [00:00<00:01, 212.95it/s]Offline Eval:  23%|██▎       | 114/500 [00:00<00:01, 206.06it/s]Offline Eval:  28%|██▊       | 140/500 [00:00<00:01, 221.95it/s]Offline Eval:  34%|███▍      | 169/500 [00:00<00:01, 240.94it/s]Offline Eval:  40%|███▉      | 199/500 [00:00<00:01, 254.54it/s]Offline Eval:  53%|█████▎    | 263/500 [00:00<00:00, 367.86it/s]Offline Eval:  64%|██████▍   | 320/500 [00:01<00:00, 426.64it/s]Offline Eval:  73%|███████▎  | 364/500 [00:01<00:00, 417.88it/s]Offline Eval:  81%|████████▏ | 407/500 [00:01<00:00, 341.10it/s]Offline Eval:  89%|████████▉ | 444/500 [00:01<00:00, 328.34it/s]Offline Eval:  96%|█████████▌| 479/500 [00:01<00:00, 324.79it/s]Offline Eval: 100%|██████████| 500/500 [00:01<00:00, 302.97it/s]
+Warning: skipping unresolved tag 'visa/none' in 2023-05-20-002-user-german-french-language_learning-travel-417513.md
+Warning: skipping unresolved tag 'restriction/none' in 2023-05-24-008-user-road_trip-national_park-scenic_route-7-10_days-west_usa-322230.md
+Warning: skipping unresolved tag 'content_calendar/none' in 2023-05-24-008-user-twitter-mix-educational-personal-frequency-comments-direct_messages-increase_online_presence-drive_website_traffic-c8aa5c.md
+Warning: skipping unresolved tag 'allergy/none' in 2023-05-23-002-user-american-reduce_meat-meal_prep-pasta-chicken-vegetables-lunch-leftovers-5_6_days-reduce_meat-bcfe55.md
+Warning: skipping unresolved tag 'preference/none' in 2023-05-22-008-user-phonak-fitbit-hearing_aid-size_13-order-guided_breathing-meeting-594603.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-06-01-005-user-meal_prep-quinoa_salad-lean_protein-vegetables-healthy-recipes-471dbc.md
+Warning: skipping unresolved tag 'injury/none' in 2023-07-30-004-user-running-10k-plan-speed-hill_repeat-morning-12_weeks-weekend-10k_under_55-62e066.md
+Warning: skipping unresolved tag 'bike/none' in 2023-06-16-002-user-cardio-strength_training-gym-volleyball-soccer-swimming-12_weeks-gym-sprint_triathlon-improve_swimming-improve_biking-af8f75.md
+Warning: skipping unresolved tag 'time_management_tool/none' in 2023-05-21-002-user-project-report-email-meeting-exercise-structured-morning-10am-12pm-minimize_procrastination-structured_schedule-e9705b.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-26-006-user-recipes-techniques-korean-indian-meal_prepping-healthy-balanced-weekend-inspiration-64b256.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-04-16-002-user-shopping-cashback-ibotta-eggs-produce-meat-dairy-canned_goods-snacks-maximize_cashback-6f4998.md
+
+Results successfully written to references/evaluations/results/offline_eval_lexical_oracle_gpt-oss.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 500)
+==================================================
+  Recall@1:        0.6117
+  Recall@3:        0.9130
+  Recall@5:        0.9288
+  MRR:             0.9520
+  Answer F1:       0.0001
+  Exact Match:     0.0000
+==================================================

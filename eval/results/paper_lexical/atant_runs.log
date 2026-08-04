@@ -1,0 +1,55 @@
+split=core variant=basic model=gpt-oss questions=304 skipped_stories=0
+  strict: MRR=0.682 recall@5=94.4
+  any   : MRR=0.698 recall@5=95.1
+split=core variant=stopwords model=gpt-oss questions=304 skipped_stories=0
+  strict: MRR=0.681 recall@5=92.8
+  any   : MRR=0.695 recall@5=93.4
+split=core variant=tfidf model=gpt-oss questions=304 skipped_stories=0
+  strict: MRR=0.696 recall@5=93.4
+  any   : MRR=0.709 recall@5=94.1
+split=stress_round_2 variant=basic model=gpt-oss questions=367 skipped_stories=0
+  strict: MRR=0.752 recall@5=92.4
+  any   : MRR=0.752 recall@5=92.4
+split=stress_round_2 variant=stopwords model=gpt-oss questions=367 skipped_stories=0
+  strict: MRR=0.761 recall@5=92.6
+  any   : MRR=0.761 recall@5=92.6
+split=stress_round_2 variant=tfidf model=gpt-oss questions=367 skipped_stories=0
+  strict: MRR=0.769 recall@5=92.6
+  any   : MRR=0.769 recall@5=92.6
+Warning: skipping unresolved tag 'interest/none' in 2026-01-06-001-user-linh-loan-agreement-12_months-9ba7e8.md
+Warning: skipping unresolved tag 'glasses/none' in 2026-02-09-001-user-camille_leung-vincent_moreau-follow_up-vision-glasses-first_grade-1e36d5.md
+split=stress_round_3 variant=basic model=gpt-oss questions=386 skipped_stories=0
+  strict: MRR=0.818 recall@5=92.7
+  any   : MRR=0.819 recall@5=92.7
+Warning: skipping unresolved tag 'interest/none' in 2026-01-06-001-user-linh-loan-agreement-12_months-9ba7e8.md
+Warning: skipping unresolved tag 'glasses/none' in 2026-02-09-001-user-camille_leung-vincent_moreau-follow_up-vision-glasses-first_grade-1e36d5.md
+split=stress_round_3 variant=stopwords model=gpt-oss questions=386 skipped_stories=0
+  strict: MRR=0.823 recall@5=92.7
+  any   : MRR=0.823 recall@5=92.7
+Warning: skipping unresolved tag 'interest/none' in 2026-01-06-001-user-linh-loan-agreement-12_months-9ba7e8.md
+Warning: skipping unresolved tag 'glasses/none' in 2026-02-09-001-user-camille_leung-vincent_moreau-follow_up-vision-glasses-first_grade-1e36d5.md
+split=stress_round_3 variant=tfidf model=gpt-oss questions=386 skipped_stories=0
+  strict: MRR=0.828 recall@5=92.7
+  any   : MRR=0.828 recall@5=92.7
+Warning: skipping unresolved tag 'pain/none' in 2026-01-05-001-mariana-henrik_boelens-cleaning-cavity-molar-today-df34f0.md
+split=stress_round_4 variant=basic model=gpt-oss questions=380 skipped_stories=0
+  strict: MRR=0.848 recall@5=91.6
+  any   : MRR=0.850 recall@5=91.6
+Warning: skipping unresolved tag 'pain/none' in 2026-01-05-001-mariana-henrik_boelens-cleaning-cavity-molar-today-df34f0.md
+split=stress_round_4 variant=stopwords model=gpt-oss questions=380 skipped_stories=0
+  strict: MRR=0.853 recall@5=91.6
+  any   : MRR=0.854 recall@5=91.6
+Warning: skipping unresolved tag 'pain/none' in 2026-01-05-001-mariana-henrik_boelens-cleaning-cavity-molar-today-df34f0.md
+split=stress_round_4 variant=tfidf model=gpt-oss questions=380 skipped_stories=0
+  strict: MRR=0.859 recall@5=91.6
+  any   : MRR=0.861 recall@5=91.6
+split=stress_round_5 variant=basic model=gpt-oss questions=398 skipped_stories=0
+  strict: MRR=0.847 recall@5=92.2
+  any   : MRR=0.847 recall@5=92.2
+split=stress_round_5 variant=stopwords model=gpt-oss questions=398 skipped_stories=0
+  strict: MRR=0.850 recall@5=92.2
+  any   : MRR=0.850 recall@5=92.2
+split=stress_round_5 variant=tfidf model=gpt-oss questions=398 skipped_stories=0
+  strict: MRR=0.859 recall@5=92.2
+  any   : MRR=0.859 recall@5=92.2
+ATANT_ALL_DONE

@@ -1,0 +1,49 @@
+=== overnight openclaw start: Thu Jul  2 00:47:19 PDT 2026 ===
+--- done oracle-notes: Thu Jul  2 00:55:24 PDT 2026
+--- done oracle-native: Thu Jul  2 01:03:02 PDT 2026
+--- done atant-native core: Thu Jul  2 01:03:10 PDT 2026
+--- done atant-native stress_round_2: Thu Jul  2 01:03:18 PDT 2026
+--- done atant-native stress_round_3: Thu Jul  2 01:03:26 PDT 2026
+--- done atant-native stress_round_4: Thu Jul  2 01:03:33 PDT 2026
+--- done atant-native stress_round_5: Thu Jul  2 01:03:40 PDT 2026
+--- done atant-notes core gpt-oss: Thu Jul  2 01:03:51 PDT 2026
+--- done atant-notes stress_round_2 gpt-oss: Thu Jul  2 01:04:01 PDT 2026
+--- done atant-notes stress_round_3 gpt-oss: Thu Jul  2 01:04:11 PDT 2026
+--- done atant-notes stress_round_4 gpt-oss: Thu Jul  2 01:04:20 PDT 2026
+--- done atant-notes stress_round_5 gpt-oss: Thu Jul  2 01:04:29 PDT 2026
+--- done atant-notes core qwen3-small: Thu Jul  2 01:04:40 PDT 2026
+--- done atant-notes stress_round_2 qwen3-small: Thu Jul  2 01:04:50 PDT 2026
+--- done atant-notes stress_round_3 qwen3-small: Thu Jul  2 01:05:01 PDT 2026
+--- done atant-notes stress_round_4 qwen3-small: Thu Jul  2 01:05:09 PDT 2026
+--- done atant-notes stress_round_5 qwen3-small: Thu Jul  2 01:05:18 PDT 2026
+--- done atant-notes core gemma: Thu Jul  2 01:05:29 PDT 2026
+--- done atant-notes stress_round_2 gemma: Thu Jul  2 01:05:39 PDT 2026
+--- done atant-notes stress_round_3 gemma: Thu Jul  2 01:05:48 PDT 2026
+--- done atant-notes stress_round_4 gemma: Thu Jul  2 01:05:57 PDT 2026
+--- done atant-notes stress_round_5 gemma: Thu Jul  2 01:06:05 PDT 2026
+=== overnight openclaw complete: Thu Jul  2 01:06:05 PDT 2026 ===
+-rw-r--r--@  1 ambery  staff  113743 Jul  2 01:05 report_stress_round_4_notes_qwen3-small.json
+-rw-r--r--@  1 ambery  staff  119192 Jul  2 01:03 report_stress_round_5_native.json
+-rw-r--r--@  1 ambery  staff  119167 Jul  2 01:06 report_stress_round_5_notes_gemma.json
+-rw-r--r--@  1 ambery  staff  119024 Jul  2 01:04 report_stress_round_5_notes_gpt-oss.json
+-rw-r--r--@  1 ambery  staff  119000 Jul  2 01:05 report_stress_round_5_notes_qwen3-small.json
+-rw-r--r--@  1 ambery  staff    6399 Jul  2 01:03 run_core_native.log
+-rw-r--r--@  1 ambery  staff    6450 Jul  2 01:05 run_core_notes_gemma.log
+-rw-r--r--@  1 ambery  staff    6452 Jul  2 01:03 run_core_notes_gpt-oss.log
+-rw-r--r--@  1 ambery  staff    6456 Jul  2 01:04 run_core_notes_qwen3-small.log
+-rw-r--r--@  1 ambery  staff    6399 Jul  2 01:03 run_stress_round_2_native.log
+-rw-r--r--@  1 ambery  staff    6441 Jul  2 01:05 run_stress_round_2_notes_gemma.log
+-rw-r--r--@  1 ambery  staff    6449 Jul  2 01:04 run_stress_round_2_notes_gpt-oss.log
+-rw-r--r--@  1 ambery  staff    6455 Jul  2 01:04 run_stress_round_2_notes_qwen3-small.log
+-rw-r--r--@  1 ambery  staff    6450 Jul  2 01:03 run_stress_round_3_native.log
+-rw-r--r--@  1 ambery  staff    6479 Jul  2 01:05 run_stress_round_3_notes_gemma.log
+-rw-r--r--@  1 ambery  staff    6498 Jul  2 01:04 run_stress_round_3_notes_gpt-oss.log
+-rw-r--r--@  1 ambery  staff    6501 Jul  2 01:05 run_stress_round_3_notes_qwen3-small.log
+-rw-r--r--@  1 ambery  staff    6450 Jul  2 01:03 run_stress_round_4_native.log
+-rw-r--r--@  1 ambery  staff    6455 Jul  2 01:05 run_stress_round_4_notes_gemma.log
+-rw-r--r--@  1 ambery  staff    6460 Jul  2 01:04 run_stress_round_4_notes_gpt-oss.log
+-rw-r--r--@  1 ambery  staff    6465 Jul  2 01:05 run_stress_round_4_notes_qwen3-small.log
+-rw-r--r--@  1 ambery  staff    6450 Jul  2 01:03 run_stress_round_5_native.log
+-rw-r--r--@  1 ambery  staff    6454 Jul  2 01:06 run_stress_round_5_notes_gemma.log
+-rw-r--r--@  1 ambery  staff    6457 Jul  2 01:04 run_stress_round_5_notes_gpt-oss.log
+-rw-r--r--@  1 ambery  staff    6461 Jul  2 01:05 run_stress_round_5_notes_qwen3-small.log

@@ -1,0 +1,1072 @@
+Loading dataset: benchmark/longmemeval/longmemeval_s_cleaned.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   0%|          | 1/500 [00:00<02:09,  3.86it/s]Offline Eval:   0%|          | 2/500 [00:00<01:53,  4.37it/s]Offline Eval:   1%|          | 3/500 [00:00<01:54,  4.33it/s]Offline Eval:   1%|          | 4/500 [00:00<02:06,  3.93it/s]Offline Eval:   1%|          | 5/500 [00:01<02:03,  4.01it/s]Offline Eval:   1%|          | 6/500 [00:01<01:54,  4.30it/s]Offline Eval:   1%|▏         | 7/500 [00:01<01:58,  4.15it/s]Offline Eval:   2%|▏         | 8/500 [00:01<01:57,  4.20it/s]Offline Eval:   2%|▏         | 9/500 [00:02<01:57,  4.19it/s]Offline Eval:   2%|▏         | 10/500 [00:02<01:54,  4.28it/s]Offline Eval:   2%|▏         | 11/500 [00:02<01:54,  4.26it/s]Offline Eval:   2%|▏         | 12/500 [00:02<01:52,  4.35it/s]Offline Eval:   3%|▎         | 13/500 [00:03<01:52,  4.34it/s]Offline Eval:   3%|▎         | 14/500 [00:03<01:48,  4.47it/s]Offline Eval:   3%|▎         | 15/500 [00:03<01:47,  4.51it/s]Offline Eval:   3%|▎         | 16/500 [00:03<01:50,  4.36it/s]Offline Eval:   3%|▎         | 17/500 [00:03<01:50,  4.38it/s]Offline Eval:   4%|▎         | 18/500 [00:04<01:46,  4.54it/s]Offline Eval:   4%|▍         | 19/500 [00:04<01:45,  4.55it/s]Offline Eval:   4%|▍         | 20/500 [00:04<01:46,  4.49it/s]Offline Eval:   4%|▍         | 21/500 [00:04<01:47,  4.46it/s]Offline Eval:   4%|▍         | 22/500 [00:05<01:46,  4.47it/s]Offline Eval:   5%|▍         | 23/500 [00:05<01:45,  4.53it/s]Offline Eval:   5%|▍         | 24/500 [00:05<01:48,  4.40it/s]Offline Eval:   5%|▌         | 25/500 [00:05<01:48,  4.37it/s]Offline Eval:   5%|▌         | 26/500 [00:05<01:46,  4.44it/s]Offline Eval:   5%|▌         | 27/500 [00:06<01:45,  4.50it/s]Offline Eval:   6%|▌         | 28/500 [00:06<01:45,  4.45it/s]Offline Eval:   6%|▌         | 29/500 [00:06<01:48,  4.35it/s]Offline Eval:   6%|▌         | 30/500 [00:06<01:49,  4.31it/s]Offline Eval:   6%|▌         | 31/500 [00:07<01:43,  4.55it/s]Offline Eval:   6%|▋         | 32/500 [00:07<01:41,  4.60it/s]Offline Eval:   7%|▋         | 33/500 [00:07<01:44,  4.47it/s]Offline Eval:   7%|▋         | 34/500 [00:07<01:40,  4.65it/s]Offline Eval:   7%|▋         | 35/500 [00:07<01:37,  4.75it/s]Offline Eval:   7%|▋         | 36/500 [00:08<01:42,  4.51it/s]Offline Eval:   7%|▋         | 37/500 [00:08<01:45,  4.39it/s]Offline Eval:   8%|▊         | 38/500 [00:08<01:44,  4.43it/s]Offline Eval:   8%|▊         | 39/500 [00:08<01:43,  4.46it/s]Offline Eval:   8%|▊         | 40/500 [00:09<01:42,  4.47it/s]Offline Eval:   8%|▊         | 41/500 [00:09<01:44,  4.40it/s]Offline Eval:   8%|▊         | 42/500 [00:09<01:44,  4.36it/s]Offline Eval:   9%|▊         | 43/500 [00:09<01:47,  4.26it/s]Offline Eval:   9%|▉         | 44/500 [00:10<01:43,  4.42it/s]Offline Eval:   9%|▉         | 45/500 [00:10<01:43,  4.41it/s]Offline Eval:   9%|▉         | 46/500 [00:10<01:38,  4.59it/s]Offline Eval:   9%|▉         | 47/500 [00:10<01:37,  4.64it/s]Offline Eval:  10%|▉         | 48/500 [00:10<01:42,  4.43it/s]Offline Eval:  10%|▉         | 49/500 [00:11<01:38,  4.60it/s]Offline Eval:  10%|█         | 50/500 [00:11<01:41,  4.42it/s]Offline Eval:  10%|█         | 51/500 [00:11<01:39,  4.51it/s]Offline Eval:  10%|█         | 52/500 [00:11<01:39,  4.50it/s]Offline Eval:  11%|█         | 53/500 [00:11<01:39,  4.51it/s]Offline Eval:  11%|█         | 54/500 [00:12<01:40,  4.45it/s]Offline Eval:  11%|█         | 55/500 [00:12<01:38,  4.54it/s]Offline Eval:  11%|█         | 56/500 [00:12<01:40,  4.42it/s]Offline Eval:  11%|█▏        | 57/500 [00:12<01:38,  4.48it/s]Offline Eval:  12%|█▏        | 58/500 [00:13<01:38,  4.51it/s]Offline Eval:  12%|█▏        | 59/500 [00:13<01:38,  4.46it/s]Offline Eval:  12%|█▏        | 60/500 [00:13<01:44,  4.20it/s]Offline Eval:  12%|█▏        | 61/500 [00:13<01:42,  4.28it/s]Offline Eval:  12%|█▏        | 62/500 [00:14<01:44,  4.19it/s]Offline Eval:  13%|█▎        | 63/500 [00:14<01:44,  4.19it/s]Offline Eval:  13%|█▎        | 64/500 [00:14<01:40,  4.33it/s]Offline Eval:  13%|█▎        | 65/500 [00:14<01:41,  4.30it/s]Offline Eval:  13%|█▎        | 66/500 [00:15<01:43,  4.19it/s]Offline Eval:  13%|█▎        | 67/500 [00:15<01:43,  4.17it/s]Offline Eval:  14%|█▎        | 68/500 [00:15<01:42,  4.23it/s]Offline Eval:  14%|█▍        | 69/500 [00:15<01:40,  4.28it/s]Offline Eval:  14%|█▍        | 70/500 [00:15<01:39,  4.31it/s]Offline Eval:  14%|█▍        | 71/500 [00:16<01:37,  4.40it/s]Offline Eval:  14%|█▍        | 72/500 [00:16<01:37,  4.38it/s]Offline Eval:  15%|█▍        | 73/500 [00:16<01:35,  4.46it/s]Offline Eval:  15%|█▍        | 74/500 [00:16<01:37,  4.38it/s]Offline Eval:  15%|█▌        | 75/500 [00:17<01:35,  4.47it/s]Offline Eval:  15%|█▌        | 76/500 [00:17<01:36,  4.41it/s]Offline Eval:  15%|█▌        | 77/500 [00:17<01:36,  4.39it/s]Offline Eval:  16%|█▌        | 78/500 [00:17<01:33,  4.49it/s]Offline Eval:  16%|█▌        | 79/500 [00:17<01:32,  4.53it/s]Offline Eval:  16%|█▌        | 80/500 [00:18<01:34,  4.45it/s]Offline Eval:  16%|█▌        | 81/500 [00:18<01:32,  4.51it/s]Offline Eval:  16%|█▋        | 82/500 [00:18<01:31,  4.58it/s]Offline Eval:  17%|█▋        | 83/500 [00:18<01:30,  4.61it/s]Offline Eval:  17%|█▋        | 84/500 [00:19<01:38,  4.23it/s]Offline Eval:  17%|█▋        | 85/500 [00:19<01:37,  4.25it/s]Offline Eval:  17%|█▋        | 86/500 [00:19<01:32,  4.49it/s]Offline Eval:  17%|█▋        | 87/500 [00:19<01:32,  4.46it/s]Offline Eval:  18%|█▊        | 88/500 [00:20<01:33,  4.41it/s]Offline Eval:  18%|█▊        | 89/500 [00:20<01:32,  4.44it/s]Offline Eval:  18%|█▊        | 90/500 [00:20<01:31,  4.46it/s]Offline Eval:  18%|█▊        | 91/500 [00:20<01:32,  4.44it/s]Offline Eval:  18%|█▊        | 92/500 [00:20<01:33,  4.37it/s]Offline Eval:  19%|█▊        | 93/500 [00:21<01:36,  4.23it/s]Offline Eval:  19%|█▉        | 94/500 [00:21<01:32,  4.40it/s]Offline Eval:  19%|█▉        | 95/500 [00:21<01:32,  4.40it/s]Offline Eval:  19%|█▉        | 96/500 [00:21<01:32,  4.35it/s]Offline Eval:  19%|█▉        | 97/500 [00:22<01:31,  4.38it/s]Offline Eval:  20%|█▉        | 98/500 [00:22<01:32,  4.35it/s]Offline Eval:  20%|█▉        | 99/500 [00:22<01:30,  4.43it/s]Offline Eval:  20%|██        | 100/500 [00:22<01:29,  4.45it/s]Offline Eval:  20%|██        | 101/500 [00:22<01:31,  4.38it/s]Offline Eval:  20%|██        | 102/500 [00:23<01:31,  4.33it/s]Offline Eval:  21%|██        | 103/500 [00:23<01:32,  4.28it/s]Offline Eval:  21%|██        | 104/500 [00:23<01:32,  4.28it/s]Offline Eval:  21%|██        | 105/500 [00:23<01:30,  4.37it/s]Offline Eval:  21%|██        | 106/500 [00:24<01:29,  4.39it/s]Offline Eval:  21%|██▏       | 107/500 [00:24<01:29,  4.38it/s]Offline Eval:  22%|██▏       | 108/500 [00:24<01:26,  4.51it/s]Offline Eval:  22%|██▏       | 109/500 [00:24<01:24,  4.61it/s]Offline Eval:  22%|██▏       | 110/500 [00:24<01:25,  4.55it/s]Offline Eval:  22%|██▏       | 111/500 [00:25<01:27,  4.43it/s]Offline Eval:  22%|██▏       | 112/500 [00:25<01:32,  4.19it/s]Offline Eval:  23%|██▎       | 113/500 [00:25<01:25,  4.51it/s]Offline Eval:  23%|██▎       | 114/500 [00:25<01:25,  4.51it/s]Offline Eval:  23%|██▎       | 115/500 [00:26<01:25,  4.51it/s]Offline Eval:  23%|██▎       | 116/500 [00:26<01:28,  4.36it/s]Offline Eval:  23%|██▎       | 117/500 [00:26<01:27,  4.36it/s]Offline Eval:  24%|██▎       | 118/500 [00:26<01:27,  4.38it/s]Offline Eval:  24%|██▍       | 119/500 [00:27<01:24,  4.53it/s]Offline Eval:  24%|██▍       | 120/500 [00:27<01:24,  4.50it/s]Offline Eval:  24%|██▍       | 121/500 [00:27<01:28,  4.30it/s]Offline Eval:  24%|██▍       | 122/500 [00:27<01:31,  4.15it/s]Offline Eval:  25%|██▍       | 123/500 [00:28<01:31,  4.13it/s]Offline Eval:  25%|██▍       | 124/500 [00:28<01:28,  4.25it/s]Offline Eval:  25%|██▌       | 125/500 [00:28<01:30,  4.14it/s]Offline Eval:  25%|██▌       | 126/500 [00:28<01:33,  4.01it/s]Offline Eval:  25%|██▌       | 127/500 [00:28<01:31,  4.09it/s]Offline Eval:  26%|██▌       | 128/500 [00:29<01:28,  4.20it/s]Offline Eval:  26%|██▌       | 129/500 [00:29<01:29,  4.16it/s]Offline Eval:  26%|██▌       | 130/500 [00:29<01:29,  4.12it/s]Offline Eval:  26%|██▌       | 131/500 [00:29<01:30,  4.08it/s]Offline Eval:  26%|██▋       | 132/500 [00:30<01:27,  4.18it/s]Offline Eval:  27%|██▋       | 133/500 [00:30<01:29,  4.12it/s]Offline Eval:  27%|██▋       | 134/500 [00:30<01:24,  4.34it/s]Offline Eval:  27%|██▋       | 135/500 [00:30<01:22,  4.42it/s]Offline Eval:  27%|██▋       | 136/500 [00:31<01:20,  4.54it/s]Offline Eval:  27%|██▋       | 137/500 [00:31<01:24,  4.30it/s]Offline Eval:  28%|██▊       | 138/500 [00:31<01:25,  4.23it/s]Offline Eval:  28%|██▊       | 139/500 [00:31<01:24,  4.27it/s]Offline Eval:  28%|██▊       | 140/500 [00:32<01:24,  4.27it/s]Offline Eval:  28%|██▊       | 141/500 [00:32<01:22,  4.34it/s]Offline Eval:  28%|██▊       | 142/500 [00:32<01:20,  4.47it/s]Offline Eval:  29%|██▊       | 143/500 [00:32<01:19,  4.46it/s]Offline Eval:  29%|██▉       | 144/500 [00:32<01:18,  4.53it/s]Offline Eval:  29%|██▉       | 145/500 [00:33<01:21,  4.35it/s]Offline Eval:  29%|██▉       | 146/500 [00:33<01:22,  4.28it/s]Offline Eval:  29%|██▉       | 147/500 [00:33<01:23,  4.21it/s]Offline Eval:  30%|██▉       | 148/500 [00:33<01:20,  4.37it/s]Offline Eval:  30%|██▉       | 149/500 [00:34<01:20,  4.38it/s]Offline Eval:  30%|███       | 150/500 [00:34<01:20,  4.36it/s]Offline Eval:  30%|███       | 151/500 [00:34<01:19,  4.39it/s]Offline Eval:  30%|███       | 152/500 [00:34<01:17,  4.52it/s]Offline Eval:  31%|███       | 153/500 [00:34<01:13,  4.71it/s]Offline Eval:  31%|███       | 154/500 [00:35<01:12,  4.76it/s]Offline Eval:  31%|███       | 155/500 [00:35<01:14,  4.62it/s]Offline Eval:  31%|███       | 156/500 [00:35<01:16,  4.52it/s]Offline Eval:  31%|███▏      | 157/500 [00:35<01:18,  4.35it/s]Offline Eval:  32%|███▏      | 158/500 [00:36<01:20,  4.23it/s]Offline Eval:  32%|███▏      | 159/500 [00:36<01:18,  4.33it/s]Offline Eval:  32%|███▏      | 160/500 [00:36<01:20,  4.23it/s]Offline Eval:  32%|███▏      | 161/500 [00:36<01:23,  4.04it/s]Offline Eval:  32%|███▏      | 162/500 [00:37<01:20,  4.20it/s]Offline Eval:  33%|███▎      | 163/500 [00:37<01:24,  3.99it/s]Offline Eval:  33%|███▎      | 164/500 [00:37<01:21,  4.10it/s]Offline Eval:  33%|███▎      | 165/500 [00:37<01:17,  4.30it/s]Offline Eval:  33%|███▎      | 166/500 [00:37<01:16,  4.37it/s]Offline Eval:  33%|███▎      | 167/500 [00:38<01:15,  4.42it/s]Offline Eval:  34%|███▎      | 168/500 [00:38<01:14,  4.48it/s]Offline Eval:  34%|███▍      | 169/500 [00:38<01:18,  4.23it/s]Offline Eval:  34%|███▍      | 170/500 [00:38<01:17,  4.24it/s]Offline Eval:  34%|███▍      | 171/500 [00:39<01:16,  4.33it/s]Offline Eval:  34%|███▍      | 172/500 [00:39<01:17,  4.23it/s]Offline Eval:  35%|███▍      | 173/500 [00:39<01:16,  4.26it/s]Offline Eval:  35%|███▍      | 174/500 [00:39<01:14,  4.39it/s]Offline Eval:  35%|███▌      | 175/500 [00:40<01:15,  4.33it/s]Offline Eval:  35%|███▌      | 176/500 [00:40<01:13,  4.38it/s]Offline Eval:  35%|███▌      | 177/500 [00:40<01:14,  4.34it/s]Offline Eval:  36%|███▌      | 178/500 [00:40<01:16,  4.18it/s]Offline Eval:  36%|███▌      | 179/500 [00:41<01:14,  4.31it/s]Offline Eval:  36%|███▌      | 180/500 [00:41<01:15,  4.24it/s]Offline Eval:  36%|███▌      | 181/500 [00:41<01:17,  4.12it/s]Offline Eval:  36%|███▋      | 182/500 [00:41<01:15,  4.23it/s]Offline Eval:  37%|███▋      | 183/500 [00:41<01:15,  4.20it/s]Offline Eval:  37%|███▋      | 184/500 [00:42<01:10,  4.48it/s]Offline Eval:  37%|███▋      | 185/500 [00:42<01:07,  4.65it/s]Offline Eval:  37%|███▋      | 186/500 [00:42<01:08,  4.59it/s]Offline Eval:  37%|███▋      | 187/500 [00:42<01:07,  4.67it/s]Offline Eval:  38%|███▊      | 188/500 [00:42<01:05,  4.80it/s]Offline Eval:  38%|███▊      | 189/500 [00:43<01:08,  4.53it/s]Offline Eval:  38%|███▊      | 190/500 [00:43<01:07,  4.58it/s]Offline Eval:  38%|███▊      | 191/500 [00:43<01:06,  4.63it/s]Offline Eval:  38%|███▊      | 192/500 [00:43<01:09,  4.46it/s]Offline Eval:  39%|███▊      | 193/500 [00:44<01:06,  4.60it/s]Offline Eval:  39%|███▉      | 194/500 [00:44<01:07,  4.57it/s]Offline Eval:  39%|███▉      | 195/500 [00:44<01:07,  4.55it/s]Offline Eval:  39%|███▉      | 196/500 [00:44<01:05,  4.64it/s]Offline Eval:  39%|███▉      | 197/500 [00:44<01:04,  4.73it/s]Offline Eval:  40%|███▉      | 198/500 [00:45<01:08,  4.40it/s]Offline Eval:  40%|███▉      | 199/500 [00:45<01:04,  4.66it/s]Offline Eval:  40%|████      | 200/500 [00:45<01:04,  4.68it/s]Offline Eval:  40%|████      | 201/500 [00:45<01:03,  4.72it/s]Offline Eval:  40%|████      | 202/500 [00:46<01:05,  4.55it/s]Offline Eval:  41%|████      | 203/500 [00:46<01:05,  4.54it/s]Offline Eval:  41%|████      | 204/500 [00:46<01:01,  4.82it/s]Offline Eval:  41%|████      | 205/500 [00:46<01:01,  4.83it/s]Offline Eval:  41%|████      | 206/500 [00:46<01:00,  4.84it/s]Offline Eval:  41%|████▏     | 207/500 [00:47<01:03,  4.60it/s]Offline Eval:  42%|████▏     | 208/500 [00:47<01:06,  4.38it/s]Offline Eval:  42%|████▏     | 209/500 [00:47<01:04,  4.54it/s]Offline Eval:  42%|████▏     | 210/500 [00:47<01:02,  4.65it/s]Offline Eval:  42%|████▏     | 211/500 [00:47<01:02,  4.66it/s]Offline Eval:  42%|████▏     | 212/500 [00:48<01:05,  4.43it/s]Offline Eval:  43%|████▎     | 213/500 [00:48<01:05,  4.40it/s]Offline Eval:  43%|████▎     | 214/500 [00:48<01:06,  4.30it/s]Offline Eval:  43%|████▎     | 215/500 [00:48<01:04,  4.44it/s]Offline Eval:  43%|████▎     | 216/500 [00:49<01:07,  4.18it/s]Offline Eval:  43%|████▎     | 217/500 [00:49<01:09,  4.09it/s]Offline Eval:  44%|████▎     | 218/500 [00:49<01:07,  4.20it/s]Offline Eval:  44%|████▍     | 219/500 [00:49<01:07,  4.16it/s]Offline Eval:  44%|████▍     | 220/500 [00:50<01:04,  4.37it/s]Offline Eval:  44%|████▍     | 221/500 [00:50<01:02,  4.48it/s]Offline Eval:  44%|████▍     | 222/500 [00:50<01:05,  4.25it/s]Offline Eval:  45%|████▍     | 223/500 [00:50<01:04,  4.27it/s]Offline Eval:  45%|████▍     | 224/500 [00:51<01:02,  4.40it/s]Offline Eval:  45%|████▌     | 225/500 [00:51<00:59,  4.59it/s]Offline Eval:  45%|████▌     | 226/500 [00:51<01:02,  4.39it/s]Offline Eval:  45%|████▌     | 227/500 [00:51<01:02,  4.35it/s]Offline Eval:  46%|████▌     | 228/500 [00:51<01:02,  4.38it/s]Offline Eval:  46%|████▌     | 229/500 [00:52<01:01,  4.37it/s]Offline Eval:  46%|████▌     | 230/500 [00:52<01:02,  4.29it/s]Offline Eval:  46%|████▌     | 231/500 [00:52<01:03,  4.22it/s]Offline Eval:  46%|████▋     | 232/500 [00:52<01:01,  4.35it/s]Offline Eval:  47%|████▋     | 233/500 [00:53<01:01,  4.34it/s]Offline Eval:  47%|████▋     | 234/500 [00:53<01:02,  4.24it/s]Offline Eval:  47%|████▋     | 235/500 [00:53<01:02,  4.26it/s]Offline Eval:  47%|████▋     | 236/500 [00:53<01:07,  3.93it/s]Offline Eval:  47%|████▋     | 237/500 [00:54<01:03,  4.14it/s]Offline Eval:  48%|████▊     | 238/500 [00:54<01:03,  4.14it/s]Offline Eval:  48%|████▊     | 239/500 [00:54<00:59,  4.36it/s]Offline Eval:  48%|████▊     | 240/500 [00:54<00:59,  4.34it/s]Offline Eval:  48%|████▊     | 241/500 [00:55<00:59,  4.35it/s]Offline Eval:  48%|████▊     | 242/500 [00:55<01:01,  4.18it/s]Offline Eval:  49%|████▊     | 243/500 [00:55<01:05,  3.93it/s]Offline Eval:  49%|████▉     | 244/500 [00:55<01:03,  4.04it/s]Offline Eval:  49%|████▉     | 245/500 [00:56<01:00,  4.19it/s]Offline Eval:  49%|████▉     | 246/500 [00:56<01:00,  4.18it/s]Offline Eval:  49%|████▉     | 247/500 [00:56<01:05,  3.83it/s]Offline Eval:  50%|████▉     | 248/500 [00:56<01:07,  3.75it/s]Offline Eval:  50%|████▉     | 249/500 [00:57<01:07,  3.69it/s]Offline Eval:  50%|█████     | 250/500 [00:57<01:04,  3.88it/s]Offline Eval:  50%|█████     | 251/500 [00:57<01:05,  3.83it/s]Offline Eval:  50%|█████     | 252/500 [00:57<01:03,  3.94it/s]Offline Eval:  51%|█████     | 253/500 [00:58<01:03,  3.88it/s]Offline Eval:  51%|█████     | 254/500 [00:58<01:05,  3.76it/s]Offline Eval:  51%|█████     | 255/500 [00:58<01:02,  3.90it/s]Offline Eval:  51%|█████     | 256/500 [00:58<00:59,  4.09it/s]Offline Eval:  51%|█████▏    | 257/500 [00:59<00:58,  4.18it/s]Offline Eval:  52%|█████▏    | 258/500 [00:59<00:56,  4.28it/s]Offline Eval:  52%|█████▏    | 259/500 [00:59<00:57,  4.20it/s]Offline Eval:  52%|█████▏    | 260/500 [00:59<00:57,  4.16it/s]Offline Eval:  52%|█████▏    | 261/500 [01:00<00:56,  4.21it/s]Offline Eval:  52%|█████▏    | 262/500 [01:00<00:55,  4.27it/s]Offline Eval:  53%|█████▎    | 263/500 [01:00<00:53,  4.40it/s]Offline Eval:  53%|█████▎    | 264/500 [01:00<00:53,  4.39it/s]Offline Eval:  53%|█████▎    | 265/500 [01:00<00:53,  4.42it/s]Offline Eval:  53%|█████▎    | 266/500 [01:01<00:54,  4.31it/s]Offline Eval:  53%|█████▎    | 267/500 [01:01<00:54,  4.27it/s]Offline Eval:  54%|█████▎    | 268/500 [01:01<00:54,  4.28it/s]Offline Eval:  54%|█████▍    | 269/500 [01:01<00:58,  3.98it/s]Offline Eval:  54%|█████▍    | 270/500 [01:02<00:57,  4.00it/s]Offline Eval:  54%|█████▍    | 271/500 [01:02<00:55,  4.16it/s]Offline Eval:  54%|█████▍    | 272/500 [01:02<00:53,  4.25it/s]Offline Eval:  55%|█████▍    | 273/500 [01:02<00:51,  4.41it/s]Offline Eval:  55%|█████▍    | 274/500 [01:03<00:51,  4.36it/s]Offline Eval:  55%|█████▌    | 275/500 [01:03<00:46,  4.84it/s]Offline Eval:  55%|█████▌    | 276/500 [01:03<00:48,  4.66it/s]Offline Eval:  55%|█████▌    | 277/500 [01:03<00:47,  4.66it/s]Offline Eval:  56%|█████▌    | 278/500 [01:03<00:49,  4.51it/s]Offline Eval:  56%|█████▌    | 279/500 [01:04<00:48,  4.52it/s]Offline Eval:  56%|█████▌    | 280/500 [01:04<00:48,  4.54it/s]Offline Eval:  56%|█████▌    | 281/500 [01:04<00:43,  5.03it/s]Offline Eval:  56%|█████▋    | 282/500 [01:04<00:44,  4.86it/s]Offline Eval:  57%|█████▋    | 283/500 [01:04<00:46,  4.71it/s]Offline Eval:  57%|█████▋    | 284/500 [01:05<00:47,  4.56it/s]Offline Eval:  57%|█████▋    | 285/500 [01:05<00:48,  4.42it/s]Offline Eval:  57%|█████▋    | 286/500 [01:05<00:49,  4.30it/s]Offline Eval:  57%|█████▋    | 287/500 [01:05<00:50,  4.20it/s]Offline Eval:  58%|█████▊    | 288/500 [01:06<00:52,  4.01it/s]Offline Eval:  58%|█████▊    | 289/500 [01:06<00:51,  4.09it/s]Offline Eval:  58%|█████▊    | 290/500 [01:06<00:48,  4.30it/s]Offline Eval:  58%|█████▊    | 291/500 [01:06<00:46,  4.53it/s]Offline Eval:  58%|█████▊    | 292/500 [01:07<00:46,  4.50it/s]Offline Eval:  59%|█████▊    | 293/500 [01:07<00:45,  4.52it/s]Offline Eval:  59%|█████▉    | 294/500 [01:07<00:46,  4.43it/s]Offline Eval:  59%|█████▉    | 295/500 [01:07<00:46,  4.39it/s]Offline Eval:  59%|█████▉    | 296/500 [01:07<00:47,  4.30it/s]Offline Eval:  59%|█████▉    | 297/500 [01:08<00:45,  4.48it/s]Offline Eval:  60%|█████▉    | 298/500 [01:08<00:47,  4.25it/s]Offline Eval:  60%|█████▉    | 299/500 [01:08<00:48,  4.16it/s]Offline Eval:  60%|██████    | 300/500 [01:08<00:46,  4.30it/s]Offline Eval:  60%|██████    | 301/500 [01:09<00:44,  4.46it/s]Offline Eval:  61%|██████    | 303/500 [01:09<00:36,  5.33it/s]Offline Eval:  61%|██████    | 304/500 [01:09<00:39,  5.00it/s]Offline Eval:  61%|██████    | 305/500 [01:09<00:42,  4.64it/s]Offline Eval:  61%|██████    | 306/500 [01:10<00:41,  4.69it/s]Offline Eval:  61%|██████▏   | 307/500 [01:10<00:40,  4.71it/s]Offline Eval:  62%|██████▏   | 308/500 [01:10<00:41,  4.61it/s]Offline Eval:  62%|██████▏   | 309/500 [01:10<00:37,  5.05it/s]Offline Eval:  62%|██████▏   | 310/500 [01:10<00:38,  4.97it/s]Offline Eval:  62%|██████▏   | 311/500 [01:11<00:38,  4.87it/s]Offline Eval:  62%|██████▏   | 312/500 [01:11<00:39,  4.79it/s]Offline Eval:  63%|██████▎   | 313/500 [01:11<00:40,  4.59it/s]Offline Eval:  63%|██████▎   | 314/500 [01:11<00:40,  4.57it/s]Offline Eval:  63%|██████▎   | 315/500 [01:12<00:40,  4.60it/s]Offline Eval:  63%|██████▎   | 316/500 [01:12<00:37,  4.84it/s]Offline Eval:  63%|██████▎   | 317/500 [01:12<00:36,  5.03it/s]Offline Eval:  64%|██████▎   | 318/500 [01:12<00:32,  5.67it/s]Offline Eval:  64%|██████▍   | 319/500 [01:12<00:28,  6.37it/s]Offline Eval:  64%|██████▍   | 321/500 [01:12<00:20,  8.83it/s]Offline Eval:  65%|██████▍   | 324/500 [01:12<00:13, 12.91it/s]Offline Eval:  66%|██████▌   | 328/500 [01:12<00:08, 19.24it/s]Offline Eval:  67%|██████▋   | 336/500 [01:13<00:04, 34.13it/s]Offline Eval:  69%|██████▉   | 344/500 [01:13<00:03, 46.07it/s]Offline Eval:  70%|███████   | 350/500 [01:13<00:06, 24.15it/s]Offline Eval:  71%|███████   | 354/500 [01:13<00:06, 21.02it/s]Offline Eval:  72%|███████▏  | 358/500 [01:14<00:07, 19.71it/s]Offline Eval:  72%|███████▏  | 361/500 [01:14<00:07, 18.10it/s]Offline Eval:  73%|███████▎  | 364/500 [01:14<00:11, 12.25it/s]Offline Eval:  73%|███████▎  | 366/500 [01:15<00:14,  9.30it/s]Offline Eval:  74%|███████▎  | 368/500 [01:15<00:16,  7.98it/s]Offline Eval:  74%|███████▍  | 370/500 [01:16<00:17,  7.43it/s]Offline Eval:  74%|███████▍  | 371/500 [01:16<00:19,  6.77it/s]Offline Eval:  74%|███████▍  | 372/500 [01:16<00:21,  6.04it/s]Offline Eval:  75%|███████▍  | 373/500 [01:16<00:22,  5.56it/s]Offline Eval:  75%|███████▍  | 374/500 [01:17<00:24,  5.09it/s]Offline Eval:  75%|███████▌  | 375/500 [01:17<00:26,  4.78it/s]Offline Eval:  75%|███████▌  | 376/500 [01:17<00:27,  4.53it/s]Offline Eval:  75%|███████▌  | 377/500 [01:17<00:27,  4.41it/s]Offline Eval:  76%|███████▌  | 378/500 [01:17<00:27,  4.48it/s]Offline Eval:  76%|███████▌  | 379/500 [01:18<00:26,  4.54it/s]Offline Eval:  76%|███████▌  | 380/500 [01:18<00:26,  4.52it/s]Offline Eval:  76%|███████▌  | 381/500 [01:18<00:27,  4.33it/s]Offline Eval:  76%|███████▋  | 382/500 [01:18<00:26,  4.37it/s]Offline Eval:  77%|███████▋  | 383/500 [01:19<00:26,  4.46it/s]Offline Eval:  77%|███████▋  | 384/500 [01:19<00:26,  4.40it/s]Offline Eval:  77%|███████▋  | 385/500 [01:19<00:25,  4.50it/s]Offline Eval:  77%|███████▋  | 386/500 [01:19<00:24,  4.57it/s]Offline Eval:  77%|███████▋  | 387/500 [01:20<00:25,  4.49it/s]Offline Eval:  78%|███████▊  | 388/500 [01:20<00:24,  4.53it/s]Offline Eval:  78%|███████▊  | 389/500 [01:20<00:24,  4.54it/s]Offline Eval:  78%|███████▊  | 390/500 [01:20<00:25,  4.38it/s]Offline Eval:  78%|███████▊  | 391/500 [01:20<00:25,  4.30it/s]Offline Eval:  78%|███████▊  | 392/500 [01:21<00:25,  4.28it/s]Offline Eval:  79%|███████▊  | 393/500 [01:21<00:24,  4.34it/s]Offline Eval:  79%|███████▉  | 394/500 [01:21<00:21,  5.02it/s]Offline Eval:  79%|███████▉  | 395/500 [01:21<00:21,  4.84it/s]Offline Eval:  79%|███████▉  | 396/500 [01:21<00:22,  4.71it/s]Offline Eval:  79%|███████▉  | 397/500 [01:22<00:22,  4.52it/s]Offline Eval:  80%|███████▉  | 398/500 [01:22<00:20,  5.02it/s]Offline Eval:  80%|███████▉  | 399/500 [01:22<00:21,  4.69it/s]Offline Eval:  80%|████████  | 400/500 [01:22<00:21,  4.55it/s]Offline Eval:  80%|████████  | 401/500 [01:23<00:21,  4.51it/s]Offline Eval:  80%|████████  | 402/500 [01:23<00:21,  4.60it/s]Offline Eval:  81%|████████  | 403/500 [01:23<00:21,  4.45it/s]Offline Eval:  81%|████████  | 404/500 [01:23<00:21,  4.48it/s]Offline Eval:  81%|████████  | 405/500 [01:23<00:19,  4.82it/s]Offline Eval:  81%|████████  | 406/500 [01:24<00:19,  4.75it/s]Offline Eval:  81%|████████▏ | 407/500 [01:24<00:19,  4.65it/s]Offline Eval:  82%|████████▏ | 408/500 [01:24<00:21,  4.35it/s]Offline Eval:  82%|████████▏ | 411/500 [01:24<00:14,  6.30it/s]Offline Eval:  82%|████████▏ | 412/500 [01:25<00:14,  6.07it/s]Offline Eval:  83%|████████▎ | 414/500 [01:25<00:12,  6.83it/s]Offline Eval:  83%|████████▎ | 415/500 [01:25<00:14,  5.96it/s]Offline Eval:  83%|████████▎ | 416/500 [01:25<00:15,  5.46it/s]Offline Eval:  83%|████████▎ | 417/500 [01:26<00:15,  5.21it/s]Offline Eval:  84%|████████▎ | 418/500 [01:26<00:15,  5.26it/s]Offline Eval:  84%|████████▍ | 419/500 [01:26<00:16,  5.05it/s]Offline Eval:  84%|████████▍ | 420/500 [01:26<00:16,  4.78it/s]Offline Eval:  84%|████████▍ | 421/500 [01:26<00:16,  4.75it/s]Offline Eval:  84%|████████▍ | 422/500 [01:27<00:15,  4.89it/s]Offline Eval:  85%|████████▍ | 423/500 [01:27<00:16,  4.55it/s]Offline Eval:  85%|████████▍ | 424/500 [01:27<00:16,  4.68it/s]Offline Eval:  85%|████████▌ | 425/500 [01:27<00:16,  4.66it/s]Offline Eval:  85%|████████▌ | 426/500 [01:27<00:15,  4.64it/s]Offline Eval:  85%|████████▌ | 427/500 [01:28<00:15,  4.76it/s]Offline Eval:  86%|████████▌ | 428/500 [01:28<00:14,  5.02it/s]Offline Eval:  86%|████████▌ | 429/500 [01:28<00:14,  4.90it/s]Offline Eval:  86%|████████▌ | 430/500 [01:28<00:15,  4.48it/s]Offline Eval:  86%|████████▌ | 431/500 [01:29<00:15,  4.59it/s]Offline Eval:  86%|████████▋ | 432/500 [01:29<00:15,  4.38it/s]Offline Eval:  87%|████████▋ | 433/500 [01:29<00:15,  4.45it/s]Offline Eval:  87%|████████▋ | 434/500 [01:29<00:13,  4.96it/s]Offline Eval:  87%|████████▋ | 435/500 [01:29<00:13,  4.77it/s]Offline Eval:  87%|████████▋ | 436/500 [01:30<00:13,  4.68it/s]Offline Eval:  87%|████████▋ | 437/500 [01:30<00:13,  4.54it/s]Offline Eval:  88%|████████▊ | 438/500 [01:30<00:14,  4.41it/s]Offline Eval:  88%|████████▊ | 439/500 [01:30<00:13,  4.41it/s]Offline Eval:  88%|████████▊ | 440/500 [01:31<00:13,  4.47it/s]Offline Eval:  88%|████████▊ | 441/500 [01:31<00:11,  4.96it/s]Offline Eval:  88%|████████▊ | 442/500 [01:31<00:11,  4.96it/s]Offline Eval:  89%|████████▉ | 444/500 [01:31<00:08,  6.64it/s]Offline Eval:  89%|████████▉ | 445/500 [01:31<00:08,  6.85it/s]Offline Eval:  89%|████████▉ | 446/500 [01:31<00:07,  7.25it/s]Offline Eval:  90%|████████▉ | 448/500 [01:31<00:05,  9.77it/s]Offline Eval:  90%|█████████ | 451/500 [01:32<00:03, 13.41it/s]Offline Eval:  91%|█████████ | 453/500 [01:32<00:04, 11.05it/s]Offline Eval:  91%|█████████ | 455/500 [01:32<00:03, 12.43it/s]Offline Eval:  91%|█████████▏| 457/500 [01:32<00:04,  9.84it/s]Offline Eval:  92%|█████████▏| 459/500 [01:32<00:04,  9.32it/s]Offline Eval:  92%|█████████▏| 461/500 [01:33<00:04,  8.96it/s]Offline Eval:  93%|█████████▎| 463/500 [01:33<00:04,  8.29it/s]Offline Eval:  93%|█████████▎| 465/500 [01:33<00:04,  8.16it/s]Offline Eval:  93%|█████████▎| 466/500 [01:33<00:04,  7.42it/s]Offline Eval:  93%|█████████▎| 467/500 [01:34<00:04,  6.65it/s]Offline Eval:  94%|█████████▎| 468/500 [01:34<00:05,  6.01it/s]Offline Eval:  94%|█████████▍| 470/500 [01:34<00:04,  6.51it/s]Offline Eval:  94%|█████████▍| 471/500 [01:34<00:04,  6.51it/s]Offline Eval:  94%|█████████▍| 472/500 [01:34<00:04,  6.54it/s]Offline Eval:  95%|█████████▍| 473/500 [01:35<00:04,  5.89it/s]Offline Eval:  95%|█████████▍| 474/500 [01:35<00:04,  5.53it/s]Offline Eval:  95%|█████████▌| 475/500 [01:35<00:04,  6.01it/s]Offline Eval:  95%|█████████▌| 477/500 [01:35<00:02,  8.61it/s]Warning: skipping unresolved tag 'membership_status/none' in 2023-05-28-008-user-modern_art-natural_history-children-science_center-art_institute-museum-de5e04.md
+Warning: skipping unresolved tag 'credit_score_requirement/va/none' in 2023-05-20-008-user-mortgage-credit_score-interest_rate-loan_approval-loan_type-mortgage_insurance-down_payment-credit_report-374dee.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-23-021-user-recipe-food-meal_prep-f1a17b.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-21-021-user-snack-slim_jim-pretzel-sugar-calorie_intake-snacking-cut_sugar-healthier_snacking-3_pm-work-home-cut_sugar-fac0d6.md
+Warning: skipping unresolved tag 'inclination/none' in 2023-05-20-001-moon-no_inclination-no_axial_tilt-long_day-short_night-irregular-sun_gas_giant_relationship-geothermal_activity-hot_springs-592e4e.md
+Warning: skipping unresolved tag 'axial_tilt/none' in 2023-05-20-001-moon-no_inclination-no_axial_tilt-long_day-short_night-irregular-sun_gas_giant_relationship-geothermal_activity-hot_springs-592e4e.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-20-008-user-restaurant-japanese-tonkatsu-casual-mid_range-tokyo-japan-find_restaurant-dd522c.md
+Warning: skipping unresolved tag 'gold_standard/none' in 2023-05-23-021-user-united_states-federal_reserve-economic_crisis-debt-quantitative_easing-interest_rate-gold_standard-1930-united_states-dc22fc.md
+Warning: skipping unresolved tag 'loyalty_program/none' in 2023-05-05-086-user-travel-flight-economy_class-flexible_dates-duration-9719b1.md
+Warning: skipping unresolved tag 'credit_card/none' in 2023-05-05-086-user-travel-flight-economy_class-flexible_dates-duration-9719b1.md
+Warning: skipping unresolved tag 'hashtag_strategy/none' in 2023-05-22-008-user-photography-home_garden-sunset-instagram-personal_life-0341d7.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-03-08-020-user-italian-dining-age_30-birthday-214829.md
+Warning: skipping unresolved tag 'content_calendar/none' in 2023-05-29-002-user-twitter-educational-personal-website-increase_online_presence-drive_website_traffic-c2b924.md
+Warning: skipping unresolved tag 'preference/none' in 2023-05-22-002-user-phonak-fitbit-hearing_aid-size_13-multipack-guided_breathing-meeting_preparation-92b4fe.md
+Warning: skipping unresolved tag 'algae_prevention/none' in 2023-05-01-098-user-aquarium-flake-frozen_brine_shrimp-bloodworms-filter-water_testing-algae_prevention-2_weeks-4ae018.md
+Warning: skipping unresolved tag 'injury/none' in 2023-11-04-027-user-weight_loss-improve_fitness-strength_training-yoga-cardio-hiit-two_months-three_weeks-weight_loss-improve_fitness-774c4b.md
+Warning: skipping unresolved tag 'allergy/none' in 2023-05-20-012-user-lola-cat_litter-easy_cleanup-effective-432499.md
+Warning: skipping unresolved tag 'concept/nan' in 2021-08-20-214-user-matlab-eval_lambdas-scalar_logical-logical_and-logical_or-nan-inf-pareto-debugging-98cb41.md
+Warning: skipping unresolved tag 'participation/none' in 2023-05-29-002-val-momo-odyl-casual-deep_emotional-physical_connection-social-mission-longing-content-deeper_emotional_connection-949e0f.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-24-030-user-japan-public_transport-local-japan-09def2.md
+Warning: skipping unresolved tag 'preference/none' in 2023-05-22-008-user-wine-american_modern-seasonal_ingredients-creative_twist-c745f2.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-20-013-foodie_fanatics-travel_enthusiasts-book_club-japanese-japanese-ramen-osaka-interest-f36f7e.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-22-022-user-shopping-budget-cashback-snack-budget-a3f645.md
+Warning: skipping unresolved tag 'health/none' in 2023-05-20-011-user-marathon-endurance-speed-structured-pace_targets-chicago-ee1752.md
+Warning: skipping unresolved tag 'ice/none' in 2023-05-21-015-cocktail-rum-lime_juice-grenadine-coupe-photography-lighting-composition-reflection-refraction-create_photograph-a8e7de.md
+Warning: skipping unresolved tag 'comment/none' in 2023-05-27-020-user-american_eye_center-communication-vietnamese-review-aa8e74.md
+Warning: skipping unresolved tag 'equipment/none' in 2023-05-21-003-user-strength_training-bodyweight-wednesday-friday-3ecc7b.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-23-008-user-museum-gallery-healthy-visiting-downtown-healthy_eating-ea4a0e.md
+Warning: skipping unresolved tag 'screen_protector/none' in 2023-05-21-001-user-phone-life-health-social_media-video_streaming-background-brightness-condition-troubleshooting-phone_case-last_week-3f5186.md
+Warning: skipping unresolved tag 'allergy/none' in 2023-05-20-010-user-cat-name_lola-flea_tick_prevention-medication-heartworm_prevention-easy_to_apply-budget_friendly-3e7cb9.md
+Warning: skipping unresolved tag 'preference/none' in 2023-01-10-007-artificial_intelligence-linguistics-prefix-suffix-aafd7c.md
+Warning: skipping unresolved tag 'allergy/none' in 2022-01-15-024-user-doctor-cholesterol-diet-fiber-lean_protein-healthy_fat-methods-cuisine-cholesterol_reduction-2a279b.md
+Warning: skipping unresolved tag 'guidance/none' in 2023-03-19-074-apple-tim_cook-q1_2023-revenue-2022-12-31-2023-02-02-2023-02-13-online-macroenvironment-supply_issues-strong_us_dollar-fe709b.md
+Warning: skipping unresolved tag 'experience/none' in 2022-05-16-006-user-assistant-information-question_answering-51bbf4.md
+Warning: skipping unresolved tag 'opinion/none' in 2022-05-16-006-user-assistant-information-question_answering-51bbf4.md
+Warning: skipping unresolved tag 'seam/none' in 2023-05-07-009-tshirt-unisex_heavy_cotton_tee-casual-personalized-premium-cotton-improved-profitability-15396e.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-06-01-011-user-quinoa_salad-meal_prep-lean_protein-vegetable-recipe-health-ab0c32.md
+Warning: skipping unresolved tag 'accessory/none' in 2023-06-29-003-user-grandfather-canon-rolleiflex-collectible-action_figure-1960s-1990s-spiderman-window_box-1960s-1990s-f9d8f6.md
+Warning: skipping unresolved tag 'health_concerns/none' in 2023-05-30-002-user-exercise-health-flexibility-maintain_overall_health_and_flexibility-221d7b.md
+Warning: skipping unresolved tag 'extra/injury_status/none' in 2023-07-30-004-user-running-10k-speed_workouts-hill_repeats-finish_10k_under_55_minutes-19f3d7.md
+Warning: skipping unresolved tag 'seating_preference/none' in 2023-07-03-002-user-gathering-seating_arrangement-home-734a77.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-06-003-user-instacart-dining_out-grocery-online_grocery-instacart-healthy_eating-healthy_eating-save_time-59cb01.md
+Warning: skipping unresolved tag 'children/none' in 2023-05-11-008-elizabeth_i-english_monarchy-england-ef7876.md
+Warning: skipping unresolved tag 'medical_condition/none' in 2023-05-02-002-user-environment-bedtime_routine-reading-57d3b4.md
+Warning: skipping unresolved tag 'medication/none' in 2023-05-02-002-user-environment-bedtime_routine-reading-57d3b4.md
+Warning: skipping unresolved tag 'ice/none' in 2023-05-02-001-cocktail-rum-lime_juice-grenadine-coupe-food_photography-lighting-angle-setup-a5fb0c.md
+Warning: skipping unresolved tag 'power/none' in 2023-05-25-041-leo-adrian-ghost-vampire-afterlife-fear-insecurity-possess-transform_bat-afterlife-overcome_fears-make_most_of_time-732e78.md
+Warning: skipping unresolved tag 'equipment/none' in 2023-05-21-009-user-strength_training-running-home-improve_running-4d0ca0.md
+Warning: skipping unresolved tag 'experience/none' in 2023-05-20-003-user-un-logistics-staff_selection-volunteering-internship-training-networking-7d727d.md
+Warning: skipping unresolved tag 'sweetener/none' in 2023-05-22-002-user-smoothie-whey_protein-frozen_berries-banana-almond_milk-74a756.md
+Warning: skipping unresolved tag 'add_in/none' in 2023-05-22-002-user-smoothie-whey_protein-frozen_berries-banana-almond_milk-74a756.md
+Offline Eval:  96%|█████████▌| 479/500 [01:36<00:03,  5.96it/s]Offline Eval:  96%|█████████▌| 480/500 [01:36<00:03,  5.37it/s]Offline Eval:  96%|█████████▌| 481/500 [01:36<00:03,  5.08it/s]Offline Eval:  96%|█████████▋| 482/500 [01:36<00:03,  4.95it/s]Offline Eval:  97%|█████████▋| 483/500 [01:37<00:03,  4.68it/s]Offline Eval:  97%|█████████▋| 484/500 [01:37<00:03,  4.48it/s]Offline Eval:  97%|█████████▋| 485/500 [01:37<00:03,  4.14it/s]Offline Eval:  97%|█████████▋| 487/500 [01:37<00:02,  5.45it/s]Offline Eval:  98%|█████████▊| 488/500 [01:38<00:02,  5.14it/s]Offline Eval:  98%|█████████▊| 489/500 [01:38<00:02,  4.98it/s]Offline Eval:  98%|█████████▊| 491/500 [01:38<00:01,  5.94it/s]Offline Eval:  98%|█████████▊| 492/500 [01:38<00:01,  5.25it/s]Offline Eval:  99%|█████████▊| 493/500 [01:38<00:01,  4.98it/s]Offline Eval:  99%|█████████▉| 494/500 [01:39<00:01,  4.77it/s]Offline Eval:  99%|█████████▉| 495/500 [01:39<00:01,  4.52it/s]Offline Eval:  99%|█████████▉| 496/500 [01:39<00:00,  4.40it/s]Offline Eval:  99%|█████████▉| 497/500 [01:39<00:00,  4.33it/s]Offline Eval: 100%|█████████▉| 498/500 [01:40<00:00,  4.48it/s]Offline Eval: 100%|█████████▉| 499/500 [01:40<00:00,  4.56it/s]Offline Eval: 100%|██████████| 500/500 [01:40<00:00,  4.42it/s]Offline Eval: 100%|██████████| 500/500 [01:40<00:00,  4.97it/s]
+Warning: skipping unresolved tag 'incident/none' in 2023-05-20-011-user-alex-track_day-technique-feedback-driving-hpde-last_month-laguna_seca_raceway-sonoma_raceway-35d5da.md
+
+Results successfully written to eval/results/paper_lexical/bm25_gpt-oss.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 500)
+==================================================
+  Recall@1:        0.4473
+  Recall@3:        0.6814
+  Recall@5:        0.7501
+  MRR:             0.7587
+  Answer F1:       0.0001
+  Exact Match:     0.0000
+==================================================
+Loading dataset: benchmark/longmemeval/longmemeval_s_cleaned.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   0%|          | 1/500 [00:00<02:42,  3.08it/s]Offline Eval:   0%|          | 2/500 [00:00<02:13,  3.72it/s]Offline Eval:   1%|          | 3/500 [00:00<02:11,  3.78it/s]Offline Eval:   1%|          | 4/500 [00:01<02:21,  3.50it/s]Offline Eval:   1%|          | 5/500 [00:01<02:13,  3.71it/s]Offline Eval:   1%|          | 6/500 [00:01<02:03,  3.99it/s]Offline Eval:   1%|▏         | 7/500 [00:01<02:07,  3.87it/s]Offline Eval:   2%|▏         | 8/500 [00:02<02:03,  3.97it/s]Offline Eval:   2%|▏         | 9/500 [00:02<02:04,  3.95it/s]Offline Eval:   2%|▏         | 10/500 [00:02<02:00,  4.06it/s]Offline Eval:   2%|▏         | 11/500 [00:02<02:00,  4.07it/s]Offline Eval:   2%|▏         | 12/500 [00:03<01:57,  4.17it/s]Offline Eval:   3%|▎         | 13/500 [00:03<01:56,  4.19it/s]Offline Eval:   3%|▎         | 14/500 [00:03<01:56,  4.18it/s]Offline Eval:   3%|▎         | 15/500 [00:03<01:54,  4.24it/s]Offline Eval:   3%|▎         | 16/500 [00:03<01:53,  4.25it/s]Offline Eval:   3%|▎         | 17/500 [00:04<01:55,  4.19it/s]Offline Eval:   4%|▎         | 18/500 [00:04<01:52,  4.29it/s]Offline Eval:   4%|▍         | 19/500 [00:04<01:51,  4.30it/s]Offline Eval:   4%|▍         | 20/500 [00:04<01:52,  4.26it/s]Offline Eval:   4%|▍         | 21/500 [00:05<01:52,  4.27it/s]Offline Eval:   4%|▍         | 22/500 [00:05<01:54,  4.19it/s]Offline Eval:   5%|▍         | 23/500 [00:05<01:51,  4.28it/s]Offline Eval:   5%|▍         | 24/500 [00:05<01:50,  4.29it/s]Offline Eval:   5%|▌         | 25/500 [00:06<01:51,  4.26it/s]Offline Eval:   5%|▌         | 26/500 [00:06<01:50,  4.30it/s]Offline Eval:   5%|▌         | 27/500 [00:06<01:48,  4.36it/s]Offline Eval:   6%|▌         | 28/500 [00:06<01:50,  4.27it/s]Offline Eval:   6%|▌         | 29/500 [00:07<01:53,  4.15it/s]Offline Eval:   6%|▌         | 30/500 [00:07<01:58,  3.98it/s]Offline Eval:   6%|▌         | 31/500 [00:07<01:51,  4.21it/s]Offline Eval:   6%|▋         | 32/500 [00:07<01:48,  4.30it/s]Offline Eval:   7%|▋         | 33/500 [00:07<01:49,  4.27it/s]Offline Eval:   7%|▋         | 34/500 [00:08<01:46,  4.38it/s]Offline Eval:   7%|▋         | 35/500 [00:08<01:42,  4.51it/s]Offline Eval:   7%|▋         | 36/500 [00:08<01:48,  4.26it/s]Offline Eval:   7%|▋         | 37/500 [00:08<01:49,  4.22it/s]Offline Eval:   8%|▊         | 38/500 [00:09<01:51,  4.15it/s]Offline Eval:   8%|▊         | 39/500 [00:09<01:49,  4.21it/s]Offline Eval:   8%|▊         | 40/500 [00:09<01:50,  4.17it/s]Offline Eval:   8%|▊         | 41/500 [00:09<01:47,  4.28it/s]Offline Eval:   8%|▊         | 42/500 [00:10<01:49,  4.19it/s]Offline Eval:   9%|▊         | 43/500 [00:10<01:53,  4.04it/s]Offline Eval:   9%|▉         | 44/500 [00:10<01:48,  4.19it/s]Offline Eval:   9%|▉         | 45/500 [00:10<01:53,  4.00it/s]Offline Eval:   9%|▉         | 46/500 [00:11<01:48,  4.18it/s]Offline Eval:   9%|▉         | 47/500 [00:11<01:45,  4.28it/s]Offline Eval:  10%|▉         | 48/500 [00:11<01:50,  4.07it/s]Offline Eval:  10%|▉         | 49/500 [00:11<01:46,  4.22it/s]Offline Eval:  10%|█         | 50/500 [00:12<01:47,  4.18it/s]Offline Eval:  10%|█         | 51/500 [00:12<01:46,  4.23it/s]Offline Eval:  10%|█         | 52/500 [00:12<01:45,  4.24it/s]Offline Eval:  11%|█         | 53/500 [00:12<01:48,  4.13it/s]Offline Eval:  11%|█         | 55/500 [00:13<01:30,  4.94it/s]Offline Eval:  11%|█         | 56/500 [00:13<01:35,  4.66it/s]Offline Eval:  11%|█▏        | 57/500 [00:13<01:36,  4.58it/s]Offline Eval:  12%|█▏        | 58/500 [00:13<01:36,  4.56it/s]Offline Eval:  12%|█▏        | 59/500 [00:14<01:36,  4.57it/s]Offline Eval:  12%|█▏        | 60/500 [00:14<01:45,  4.16it/s]Offline Eval:  12%|█▏        | 61/500 [00:14<01:44,  4.21it/s]Offline Eval:  12%|█▏        | 62/500 [00:14<01:51,  3.92it/s]Offline Eval:  13%|█▎        | 63/500 [00:15<01:51,  3.93it/s]Offline Eval:  13%|█▎        | 64/500 [00:15<01:46,  4.08it/s]Offline Eval:  13%|█▎        | 65/500 [00:15<01:48,  4.00it/s]Offline Eval:  13%|█▎        | 66/500 [00:15<01:50,  3.93it/s]Offline Eval:  13%|█▎        | 67/500 [00:16<01:46,  4.06it/s]Offline Eval:  14%|█▎        | 68/500 [00:16<01:47,  4.01it/s]Offline Eval:  14%|█▍        | 69/500 [00:16<01:48,  3.98it/s]Offline Eval:  14%|█▍        | 70/500 [00:16<01:47,  4.01it/s]Offline Eval:  14%|█▍        | 71/500 [00:17<01:46,  4.04it/s]Offline Eval:  14%|█▍        | 72/500 [00:17<01:44,  4.08it/s]Offline Eval:  15%|█▍        | 73/500 [00:17<01:43,  4.14it/s]Offline Eval:  15%|█▍        | 74/500 [00:17<01:45,  4.02it/s]Offline Eval:  15%|█▌        | 75/500 [00:18<01:43,  4.11it/s]Offline Eval:  15%|█▌        | 76/500 [00:18<01:40,  4.22it/s]Offline Eval:  15%|█▌        | 77/500 [00:18<01:42,  4.11it/s]Offline Eval:  16%|█▌        | 78/500 [00:18<01:41,  4.16it/s]Offline Eval:  16%|█▌        | 79/500 [00:18<01:39,  4.23it/s]Offline Eval:  16%|█▌        | 80/500 [00:19<01:40,  4.20it/s]Offline Eval:  16%|█▌        | 81/500 [00:19<01:38,  4.25it/s]Offline Eval:  16%|█▋        | 82/500 [00:19<01:36,  4.31it/s]Offline Eval:  17%|█▋        | 83/500 [00:19<01:35,  4.35it/s]Offline Eval:  17%|█▋        | 84/500 [00:20<01:41,  4.12it/s]Offline Eval:  17%|█▋        | 85/500 [00:20<01:42,  4.04it/s]Offline Eval:  17%|█▋        | 86/500 [00:20<01:37,  4.25it/s]Offline Eval:  17%|█▋        | 87/500 [00:20<01:36,  4.27it/s]Offline Eval:  18%|█▊        | 88/500 [00:21<01:38,  4.20it/s]Offline Eval:  18%|█▊        | 89/500 [00:21<01:36,  4.25it/s]Offline Eval:  18%|█▊        | 90/500 [00:21<01:35,  4.28it/s]Offline Eval:  18%|█▊        | 91/500 [00:21<01:35,  4.26it/s]Offline Eval:  18%|█▊        | 92/500 [00:22<01:42,  3.97it/s]Offline Eval:  19%|█▊        | 93/500 [00:22<01:42,  3.98it/s]Offline Eval:  19%|█▉        | 94/500 [00:22<01:27,  4.65it/s]Offline Eval:  19%|█▉        | 95/500 [00:22<01:29,  4.54it/s]Offline Eval:  19%|█▉        | 96/500 [00:22<01:31,  4.40it/s]Offline Eval:  19%|█▉        | 97/500 [00:23<01:33,  4.30it/s]Offline Eval:  20%|█▉        | 98/500 [00:23<01:35,  4.20it/s]Offline Eval:  20%|█▉        | 99/500 [00:23<01:35,  4.20it/s]Offline Eval:  20%|██        | 100/500 [00:23<01:38,  4.08it/s]Offline Eval:  20%|██        | 101/500 [00:24<01:37,  4.10it/s]Offline Eval:  20%|██        | 102/500 [00:24<01:37,  4.07it/s]Offline Eval:  21%|██        | 103/500 [00:24<01:34,  4.21it/s]Offline Eval:  21%|██        | 104/500 [00:24<01:34,  4.19it/s]Offline Eval:  21%|██        | 105/500 [00:25<01:32,  4.27it/s]Offline Eval:  21%|██        | 106/500 [00:25<01:33,  4.22it/s]Offline Eval:  21%|██▏       | 107/500 [00:25<01:33,  4.19it/s]Offline Eval:  22%|██▏       | 108/500 [00:25<01:30,  4.34it/s]Offline Eval:  22%|██▏       | 109/500 [00:26<01:29,  4.35it/s]Offline Eval:  22%|██▏       | 110/500 [00:26<01:29,  4.38it/s]Offline Eval:  22%|██▏       | 111/500 [00:26<01:29,  4.34it/s]Offline Eval:  22%|██▏       | 112/500 [00:26<01:33,  4.15it/s]Offline Eval:  23%|██▎       | 113/500 [00:26<01:27,  4.42it/s]Offline Eval:  23%|██▎       | 114/500 [00:27<01:28,  4.36it/s]Offline Eval:  23%|██▎       | 115/500 [00:27<01:30,  4.27it/s]Offline Eval:  23%|██▎       | 116/500 [00:27<01:35,  4.01it/s]Offline Eval:  23%|██▎       | 117/500 [00:27<01:33,  4.10it/s]Offline Eval:  24%|██▎       | 118/500 [00:28<01:30,  4.21it/s]Offline Eval:  24%|██▍       | 119/500 [00:28<01:27,  4.38it/s]Offline Eval:  24%|██▍       | 120/500 [00:28<01:27,  4.34it/s]Offline Eval:  24%|██▍       | 121/500 [00:28<01:28,  4.28it/s]Offline Eval:  24%|██▍       | 122/500 [00:29<01:33,  4.06it/s]Offline Eval:  25%|██▍       | 123/500 [00:29<01:34,  4.00it/s]Offline Eval:  25%|██▍       | 124/500 [00:29<01:33,  4.03it/s]Offline Eval:  25%|██▌       | 126/500 [00:29<01:18,  4.75it/s]Offline Eval:  25%|██▌       | 127/500 [00:30<01:20,  4.61it/s]Offline Eval:  26%|██▌       | 128/500 [00:30<01:21,  4.55it/s]Offline Eval:  26%|██▌       | 129/500 [00:30<01:21,  4.53it/s]Offline Eval:  26%|██▌       | 130/500 [00:30<01:25,  4.34it/s]Offline Eval:  26%|██▌       | 131/500 [00:31<01:28,  4.15it/s]Offline Eval:  26%|██▋       | 132/500 [00:31<01:28,  4.14it/s]Offline Eval:  27%|██▋       | 133/500 [00:31<01:32,  3.98it/s]Offline Eval:  27%|██▋       | 134/500 [00:31<01:27,  4.18it/s]Offline Eval:  27%|██▋       | 135/500 [00:32<01:25,  4.28it/s]Offline Eval:  27%|██▋       | 136/500 [00:32<01:24,  4.33it/s]Offline Eval:  27%|██▋       | 137/500 [00:32<01:25,  4.23it/s]Offline Eval:  28%|██▊       | 138/500 [00:32<01:27,  4.15it/s]Offline Eval:  28%|██▊       | 139/500 [00:33<01:27,  4.13it/s]Offline Eval:  28%|██▊       | 140/500 [00:33<01:29,  4.02it/s]Offline Eval:  28%|██▊       | 141/500 [00:33<01:26,  4.15it/s]Offline Eval:  28%|██▊       | 142/500 [00:33<01:23,  4.29it/s]Offline Eval:  29%|██▊       | 143/500 [00:34<01:24,  4.23it/s]Offline Eval:  29%|██▉       | 144/500 [00:34<01:22,  4.29it/s]Offline Eval:  29%|██▉       | 145/500 [00:34<01:26,  4.10it/s]Offline Eval:  29%|██▉       | 146/500 [00:34<01:23,  4.24it/s]Offline Eval:  29%|██▉       | 147/500 [00:35<01:25,  4.11it/s]Offline Eval:  30%|██▉       | 149/500 [00:35<01:09,  5.03it/s]Offline Eval:  30%|███       | 150/500 [00:35<01:12,  4.81it/s]Offline Eval:  30%|███       | 151/500 [00:35<01:14,  4.66it/s]Offline Eval:  30%|███       | 152/500 [00:35<01:14,  4.68it/s]Offline Eval:  31%|███       | 153/500 [00:36<01:11,  4.82it/s]Offline Eval:  31%|███       | 154/500 [00:36<01:12,  4.78it/s]Offline Eval:  31%|███       | 155/500 [00:36<01:11,  4.82it/s]Offline Eval:  31%|███       | 156/500 [00:36<01:12,  4.73it/s]Offline Eval:  31%|███▏      | 157/500 [00:37<01:16,  4.46it/s]Offline Eval:  32%|███▏      | 158/500 [00:37<01:18,  4.37it/s]Offline Eval:  32%|███▏      | 159/500 [00:37<01:17,  4.41it/s]Offline Eval:  32%|███▏      | 160/500 [00:37<01:19,  4.26it/s]Offline Eval:  32%|███▏      | 161/500 [00:38<01:24,  4.00it/s]Offline Eval:  32%|███▏      | 162/500 [00:38<01:22,  4.10it/s]Offline Eval:  33%|███▎      | 163/500 [00:38<01:24,  3.98it/s]Offline Eval:  33%|███▎      | 164/500 [00:38<01:27,  3.85it/s]Offline Eval:  33%|███▎      | 165/500 [00:39<01:23,  4.01it/s]Offline Eval:  33%|███▎      | 166/500 [00:39<01:19,  4.18it/s]Offline Eval:  33%|███▎      | 167/500 [00:39<01:17,  4.31it/s]Offline Eval:  34%|███▎      | 168/500 [00:39<01:16,  4.33it/s]Offline Eval:  34%|███▍      | 169/500 [00:40<01:19,  4.17it/s]Offline Eval:  34%|███▍      | 170/500 [00:40<01:19,  4.13it/s]Offline Eval:  34%|███▍      | 171/500 [00:40<01:18,  4.17it/s]Offline Eval:  34%|███▍      | 172/500 [00:40<01:19,  4.10it/s]Offline Eval:  35%|███▍      | 173/500 [00:40<01:18,  4.17it/s]Offline Eval:  35%|███▍      | 174/500 [00:41<01:15,  4.33it/s]Offline Eval:  35%|███▌      | 175/500 [00:41<01:16,  4.27it/s]Offline Eval:  35%|███▌      | 176/500 [00:41<01:15,  4.30it/s]Offline Eval:  35%|███▌      | 177/500 [00:41<01:15,  4.26it/s]Offline Eval:  36%|███▌      | 178/500 [00:42<01:18,  4.10it/s]Offline Eval:  36%|███▌      | 179/500 [00:42<01:16,  4.20it/s]Offline Eval:  36%|███▌      | 180/500 [00:42<01:16,  4.16it/s]Offline Eval:  36%|███▌      | 181/500 [00:42<01:04,  4.98it/s]Offline Eval:  36%|███▋      | 182/500 [00:42<01:06,  4.77it/s]Offline Eval:  37%|███▋      | 183/500 [00:43<01:10,  4.49it/s]Offline Eval:  37%|███▋      | 184/500 [00:43<01:07,  4.66it/s]Offline Eval:  37%|███▋      | 185/500 [00:43<01:06,  4.76it/s]Offline Eval:  37%|███▋      | 186/500 [00:43<01:07,  4.63it/s]Offline Eval:  37%|███▋      | 187/500 [00:44<01:07,  4.62it/s]Offline Eval:  38%|███▊      | 188/500 [00:44<01:08,  4.57it/s]Offline Eval:  38%|███▊      | 189/500 [00:44<01:09,  4.50it/s]Offline Eval:  38%|███▊      | 190/500 [00:44<01:09,  4.47it/s]Offline Eval:  38%|███▊      | 191/500 [00:44<01:08,  4.51it/s]Offline Eval:  38%|███▊      | 192/500 [00:45<01:10,  4.34it/s]Offline Eval:  39%|███▊      | 193/500 [00:45<01:09,  4.45it/s]Offline Eval:  39%|███▉      | 194/500 [00:45<01:08,  4.46it/s]Offline Eval:  39%|███▉      | 195/500 [00:45<01:09,  4.37it/s]Offline Eval:  39%|███▉      | 196/500 [00:46<01:09,  4.35it/s]Offline Eval:  39%|███▉      | 197/500 [00:46<01:07,  4.51it/s]Offline Eval:  40%|███▉      | 198/500 [00:46<01:06,  4.56it/s]Offline Eval:  40%|███▉      | 199/500 [00:46<01:03,  4.75it/s]Offline Eval:  40%|████      | 200/500 [00:46<01:03,  4.69it/s]Offline Eval:  40%|████      | 201/500 [00:47<01:03,  4.70it/s]Offline Eval:  40%|████      | 202/500 [00:47<01:06,  4.51it/s]Offline Eval:  41%|████      | 203/500 [00:47<01:06,  4.46it/s]Offline Eval:  41%|████      | 204/500 [00:47<01:04,  4.57it/s]Offline Eval:  41%|████      | 205/500 [00:48<01:04,  4.58it/s]Offline Eval:  41%|████      | 206/500 [00:48<01:03,  4.62it/s]Offline Eval:  41%|████▏     | 207/500 [00:48<01:07,  4.37it/s]Offline Eval:  42%|████▏     | 208/500 [00:48<01:08,  4.24it/s]Offline Eval:  42%|████▏     | 209/500 [00:48<01:06,  4.34it/s]Offline Eval:  42%|████▏     | 210/500 [00:49<01:05,  4.41it/s]Offline Eval:  42%|████▏     | 211/500 [00:49<01:04,  4.45it/s]Offline Eval:  42%|████▏     | 212/500 [00:49<01:10,  4.07it/s]Offline Eval:  43%|████▎     | 213/500 [00:49<01:10,  4.07it/s]Offline Eval:  43%|████▎     | 214/500 [00:50<01:10,  4.03it/s]Offline Eval:  43%|████▎     | 215/500 [00:50<01:07,  4.20it/s]Offline Eval:  43%|████▎     | 216/500 [00:50<01:08,  4.12it/s]Offline Eval:  43%|████▎     | 217/500 [00:50<01:11,  3.96it/s]Offline Eval:  44%|████▎     | 218/500 [00:51<01:09,  4.05it/s]Offline Eval:  44%|████▍     | 219/500 [00:51<01:09,  4.07it/s]Offline Eval:  44%|████▍     | 220/500 [00:51<01:07,  4.14it/s]Offline Eval:  44%|████▍     | 221/500 [00:51<01:05,  4.25it/s]Offline Eval:  44%|████▍     | 222/500 [00:52<01:09,  4.01it/s]Offline Eval:  45%|████▍     | 223/500 [00:52<01:07,  4.10it/s]Offline Eval:  45%|████▍     | 224/500 [00:52<01:05,  4.21it/s]Offline Eval:  45%|████▌     | 225/500 [00:52<01:02,  4.40it/s]Offline Eval:  45%|████▌     | 226/500 [00:53<01:03,  4.34it/s]Offline Eval:  45%|████▌     | 227/500 [00:53<01:03,  4.28it/s]Offline Eval:  46%|████▌     | 228/500 [00:53<01:05,  4.14it/s]Offline Eval:  46%|████▌     | 229/500 [00:53<01:05,  4.16it/s]Offline Eval:  46%|████▌     | 230/500 [00:54<01:05,  4.10it/s]Offline Eval:  46%|████▌     | 231/500 [00:54<01:07,  4.01it/s]Offline Eval:  46%|████▋     | 232/500 [00:54<01:04,  4.16it/s]Offline Eval:  47%|████▋     | 233/500 [00:54<01:04,  4.14it/s]Offline Eval:  47%|████▋     | 234/500 [00:55<01:03,  4.17it/s]Offline Eval:  47%|████▋     | 235/500 [00:55<01:05,  4.07it/s]Offline Eval:  47%|████▋     | 236/500 [00:55<01:09,  3.81it/s]Offline Eval:  47%|████▋     | 237/500 [00:55<01:05,  4.00it/s]Offline Eval:  48%|████▊     | 238/500 [00:56<01:05,  4.02it/s]Offline Eval:  48%|████▊     | 239/500 [00:56<01:01,  4.24it/s]Offline Eval:  48%|████▊     | 240/500 [00:56<01:01,  4.23it/s]Offline Eval:  48%|████▊     | 241/500 [00:56<01:00,  4.27it/s]Offline Eval:  48%|████▊     | 242/500 [00:56<01:02,  4.10it/s]Offline Eval:  49%|████▊     | 243/500 [00:57<01:06,  3.88it/s]Offline Eval:  49%|████▉     | 244/500 [00:57<01:04,  3.95it/s]Offline Eval:  49%|████▉     | 245/500 [00:57<00:53,  4.79it/s]Offline Eval:  49%|████▉     | 246/500 [00:57<00:53,  4.72it/s]Offline Eval:  49%|████▉     | 247/500 [00:58<00:56,  4.44it/s]Offline Eval:  50%|████▉     | 248/500 [00:58<01:00,  4.16it/s]Offline Eval:  50%|████▉     | 249/500 [00:58<01:02,  3.99it/s]Offline Eval:  50%|█████     | 250/500 [00:58<01:00,  4.11it/s]Offline Eval:  50%|█████     | 251/500 [00:59<01:00,  4.12it/s]Offline Eval:  50%|█████     | 252/500 [00:59<01:02,  3.99it/s]Offline Eval:  51%|█████     | 253/500 [00:59<01:03,  3.91it/s]Offline Eval:  51%|█████     | 254/500 [00:59<01:05,  3.76it/s]Offline Eval:  51%|█████     | 255/500 [01:00<01:03,  3.88it/s]Offline Eval:  51%|█████     | 256/500 [01:00<01:00,  4.06it/s]Offline Eval:  51%|█████▏    | 257/500 [01:00<00:58,  4.16it/s]Offline Eval:  52%|█████▏    | 258/500 [01:00<00:56,  4.26it/s]Offline Eval:  52%|█████▏    | 259/500 [01:01<00:59,  4.03it/s]Offline Eval:  52%|█████▏    | 260/500 [01:01<00:54,  4.36it/s]Offline Eval:  52%|█████▏    | 261/500 [01:01<00:55,  4.31it/s]Offline Eval:  52%|█████▏    | 262/500 [01:01<00:54,  4.33it/s]Offline Eval:  53%|█████▎    | 263/500 [01:02<00:53,  4.39it/s]Offline Eval:  53%|█████▎    | 264/500 [01:02<00:54,  4.33it/s]Offline Eval:  53%|█████▎    | 265/500 [01:02<00:54,  4.32it/s]Offline Eval:  53%|█████▎    | 266/500 [01:02<00:55,  4.18it/s]Offline Eval:  53%|█████▎    | 267/500 [01:03<00:58,  3.99it/s]Offline Eval:  54%|█████▎    | 268/500 [01:03<00:58,  3.99it/s]Offline Eval:  54%|█████▍    | 269/500 [01:03<00:59,  3.88it/s]Offline Eval:  54%|█████▍    | 270/500 [01:03<00:57,  3.99it/s]Offline Eval:  54%|█████▍    | 271/500 [01:04<00:56,  4.07it/s]Offline Eval:  54%|█████▍    | 272/500 [01:04<00:54,  4.17it/s]Offline Eval:  55%|█████▍    | 273/500 [01:04<00:52,  4.35it/s]Offline Eval:  55%|█████▍    | 274/500 [01:04<00:53,  4.26it/s]Offline Eval:  55%|█████▌    | 275/500 [01:04<00:52,  4.29it/s]Offline Eval:  55%|█████▌    | 277/500 [01:05<00:44,  5.02it/s]Offline Eval:  56%|█████▌    | 278/500 [01:05<00:45,  4.90it/s]Offline Eval:  56%|█████▌    | 279/500 [01:05<00:46,  4.79it/s]Offline Eval:  56%|█████▌    | 280/500 [01:05<00:46,  4.68it/s]Offline Eval:  56%|█████▌    | 281/500 [01:06<00:48,  4.48it/s]Offline Eval:  56%|█████▋    | 282/500 [01:06<00:48,  4.49it/s]Offline Eval:  57%|█████▋    | 283/500 [01:06<00:51,  4.25it/s]Offline Eval:  57%|█████▋    | 284/500 [01:06<00:51,  4.22it/s]Offline Eval:  57%|█████▋    | 285/500 [01:07<00:52,  4.13it/s]Offline Eval:  57%|█████▋    | 286/500 [01:07<00:52,  4.04it/s]Offline Eval:  57%|█████▋    | 287/500 [01:07<00:51,  4.12it/s]Offline Eval:  58%|█████▊    | 288/500 [01:07<00:54,  3.90it/s]Offline Eval:  58%|█████▊    | 289/500 [01:08<00:53,  3.98it/s]Offline Eval:  58%|█████▊    | 290/500 [01:08<00:50,  4.19it/s]Offline Eval:  58%|█████▊    | 291/500 [01:08<00:48,  4.27it/s]Offline Eval:  58%|█████▊    | 292/500 [01:08<00:49,  4.24it/s]Offline Eval:  59%|█████▊    | 293/500 [01:09<00:47,  4.39it/s]Offline Eval:  59%|█████▉    | 294/500 [01:09<00:47,  4.29it/s]Offline Eval:  59%|█████▉    | 295/500 [01:09<00:47,  4.30it/s]Offline Eval:  59%|█████▉    | 296/500 [01:09<00:47,  4.33it/s]Offline Eval:  59%|█████▉    | 297/500 [01:09<00:46,  4.38it/s]Offline Eval:  60%|█████▉    | 298/500 [01:10<00:49,  4.10it/s]Offline Eval:  60%|█████▉    | 299/500 [01:10<00:52,  3.86it/s]Offline Eval:  60%|██████    | 300/500 [01:10<00:50,  4.00it/s]Offline Eval:  60%|██████    | 301/500 [01:10<00:47,  4.17it/s]Offline Eval:  60%|██████    | 302/500 [01:11<00:47,  4.21it/s]Offline Eval:  61%|██████    | 303/500 [01:11<00:45,  4.34it/s]Offline Eval:  61%|██████    | 304/500 [01:11<00:45,  4.28it/s]Offline Eval:  61%|██████    | 305/500 [01:11<00:46,  4.22it/s]Offline Eval:  61%|██████    | 306/500 [01:12<00:44,  4.34it/s]Offline Eval:  61%|██████▏   | 307/500 [01:12<00:45,  4.27it/s]Offline Eval:  62%|██████▏   | 308/500 [01:12<00:45,  4.21it/s]Offline Eval:  62%|██████▏   | 309/500 [01:12<00:45,  4.22it/s]Offline Eval:  62%|██████▏   | 310/500 [01:13<00:44,  4.30it/s]Offline Eval:  62%|██████▏   | 311/500 [01:13<00:43,  4.36it/s]Offline Eval:  62%|██████▏   | 312/500 [01:13<00:43,  4.32it/s]Offline Eval:  63%|██████▎   | 313/500 [01:13<00:45,  4.15it/s]Offline Eval:  63%|██████▎   | 314/500 [01:14<00:46,  4.04it/s]Offline Eval:  63%|██████▎   | 315/500 [01:14<00:45,  4.06it/s]Offline Eval:  63%|██████▎   | 316/500 [01:14<00:45,  4.05it/s]Offline Eval:  63%|██████▎   | 317/500 [01:14<00:47,  3.88it/s]Offline Eval:  64%|██████▎   | 318/500 [01:15<00:46,  3.91it/s]Offline Eval:  64%|██████▍   | 319/500 [01:15<00:45,  3.95it/s]Offline Eval:  64%|██████▍   | 320/500 [01:15<00:44,  4.06it/s]Offline Eval:  64%|██████▍   | 321/500 [01:15<00:43,  4.15it/s]Offline Eval:  64%|██████▍   | 322/500 [01:16<00:43,  4.10it/s]Offline Eval:  65%|██████▍   | 323/500 [01:16<00:41,  4.30it/s]Offline Eval:  65%|██████▍   | 324/500 [01:16<00:41,  4.26it/s]Offline Eval:  65%|██████▌   | 325/500 [01:16<00:39,  4.39it/s]Offline Eval:  65%|██████▌   | 326/500 [01:16<00:39,  4.38it/s]Offline Eval:  65%|██████▌   | 327/500 [01:17<00:40,  4.28it/s]Offline Eval:  66%|██████▌   | 328/500 [01:17<00:39,  4.37it/s]Offline Eval:  66%|██████▌   | 329/500 [01:17<00:35,  4.78it/s]Offline Eval:  66%|██████▌   | 330/500 [01:17<00:32,  5.16it/s]Offline Eval:  66%|██████▌   | 331/500 [01:17<00:34,  4.94it/s]Offline Eval:  66%|██████▋   | 332/500 [01:18<00:37,  4.52it/s]Offline Eval:  67%|██████▋   | 333/500 [01:18<00:41,  4.00it/s]Offline Eval:  67%|██████▋   | 334/500 [01:18<00:40,  4.12it/s]Offline Eval:  67%|██████▋   | 336/500 [01:19<00:31,  5.23it/s]Offline Eval:  68%|██████▊   | 338/500 [01:19<00:27,  5.95it/s]Offline Eval:  68%|██████▊   | 340/500 [01:19<00:25,  6.25it/s]Offline Eval:  68%|██████▊   | 342/500 [01:19<00:23,  6.78it/s]Offline Eval:  69%|██████▊   | 343/500 [01:20<00:28,  5.49it/s]Offline Eval:  69%|██████▉   | 344/500 [01:20<00:30,  5.18it/s]Offline Eval:  69%|██████▉   | 345/500 [01:20<00:31,  4.87it/s]Offline Eval:  69%|██████▉   | 346/500 [01:20<00:32,  4.69it/s]Offline Eval:  69%|██████▉   | 347/500 [01:21<00:33,  4.53it/s]Offline Eval:  70%|██████▉   | 348/500 [01:21<00:33,  4.60it/s]Offline Eval:  70%|██████▉   | 349/500 [01:21<00:33,  4.51it/s]Offline Eval:  70%|███████   | 350/500 [01:21<00:34,  4.38it/s]Offline Eval:  70%|███████   | 351/500 [01:21<00:33,  4.46it/s]Offline Eval:  70%|███████   | 352/500 [01:22<00:34,  4.35it/s]Offline Eval:  71%|███████   | 353/500 [01:22<00:34,  4.24it/s]Offline Eval:  71%|███████   | 354/500 [01:22<00:33,  4.35it/s]Offline Eval:  71%|███████   | 355/500 [01:22<00:33,  4.35it/s]Offline Eval:  71%|███████   | 356/500 [01:23<00:32,  4.44it/s]Offline Eval:  71%|███████▏  | 357/500 [01:23<00:33,  4.26it/s]Offline Eval:  72%|███████▏  | 358/500 [01:23<00:34,  4.09it/s]Offline Eval:  72%|███████▏  | 359/500 [01:23<00:33,  4.20it/s]Offline Eval:  72%|███████▏  | 360/500 [01:24<00:31,  4.41it/s]Offline Eval:  72%|███████▏  | 361/500 [01:24<00:32,  4.25it/s]Offline Eval:  72%|███████▏  | 362/500 [01:24<00:35,  3.86it/s]Offline Eval:  73%|███████▎  | 363/500 [01:24<00:35,  3.91it/s]Offline Eval:  73%|███████▎  | 364/500 [01:25<00:34,  3.95it/s]Offline Eval:  73%|███████▎  | 365/500 [01:25<00:33,  4.05it/s]Offline Eval:  73%|███████▎  | 366/500 [01:25<00:33,  3.96it/s]Offline Eval:  73%|███████▎  | 367/500 [01:25<00:30,  4.30it/s]Offline Eval:  74%|███████▎  | 368/500 [01:26<00:30,  4.31it/s]Offline Eval:  74%|███████▍  | 369/500 [01:26<00:30,  4.23it/s]Offline Eval:  74%|███████▍  | 370/500 [01:26<00:28,  4.56it/s]Offline Eval:  74%|███████▍  | 371/500 [01:26<00:29,  4.43it/s]Offline Eval:  74%|███████▍  | 372/500 [01:26<00:30,  4.24it/s]Offline Eval:  75%|███████▍  | 373/500 [01:27<00:30,  4.16it/s]Offline Eval:  75%|███████▍  | 374/500 [01:27<00:31,  3.94it/s]Offline Eval:  75%|███████▌  | 375/500 [01:27<00:31,  3.93it/s]Offline Eval:  75%|███████▌  | 376/500 [01:28<00:32,  3.87it/s]Offline Eval:  75%|███████▌  | 377/500 [01:28<00:31,  3.90it/s]Offline Eval:  76%|███████▌  | 378/500 [01:28<00:30,  4.06it/s]Offline Eval:  76%|███████▌  | 379/500 [01:28<00:28,  4.17it/s]Offline Eval:  76%|███████▌  | 380/500 [01:28<00:28,  4.17it/s]Offline Eval:  76%|███████▌  | 381/500 [01:29<00:30,  3.95it/s]Offline Eval:  76%|███████▋  | 382/500 [01:29<00:29,  4.01it/s]Offline Eval:  77%|███████▋  | 383/500 [01:29<00:28,  4.12it/s]Offline Eval:  77%|███████▋  | 384/500 [01:29<00:28,  4.08it/s]Offline Eval:  77%|███████▋  | 385/500 [01:30<00:27,  4.18it/s]Offline Eval:  77%|███████▋  | 386/500 [01:30<00:26,  4.23it/s]Offline Eval:  77%|███████▋  | 387/500 [01:30<00:27,  4.15it/s]Offline Eval:  78%|███████▊  | 388/500 [01:30<00:25,  4.35it/s]Offline Eval:  78%|███████▊  | 389/500 [01:31<00:26,  4.22it/s]Offline Eval:  78%|███████▊  | 390/500 [01:31<00:25,  4.25it/s]Offline Eval:  78%|███████▊  | 391/500 [01:31<00:24,  4.45it/s]Offline Eval:  78%|███████▊  | 392/500 [01:31<00:22,  4.79it/s]Offline Eval:  79%|███████▊  | 393/500 [01:31<00:20,  5.16it/s]Offline Eval:  79%|███████▉  | 394/500 [01:32<00:21,  5.04it/s]Offline Eval:  79%|███████▉  | 395/500 [01:32<00:20,  5.09it/s]Offline Eval:  79%|███████▉  | 396/500 [01:32<00:20,  5.18it/s]Offline Eval:  79%|███████▉  | 397/500 [01:32<00:18,  5.44it/s]Offline Eval:  80%|███████▉  | 398/500 [01:32<00:18,  5.60it/s]Offline Eval:  80%|███████▉  | 399/500 [01:32<00:16,  6.16it/s]Offline Eval:  80%|████████  | 401/500 [01:33<00:12,  8.12it/s]Offline Eval:  81%|████████  | 404/500 [01:33<00:07, 12.41it/s]Offline Eval:  83%|████████▎ | 413/500 [01:33<00:02, 29.74it/s]Offline Eval:  84%|████████▍ | 422/500 [01:33<00:02, 29.74it/s]Offline Eval:  85%|████████▌ | 426/500 [01:33<00:03, 22.03it/s]Offline Eval:  86%|████████▌ | 429/500 [01:34<00:05, 12.46it/s]Offline Eval:  86%|████████▋ | 432/500 [01:35<00:08,  8.43it/s]Offline Eval:  87%|████████▋ | 434/500 [01:35<00:09,  7.29it/s]Offline Eval:  87%|████████▋ | 436/500 [01:36<00:10,  6.35it/s]Offline Eval:  87%|████████▋ | 437/500 [01:36<00:10,  5.93it/s]Offline Eval:  88%|████████▊ | 438/500 [01:36<00:11,  5.49it/s]Offline Eval:  88%|████████▊ | 439/500 [01:37<00:11,  5.20it/s]Offline Eval:  88%|████████▊ | 440/500 [01:37<00:12,  4.83it/s]Offline Eval:  88%|████████▊ | 441/500 [01:37<00:12,  4.78it/s]Offline Eval:  88%|████████▊ | 442/500 [01:37<00:12,  4.75it/s]Offline Eval:  89%|████████▊ | 443/500 [01:37<00:12,  4.48it/s]Offline Eval:  89%|████████▉ | 444/500 [01:38<00:13,  4.30it/s]Offline Eval:  89%|████████▉ | 445/500 [01:38<00:13,  4.08it/s]Offline Eval:  89%|████████▉ | 446/500 [01:38<00:13,  4.04it/s]Offline Eval:  89%|████████▉ | 447/500 [01:38<00:12,  4.19it/s]Offline Eval:  90%|████████▉ | 448/500 [01:39<00:12,  4.11it/s]Offline Eval:  90%|████████▉ | 449/500 [01:39<00:12,  4.05it/s]Offline Eval:  90%|█████████ | 450/500 [01:39<00:11,  4.26it/s]Offline Eval:  90%|█████████ | 451/500 [01:39<00:12,  4.00it/s]Offline Eval:  90%|█████████ | 452/500 [01:40<00:11,  4.11it/s]Offline Eval:  91%|█████████ | 453/500 [01:40<00:11,  4.19it/s]Offline Eval:  91%|█████████ | 454/500 [01:40<00:11,  4.13it/s]Offline Eval:  91%|█████████ | 455/500 [01:40<00:10,  4.35it/s]Offline Eval:  91%|█████████ | 456/500 [01:41<00:10,  4.22it/s]Offline Eval:  91%|█████████▏| 457/500 [01:41<00:10,  4.18it/s]Offline Eval:  92%|█████████▏| 458/500 [01:41<00:09,  4.23it/s]Offline Eval:  92%|█████████▏| 459/500 [01:41<00:09,  4.17it/s]Offline Eval:  92%|█████████▏| 460/500 [01:42<00:09,  4.18it/s]Offline Eval:  92%|█████████▏| 461/500 [01:42<00:09,  4.28it/s]Offline Eval:  92%|█████████▏| 462/500 [01:42<00:08,  4.31it/s]Offline Eval:  93%|█████████▎| 463/500 [01:42<00:08,  4.24it/s]Offline Eval:  93%|█████████▎| 464/500 [01:43<00:08,  4.32it/s]Offline Eval:  93%|█████████▎| 465/500 [01:43<00:08,  4.35it/s]Offline Eval:  93%|█████████▎| 466/500 [01:43<00:07,  4.53it/s]Offline Eval:  93%|█████████▎| 467/500 [01:43<00:07,  4.51it/s]Offline Eval:  94%|█████████▎| 468/500 [01:43<00:07,  4.42it/s]Offline Eval:  94%|█████████▍| 469/500 [01:44<00:07,  4.28it/s]Offline Eval:  94%|█████████▍| 470/500 [01:44<00:06,  4.33it/s]Offline Eval:  94%|█████████▍| 471/500 [01:44<00:06,  4.44it/s]Offline Eval:  94%|█████████▍| 472/500 [01:44<00:06,  4.46it/s]Offline Eval:  95%|█████████▍| 473/500 [01:45<00:06,  4.39it/s]Offline Eval:  95%|█████████▍| 474/500 [01:45<00:05,  4.40it/s]Offline Eval:  95%|█████████▌| 475/500 [01:45<00:05,  4.46it/s]Offline Eval:  95%|█████████▌| 476/500 [01:45<00:05,  4.27it/s]Offline Eval:  95%|█████████▌| 477/500 [01:46<00:05,  4.19it/s]Offline Eval:  96%|█████████▌| 478/500 [01:46<00:05,  4.24it/s]Offline Eval:  96%|█████████▌| 479/500 [01:46<00:05,  3.91it/s]Offline Eval:  96%|█████████▌| 480/500 [01:46<00:05,  3.88it/s]Offline Eval:  96%|█████████▌| 481/500 [01:47<00:04,  4.10it/s]Offline Eval:  96%|█████████▋| 482/500 [01:47<00:04,  4.17it/s]Offline Eval:  97%|█████████▋| 483/500 [01:47<00:04,  4.07it/s]Offline Eval:  97%|█████████▋| 484/500 [01:47<00:04,  3.99it/s]Offline Eval:  97%|█████████▋| 485/500 [01:48<00:04,  3.62it/s]Offline Eval:  97%|█████████▋| 486/500 [01:48<00:03,  3.61it/s]Offline Eval:  97%|█████████▋| 487/500 [01:48<00:03,  3.86it/s]Offline Eval:  98%|█████████▊| 488/500 [01:48<00:03,  3.90it/s]Offline Eval:  98%|█████████▊| 489/500 [01:49<00:02,  4.01it/s]Offline Eval:  98%|█████████▊| 490/500 [01:49<00:02,  3.99it/s]Offline Eval:  98%|█████████▊| 491/500 [01:49<00:02,  3.96it/s]Offline Eval:  98%|█████████▊| 492/500 [01:49<00:02,  3.94it/s]Offline Eval:  99%|█████████▊| 493/500 [01:50<00:01,  3.98it/s]Offline Eval:  99%|█████████▉| 494/500 [01:50<00:01,  4.04it/s]Offline Eval:  99%|█████████▉| 495/500 [01:50<00:01,  4.04it/s]Offline Eval:  99%|█████████▉| 496/500 [01:50<00:00,  4.03it/s]Offline Eval:  99%|█████████▉| 497/500 [01:51<00:00,  4.00it/s]Offline Eval: 100%|█████████▉| 499/500 [01:51<00:00,  4.88it/s]Offline Eval: 100%|██████████| 500/500 [01:51<00:00,  4.45it/s]Offline Eval: 100%|██████████| 500/500 [01:51<00:00,  4.48it/s]
+Warning: skipping unresolved tag 'medical_condition/none' in 2023-05-23-033-user-applicant-life_insurance-underwriting-health_status-weekend-office-premium_determination-risk_assessment-96a594.md
+Warning: skipping unresolved tag 'equipment/none' in 2023-05-21-003-user-strength_training-bodyweight-planning-wednesday-friday-51bc06.md
+Warning: skipping unresolved tag 'prerequisite/none' in 2023-04-01-002-user-stanford_university-artificial_intelligence_in_education-online_learning_platforms-4_weeks-online-get_course_information-6968d1.md
+Warning: skipping unresolved tag 'pet/none' in 2023-05-21-002-user-vacuuming-cleaning_schedule-household_habits-one_hour-home-hallway-living_room-dusty_carpets-24b8cd.md
+
+Results successfully written to eval/results/paper_lexical/bm25_qwen3-small.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 500)
+==================================================
+  Recall@1:        0.4833
+  Recall@3:        0.7268
+  Recall@5:        0.7994
+  MRR:             0.8037
+  Answer F1:       0.0001
+  Exact Match:     0.0000
+==================================================
+Loading dataset: benchmark/longmemeval/longmemeval_s_cleaned.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   0%|          | 1/500 [00:00<02:18,  3.59it/s]Offline Eval:   0%|          | 2/500 [00:00<01:56,  4.27it/s]Offline Eval:   1%|          | 3/500 [00:00<01:55,  4.28it/s]Offline Eval:   1%|          | 4/500 [00:00<02:04,  4.00it/s]Offline Eval:   1%|          | 5/500 [00:01<01:57,  4.21it/s]Offline Eval:   1%|          | 6/500 [00:01<01:50,  4.49it/s]Offline Eval:   1%|▏         | 7/500 [00:01<01:49,  4.51it/s]Offline Eval:   2%|▏         | 8/500 [00:01<01:42,  4.78it/s]Offline Eval:   2%|▏         | 9/500 [00:02<01:51,  4.42it/s]Offline Eval:   2%|▏         | 10/500 [00:02<01:50,  4.44it/s]Offline Eval:   2%|▏         | 11/500 [00:02<01:51,  4.40it/s]Offline Eval:   2%|▏         | 12/500 [00:02<01:48,  4.52it/s]Offline Eval:   3%|▎         | 13/500 [00:02<01:47,  4.51it/s]Offline Eval:   3%|▎         | 14/500 [00:03<01:44,  4.64it/s]Offline Eval:   3%|▎         | 15/500 [00:03<01:44,  4.66it/s]Offline Eval:   3%|▎         | 16/500 [00:03<01:44,  4.64it/s]Offline Eval:   3%|▎         | 17/500 [00:03<01:45,  4.60it/s]Offline Eval:   4%|▎         | 18/500 [00:03<01:41,  4.74it/s]Offline Eval:   4%|▍         | 19/500 [00:04<01:40,  4.78it/s]Offline Eval:   4%|▍         | 20/500 [00:04<01:44,  4.58it/s]Offline Eval:   4%|▍         | 21/500 [00:04<01:43,  4.65it/s]Offline Eval:   4%|▍         | 22/500 [00:04<01:34,  5.04it/s]Offline Eval:   5%|▍         | 23/500 [00:05<01:35,  5.00it/s]Offline Eval:   5%|▍         | 24/500 [00:05<01:31,  5.18it/s]Offline Eval:   5%|▌         | 25/500 [00:05<01:31,  5.19it/s]Offline Eval:   5%|▌         | 26/500 [00:05<01:21,  5.83it/s]Offline Eval:   5%|▌         | 27/500 [00:05<01:15,  6.24it/s]Offline Eval:   6%|▌         | 28/500 [00:05<01:07,  6.98it/s]Offline Eval:   6%|▌         | 29/500 [00:05<01:04,  7.34it/s]Offline Eval:   6%|▌         | 30/500 [00:05<01:00,  7.76it/s]Offline Eval:   6%|▌         | 31/500 [00:06<00:57,  8.14it/s]Offline Eval:   6%|▋         | 32/500 [00:06<00:54,  8.59it/s]Offline Eval:   7%|▋         | 33/500 [00:06<00:54,  8.65it/s]Offline Eval:   7%|▋         | 34/500 [00:06<00:53,  8.70it/s]Offline Eval:   7%|▋         | 35/500 [00:06<00:51,  8.95it/s]Offline Eval:   7%|▋         | 36/500 [00:06<00:56,  8.25it/s]Offline Eval:   8%|▊         | 38/500 [00:06<00:49,  9.33it/s]
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ec81a493. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/15745da0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e01b8e2f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc8a6e93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ccb36322. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/001be529. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b320f3f8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/19b5f2b3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4fd1909e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/545bd2b5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8a137a7f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/76d63226. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/86f00804. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8e9d538c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/311778f1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c19f7a0b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4100d0a0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/29f2956b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1faac195. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/faba32e5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f4f1d8a4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c14c00dd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/36580ce8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3d86fd0a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a82c026e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0862e8bf_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/15745da0_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc8a6e93_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/19b5f2b3_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/29f2956b_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f4f1d8a4_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0a995998. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6d550036. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59c863d7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b5ef892d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e831120c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3a704032. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d84a3211. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/aae3761f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f2262a51. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dd2973ad. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4a1ceb8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a56e767c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6cb6f249. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/46a3abf7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/36b9f61e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/28dc39ac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f8be40d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2e6d26dc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_15e38248. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/88432d0a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/80ec1f4f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d23cf73b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7fce9456. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d682f1a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7024f17c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5501fe77. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2ba83207. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2318644b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ce6a0f2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d12ceb0e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/00ca467f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b3c15d39. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_31ff4165. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eeda8a6d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2788b940. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60bf93ed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9d25d4e0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/129d1232. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60472f9c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_194be4b3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a9f6b44c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d851d5ba. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5a7937c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_ab202e7f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e05b82a6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_731e37d7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/edced276. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/10d9b85a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e3038f8c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2b8f3739. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1a8a66a6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c2ac3c61. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bf659f65. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_372c3eed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f91af09. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/81507db6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/88432d0a_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/80ec1f4f_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eeda8a6d_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60bf93ed_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/edced276_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_372c3eed_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8a2466db. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06878be2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/75832dbd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0edc2aef. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/35a27287. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/32260d93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/195a1a1b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/afdc33df. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/caf03d32. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/54026fce. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06f04340. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6b7dfb22. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1a1907b4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09d032c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/38146c39. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d24813b1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/57f827a0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/95228167. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/505af2f5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/75f70248. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d6233ab6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1da05512. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fca70973. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b6025781. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a89d7624. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b0479f84. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1d4e3b97. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07b6f563. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1c0ddc50. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0a34ad58. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d3ab962e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2311e44b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc06de0d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a11281a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4f54b7c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/85fa3a3f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9aaed6a3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1f2b8d4f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e6041065. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/51c32626. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d905b33f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7405e8b1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f35224e0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6456829e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a4996e51. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3c1045c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60036106. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/681a1674. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e25c3b8d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4adc0475. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4bc144e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ef66a6e5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5025383b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a1cc6108. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9ee3ecd6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3fdac837. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/91b15a6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/27016adc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/720133ac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/77eafa52. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8979f9ec. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0100672e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a96c20ee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/92a0aa75. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3fe836c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1c549ce4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6c49646a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1192316e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ea62687. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/67e0d0f2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bb7c3b45. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba358f49. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/61f8c8f8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/60159905. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ef9cf60a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/73d42213. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bc149d6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/099778bb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09ba9854. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d6062bb9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/157a136e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c18a7dc8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3332713. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/55241a1f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a08a253f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f0e564bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/078150f1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8cf4d046. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a346bb18. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/37f165cf. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8e91e7d9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/87f22b4a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e56a43b9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/efc3f7c2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/21d02d0d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2311e44b_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6456829e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e5ba910e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a96c20ee_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba358f49_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/09ba9854_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59149c77. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f49edff3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71017276. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b46e15ed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fa19884c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bc8ad92. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/af082822. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4929293a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b5700ca9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9a707b81. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1d4ab0c9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e072b769. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0db4c65d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1d80365e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7f6b06db. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_6dc9b45b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8279ba02. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_18c2b244. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a1b77f9c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1916e0ea. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7a0daae1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_468eb063. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7abb270c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1e4a8aeb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4fc4f797. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4dfccbf7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_61e13b3c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_45189cb4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ebe6c90. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e061b84f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/370a8ff4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d6585ce8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4ef30696. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_ec93e27f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6e984301. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8077ef71. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f420262c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8e165409. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_74aed68e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bcbe585f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_21adecb5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5e1b23de. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_98f46fc6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_af6db32f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eac54adc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7ddcf75f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_a2d1d1f6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_85da3956. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b0863698. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_68e94287. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e414231e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7ca326fa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7bc6cf22. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2ebe6c92. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e061b84g. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71017277. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b46e15ee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d6585ce9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1e4a8aec. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_f420262d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_59149c78. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_e414231f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4929293b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_468eb064. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fa19884d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9a707b82. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eac54add. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4dfccbf8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bc8ad93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6e984302. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8279ba03. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b5700ca0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_68e94288. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2655b836. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2487a7cb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_76048e76. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2312f94c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0bb5a684. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/08f4fc43. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2c63a862. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_385a5000. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2a1811e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/bbf86515. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5dcc0aab. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_0b2f1d21. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f0853d11. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_6ed717ea. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_70e84552. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3838d2b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93159ced. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2d58bcd6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_65aabe59. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/982b5123. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b9cfe692. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4edbafa2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8090214. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_483dd43c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e4e14d04. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c9f37c46. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2c50253f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dcfa8644. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_b4a80587. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_9a159967. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc6d1ec1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_8c8961ae. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d9af6064. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_7de946e7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d01c6aa8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/993da5e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a3045048. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_d31cdae3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_cd90e484. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_88806d6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_4cd9eba1. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93f6379c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b29f3365. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f56ae70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6613b389. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_78cf46a3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_0a05b494. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_1a1dc16d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_2f584639. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_213fd887. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_5438fa52. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_c27434e8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fe651585. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8c18457d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_70e84552_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_93159ced_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/982b5123_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8090214_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_c27434e8_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/gpt4_fe651585_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6a1eabeb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6aeb4375. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/830ce83f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/852ce960. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/945e3d21. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d7c942c3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71315a70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89941a93. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ce6d2d27. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9ea5eabc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07741c44. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a1eacc2a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/184da446. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/031748ae. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4d6b87c8. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0f05491a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/08e075c7. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f9e8c073. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/41698283. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2698e78f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b6019101. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/45dc21b6. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5a4f22c0. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6071bd76. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e493bb7c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/618f13b2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/72e3ee87. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4ea545c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/01493427. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6a27ffc2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2133c1b5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/18bc8abd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/db467c8c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7a87bd0c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e61a7584. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1cea1afa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ed4ddc30. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8fb83627. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b01defab. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/22d2cb42. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0e4e4c46. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4b24c848. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7e974930. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/603deb26. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/59524333. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5831f84d. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eace081b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/affe2881. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/50635ada. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e66b632c. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ddfec37. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f685340e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc5ded98. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dfde3500. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/69fee5aa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7401057b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cf22b7bf. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a2f3aa27. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c7dc5443. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/06db6396. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3ba21379. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/9bbe84a2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/10e09553. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dad224aa. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ba61f0b9. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/42ec0761. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5c40ec5b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c6853660. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/26bdc477. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0977f2af. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6aeb4375_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/031748ae_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2698e78f_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2133c1b5_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0ddfec37_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f685340e_abs. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89941a94. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/07741c45. Skipping.
+Offline Eval: 100%|██████████| 500/500 [00:06<00:00, 72.18it/s]
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7161e7e2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c4f10528. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/89527b6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e9327a54. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4c36ccef. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6ae235be. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7e00a6cb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1903aded. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ceb54acb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/f523d9fe. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/0e5e2d1a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fea54f57. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/cc539528. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/dc439ea3. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/18dcd5a5. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/488d3006. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/58470ed2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8cf51dda. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1d4da289. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8464fc84. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8aef76bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/71a3fd6b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/2bf43736. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/70b3e69b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8752c811. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3249768e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1b9b7252. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1568498a. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/6222b6eb. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e8a79c70. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/d596882b. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e3fc4d6e. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/51b23612. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/3e321797. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e982271f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/352ab8bd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/fca762bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/7a8d0b71. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/a40e080f. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/8b9d4367. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/5809eb10. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/41275add. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4388e9dd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/4baee567. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/561fabcd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/b759caee. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/ac031881. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/28bcfaac. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/16c90bf4. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c8f1aeed. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/eaca4986. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/c7cf7dfd. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/e48988bc. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/1de5cff2. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/65240037. Skipping.
+
+[Warning] Case directory not found: data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma/778164c6. Skipping.
+
+Results successfully written to eval/results/paper_lexical/bm25_gemma.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 39)
+==================================================
+  Recall@1:        0.7179
+  Recall@3:        0.7692
+  Recall@5:        0.7692
+  MRR:             0.7393
+  Answer F1:       0.0000
+  Exact Match:     0.0000
+==================================================
+Loading dataset: benchmark/longmemeval/longmemeval_oracle.json
+Loaded 500 cases. Initializing dummy client for answer evaluation...
+Offline Eval:   0%|          | 0/500 [00:00<?, ?it/s]Offline Eval:   2%|▏         | 11/500 [00:00<00:04, 103.28it/s]Offline Eval:   5%|▍         | 24/500 [00:00<00:04, 115.07it/s]Offline Eval:   8%|▊         | 40/500 [00:00<00:03, 132.03it/s]Offline Eval:  11%|█         | 55/500 [00:00<00:03, 135.64it/s]Offline Eval:  14%|█▍        | 69/500 [00:00<00:03, 124.85it/s]Offline Eval:  16%|█▋        | 82/500 [00:00<00:03, 115.34it/s]Offline Eval:  19%|█▉        | 94/500 [00:00<00:03, 110.91it/s]Offline Eval:  21%|██        | 106/500 [00:00<00:03, 105.96it/s]Offline Eval:  23%|██▎       | 117/500 [00:01<00:03, 105.41it/s]Offline Eval:  27%|██▋       | 133/500 [00:01<00:03, 120.40it/s]Offline Eval:  30%|███       | 150/500 [00:01<00:02, 133.98it/s]Offline Eval:  33%|███▎      | 167/500 [00:01<00:02, 143.35it/s]Offline Eval:  37%|███▋      | 185/500 [00:01<00:02, 153.15it/s]Offline Eval:  41%|████      | 205/500 [00:01<00:01, 165.89it/s]Offline Eval:  47%|████▋     | 235/500 [00:01<00:01, 204.32it/s]Offline Eval:  57%|█████▋    | 284/500 [00:01<00:00, 287.81it/s]Offline Eval:  64%|██████▎   | 318/500 [00:01<00:00, 302.37it/s]Offline Eval:  70%|███████   | 351/500 [00:01<00:00, 307.84it/s]Offline Eval:  76%|███████▋  | 382/500 [00:02<00:00, 238.57it/s]Offline Eval:  82%|████████▏ | 409/500 [00:02<00:00, 213.93it/s]Offline Eval:  87%|████████▋ | 433/500 [00:02<00:00, 192.35it/s]Offline Eval:  91%|█████████ | 454/500 [00:02<00:00, 188.32it/s]Offline Eval:  95%|█████████▍| 474/500 [00:02<00:00, 184.69it/s]Offline Eval:  99%|█████████▉| 494/500 [00:02<00:00, 182.62it/s]Offline Eval: 100%|██████████| 500/500 [00:02<00:00, 175.66it/s]
+Warning: skipping unresolved tag 'visa/none' in 2023-05-20-002-user-german-french-language_learning-travel-417513.md
+Warning: skipping unresolved tag 'restriction/none' in 2023-05-24-008-user-road_trip-national_park-scenic_route-7-10_days-west_usa-322230.md
+Warning: skipping unresolved tag 'content_calendar/none' in 2023-05-24-008-user-twitter-mix-educational-personal-frequency-comments-direct_messages-increase_online_presence-drive_website_traffic-c8aa5c.md
+Warning: skipping unresolved tag 'allergy/none' in 2023-05-23-002-user-american-reduce_meat-meal_prep-pasta-chicken-vegetables-lunch-leftovers-5_6_days-reduce_meat-bcfe55.md
+Warning: skipping unresolved tag 'preference/none' in 2023-05-22-008-user-phonak-fitbit-hearing_aid-size_13-order-guided_breathing-meeting-594603.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-06-01-005-user-meal_prep-quinoa_salad-lean_protein-vegetables-healthy-recipes-471dbc.md
+Warning: skipping unresolved tag 'injury/none' in 2023-07-30-004-user-running-10k-plan-speed-hill_repeat-morning-12_weeks-weekend-10k_under_55-62e066.md
+Warning: skipping unresolved tag 'bike/none' in 2023-06-16-002-user-cardio-strength_training-gym-volleyball-soccer-swimming-12_weeks-gym-sprint_triathlon-improve_swimming-improve_biking-af8f75.md
+Warning: skipping unresolved tag 'time_management_tool/none' in 2023-05-21-002-user-project-report-email-meeting-exercise-structured-morning-10am-12pm-minimize_procrastination-structured_schedule-e9705b.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-05-26-006-user-recipes-techniques-korean-indian-meal_prepping-healthy-balanced-weekend-inspiration-64b256.md
+Warning: skipping unresolved tag 'dietary_restriction/none' in 2023-04-16-002-user-shopping-cashback-ibotta-eggs-produce-meat-dairy-canned_goods-snacks-maximize_cashback-6f4998.md
+
+Results successfully written to eval/results/paper_lexical/bm25_oracle_gpt-oss.csv
+
+==================================================
+OFFLINE EVALUATION SUMMARY (N = 500)
+==================================================
+  Recall@1:        0.6442
+  Recall@3:        0.9787
+  Recall@5:        0.9990
+  MRR:             1.0000
+  Answer F1:       0.0001
+  Exact Match:     0.0000
+==================================================
+split=core variant=tfidf model=gpt-oss questions=304 skipped_stories=0
+  strict: MRR=0.606 recall@5=94.7
+  any   : MRR=0.618 recall@5=96.4
+split=stress_round_2 variant=tfidf model=gpt-oss questions=367 skipped_stories=0
+  strict: MRR=0.806 recall@5=97.8
+  any   : MRR=0.806 recall@5=97.8
+Warning: skipping unresolved tag 'interest/none' in 2026-01-06-001-user-linh-loan-agreement-12_months-9ba7e8.md
+Warning: skipping unresolved tag 'glasses/none' in 2026-02-09-001-user-camille_leung-vincent_moreau-follow_up-vision-glasses-first_grade-1e36d5.md
+split=stress_round_3 variant=tfidf model=gpt-oss questions=386 skipped_stories=0
+  strict: MRR=0.873 recall@5=98.4
+  any   : MRR=0.873 recall@5=98.4
+Warning: skipping unresolved tag 'pain/none' in 2026-01-05-001-mariana-henrik_boelens-cleaning-cavity-molar-today-df34f0.md
+split=stress_round_4 variant=tfidf model=gpt-oss questions=380 skipped_stories=0
+  strict: MRR=0.857 recall@5=99.2
+  any   : MRR=0.857 recall@5=99.2
+split=stress_round_5 variant=tfidf model=gpt-oss questions=398 skipped_stories=0
+  strict: MRR=0.903 recall@5=98.5
+  any   : MRR=0.903 recall@5=98.5
+BM25_ALL_DONE

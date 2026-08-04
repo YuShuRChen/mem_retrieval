@@ -1,0 +1,74 @@
+[atant] reading /Users/ambery/mem_retrieval/benchmark/ATANT/atant-corpus.jsonl
+[atant] split=stress_round_4 mode=notes stories=50 depth=40
+[atant] LM Studio: http://localhost:1234 model=text-embedding-nomic-embed-text-v1.5
+[1/50] story 151 (Career) docs=7 ingest=214ms questions=8
+[2/50] story 152 (Career) docs=6 ingest=89ms questions=8
+[3/50] story 153 (Career) docs=6 ingest=84ms questions=8
+[4/50] story 154 (Career) docs=6 ingest=84ms questions=8
+[5/50] story 155 (Career) docs=6 ingest=86ms questions=8
+[6/50] story 156 (Career) docs=6 ingest=82ms questions=8
+[7/50] story 157 (Career) docs=6 ingest=88ms questions=8
+[8/50] story 158 (Career) docs=6 ingest=86ms questions=8
+[9/50] story 159 (Relationships) docs=5 ingest=76ms questions=8
+[10/50] story 160 (Relationships) docs=6 ingest=100ms questions=8
+[11/50] story 161 (Relationships) docs=6 ingest=94ms questions=8
+[12/50] story 162 (Relationships) docs=6 ingest=89ms questions=8
+[13/50] story 163 (Relationships) docs=7 ingest=107ms questions=8
+[14/50] story 164 (Relationships) docs=6 ingest=95ms questions=8
+[15/50] story 165 (Relationships) docs=6 ingest=98ms questions=8
+[16/50] story 166 (Relationships) docs=6 ingest=91ms questions=8
+[17/50] story 167 (Relationships) docs=6 ingest=94ms questions=8
+[18/50] story 168 (Health) docs=5 ingest=78ms questions=8
+[19/50] story 169 (Health) docs=5 ingest=81ms questions=8
+[20/50] story 170 (Health) docs=5 ingest=72ms questions=8
+[21/50] story 171 (Health) docs=4 ingest=64ms questions=8
+[22/50] story 172 (Health) docs=5 ingest=84ms questions=8
+[23/50] story 173 (Health) docs=5 ingest=77ms questions=8
+[24/50] story 174 (Health) docs=5 ingest=76ms questions=8
+[25/50] story 175 (Health) docs=4 ingest=66ms questions=8
+[26/50] story 176 (Learning) docs=5 ingest=90ms questions=8
+[27/50] story 177 (Learning) docs=4 ingest=69ms questions=8
+[28/50] story 178 (Learning) docs=5 ingest=76ms questions=8
+[29/50] story 179 (Learning) docs=5 ingest=78ms questions=8
+[30/50] story 180 (Learning) docs=5 ingest=72ms questions=8
+[31/50] story 181 (Learning) docs=5 ingest=73ms questions=7
+[32/50] story 182 (Learning) docs=5 ingest=85ms questions=7
+[33/50] story 183 (Learning) docs=5 ingest=80ms questions=7
+[34/50] story 184 (Daily Life) docs=4 ingest=68ms questions=7
+[35/50] story 185 (Daily Life) docs=4 ingest=62ms questions=7
+[36/50] story 186 (Daily Life) docs=4 ingest=66ms questions=7
+[37/50] story 187 (Daily Life) docs=5 ingest=75ms questions=7
+[38/50] story 188 (Daily Life) docs=4 ingest=69ms questions=7
+[39/50] story 189 (Daily Life) docs=5 ingest=79ms questions=7
+[40/50] story 190 (Daily Life) docs=4 ingest=69ms questions=7
+[41/50] story 191 (Daily Life) docs=5 ingest=74ms questions=7
+[42/50] story 192 (Daily Life) docs=5 ingest=70ms questions=7
+[43/50] story 193 (Life Events) docs=6 ingest=88ms questions=7
+[44/50] story 194 (Life Events) docs=5 ingest=80ms questions=7
+[45/50] story 195 (Life Events) docs=5 ingest=75ms questions=7
+[46/50] story 196 (Life Events) docs=5 ingest=73ms questions=7
+[47/50] story 197 (Life Events) docs=5 ingest=81ms questions=7
+[48/50] story 198 (Life Events) docs=5 ingest=76ms questions=7
+[49/50] story 199 (Life Events) docs=5 ingest=78ms questions=7
+[50/50] story 200 (Life Events) docs=5 ingest=81ms questions=7
+
+[atant] === overall (stress_round_4, notes) ===
+┌─────────┬───────────┬─────┬────────────┬─────────────────┬─────────┬──────────────┬───────────────┐
+│ (index) │ label     │ n   │ MRR_strict │ recall@5_strict │ MRR_any │ recall@5_any │ search_p50_ms │
+├─────────┼───────────┼─────┼────────────┼─────────────────┼─────────┼──────────────┼───────────────┤
+│ 0       │ 'overall' │ 380 │ 0.91       │ 97.6            │ 0.91    │ 97.6         │ 6.6           │
+└─────────┴───────────┴─────┴────────────┴─────────────────┴─────────┴──────────────┴───────────────┘
+
+[atant] === per category ===
+┌─────────┬─────────────────┬────┬────────────┬─────────────────┬─────────┬──────────────┬───────────────┐
+│ (index) │ label           │ n  │ MRR_strict │ recall@5_strict │ MRR_any │ recall@5_any │ search_p50_ms │
+├─────────┼─────────────────┼────┼────────────┼─────────────────┼─────────┼──────────────┼───────────────┤
+│ 0       │ 'Career'        │ 64 │ 0.923      │ 98.4            │ 0.923   │ 98.4         │ 7.3           │
+│ 1       │ 'Relationships' │ 72 │ 0.903      │ 94.4            │ 0.903   │ 94.4         │ 6.3           │
+│ 2       │ 'Health'        │ 64 │ 0.88       │ 100             │ 0.88    │ 100          │ 6.8           │
+│ 3       │ 'Learning'      │ 61 │ 0.902      │ 96.7            │ 0.902   │ 96.7         │ 6.9           │
+│ 4       │ 'Daily Life'    │ 63 │ 0.907      │ 96.8            │ 0.907   │ 96.8         │ 6.6           │
+│ 5       │ 'Life Events'   │ 56 │ 0.952      │ 100             │ 0.952   │ 100          │ 6.5           │
+└─────────┴─────────────────┴────┴────────────┴─────────────────┴─────────┴──────────────┴───────────────┘
+
+[atant] full report → /Users/ambery/mem_retrieval/eval/results/openclaw_atant/report_stress_round_4_notes_gemma.json
