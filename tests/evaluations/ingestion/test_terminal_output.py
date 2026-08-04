@@ -554,6 +554,31 @@ def test_interactive_retry_round_uses_dashboard_countdown(monkeypatch):
     output.close()
 
 
+def test_queue_scheduler_shows_deferred_count_without_worker_countdown():
+    output = TerminalIngestionOutput(
+        stdout=FakeTTY(),
+        stderr=io.StringIO(),
+        terminal_width=120,
+        refresh_interval_seconds=60,
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=500,
+        workers=2,
+    )
+
+    output.deferred_queue_updated(3)
+    heading = output._dashboard_lines()[1]
+    worker_rows = output._dashboard_lines()[4:]
+
+    assert "Deferred 3" in heading
+    assert all("Deferred" not in row for row in worker_rows)
+
+    output.deferred_queue_updated(0)
+    assert "Deferred" not in output._dashboard_lines()[1]
+    output.close()
+
+
 def test_redirected_case_retry_wait_is_logged_once():
     stdout = io.StringIO()
     output = TerminalIngestionOutput(

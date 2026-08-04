@@ -128,7 +128,7 @@ def test_deferred_retry_config_rejects_invalid_values(
         DeferredRetryConfig(**kwargs)
 
 
-def test_deferred_case_retries_before_later_sequential_cases():
+def test_deferred_case_moves_behind_later_ready_cases():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
 
@@ -146,7 +146,7 @@ def test_deferred_case_retries_before_later_sequential_cases():
         sleep_fn=lambda _seconds: None,
     )
 
-    assert attempts == ["a", "b", "b", "c", "d"]
+    assert attempts == ["a", "b", "c", "d", "b"]
     assert outcome.summary.succeeded_cases == 4
     assert outcome.summary.failed_cases == 0
 
@@ -174,7 +174,7 @@ def test_successful_cases_are_removed_from_future_rounds():
     assert outcome.summary.succeeded_cases == 2
 
 
-def test_each_deferred_case_retries_before_next_sequential_case():
+def test_each_deferred_case_returns_to_end_of_ready_queue():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []
     counts = Counter()
@@ -194,7 +194,7 @@ def test_each_deferred_case_retries_before_next_sequential_case():
         sleep_fn=lambda _seconds: None,
     )
 
-    assert attempts == ["a", "b", "b", "c", "d", "d", "e"]
+    assert attempts == ["a", "b", "c", "d", "e", "b", "d"]
 
 
 def test_case_can_fail_multiple_rounds_before_succeeding():
@@ -266,8 +266,8 @@ def test_deferred_case_keeps_original_index_and_total():
     assert calls == [
         ("a", 1, 3),
         ("b", 2, 3),
-        ("b", 2, 3),
         ("c", 3, 3),
+        ("b", 2, 3),
     ]
 
 
@@ -296,7 +296,7 @@ def test_waits_once_between_deferred_rounds():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == [120, 240, 480]
+    assert sleeps == pytest.approx([120, 240, 480])
 
 
 def test_no_wait_after_final_success():
@@ -320,7 +320,7 @@ def test_no_wait_after_final_success():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == [5]
+    assert sleeps == pytest.approx([5])
 
 
 def test_deferred_wait_is_capped():
@@ -348,7 +348,7 @@ def test_deferred_wait_is_capped():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == [120, 240, 300, 300]
+    assert sleeps == pytest.approx([120, 240, 300, 300])
 
 
 def test_each_failed_case_starts_its_own_deferred_wait():
@@ -372,16 +372,55 @@ def test_each_failed_case_starts_its_own_deferred_wait():
         sleep_fn=sleeps.append,
     )
 
-    assert sleeps == [30] * len(cases)
+    assert sleeps == pytest.approx([30] * len(cases), abs=0.01)
     assert outcome.summary.succeeded_cases == 20
+
+
+def test_deferred_queue_count_is_reported_without_occupying_worker():
+    _config, run_cases_until_complete = _runtime_api()
+    from src.evaluations.ingestion.output import NullIngestionOutput
+
+    class RecordingOutput(NullIngestionOutput):
+        def __init__(self):
+            self.queue_counts = []
+            self.worker_statuses = []
+
+        def deferred_queue_updated(self, deferred):
+            self.queue_counts.append(deferred)
+
+        def worker_status(self, worker_id, message):
+            self.worker_statuses.append((worker_id, message))
+
+    output = RecordingOutput()
+    attempts = Counter()
+
+    def run_case(case, _index, _total, _worker_id):
+        attempts[case] += 1
+        if case == "retry" and attempts[case] == 1:
+            raise LLMConnectionError("temporary failure")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["retry", "later"],
+        run_case=run_case,
+        max_workers=2,
+        metrics={},
+        sleep_fn=lambda _seconds: None,
+        output=output,
+    )
+
+    assert output.queue_counts == [1, 0]
+    assert (0, "Idle") in output.worker_statuses
 
 
 def test_failed_case_releases_worker_for_later_cases():
     _config, run_cases_until_complete = _runtime_api()
     later_case_ran = threading.Event()
     failed_once = threading.Event()
+    events = []
 
     def run_case(case, _index, _total, _worker_id):
+        events.append(f"attempt:{case}")
         if case == "failing" and not failed_once.is_set():
             failed_once.set()
             raise LLMConnectionError("temporary failure")
@@ -394,10 +433,16 @@ def test_failed_case_releases_worker_for_later_cases():
         run_case=run_case,
         max_workers=1,
         metrics={},
-        sleep_fn=lambda _seconds: None,
+        sleep_fn=lambda _seconds: events.append("cooldown"),
     )
 
     assert later_case_ran.is_set()
+    assert events == [
+        "attempt:failing",
+        "attempt:later",
+        "cooldown",
+        "attempt:failing",
+    ]
 
 
 def test_deferred_retry_starts_while_another_initial_case_is_running():
@@ -457,7 +502,7 @@ def test_callbacks_receive_original_cases_across_deferred_attempts():
         on_case_failure=lambda case, *_args: failures.append(case),
     )
 
-    assert successes == ["a", "b", "c"]
+    assert successes == ["a", "c", "b"]
     assert failures == ["b"]
 
 
@@ -610,7 +655,7 @@ def test_scheduler_logs_independent_case_deferral():
     )
 
     assert messages == [
-        "[CASE DEFERRED] case-1 will retry independently "
+        "[CASE DEFERRED] case-1 queued for retry "
         "(attempt 1) after 0 seconds."
     ]
 
@@ -642,9 +687,9 @@ def test_scheduler_logs_each_successive_case_deferral():
     )
 
     assert messages == [
-        "[CASE DEFERRED] case-1 will retry independently "
+        "[CASE DEFERRED] case-1 queued for retry "
         "(attempt 1) after 0 seconds.",
-        "[CASE DEFERRED] case-1 will retry independently "
+        "[CASE DEFERRED] case-1 queued for retry "
         "(attempt 2) after 0 seconds.",
     ]
 

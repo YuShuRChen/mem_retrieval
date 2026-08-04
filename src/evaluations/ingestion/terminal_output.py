@@ -959,6 +959,16 @@ class TerminalIngestionOutput:
             f"after {wait_seconds:g} seconds."
         )
 
+    def deferred_queue_updated(self, deferred: int) -> None:
+        """Update the count of cases cooling down outside worker slots."""
+
+        with self._lock:
+            self._deferred_cases = max(0, deferred)
+            self._retry_round_number = None
+            self._retry_wait_deadline = None
+            if self._interactive:
+                self._redraw_requested.set()
+
     def run_completed(self, summary: CaseRunSummary) -> None:
         with self._lock:
             if self._work_plan is not None:

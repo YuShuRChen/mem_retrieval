@@ -109,6 +109,8 @@ class IngestionOutput(Protocol):
         message: str | Callable[[], str],
     ) -> None: ...
 
+    def deferred_queue_updated(self, deferred: int) -> None: ...
+
     def detail(self, message: str) -> None: ...
 
     def turn_completed(
@@ -210,6 +212,9 @@ class NullIngestionOutput:
         worker_id: int,
         message: str | Callable[[], str],
     ) -> None:
+        return None
+
+    def deferred_queue_updated(self, deferred: int) -> None:
         return None
 
     def detail(self, message: str) -> None:
