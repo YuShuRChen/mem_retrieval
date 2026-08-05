@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tree-ingestion-runner
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: tree-ingestion-runner
+    app.kubernetes.io/component: evaluation-ingestion
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tree-ingestion-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tree-ingestion-runner
+        app.kubernetes.io/component: evaluation-ingestion
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: ingestion-runner
+          image: python:3.11
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -lc
+          args:
+            - >-
+              apt-get update && apt-get install -y git &&
+              git clone https://github.com/YuShuRChen/mem_retrieval.git /workspace &&
+              cd /workspace &&
+              bash deploy/nautilus/ingestion/runner-script.sh
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-secrets
+                  key: HF_TOKEN
+                  optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-secrets
+                  key: OPENAI_API_KEY
+                  optional: true
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-secrets
+                  key: ANTHROPIC_API_KEY
+                  optional: true
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
+            # Benchmark Configuration (can be overridden)
+            - name: HF_DATASET_REPO
+              value: "TGMR/four_pass_ingestion"
+            - name: BENCHMARK
+              value: "longmemeval"
+            - name: DATASET_PATH
+              value: "benchmark/longmemeval/longmemeval_s_cleaned.json"
+            - name: OUTPUT_ROOT
+              value: "data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+            - name: PROVIDER
+              value: "openai"
+            - name: MODEL
+              value: "qwen3-small"
+            - name: API_URL
+              value: "http://tree-qwen3-small-vllm.ecepxie.svc.cluster.local:8000/v1"
+            - name: API_KEY
+              value: "EMPTY"
+            - name: WORKERS
+              value: "16"
+            - name: LIMIT
+              value: "500"
+            - name: INGESTION_MODE
+              value: "four-pass"
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              cpu: "8"
+              memory: 16Gi
+          volumeMounts:
+            - mountPath: /workspace/data
+              name: ysc-storage
+      volumes:
+        - name: ysc-storage
+          persistentVolumeClaim:
+            claimName: ysc-storage-claim
