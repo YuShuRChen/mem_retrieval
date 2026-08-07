@@ -287,6 +287,27 @@ when it would otherwise meaningfully distinguish the memory.
 
 6. Preserve conflicting statements separately when both are explicitly stated.
 
+### Retrieval Completeness Check
+
+Before returning, compare the extracted concepts against the current user
+turn.
+
+For each important explicit fact that could distinguish this interaction from
+other interactions about the same broad topic, verify that its important
+retrieval dimensions are represented.
+
+Pay particular attention to:
+- named people, organizations, products, works, and locations;
+- specific actions, events, outcomes, and relationships;
+- quantities, prices, percentages, measurements, and counts;
+- dates, times, durations, frequencies, and ranges;
+- meaningful types, attributes, conditions, constraints, and negation.
+
+Do not extract every minor detail. Preserve details when they could help find
+this memory or distinguish it from a similar memory.
+
+Each concept must remain one atomic semantic unit.
+
 Previous context:
 {history}
 
@@ -529,6 +550,25 @@ Do not extract:
 Before returning, verify that the concepts are grounded, non-duplicative,
 ordered by retrieval value, and no more than 12 in total.
 
+### Retrieval Distinguishability Check
+
+Before returning, verify that the selected concepts preserve the details most
+likely to distinguish this assistant response from other responses about the
+same topic.
+
+When choosing among concepts under the 12-concept limit, prioritize:
+- the specific answer, recommendation, method, or conclusion;
+- named tools, products, people, works, and locations;
+- important outcomes, conditions, constraints, and comparisons;
+- quantities, dates, times, durations, frequencies, and ranges;
+- distinctive procedure steps or explicitly enumerated items when they are
+  central to the answer.
+
+Do not retain only the broad topic when a more specific supported concept is
+what distinguishes the response.
+
+Do not turn the index into an exhaustive outline.
+
 Current user turn:
 {text_user}
 
@@ -584,10 +624,19 @@ Examples:
 
 - type `preference`, content `prefers concise answers`
   -> `style/concise_answers`, not `preference/concise_answers`;
-- type `fact`, content `owns a blue Tesla`
-  -> `vehicle/tesla`, not `fact/owns_blue_tesla`;
-- type `entity`, content `the acting fox`
+
+- type `entity`, content `Tesla Model 3`
+  -> `vehicle/tesla_model_3`, not `entity/tesla_model_3`;
+
+- type `fact`, content `owns a Tesla`
+  -> `ownership/tesla`, not `vehicle/tesla`;
+
+- type `attribute`, content `Tesla is blue`
+  -> `vehicle_attribute/tesla_color_blue`, not `vehicle/tesla`;
+
+- type `entity`, content `fox`
   -> `animal/fox`, not `entity/fox`;
+
 - type `constraint`, content `boat holds only one item`
   -> `constraint/boat_capacity_one`.
 
@@ -759,6 +808,51 @@ Incorrect mapping entry:
 The incorrect mapping loses the prohibition and relationship expressed by the
 candidate.
 
+### Retrieval Distinguishability
+
+The mapped tag must preserve the most specific retrieval-relevant meaning
+supported by the candidate.
+
+Choose a tag that helps distinguish this memory from other memories sharing
+the same broad topic.
+
+- Do not map a specific concept only to a broad parent.
+- Prefer the most specific stable and reusable path that preserves the
+  candidate's meaning.
+- Reuse an existing tag only when it is semantically equivalent.
+- If existing tags are broader, related, or omit a distinguishing detail,
+  create a new specific path under the appropriate semantic parent.
+- Create a new specific path only when the distinguishing detail is
+  independently useful for retrieval and can form a stable, reusable concept.
+  Do not encode incidental wording or the entire candidate as a unique
+  phrase-like tag.
+- Preserve entity identity and retrieval-relevant activity or object types,
+  outcomes, quantities, temporal details, relationships, conditions,
+  constraints, negation, and modifiers.
+- Do not encode details that are absent from the candidate.
+
+Examples:
+
+- "obedience training"
+  -> activity/obedience_training
+  not activity/training
+
+- "healthy heartbeat"
+  -> health/heartbeat/healthy
+  not health/heartbeat
+
+- "guitar fingerpicking"
+  -> music/guitar_technique/fingerpicking
+  not music/guitar
+
+- "three houses"
+  -> quantity/house_count_3
+  not object/house
+
+- "8am to 12pm"
+  -> time_range/0800_1200
+  not temporal/morning
+
 Existing ontology candidates:
 {tags}
 
@@ -804,6 +898,21 @@ coverage.
 - Add no concept unsupported by the proposed tags.
 - Preserve important negation, quantities, limits, conditions, relationships,
   direction, and ordering already encoded in a proposed tag.
+
+### Specificity Preservation
+
+Canonicalization must not reduce retrieval distinguishability.
+
+- Never replace a specific proposed tag with a broader existing ontology tag.
+- Reuse an existing tag only when it preserves all important meaning encoded
+  in the proposed tag.
+- Do not merge tags when the semantic meaning of one excludes or fails to
+  preserve an entity identity, subtype, outcome, quantity, temporal detail,
+  relationship, condition, constraint, negation, or meaningful modifier encoded
+  by the other. Different path structures may still be merged when they express
+  the same complete retrievable concept.
+- When no equivalent existing tag is available, retain or normalize the
+  specific proposed tag rather than generalizing it.
 
 Use candidate_type as semantic guidance when selecting a stable tag parent. Do
 not mechanically copy candidate_type into the tag. In particular, preference

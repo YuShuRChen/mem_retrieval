@@ -105,7 +105,7 @@ class TestPrompts(unittest.TestCase):
             "the tag",
             p1,
         )
-        self.assertIn("not `fact/owns_blue_tesla`", p1)
+        self.assertIn("ownership/tesla", p1)
         self.assertIn('"tag": "activity/running"', p1)
         self.assertIn("fruit/apple", p1)
         self.assertIn("company/apple", p1)
