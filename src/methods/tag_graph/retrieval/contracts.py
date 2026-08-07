@@ -13,6 +13,8 @@ class QueryTagCandidate:
     branch: str
     match_source: str = "canonical"
     matched_text: str = ""
+    semantic_support: bool = True
+    numeric_match_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,8 @@ class SelectedQueryTag:
     branch: str
     match_source: str = "canonical"
     matched_text: str = ""
+    semantic_support: bool = True
+    numeric_match_used: bool = False
 
 
 @dataclass(frozen=True)

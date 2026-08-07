@@ -1,3 +1,4 @@
+from types import MappingProxyType
 from typing import Callable, List
 
 from src.methods.tag_graph.ingestion.contracts import TurnInput, TurnIngestionResult, StageStatus
@@ -9,6 +10,11 @@ from src.methods.tag_graph.ingestion.preference_tags import (
     retained_preference_tags,
 )
 from src.methods.tag_graph.ingestion.aliases import derive_turn_aliases
+from src.methods.tag_graph.ingestion.structured_facts import StructuredFactSource
+from src.methods.tag_graph.ingestion.structured_extraction import extract_structured_facts
+from src.methods.tag_graph.ingestion.structured_candidates import structured_facts_to_candidates
+from src.methods.tag_graph.ingestion.candidate_dedup import merge_structured_candidates
+from src.methods.tag_graph.ingestion.structured_preservation import audit_turn_preservation
 from src.methods.tag_graph.ingestion.validation import validate_extraction
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -26,7 +32,8 @@ class FourPassIngestionPipeline:
         self.log_fn = log_fn
 
     def process_turn(self, *, turn: TurnInput, current_tags: List[str], context_log: str = "",
-                     status_callback: Callable[[str, str], None] = None) -> TurnIngestionResult:
+                     status_callback: Callable[[str, str], None] = None,
+                     enable_deterministic_facts: bool = True) -> TurnIngestionResult:
         """Process one user-assistant turn through all four ingestion passes."""
         self.runner.progress_callback = status_callback
         # Pass 1 User concepts
@@ -71,7 +78,47 @@ class FourPassIngestionPipeline:
             if status_callback:
                 status_callback("assistant_concepts", p2_status)
 
-        candidates = user_res.concepts + assistant_res_concepts
+        if enable_deterministic_facts:
+            user_sf = extract_structured_facts(turn.user_text, StructuredFactSource.USER)
+            assistant_sf = extract_structured_facts(turn.assistant_text, StructuredFactSource.ASSISTANT) if turn.assistant_text else ()
+            det_user_res = structured_facts_to_candidates(user_sf)
+            det_asst_res = structured_facts_to_candidates(assistant_sf)
+
+            user_merge = merge_structured_candidates(
+                user_res.concepts,
+                det_user_res.candidates,
+                det_user_res.fact_by_candidate_id,
+                StructuredFactSource.USER,
+            )
+            asst_merge = merge_structured_candidates(
+                assistant_res_concepts,
+                det_asst_res.candidates,
+                det_asst_res.fact_by_candidate_id,
+                StructuredFactSource.ASSISTANT,
+            )
+
+            candidates = list(user_merge.candidates) + list(asst_merge.candidates)
+
+            combined_provenance = dict(user_merge.provenance)
+            combined_provenance.update(asst_merge.provenance)
+
+            combined_fact_map = dict(det_user_res.fact_by_candidate_id)
+            combined_fact_map.update(det_asst_res.fact_by_candidate_id)
+
+            combined_diagnostics = tuple(list(user_merge.merge_diagnostics) + list(asst_merge.merge_diagnostics))
+        else:
+            candidates = list(user_res.concepts) + list(assistant_res_concepts)
+            user_sf = ()
+            assistant_sf = ()
+            det_user_res = type('DetRes', (), {'candidates': (), 'fact_by_candidate_id': {}})()
+            det_asst_res = type('DetRes', (), {'candidates': (), 'fact_by_candidate_id': {}})()
+            combined_provenance = {}
+            combined_fact_map = {}
+            combined_diagnostics = ()
+            preservation_diags = ()
+            combined_provenance = {}
+            combined_fact_map = {}
+            combined_diagnostics = ()
 
         if not candidates:
             # Skip Passes 3 & 4
@@ -98,7 +145,13 @@ class FourPassIngestionPipeline:
                         "assistant": _extraction_metrics(assistant_res),
                     },
                 },
-                has_memory_worthy_content=False
+                has_memory_worthy_content=False,
+                user_structured_facts=tuple(user_sf),
+                assistant_structured_facts=tuple(assistant_sf),
+                deterministic_candidates=tuple(list(det_user_res.candidates) + list(det_asst_res.candidates)),
+                deterministic_fact_map=MappingProxyType(combined_fact_map),
+                candidate_provenance=MappingProxyType(combined_provenance),
+                merge_diagnostics=combined_diagnostics,
             )
 
         # Pass 3 Mapping
@@ -186,6 +239,17 @@ class FourPassIngestionPipeline:
             candidates,
         )
 
+        preservation_diags = (
+            audit_turn_preservation(
+                proposed_mappings=proposed_mappings,
+                retained_mappings=pruning_res.mappings if proposed_mappings else [],
+                deterministic_fact_map=combined_fact_map,
+                candidate_provenance=combined_provenance,
+            )
+            if combined_fact_map
+            else ()
+        )
+
         return TurnIngestionResult(
             user_concepts=user_res.concepts,
             assistant_concepts=assistant_res_concepts,
@@ -201,5 +265,12 @@ class FourPassIngestionPipeline:
             ),
             metrics=metrics,
             aliases=aliases,
-            has_memory_worthy_content=True
+            has_memory_worthy_content=True,
+            user_structured_facts=tuple(user_sf),
+            assistant_structured_facts=tuple(assistant_sf),
+            deterministic_candidates=tuple(list(det_user_res.candidates) + list(det_asst_res.candidates)),
+            deterministic_fact_map=MappingProxyType(combined_fact_map),
+            candidate_provenance=MappingProxyType(combined_provenance),
+            merge_diagnostics=combined_diagnostics,
+            structured_preservation_diagnostics=preservation_diags,
         )

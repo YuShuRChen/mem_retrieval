@@ -282,8 +282,8 @@ class TestLongMemEvalBaselineSystem(unittest.TestCase):
         
         # Verify summary output prints correct stats
         self.assertIn("Recall@1:        0.5000", res.stdout)
-        self.assertIn("Recall@3:        0.7500", res.stdout)
-        self.assertIn("Recall@5:        0.7500", res.stdout)
+        self.assertIn("Recall@3:        1.0000", res.stdout)
+        self.assertIn("Recall@5:        1.0000", res.stdout)
         self.assertIn("MRR:             1.0000", res.stdout)
         self.assertIn("Answer F1:       0.0000", res.stdout)
         self.assertIn("Exact Match:     0.0000", res.stdout)
