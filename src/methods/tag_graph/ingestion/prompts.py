@@ -1035,7 +1035,7 @@ def _ontology_nodes_and_children(
         # canonical semantic ontology vocabulary. Showing them to Passes 3
         # and 4 conflicts with the prompts and encourages the model to copy a
         # path that validation must reject.
-        if is_preference_tag(normalized_tag):
+        if is_preference_tag(normalized_tag) or normalized_tag.startswith("alias:"):
             continue
         parts = [part.strip() for part in normalized_tag.split("/")]
         if not all(parts):
@@ -1076,6 +1076,7 @@ def select_relevant_ontology(
             isinstance(anchor, str)
             and str(anchor).strip()
             and not is_preference_tag(str(anchor))
+            and not str(anchor).startswith("alias:")
         )
     }
     if not relevance_tokens and not anchor_paths:

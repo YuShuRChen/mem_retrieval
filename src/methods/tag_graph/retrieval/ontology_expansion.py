@@ -6,16 +6,22 @@ from .contracts import ExpandedTag, SelectedQueryTag, NodeId
 
 def resolve_node_path(tag: str, ontology: nx.DiGraph) -> str:
     """Resolves leaf/suffix tag string to canonical ontology node path."""
-    if ontology.has_node(tag):
+    if ontology.has_node(tag) and ontology.nodes[tag].get("type") != "alias":
         return tag
     clean = str(tag).lstrip("#")
-    if ontology.has_node(clean):
+    if ontology.has_node(clean) and ontology.nodes[clean].get("type") != "alias":
         return clean
-    matches = [str(n) for n in ontology.nodes if str(n).endswith(f"/{clean}") or str(n) == clean]
+    matches = [
+        str(n) for n, d in ontology.nodes(data=True)
+        if d.get("type") != "alias" and (str(n).endswith(f"/{clean}") or str(n) == clean)
+    ]
     if len(matches) == 1:
         return matches[0]
     leaf = clean.split("/")[-1]
-    matches = [str(n) for n in ontology.nodes if str(n).endswith(f"/{leaf}") or str(n) == leaf]
+    matches = [
+        str(n) for n, d in ontology.nodes(data=True)
+        if d.get("type") != "alias" and (str(n).endswith(f"/{leaf}") or str(n) == leaf)
+    ]
     if len(matches) == 1:
         return matches[0]
     return clean
@@ -27,8 +33,11 @@ def get_tag_branch(tag: str, ontology: nx.DiGraph) -> str:
     parts = clean.split("/")
     if len(parts) > 1 and parts[0]:
         return parts[0]
-    if tag in ontology:
-        ancestors = [n for n in nx.ancestors(ontology, tag) if ontology.in_degree(n) == 0 or len(n.split("/")) == 1]
+    if tag in ontology and ontology.nodes[tag].get("type") != "alias":
+        ancestors = [
+            n for n in nx.ancestors(ontology, tag)
+            if ontology.nodes[n].get("type") != "alias" and (ontology.in_degree(n) == 0 or len(n.split("/")) == 1)
+        ]
         if ancestors:
             return ancestors[0]
     return str(tag)
@@ -45,13 +54,24 @@ def get_directional_relationship(q_tag: str, target_tag: str, ontology: nx.DiGra
     if q_node == t_node:
         return "direct"
 
-    if ontology.has_node(q_node) and ontology.has_node(t_node):
+    if (
+        ontology.has_node(q_node)
+        and ontology.has_node(t_node)
+        and ontology.nodes[q_node].get("type") != "alias"
+        and ontology.nodes[t_node].get("type") != "alias"
+    ):
         if t_node in nx.descendants(ontology, q_node):
             return "descendant"
         if t_node in nx.ancestors(ontology, q_node):
             return "ancestor"
-        q_parents = set(ontology.predecessors(q_node))
-        t_parents = set(ontology.predecessors(t_node))
+        q_parents = {
+            p for p in ontology.predecessors(q_node)
+            if ontology.nodes[p].get("type") != "alias" and ontology.edges[p, q_node].get("relation") != "alias-of"
+        }
+        t_parents = {
+            p for p in ontology.predecessors(t_node)
+            if ontology.nodes[p].get("type") != "alias" and ontology.edges[p, t_node].get("relation") != "alias-of"
+        }
         if q_parents and (q_parents & t_parents):
             return "sibling"
 
@@ -86,7 +106,15 @@ def get_related_tags_with_distances(ontology: nx.DiGraph, root_tag: str, max_dis
         if curr_dist >= max_dist:
             continue
 
-        neighbors = list(ontology.successors(curr)) + list(ontology.predecessors(curr))
+        succs = [
+            s for s in ontology.successors(curr)
+            if ontology.nodes[s].get("type") != "alias" and ontology.edges[curr, s].get("relation") != "alias-of"
+        ]
+        preds = [
+            p for p in ontology.predecessors(curr)
+            if ontology.nodes[p].get("type") != "alias" and ontology.edges[p, curr].get("relation") != "alias-of"
+        ]
+        neighbors = succs + preds
         for n in neighbors:
             if "system/" in n.lower():
                 continue

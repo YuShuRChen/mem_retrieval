@@ -1,5 +1,5 @@
 import re
-from typing import List, Set, Tuple
+from typing import List, Mapping, Set, Tuple
 import networkx as nx
 
 from src.methods.tag_graph.preference import PREFERENCE_TAG_ROOT, is_preference_tag
@@ -60,8 +60,9 @@ def extract_tags_from_query(
     kg: nx.MultiDiGraph = None,
     specific_tokens: set[str] = None,
     preference_only: bool = False,
+    alias_to_canonical: Mapping[str, Tuple[str, ...]] = None,
 ) -> list[str]:
-    """Extracts tag strings directly from query text or token overlap."""
+    """Extracts tag strings directly from query text or token overlap, including aliases."""
     found: set[str] = set()
     query_lower = query.lower()
 
@@ -70,7 +71,10 @@ def extract_tags_from_query(
     else:
         tokens = query_tokens(query)
 
-    tags_pool = set(str(n) for n in ontology.nodes)
+    tags_pool = {
+        str(n) for n, d in ontology.nodes(data=True)
+        if d.get("type") != "alias"
+    }
     if kg is not None:
         tags_pool.update(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")
 
@@ -92,6 +96,15 @@ def extract_tags_from_query(
         if leaf_tokens & tokens:
             found.add(tag)
 
+    if alias_to_canonical:
+        for alias_str, canonical_list in alias_to_canonical.items():
+            alias_lower = alias_str.lower()
+            alias_toks = query_tokens(alias_str)
+            if alias_lower in query_lower or (alias_toks and alias_toks.issubset(tokens)):
+                for canonical in canonical_list:
+                    if canonical in tags_pool and is_preference_tag(canonical) == preference_only:
+                        found.add(canonical)
+
     return list(found)
 
 
@@ -103,7 +116,7 @@ def select_query_tags(
     config: LocalizedRetrievalConfig,
     preference_only: bool,
 ) -> QueryTagSelection:
-    """Selects and ranks candidate query tags based on retrieval configuration."""
+    """Selects and ranks candidate query tags based on retrieval configuration and aliases."""
     qtokens = query_tokens(query)
     ontology = context.ontology_graph
     kg = context.knowledge_graph
@@ -118,18 +131,35 @@ def select_query_tags(
         for tag in tags_pool:
             if is_preference_tag(tag) != preference_only:
                 continue
-            sim = compute_query_tag_similarity(query, tag, corpus.token_idf, qtokens)
-            if sim >= 0.15:
+
+            canonical_sim = compute_query_tag_similarity(query, tag, corpus.token_idf, qtokens)
+            best_sim = canonical_sim
+            best_source = "canonical"
+            best_matched_text = tag
+            best_matched_tokens = qtokens & tokenize_tag(tag)
+
+            aliases = context.canonical_to_aliases.get(tag, ())
+            for alias_surface in aliases:
+                alias_sim = compute_query_tag_similarity(query, alias_surface, corpus.token_idf, qtokens)
+                if alias_sim > best_sim:
+                    best_sim = alias_sim
+                    best_source = "alias"
+                    best_matched_text = alias_surface
+                    best_matched_tokens = qtokens & tokenize_tag(alias_surface)
+
+            if best_sim >= 0.15:
                 branch = get_tag_branch(tag, ontology)
                 cand = QueryTagCandidate(
                     tag=tag,
-                    match_score=sim,
-                    matched_tokens=tuple(qtokens & tokenize_tag(tag)),
-                    token_idf_contributions={t: corpus.token_idf.get(t, 1.0) for t in qtokens & tokenize_tag(tag)},
+                    match_score=best_sim,
+                    matched_tokens=tuple(best_matched_tokens),
+                    token_idf_contributions={t: corpus.token_idf.get(t, 1.0) for t in best_matched_tokens},
                     branch=branch,
+                    match_source=best_source,
+                    matched_text=best_matched_text,
                 )
                 candidates.append(cand)
-                candidate_scores.append((tag, sim, branch, cand))
+                candidate_scores.append((tag, best_sim, branch, cand))
 
         candidate_scores.sort(key=lambda x: x[1], reverse=True)
 
@@ -146,6 +176,8 @@ def select_query_tags(
                             matched_tokens=cand.matched_tokens,
                             token_idf_contributions=cand.token_idf_contributions,
                             branch=branch,
+                            match_source=cand.match_source,
+                            matched_text=cand.matched_text,
                         )
                     )
                     if len(seen_branches) >= config.max_query_branches:
@@ -160,6 +192,8 @@ def select_query_tags(
                         matched_tokens=cand.matched_tokens,
                         token_idf_contributions=cand.token_idf_contributions,
                         branch=branch,
+                        match_source=cand.match_source,
+                        matched_text=cand.matched_text,
                     )
                 )
 
@@ -172,22 +206,42 @@ def select_query_tags(
                     matched_tokens=(),
                     token_idf_contributions={},
                     branch="preference",
+                    match_source="canonical",
+                    matched_text=PREFERENCE_TAG_ROOT,
                 )
             ]
     else:
         generic_threshold = max(3, int(0.15 * corpus.document_count))
         specific_qtokens = {qt for qt in qtokens if corpus.lexical_document_frequency.get(qt, 0) <= generic_threshold}
-        query_tags = extract_tags_from_query(query, ontology, kg, specific_qtokens, preference_only=preference_only)
+        query_tags = extract_tags_from_query(
+            query,
+            ontology,
+            kg,
+            specific_qtokens,
+            preference_only=preference_only,
+            alias_to_canonical=context.alias_to_canonical,
+        )
         if preference_only and not query_tags and (PREFERENCE_TAG_ROOT in ontology or PREFERENCE_TAG_ROOT in kg):
             query_tags = [PREFERENCE_TAG_ROOT]
         for q_tag in query_tags:
             b = get_tag_branch(q_tag, ontology)
+            aliases = context.canonical_to_aliases.get(q_tag, ())
+            matched_src = "canonical"
+            matched_txt = q_tag
+            for a_surf in aliases:
+                if a_surf.lower() in query.lower() or (query_tokens(a_surf) and query_tokens(a_surf).issubset(qtokens)):
+                    matched_src = "alias"
+                    matched_txt = a_surf
+                    break
+
             cand = QueryTagCandidate(
                 tag=q_tag,
                 match_score=1.0,
-                matched_tokens=tuple(qtokens & tokenize_tag(q_tag)),
+                matched_tokens=tuple(qtokens & tokenize_tag(q_tag if matched_src == "canonical" else matched_txt)),
                 token_idf_contributions={},
                 branch=b,
+                match_source=matched_src,
+                matched_text=matched_txt,
             )
             candidates.append(cand)
             selected.append(
@@ -198,6 +252,8 @@ def select_query_tags(
                     matched_tokens=cand.matched_tokens,
                     token_idf_contributions={},
                     branch=b,
+                    match_source=matched_src,
+                    matched_text=matched_txt,
                 )
             )
 

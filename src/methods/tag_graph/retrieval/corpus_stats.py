@@ -148,7 +148,11 @@ def compute_tag_statistics(
         token_idf[tok] = math.log((N + 1) / (count + 1)) + 1.0
 
     tag_idf = {}
-    all_tags = set(ontology.nodes) | set(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")
+    canonical_ontology = {
+        str(n) for n, d in ontology.nodes(data=True)
+        if d.get("type") != "alias"
+    }
+    all_tags = canonical_ontology | set(n for n, d in kg.nodes(data=True) if d.get("kind") == "tag")
     for t in all_tags:
         count = tag_df.get(t, 0)
         raw_idf = math.log((N + 1) / (count + 1)) + 1.0

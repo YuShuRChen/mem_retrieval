@@ -11,6 +11,8 @@ class QueryTagCandidate:
     matched_tokens: Tuple[str, ...]
     token_idf_contributions: Mapping[str, float]
     branch: str
+    match_source: str = "canonical"
+    matched_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,8 @@ class SelectedQueryTag:
     matched_tokens: Tuple[str, ...]
     token_idf_contributions: Mapping[str, float]
     branch: str
+    match_source: str = "canonical"
+    matched_text: str = ""
 
 
 @dataclass(frozen=True)

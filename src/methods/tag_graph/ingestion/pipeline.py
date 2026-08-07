@@ -8,6 +8,7 @@ from src.methods.tag_graph.ingestion.pruning import prune_mappings
 from src.methods.tag_graph.ingestion.preference_tags import (
     retained_preference_tags,
 )
+from src.methods.tag_graph.ingestion.aliases import derive_turn_aliases
 from src.methods.tag_graph.ingestion.validation import validate_extraction
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -180,6 +181,11 @@ class FourPassIngestionPipeline:
             "pruning": pruning_res.metrics if proposed_mappings else {}
         }
 
+        aliases = derive_turn_aliases(
+            pruning_res.mappings if proposed_mappings else [],
+            candidates,
+        )
+
         return TurnIngestionResult(
             user_concepts=user_res.concepts,
             assistant_concepts=assistant_res_concepts,
@@ -194,5 +200,6 @@ class FourPassIngestionPipeline:
                 pruning=p4_status
             ),
             metrics=metrics,
+            aliases=aliases,
             has_memory_worthy_content=True
         )

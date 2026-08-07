@@ -118,8 +118,12 @@ def score_tag_matches(
             branch = sqt.branch
 
             if preference_only and is_preference_tag(q_tag):
+                canonical_onto = {
+                    str(node) for node, d in ontology.nodes(data=True)
+                    if d.get("type") != "alias"
+                }
                 preference_tags = {
-                    str(node) for node in set(ontology.nodes) | set(kg.nodes)
+                    node for node in canonical_onto | set(kg.nodes)
                     if is_preference_tag(str(node))
                 }
                 related_map = {

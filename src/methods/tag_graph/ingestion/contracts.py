@@ -27,4 +27,5 @@ class TurnIngestionResult:
     tags: Dict[str, List[str]]
     stage_status: StageStatus
     metrics: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    aliases: Dict[str, List[str]] = field(default_factory=dict)
     has_memory_worthy_content: bool = True
