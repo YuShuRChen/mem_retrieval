@@ -1,58 +1,128 @@
-# Continuous Ingestion Runner on NRP Nautilus
+# LoCoMo ingestion on NRP Nautilus
 
-This deployment runs `src.evaluations.ingest_benchmark` continuously on a **CPU-only Pod** in the `ecepxie` namespace on NRP Nautilus.
+This bundle runs LoCoMo four-pass ingestion as a one-shot, CPU-only
+Kubernetes `Job` in the `ecepxie` namespace. The pod orchestrates requests to
+the OpenAI-compatible Nautilus API; it does not host a model or request a GPU.
 
-Because it requests **0 GPUs**, it is **not subject to the 6-hour GPU time limit** and will run continuously until completed. Generated data (`data/`) is automatically uploaded to Hugging Face Dataset:
-👉 [https://huggingface.co/datasets/TGMR/four_pass_ingestion](https://huggingface.co/datasets/TGMR/four_pass_ingestion)
+Generated files are written to the `ysc-storage-claim` PVC first. While
+ingestion runs, the runner uploads a resumable snapshot to the
+[`TGMR/four_pass_ingestion`](https://huggingface.co/datasets/TGMR/four_pass_ingestion)
+dataset every 15 minutes. It performs one mandatory final upload and then
+sends an SMTP email reporting either natural completion or an error.
 
----
+The uploader uses `hf upload`, not a local `git add -A`. This output can contain
+hundreds of thousands of files, and Hugging Face's folder uploader splits the
+snapshot into bounded Hub commits, deduplicates uploaded content, and resumes
+after interruption. It provides Git-backed dataset history without making the
+pod maintain an enormous local Git index.
 
-## 1. Create Secret (One-time Setup)
+## 1. Configuration
 
-Create the required secret in the `ecepxie` namespace with your Hugging Face Access Token (and API keys if using commercial providers):
+The checked-in defaults run:
+
+```text
+benchmark: locomo
+dataset: benchmark/locomo/data/locomo10.json
+provider/model: openai/gemma
+output: locomo/locomo10/tag_graph/openai/gemma
+limit: 10
+workers: 1 per API key
+```
+
+The current local Secret contains 20 numbered OpenAI-compatible keys. Because
+LoCoMo has 10 cases, this configuration can run all 10 cases concurrently;
+additional keys remain idle rather than creating duplicate case work.
+
+With an empty `API_URL`, the repository's OpenAI client uses
+`https://ellm.nrp-nautilus.io/v1`. Set `API_URL` in `deployment.yaml` only when
+using another OpenAI-compatible endpoint.
+
+The pod imports every key in `tree-ingestion-secrets`. This supports either
+`OPENAI_API_KEY` or numbered keys such as `OPENAI_API_KEY_1` and
+`OPENAI_API_KEY_2`. Numbered keys are resolved in numeric order, and the total
+concurrency is `WORKERS × number of keys`.
+
+Create the Secret without committing its values:
 
 ```bash
 kubectl -n ecepxie create secret generic tree-ingestion-secrets \
-  --from-literal=HF_TOKEN="hf_your_write_token_here" \
-  --from-literal=OPENAI_API_KEY="your_openai_key_here"
+  --from-literal=HF_TOKEN='hf_write_token' \
+  --from-literal=OPENAI_API_KEY='model_api_key' \
+  --from-literal=SMTP_HOST='smtp.gmail.com' \
+  --from-literal=SMTP_PORT='587' \
+  --from-literal=SMTP_SECURITY='starttls' \
+  --from-literal=SMTP_USERNAME='sender@example.com' \
+  --from-literal=SMTP_PASSWORD='smtp_app_password' \
+  --from-literal=EMAIL_FROM='sender@example.com' \
+  --from-literal=EMAIL_TO='recipient@example.com'
 ```
 
-*(If using the private vLLM endpoint `tree-qwen3-small-vllm` on Nautilus, `OPENAI_API_KEY` is set to `EMPTY` by default inside `deployment.yaml`).*
+For multiple model keys, replace the singular key with repeated
+`--from-literal=OPENAI_API_KEY_1=...`, `OPENAI_API_KEY_2=...`, and so on. Gmail
+requires an app password when two-factor authentication is enabled. Other SMTP
+providers can use `SMTP_SECURITY=ssl` (normally port 465) or `plain`.
 
----
+The complete schema is documented in `secret.example.yaml`. Keep real values
+in the ignored `secret.yaml`; never put a real Secret manifest or token in Git.
 
-## 2. Validate & Apply Deployment
+## 2. Validate and launch
 
-Dry-run validation:
+The Job clones `SOURCE_REVISION=main`, so deployment changes must be committed
+and pushed to the source repository before launching it.
+
+Validate locally without changing the cluster:
+
 ```bash
-kubectl apply --dry-run=client -f deploy/nautilus/ingestion/deployment.yaml
+kubectl apply --dry-run=client \
+  -f deploy/nautilus/ingestion/secret.yaml \
+  -f deploy/nautilus/ingestion/deployment.yaml
 ```
 
-Apply deployment to Nautilus:
+Kubernetes Job pod templates are immutable. Delete only the previous Job object
+before applying a revised run; the PVC and Hugging Face data are unaffected:
+
 ```bash
-kubectl apply -f deploy/nautilus/ingestion/deployment.yaml
+kubectl -n ecepxie delete job tree-ingestion-locomo-gemma \
+  --ignore-not-found
+kubectl apply \
+  -f deploy/nautilus/ingestion/secret.yaml \
+  -f deploy/nautilus/ingestion/deployment.yaml
 ```
 
----
+## 3. Monitor
 
-## 3. Monitor Logs & Progress
-
-Check pod status:
 ```bash
-kubectl -n ecepxie get pods -l app.kubernetes.io/name=tree-ingestion-runner
+kubectl -n ecepxie get job,pod \
+  -l app.kubernetes.io/name=tree-ingestion-runner
+
+kubectl -n ecepxie logs -f \
+  job/tree-ingestion-locomo-gemma
 ```
 
-Stream live runner logs:
+A successful natural ending with zero terminal case failures leaves the Job in
+`Complete`; a runner, ingestion, terminal-case, final-upload, or required-email
+failure leaves it in `Failed`. The Job has
+`backoffLimit: 0`, so Kubernetes will not create a fresh retry pod that could
+hide the original error. Reapplying a new Job resumes from the PVC output and
+the ingestion cache.
+
+## 4. Checkpoint and termination behavior
+
+- Live output is always written beneath `/state/hf-upload` on the PVC.
+- A periodic Hub snapshot runs every `HF_SYNC_INTERVAL_SECONDS` (default 900).
+- On natural exit or a handled `SIGTERM`, the runner waits for any active
+  periodic upload, performs a final upload, and sends email.
+- An abrupt node loss or `SIGKILL` cannot run an exit handler. In that case the
+  PVC and last periodic Hub snapshot remain available, but no email can be
+  guaranteed.
+- The first new run copies output from the old `/state/locomo/...` layout
+  when needed. It leaves the old directory untouched as a recovery copy.
+
+To request graceful termination and give the final upload/email handler time:
+
 ```bash
-kubectl -n ecepxie logs -f deployment/tree-ingestion-runner
+kubectl -n ecepxie delete job tree-ingestion-locomo-gemma
 ```
 
----
-
-## 4. Cleanup / Stop Ingestion
-
-To stop the runner when ingestion is complete:
-```bash
-kubectl -n ecepxie delete deployment tree-ingestion-runner
-```
-*(Your persistent storage PVC `ysc-storage-claim` and Hugging Face uploaded dataset remain intact).*
+The pod has a five-minute termination grace period. The PVC is never deleted by
+this manifest.

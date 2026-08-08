@@ -52,6 +52,7 @@ colab_upload.zip
 
 # Local Config
 config.json
+/deploy/nautilus/ingestion/secret.yaml
 
 # Local Tools
 alert.sh

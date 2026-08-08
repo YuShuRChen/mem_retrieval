@@ -1,23 +1,21 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: batch/v1
+kind: Job
 metadata:
-  name: tree-ingestion-runner
+  name: tree-ingestion-locomo-gemma
   namespace: ecepxie
   labels:
     app.kubernetes.io/name: tree-ingestion-runner
     app.kubernetes.io/component: evaluation-ingestion
 spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: tree-ingestion-runner
+  backoffLimit: 0
   template:
     metadata:
       labels:
         app.kubernetes.io/name: tree-ingestion-runner
         app.kubernetes.io/component: evaluation-ingestion
     spec:
-      terminationGracePeriodSeconds: 60
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 300
       containers:
         - name: ingestion-runner
           image: python:3.11
@@ -26,70 +24,81 @@ spec:
             - /bin/bash
             - -lc
           args:
-            - >-
-              apt-get update && apt-get install -y git &&
-              git clone https://github.com/YuShuRChen/mem_retrieval.git /workspace &&
-              cd /workspace &&
-              bash deploy/nautilus/ingestion/runner-script.sh
+            - |
+              set -euo pipefail
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates git
+              rm -rf /var/lib/apt/lists/*
+              git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
+              cd /workspace/repo
+              exec bash deploy/nautilus/ingestion/runner-script.sh
+          envFrom:
+            - secretRef:
+                name: tree-ingestion-secrets
           env:
-            - name: HF_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: tree-ingestion-secrets
-                  key: HF_TOKEN
-                  optional: true
-            - name: OPENAI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: tree-ingestion-secrets
-                  key: OPENAI_API_KEY
-                  optional: true
-            - name: ANTHROPIC_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: tree-ingestion-secrets
-                  key: ANTHROPIC_API_KEY
-                  optional: true
-            - name: GEMINI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: tree-ingestion-secrets
-                  key: GEMINI_API_KEY
-                  optional: true
-            # Benchmark Configuration (can be overridden)
+            - name: SOURCE_REPOSITORY
+              value: "https://github.com/YuShuRChen/mem_retrieval.git"
+            - name: SOURCE_REVISION
+              value: "main"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
+            - name: HF_UPLOAD_ROOT
+              value: "/state/hf-upload"
             - name: BENCHMARK
-              value: "longmemeval"
+              value: "locomo"
             - name: DATASET_PATH
-              value: "benchmark/longmemeval/longmemeval_s_cleaned.json"
-            - name: OUTPUT_ROOT
-              value: "data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+              value: "benchmark/locomo/data/locomo10.json"
+            - name: OUTPUT_RELATIVE_ROOT
+              value: "locomo/locomo10/tag_graph/openai/gemma"
             - name: PROVIDER
               value: "openai"
             - name: MODEL
-              value: "qwen3-small"
+              value: "gemma"
+            # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
+            # Set this to a different base URL only when intentionally overriding it.
             - name: API_URL
-              value: "http://tree-qwen3-small-vllm.ecepxie.svc.cluster.local:8000/v1"
-            - name: API_KEY
-              value: "EMPTY"
+              value: ""
+            # Workers are per resolved API key. Numbered OPENAI_API_KEY_N values
+            # in the Secret therefore provide one concurrent worker each.
             - name: WORKERS
-              value: "16"
+              value: "1"
             - name: LIMIT
-              value: "500"
+              value: "10"
             - name: INGESTION_MODE
               value: "four-pass"
+            - name: PROVIDER_ATTEMPTS
+              value: "3"
+            - name: CASE_ATTEMPTS
+              value: "3"
+            - name: VALIDATION_ATTEMPTS
+              value: "3"
+            - name: REQUEST_TIMEOUT
+              value: "120"
+            - name: HF_SYNC_INTERVAL_SECONDS
+              value: "900"
+            - name: EMAIL_REQUIRED
+              value: "true"
+            - name: JOB_NAME
+              value: "tree-ingestion-locomo-gemma"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           resources:
             requests:
+              cpu: "2"
+              memory: 4Gi
+            limits:
               cpu: "4"
               memory: 8Gi
-            limits:
-              cpu: "8"
-              memory: 16Gi
           volumeMounts:
-            - mountPath: /workspace/data
-              name: ysc-storage
+            - mountPath: /state
+              name: ingestion-state
       volumes:
-        - name: ysc-storage
+        - name: ingestion-state
           persistentVolumeClaim:
             claimName: ysc-storage-claim
