@@ -173,6 +173,20 @@ class TestStage3StructuredCandidates(unittest.TestCase):
         self.assertEqual(res.fact_by_candidate_id["du1"], facts[0])
         self.assertEqual(res.fact_by_candidate_id["du2"], facts[1])
 
+    def test_7_invalid_source_raises_value_error(self):
+        fact = StructuredFact(
+            kind=StructuredFactKind.MONEY,
+            source="bogus",
+            content="$95 per month",
+            evidence="$95 per month",
+            start=0,
+            end=13,
+            normalized=MappingProxyType({"amount": Decimal("95"), "currency": "USD", "period": "month"}),
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid StructuredFactSource"):
+            structured_facts_to_candidates([fact])
+
 
 if __name__ == "__main__":
     unittest.main()
+

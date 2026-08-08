@@ -385,7 +385,7 @@ def test_all_missing_categories_get_one_frozen_category_only_repair(tmp_path):
     assert result.candidates[0]["type"] == "preference"
 
 
-def test_isolated_missing_category_uses_extra_without_repair(tmp_path):
+def test_isolated_missing_category_triggers_targeted_category_repair(tmp_path):
     runner, client = _runner(tmp_path, [
         json.dumps({
             "concepts": [
@@ -402,15 +402,23 @@ def test_isolated_missing_category_uses_extra_without_repair(tmp_path):
                 },
             ],
         }),
+        json.dumps({
+            "categories": [{"repair_id": "a1_r2", "category": "what"}],
+        }),
     ])
 
     result = _run(runner)
 
-    assert client.call_count == 1
+    assert client.call_count == 2
     assert [candidate["category"] for candidate in result.candidates] == [
         "what",
-        "extra",
+        "what",
     ]
+    repair_prompt = client.calls[-1]["prompt"]
+    assert '"repair_id": "a1_r2"' in repair_prompt
+    assert '"repair_id": "a1_r1"' not in repair_prompt
+
+
 
 
 def test_cap_is_applied_after_preserved_then_retry_candidates_are_merged(tmp_path):

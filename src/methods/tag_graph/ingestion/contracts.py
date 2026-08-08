@@ -37,3 +37,4 @@ class TurnIngestionResult:
     candidate_provenance: Mapping[str, Any] = field(default_factory=dict)
     merge_diagnostics: Tuple[Any, ...] = ()
     structured_preservation_diagnostics: Tuple[Any, ...] = ()
+    structured_fact_gate_diagnostics: Tuple[Any, ...] = ()

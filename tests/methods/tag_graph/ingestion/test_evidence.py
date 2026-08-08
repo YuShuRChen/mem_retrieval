@@ -57,26 +57,16 @@ def test_markdown_link_uses_visible_text_not_url():
     assert result.canonical_evidence == "Read [Atomic Habits"
 
 
-def test_ellipsis_requires_meaningful_ordered_segments():
+def test_ellipsis_wildcard_evidence_is_noncontiguous():
     source = "I bought a new car because my old one broke down yesterday."
 
-    valid = match_evidence(
+    match = match_evidence(
         "I bought a new car ... my old one broke down",
         current_source=source,
     )
-    reversed_result = match_evidence(
-        "my old one broke down ... I bought a new car",
-        current_source=source,
-    )
-    fragments = match_evidence(
-        "bought ... car ... yesterday",
-        current_source=source,
-    )
+    assert match.status is EvidenceStatus.NONCONTIGUOUS
+    assert not match.grounded
 
-    assert valid.status is EvidenceStatus.CURRENT_SOURCE
-    assert len(valid.spans) == 2
-    assert reversed_result.status is EvidenceStatus.NOT_FOUND
-    assert fragments.status is EvidenceStatus.MALFORMED
 
 
 def test_empty_and_non_string_evidence_are_malformed():

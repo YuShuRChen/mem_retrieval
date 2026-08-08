@@ -29,10 +29,11 @@ from src.methods.tag_graph.ingestion.stage_runner import _safe_call_cache
 from src.methods.tag_graph.ingestion.validation import (
     ALLOWED_CATEGORIES,
     ALL_CONCEPT_TYPES,
-    FALLBACK_CONCEPT_TYPE,
-    normalize_category_name,
-    normalize_concept_type,
+    normalize_category_strict,
+    normalize_concept_type_strict,
 )
+
+
 
 
 _MISSING = object()
@@ -198,12 +199,16 @@ def assess_candidate(
     type_was_missing = raw_type is _MISSING or raw_type is None or (
         isinstance(raw_type, str) and not raw_type.strip()
     )
-    concept_type = normalize_concept_type(
+    concept_type = normalize_concept_type_strict(
         None if raw_type is _MISSING else raw_type,
         allowed_types=allowed_types,
     )
-    if concept_type is None:
-        concept_type = FALLBACK_CONCEPT_TYPE
+    if type_was_missing:
+        assessment.type_issue = "missing"
+    elif concept_type is None:
+        assessment.type_issue = "invalid"
+    else:
+        assessment.type_issue = None
     assessment.type_was_missing = type_was_missing
 
     raw_category = raw.get("category", _MISSING)
@@ -213,13 +218,18 @@ def assess_candidate(
     category_value, category_normalized = _coerce_candidate_field(
         None if raw_category is _MISSING else raw_category
     )
-    if category_value in {_MISSING, _AMBIGUOUS}:
-        category = "extra"
+    if category_value in {_MISSING, _AMBIGUOUS} or category_was_missing:
+        category = None
+        assessment.category_issue = "missing"
     else:
-        category = normalize_category_name(category_value)
-        category_normalized = category_normalized or (
-            category != str(category_value).strip()
-        )
+        category = normalize_category_strict(category_value)
+        if category is None:
+            assessment.category_issue = "invalid"
+        else:
+            assessment.category_issue = None
+            category_normalized = category_normalized or (
+                category != str(category_value).strip().lower()
+            )
     assessment.category_was_missing = category_was_missing
 
     content, content_normalized = _coerce_candidate_field(
@@ -229,11 +239,20 @@ def assess_candidate(
         raw.get("evidence")
     )
     harmless = (
-        category_normalized
+        (category_normalized if category is not None else False)
         or content_normalized
         or evidence_normalized
     )
     reconstructed = False
+
+    def _partial_candidate(**extra_fields) -> dict[str, str]:
+        p = {}
+        if concept_type is not None:
+            p["type"] = concept_type
+        if category is not None:
+            p["category"] = category
+        p.update(extra_fields)
+        return p
 
     if evidence not in {_MISSING, _AMBIGUOUS}:
         evidence_match = match_evidence(
@@ -256,11 +275,7 @@ def assess_candidate(
         elif content is _AMBIGUOUS:
             assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
             assessment.reason = "ambiguous_content"
-            assessment.candidate = {
-                "type": concept_type,
-                "category": category,
-                "evidence": evidence,
-            }
+            assessment.candidate = _partial_candidate(evidence=str(evidence))
             return assessment
     else:
         content_match = None
@@ -286,30 +301,32 @@ def assess_candidate(
                 if evidence is _AMBIGUOUS
                 else "missing_evidence"
             )
-            assessment.candidate = {
-                "type": concept_type,
-                "category": category,
-                "content": content,
-            }
+            assessment.candidate = _partial_candidate(content=str(content))
             return assessment
         else:
+            if evidence_match is not None and evidence_match.status is EvidenceStatus.NONCONTIGUOUS:
+                assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
+                assessment.reason = "noncontiguous_evidence"
+                assessment.candidate = _partial_candidate(content=str(content))
+                return assessment
+
             assessment.disposition = CandidateDisposition.HARD_INVALID
             assessment.reason = {
                 EvidenceStatus.PREVIOUS_CONTEXT: "previous_context_leak",
                 EvidenceStatus.WRONG_SPEAKER: "wrong_speaker_leak",
                 EvidenceStatus.MALFORMED: "malformed_evidence",
+                EvidenceStatus.NONCONTIGUOUS: "noncontiguous_evidence",
             }.get(
                 evidence_match.status if evidence_match else None,
                 "evidence_not_found",
             )
             return assessment
 
-    assessment.candidate = {
-        "type": concept_type,
-        "category": category,
-        "content": str(content),
-        "evidence": str(evidence),
-    }
+    assessment.candidate = _partial_candidate(
+        content=str(content),
+        evidence=str(evidence),
+    )
+
     assessment.repair_quality = _quality(
         harmless=harmless,
         reconstructed=reconstructed,
@@ -395,11 +412,12 @@ def deduplicate_validated(
             candidates,
             key=lambda item: (
                 int(item.repair_quality),
-                item.candidate.get("type") == FALLBACK_CONCEPT_TYPE,
-                item.candidate.get("category") == "extra",
+                item.type_issue is not None,
+                item.category_issue is not None,
                 item.extraction_attempt,
                 item.raw_index,
             ),
+
         )
         winners.append(winner)
         for candidate in candidates:
@@ -531,9 +549,9 @@ def _classification_repair_prompt(
             "content": item.candidate["content"],
             "evidence": item.candidate["evidence"],
         }
-        if field != "type" and not item.type_was_missing:
+        if field != "type" and item.type_issue is None and "type" in item.candidate:
             entry["type"] = item.candidate["type"]
-        if field != "category" and not item.category_was_missing:
+        if field != "category" and item.category_issue is None and "category" in item.candidate:
             entry["category"] = item.candidate["category"]
         payload.append(entry)
     return (
@@ -551,8 +569,10 @@ def _classification_repair_validator(
     requested_ids: set[str],
     *,
     field: str,
+    allowed_values,
 ) -> Callable[[dict, bool], None]:
     plural = "categories" if field == "category" else f"{field}s"
+    allowed_set = set(allowed_values)
 
     def validator(data: dict, soft: bool = False) -> None:
         del soft
@@ -572,15 +592,28 @@ def _classification_repair_validator(
                 raise StructuralResponseError(
                     f"Unknown or duplicate {field} repair ID: {repair_id!r}"
                 )
-            if not isinstance(entry[field], str) or not entry[field].strip():
-                raise StructuralResponseError(
-                    f"{field.title()} repair {repair_id} requires a {field}"
+            raw_val = entry[field]
+            if field == "type":
+                normalized = normalize_concept_type_strict(
+                    raw_val,
+                    allowed_types=allowed_set,
                 )
+                if normalized is None:
+                    raise StructuralResponseError(
+                        f"Unsupported repaired type: {raw_val!r}"
+                    )
+                entry["type"] = normalized
+            else:
+                normalized = normalize_category_strict(raw_val)
+                if normalized is None:
+                    raise StructuralResponseError(
+                        f"Unsupported repaired category: {raw_val!r}"
+                    )
+                entry["category"] = normalized
             seen.add(repair_id)
         if seen != requested_ids:
             raise StructuralResponseError(
-                f"{field.title()} repair omitted IDs: "
-                f"{sorted(requested_ids - seen)}"
+                f"Missing repair IDs in {plural} response: {requested_ids - seen}"
             )
 
     return validator
@@ -869,39 +902,37 @@ def run_grounded_extraction(
     diagnostic_events: list[dict[str, Any]] = []
 
     def finish(status: ExtractionStatus) -> ExtractionResult:
-        nonlocal recovery_outcome
+        nonlocal recovery_outcome, preserved
         winners = deduplicate_validated(preserved)
+
         repair_specs = (
             (
                 "type",
-                "type_was_missing",
-                set(allowed_types or ALL_CONCEPT_TYPES)
-                | {FALLBACK_CONCEPT_TYPE},
+                "type_issue",
+                set(allowed_types or ALL_CONCEPT_TYPES),
             ),
             (
                 "category",
-                "category_was_missing",
+                "category_issue",
                 set(ALLOWED_CATEGORIES),
             ),
         )
-        for field, missing_attribute, allowed_values in repair_specs:
-            if not (
-                winners
-                and field not in classification_repairs_attempted
-                and all(
-                    getattr(item, missing_attribute)
-                    for item in winners
-                )
-            ):
+        for field, issue_attribute, allowed_values in repair_specs:
+            affected_candidates = [
+                item for item in winners
+                if getattr(item, issue_attribute) is not None
+            ]
+            if not affected_candidates or field in classification_repairs_attempted:
                 continue
+
             classification_repairs_attempted.add(field)
-            requested_ids = {item.temporary_id for item in winners}
+            requested_ids = {item.temporary_id for item in affected_candidates}
             plural = "categories" if field == "category" else f"{field}s"
             try:
                 classification_result = runner.run(
                     stage="concepts",
                     prompt=_classification_repair_prompt(
-                        winners,
+                        affected_candidates,
                         field=field,
                         allowed_values=allowed_values,
                     ),
@@ -909,6 +940,7 @@ def run_grounded_extraction(
                     validator=_classification_repair_validator(
                         requested_ids,
                         field=field,
+                        allowed_values=allowed_values,
                     ),
                     initial_temperature=0.0,
                     max_tokens=512,
@@ -919,18 +951,13 @@ def run_grounded_extraction(
                     record_structural_failure=False,
                 )
                 repaired_values = {
-                    str(entry["repair_id"]): (
-                        normalize_concept_type(
-                            entry[field],
-                            allowed_types=allowed_types,
-                        ) or FALLBACK_CONCEPT_TYPE
-                        if field == "type"
-                        else normalize_category_name(entry[field])
-                    )
+                    str(entry["repair_id"]): entry[field]
                     for entry in classification_result.parsed[plural]
                 }
-                for item in winners:
-                    item.candidate[field] = repaired_values[item.temporary_id]
+                for item in affected_candidates:
+                    val = repaired_values[item.temporary_id]
+                    item.candidate[field] = val
+                    setattr(item, issue_attribute, None)
                     item.repair_quality = RepairQuality.LLM_REPAIR
                     item.disposition = CandidateDisposition.SAFE_REPAIRED
                     item.reason = f"{field}_llm_repaired"
@@ -938,9 +965,32 @@ def run_grounded_extraction(
                     "kind": f"{field}_repair",
                     "raw_response": classification_result.text,
                 })
-            except (StructuralResponseError, LLMTransientError):
+            except (StructuralResponseError, LLMTransientError) as exc:
                 recovery_outcome = f"{field}_repair_failed"
-                status = ExtractionStatus.PARTIAL_SUCCESS
+                unresolved_ids = {item.temporary_id for item in affected_candidates}
+                preserved = [
+                    item for item in preserved
+                    if item.temporary_id not in unresolved_ids
+                ]
+                winners = [
+                    item for item in winners
+                    if item.temporary_id not in unresolved_ids
+                ]
+                if winners:
+                    status = ExtractionStatus.PARTIAL_SUCCESS
+                else:
+                    if isinstance(exc, LLMTransientError):
+                        raise
+                    return ExtractionResult(
+                        status=ExtractionStatus.PERMANENT_FAILURE,
+                        candidates=(),
+                        diagnostics=_diagnostics_for(
+                            all_assessments,
+                            full_retry_count=full_retry_count,
+                            recovery_outcome=recovery_outcome,
+                        ),
+                    )
+
         if max_concepts is not None:
             winners = winners[:max_concepts]
         candidates = [dict(item.candidate) for item in winners]
@@ -1125,18 +1175,6 @@ def run_grounded_extraction(
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
             return finish(ExtractionStatus.SUCCESS_EMPTY)
 
-        if assessment.needs_full_retry:
-            if attempt < attempt_budget:
-                full_retry_count += 1
-                continue
-            if preserved:
-                recovery_outcome = "full_retry_budget_exhausted"
-                return finish(ExtractionStatus.PARTIAL_SUCCESS)
-            fail_permanently(
-                "zero_usable_candidates_after_validation",
-                attempt,
-            )
-
         if assessment.repairable:
             repairable = list(assessment.repairable)
             requested = {
@@ -1184,6 +1222,20 @@ def run_grounded_extraction(
                     recovery_outcome = "repair_returned_unsupported"
             except (StructuralResponseError, LLMTransientError):
                 recovery_outcome = "candidate_repair_failed"
+
+        if assessment.needs_full_retry:
+            if attempt < attempt_budget:
+                full_retry_count += 1
+                continue
+            if preserved:
+                recovery_outcome = "full_retry_budget_exhausted"
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            fail_permanently(
+                "zero_usable_candidates_after_validation",
+                attempt,
+            )
+
+
 
         unresolved = any(
             item.disposition is CandidateDisposition.HARD_INVALID

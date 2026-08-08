@@ -15,6 +15,10 @@ from src.methods.tag_graph.ingestion.structured_extraction import extract_struct
 from src.methods.tag_graph.ingestion.structured_candidates import structured_facts_to_candidates
 from src.methods.tag_graph.ingestion.candidate_dedup import merge_structured_candidates
 from src.methods.tag_graph.ingestion.structured_preservation import audit_turn_preservation
+from src.methods.tag_graph.ingestion.structured_fact_gating import (
+    gate_structured_facts,
+    StructuredFactGateResult,
+)
 from src.methods.tag_graph.ingestion.validation import validate_extraction
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -81,8 +85,26 @@ class FourPassIngestionPipeline:
         if enable_deterministic_facts:
             user_sf = extract_structured_facts(turn.user_text, StructuredFactSource.USER)
             assistant_sf = extract_structured_facts(turn.assistant_text, StructuredFactSource.ASSISTANT) if turn.assistant_text else ()
-            det_user_res = structured_facts_to_candidates(user_sf)
-            det_asst_res = structured_facts_to_candidates(assistant_sf)
+
+            user_gate = gate_structured_facts(
+                facts=user_sf,
+                selected_candidates=user_res.concepts,
+                source_text=turn.user_text,
+                source=StructuredFactSource.USER,
+            )
+            asst_gate = (
+                gate_structured_facts(
+                    facts=assistant_sf,
+                    selected_candidates=assistant_res_concepts,
+                    source_text=turn.assistant_text,
+                    source=StructuredFactSource.ASSISTANT,
+                )
+                if turn.assistant_text
+                else StructuredFactGateResult(eligible_facts=(), diagnostics=())
+            )
+
+            det_user_res = structured_facts_to_candidates(user_gate.eligible_facts)
+            det_asst_res = structured_facts_to_candidates(asst_gate.eligible_facts)
 
             user_merge = merge_structured_candidates(
                 user_res.concepts,
@@ -106,6 +128,7 @@ class FourPassIngestionPipeline:
             combined_fact_map.update(det_asst_res.fact_by_candidate_id)
 
             combined_diagnostics = tuple(list(user_merge.merge_diagnostics) + list(asst_merge.merge_diagnostics))
+            gate_diagnostics = tuple(list(user_gate.diagnostics) + list(asst_gate.diagnostics))
         else:
             candidates = list(user_res.concepts) + list(assistant_res_concepts)
             user_sf = ()
@@ -115,10 +138,7 @@ class FourPassIngestionPipeline:
             combined_provenance = {}
             combined_fact_map = {}
             combined_diagnostics = ()
-            preservation_diags = ()
-            combined_provenance = {}
-            combined_fact_map = {}
-            combined_diagnostics = ()
+            gate_diagnostics = ()
 
         if not candidates:
             # Skip Passes 3 & 4
@@ -152,7 +172,9 @@ class FourPassIngestionPipeline:
                 deterministic_fact_map=MappingProxyType(combined_fact_map),
                 candidate_provenance=MappingProxyType(combined_provenance),
                 merge_diagnostics=combined_diagnostics,
+                structured_fact_gate_diagnostics=gate_diagnostics,
             )
+
 
         # Pass 3 Mapping
         if status_callback:
@@ -273,4 +295,5 @@ class FourPassIngestionPipeline:
             candidate_provenance=MappingProxyType(combined_provenance),
             merge_diagnostics=combined_diagnostics,
             structured_preservation_diagnostics=preservation_diags,
+            structured_fact_gate_diagnostics=gate_diagnostics,
         )

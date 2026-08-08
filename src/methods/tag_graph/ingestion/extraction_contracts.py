@@ -7,10 +7,11 @@ from enum import Enum, IntEnum
 from typing import Any, Mapping
 
 
-EXTRACTION_POLICY_VERSION = "pass12_validation_v3"
+EXTRACTION_POLICY_VERSION = "pass12_validation_v4"
 EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v2"
-EVIDENCE_MATCHER_VERSION = "evidence_match_v2"
-REPAIR_POLICY_VERSION = "pass12_repair_v2"
+EVIDENCE_MATCHER_VERSION = "evidence_match_v3"
+REPAIR_POLICY_VERSION = "pass12_repair_v4"
+
 
 
 class EvidenceStatus(Enum):
@@ -19,6 +20,8 @@ class EvidenceStatus(Enum):
     WRONG_SPEAKER = "wrong_speaker"
     NOT_FOUND = "not_found"
     MALFORMED = "malformed"
+    NONCONTIGUOUS = "noncontiguous"
+
 
 
 class CandidateDisposition(Enum):
@@ -77,6 +80,9 @@ class CandidateAssessment:
     evidence_match: EvidenceMatch | None = None
     type_was_missing: bool = False
     category_was_missing: bool = False
+    type_issue: str | None = None
+    category_issue: str | None = None
+
 
 
 @dataclass

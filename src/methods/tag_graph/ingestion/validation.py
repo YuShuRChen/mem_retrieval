@@ -10,22 +10,20 @@ ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
 _TAG_COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 
-LEGACY_CONCEPT_TYPES = frozenset({
-    "who", "what", "when", "where", "why", "extra",
-})
-USER_CONCEPT_TYPES = LEGACY_CONCEPT_TYPES | frozenset({
+USER_CONCEPT_TYPES = frozenset({
     "entity", "topic", "fact", "constraint", "goal", "reason",
     "preference", "action", "event", "temporal", "location",
     "attribute",
 })
-ASSISTANT_CONCEPT_TYPES = LEGACY_CONCEPT_TYPES | frozenset({
+ASSISTANT_CONCEPT_TYPES = frozenset({
     "entity", "topic", "fact", "constraint", "goal", "reason",
     "action", "event", "temporal", "location", "attribute",
     "recommendation", "solution_step", "explanation", "comparison",
     "conclusion", "reference", "claim",
 })
 ALL_CONCEPT_TYPES = USER_CONCEPT_TYPES | ASSISTANT_CONCEPT_TYPES
-FALLBACK_CONCEPT_TYPE = "other"
+
+
 
 _CONCEPT_TYPE_ALIASES = {
     "entities": "entity",
@@ -92,14 +90,6 @@ def remove_format_characters(text: str) -> str:
     )
 
 
-def normalize_category_name(cat: str) -> str:
-    if not isinstance(cat, str):
-        return "extra"
-    cat_clean = cat.strip().lower()
-    if cat_clean not in ALLOWED_CATEGORIES:
-        return "extra"
-    return cat_clean
-
 
 def coerce_tag_list(value) -> list[str]:
     if value is None:
@@ -153,7 +143,11 @@ def normalize_pruned_response_dict(data: dict) -> None:
     metrics = data.pop("_metrics", None)
 
     for raw_key, value in list(data.items()):
-        category = normalize_category_name(raw_key)
+        category = normalize_category_strict(raw_key)
+        if category is None:
+            raise StructuralResponseError(
+                f"Pass 4 response dict contains invalid category key: {raw_key!r}"
+            )
         normalized[category].extend(
             coerce_tag_list(value)
         )
@@ -215,13 +209,12 @@ def coerce_text_field(value, *, allow_scalar=True):
     return None
 
 
-def normalize_concept_type(
+def normalize_concept_type_strict(
     value,
     *,
     allowed_types=None,
 ) -> str | None:
-    """Normalize a model-provided type without making a semantic judgment."""
-
+    """Strictly normalize a concept type, returning None if unsupported."""
     raw_type = coerce_text_field(value, allow_scalar=False)
     if not raw_type:
         return None
@@ -236,7 +229,19 @@ def normalize_concept_type(
     allowed = ALL_CONCEPT_TYPES if allowed_types is None else allowed_types
     if normalized in allowed:
         return normalized
-    return FALLBACK_CONCEPT_TYPE
+    return None
+
+
+def normalize_category_strict(
+    value,
+) -> str | None:
+    """Strictly normalize a category name, returning None if unsupported."""
+    if not isinstance(value, str):
+        return None
+    cat_clean = value.strip().lower()
+    if cat_clean in ALLOWED_CATEGORIES:
+        return cat_clean
+    return None
 
 
 def normalize_concept_entry(
@@ -249,14 +254,14 @@ def normalize_concept_entry(
     if not isinstance(concept, dict):
         return None
 
-    concept_type = normalize_concept_type(
+    concept_type = normalize_concept_type_strict(
         concept.get("type"),
         allowed_types=allowed_types,
     )
-    category = normalize_category_name(concept.get("category"))
+    category = normalize_category_strict(concept.get("category"))
     content = coerce_text_field(concept.get("content"))
     evidence = coerce_text_field(concept.get("evidence"))
-    if not concept_type or not content or not evidence:
+    if not concept_type or not category or not content or not evidence:
         return None
 
     return {
@@ -343,8 +348,17 @@ def validate_concept_response_generator(
             )
 
         winners = deduplicate_validated(assessment.valid)
-        valid_concepts = [dict(item.candidate) for item in winners]
+        valid_concepts = []
+        for item in winners:
+            if item.type_issue is not None or item.category_issue is not None:
+                raise StructuralResponseError(
+                    "Concept response contains candidate with unresolved classification"
+                )
+            valid_concepts.append(dict(item.candidate))
+
+
         if max_concepts is not None and len(valid_concepts) > max_concepts:
+
             log_fn(
                 f"  {prefix}[CONCEPT LIMIT] Retaining first "
                 f"{max_concepts} of {len(valid_concepts)} grounded concepts."
@@ -407,22 +421,37 @@ def validate_mapping_response_generator(candidates: list):
                 raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
             if not isinstance(tag, str):
                 raise StructuralResponseError("Tag must be a string")
-            category = normalize_category_name(
+            category = normalize_category_strict(
                 candidate_by_id[c_id].get("category")
             )
+            if category is None:
+                raise StructuralResponseError(
+                    "Pass 3 received candidate with invalid category"
+                )
             mapping["category"] = category
             # The prompt keeps semantic mapping and preference indexing
             # separate. If the model nevertheless emits the reserved prefix,
             # recover its useful intent instead of spending another request.
-            base_tag, inferred_preference = strip_preference_tag_prefix(tag)
-            if inferred_preference:
+            base_tag, prefixed = strip_preference_tag_prefix(tag)
+            cand_type = str(
+                candidate_by_id[c_id].get("type", "")
+            ).strip().lower()
+            original_is_preference = (cand_type == "preference")
+            if prefixed:
+                if not original_is_preference:
+                    raise StructuralResponseError(
+                        f"Pass 3 emitted reserved preference prefix for non-preference candidate {c_id!r}"
+                    )
                 mapping["tag"] = base_tag
-                mapping["is_preference"] = True
             else:
                 mapping["tag"] = tag
             validate_tag_path(mapping["tag"])
-
             seen_candidate_ids.add(c_id)
+
+
+
+
+
 
         # Require exact coverage (all candidates mapped exactly once)
         if seen_candidate_ids != expected_ids or len(mappings) != len(expected_ids):
@@ -477,7 +506,7 @@ def validate_pruning_response_generator(proposed_mappings: list):
         raw_groups = []
         if isinstance(mappings, dict):
             raw_groups = [
-                (tag, candidate_ids, False)
+                (tag, candidate_ids)
                 for tag, candidate_ids in mappings.items()
             ]
         elif isinstance(mappings, list):
@@ -490,7 +519,6 @@ def validate_pruning_response_generator(proposed_mappings: list):
                 raw_groups.append((
                     mapping.get("tag"),
                     mapping.get("candidate_ids"),
-                    mapping.get("is_preference") is True,
                 ))
         else:
             raise StructuralResponseError(
@@ -499,13 +527,11 @@ def validate_pruning_response_generator(proposed_mappings: list):
 
         candidate_owner: dict[str, str] = {}
         ids_by_tag: dict[str, list[str]] = {}
-        inferred_preference_by_tag: dict[str, bool] = {}
-        for raw_tag, raw_ids, carried_preference in raw_groups:
+        for raw_tag, raw_ids in raw_groups:
+
             if not isinstance(raw_tag, str):
                 raise StructuralResponseError("Tag must be a string")
             tag = transliterate_tag(raw_tag)
-            # Apply the same recovery to Pass 4, including cached normalized
-            # responses that already carry the inferred preference facet.
             tag, prefixed_preference = strip_preference_tag_prefix(tag)
             validate_tag_path(tag)
             tag = normalize_tag(tag)
@@ -518,6 +544,7 @@ def validate_pruning_response_generator(proposed_mappings: list):
                 )
 
             group_ids = ids_by_tag.setdefault(tag, [])
+            group_has_preference = False
             for raw_id in raw_ids:
                 if not isinstance(raw_id, str):
                     raise StructuralResponseError(
@@ -534,10 +561,19 @@ def validate_pruning_response_generator(proposed_mappings: list):
                     )
                 candidate_owner[candidate_id] = tag
                 group_ids.append(candidate_id)
-                if expected_by_id[candidate_id].get("is_preference") is True:
-                    inferred_preference_by_tag[tag] = True
-            if carried_preference or prefixed_preference:
-                inferred_preference_by_tag[tag] = True
+
+                cand_type = str(
+                    expected_by_id[candidate_id].get("candidate_type")
+                    or expected_by_id[candidate_id].get("type")
+                    or ""
+                ).strip().lower()
+                if cand_type == "preference":
+                    group_has_preference = True
+
+            if prefixed_preference and not group_has_preference:
+                raise StructuralResponseError(
+                    f"Pass 4 emitted reserved preference prefix for tag {raw_tag!r} without an originating preference candidate"
+                )
 
         missing_ids = set(expected_by_id) - set(candidate_owner)
         if missing_ids:
@@ -554,19 +590,23 @@ def validate_pruning_response_generator(proposed_mappings: list):
             )
             categories = []
             for candidate_id in ordered_ids:
-                category = normalize_category_name(
+                category = normalize_category_strict(
                     expected_by_id[candidate_id].get("category")
                 )
+                if category is None:
+                    raise StructuralResponseError(
+                        "Pass 4 received candidate with invalid category"
+                    )
                 if category not in categories:
                     categories.append(category)
+
             normalized_mapping = {
                 "candidate_ids": ordered_ids,
                 "categories": categories,
                 "tag": tag,
             }
-            if inferred_preference_by_tag.get(tag):
-                normalized_mapping["is_preference"] = True
             normalized_mappings.append(normalized_mapping)
+
         normalized_mappings.sort(
             key=lambda mapping: min(
                 candidate_positions[candidate_id]

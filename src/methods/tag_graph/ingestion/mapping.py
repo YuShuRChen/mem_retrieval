@@ -1,10 +1,11 @@
 from typing import Callable, List, Dict, Any
 from dataclasses import dataclass
 
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
 from src.methods.tag_graph.ingestion.validation import (
     validate_mapping_response_generator,
-    normalize_category_name,
+    normalize_category_strict,
     extract_json_with_key,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
@@ -21,57 +22,44 @@ class MappingStageResult:
     metrics: Dict[str, Any]
 
 
-def _mapping_batches(candidates: List[dict]) -> List[List[dict]]:
-    return [
-        candidates[start:start + MAPPING_BATCH_SIZE]
-        for start in range(0, len(candidates), MAPPING_BATCH_SIZE)
-    ]
-
-
-def _empty_mapping_metrics() -> Dict[str, Any]:
-    return {
-        "proposed": 0,
-        "retained": 0,
-        "discarded": 0,
-        "expected_candidates": 0,
-        "lost_candidates": 0,
-        "lost_candidate_ids": [],
-    }
-
-
-def _add_mapping_metrics(
-    aggregate: Dict[str, Any],
-    batch_metrics: Dict[str, Any],
-) -> None:
-    for key in (
-        "proposed",
-        "retained",
-        "discarded",
-        "expected_candidates",
-        "lost_candidates",
-    ):
-        aggregate[key] += batch_metrics.get(key, 0)
-    aggregate["lost_candidate_ids"].extend(
-        batch_metrics.get("lost_candidate_ids", [])
+def _add_mapping_metrics(target: Dict[str, Any], batch: Dict[str, Any]) -> None:
+    target["proposed"] = target.get("proposed", 0) + batch.get("proposed", 0)
+    target["retained"] = target.get("retained", 0) + batch.get("retained", 0)
+    target["discarded"] = target.get("discarded", 0) + batch.get("discarded", 0)
+    target["expected_candidates"] = target.get(
+        "expected_candidates", 0
+    ) + batch.get("expected_candidates", 0)
+    target["lost_candidates"] = target.get(
+        "lost_candidates", 0
+    ) + batch.get("lost_candidates", 0)
+    target.setdefault("lost_candidate_ids", []).extend(
+        batch.get("lost_candidate_ids", [])
     )
 
 
-def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], current_tags: List[str], user_text: str,
-                 assistant_text: str, context_log: str = "", log_fn: Callable[[str], None] = print) -> MappingStageResult:
-    """Pass 3: Map candidate concepts in bounded, independently cached batches."""
+def map_concepts(
+
+    runner: IngestionStageRunner,
+    *,
+    candidates: List[dict],
+    current_tags: List[str],
+    user_text: str,
+    assistant_text: str,
+    context_log: str = "",
+    log_fn: Callable[[str], None] = print,
+) -> MappingStageResult:
+    """Pass 3: Map candidate concepts to ontology tags in deterministic batches."""
     if not candidates:
         return MappingStageResult(mappings=[], cached=True, metrics={})
 
-    mappings = []
-    metrics = _empty_mapping_metrics()
-    all_cached = True
-    batches = _mapping_batches(candidates)
+    batches = [
+        candidates[i : i + MAPPING_BATCH_SIZE]
+        for i in range(0, len(candidates), MAPPING_BATCH_SIZE)
+    ]
 
-    if len(batches) > 1:
-        log_fn(
-            f"  [PASS 3] Mapping {len(candidates)} candidates in "
-            f"{len(batches)} batches of up to {MAPPING_BATCH_SIZE}."
-        )
+    mappings = []
+    all_cached = True
+    metrics: Dict[str, Any] = {}
 
     for batch_index, batch in enumerate(batches, start=1):
         prompt = format_concept_mapping_prompt(
@@ -80,6 +68,8 @@ def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], curren
             user_text,
             assistant_text,
         )
+
+
         result = runner.run(
             stage="mappings",
             prompt=prompt,
@@ -104,9 +94,12 @@ def map_concepts(runner: IngestionStageRunner, *, candidates: List[dict], curren
         )
         for mapping in batch_mappings:
             if isinstance(mapping, dict) and "category" in mapping:
-                mapping["category"] = normalize_category_name(
-                    mapping["category"]
-                )
+                cat = normalize_category_strict(mapping["category"])
+                if cat is None:
+                    raise StructuralResponseError(
+                        "Pass 3 emitted mapping with invalid category"
+                    )
+                mapping["category"] = cat
         mappings.extend(batch_mappings)
 
         batch_metrics = (
@@ -132,21 +125,18 @@ def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:
         tag = str(m.get("tag", "")).strip()
         if candidate_id in candidate_by_id and tag:
             cand = candidate_by_id[candidate_id]
-            category = str(cand.get("category", "extra")).strip().lower()
-            inferred_preference = m.get("is_preference") is True
-            candidate_type = (
-                "preference"
-                if inferred_preference
-                else cand.get("type", "")
-            )
+            category = normalize_category_strict(cand.get("category"))
+            if category is None:
+                raise StructuralResponseError(
+                    "Pass 3 received candidate with invalid category"
+                )
+            candidate_type = str(cand.get("type", ""))
             proposed_mapping = {
                 "candidate_id": candidate_id,
                 "candidate_content": cand.get("content", ""),
                 "candidate_type": candidate_type,
                 "category": category,
-                "tag": tag
+                "tag": tag,
             }
-            if inferred_preference:
-                proposed_mapping["is_preference"] = True
             proposed_mappings.append(proposed_mapping)
     return proposed_mappings

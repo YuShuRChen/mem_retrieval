@@ -178,20 +178,32 @@ MEASUREMENT_UNIT_MAP = {
 
 def normalize_number(val: Any) -> Decimal:
     """Normalizes numeric value to Decimal."""
-    if isinstance(val, Decimal):
-        return val
-    if isinstance(val, (int, float)):
-        return Decimal(str(val))
-    if isinstance(val, str):
-        cleaned = val.strip().replace(",", "")
-        word_val = normalize_number_word(cleaned)
-        if word_val is not None:
-            return Decimal(str(word_val))
-        if re.search(r'\d', cleaned):
-            cleaned = re.sub(r'^[^\d.-]+', '', cleaned).strip()
-            return Decimal(cleaned)
-        raise ValueError(f"Cannot normalize number: {val!r}")
-    raise ValueError(f"Cannot normalize number: {val!r}")
+    try:
+        if isinstance(val, Decimal):
+            d = val
+        elif isinstance(val, (int, float)):
+            d = Decimal(str(val))
+        elif isinstance(val, str):
+            cleaned = val.strip().replace(",", "")
+            word_val = normalize_number_word(cleaned)
+            if word_val is not None:
+                d = Decimal(str(word_val))
+            elif re.search(r'\d', cleaned):
+                cleaned = re.sub(r'^[^\d.-]+', '', cleaned).strip()
+                d = Decimal(cleaned)
+            else:
+                raise ValueError(f"Cannot normalize number: {val!r}")
+        else:
+            raise ValueError(f"Cannot normalize number: {val!r}")
+
+        if not d.is_finite():
+            raise ValueError(f"Number is not finite: {val!r}")
+        return d
+    except Exception as err:
+        if isinstance(err, ValueError):
+            raise
+        raise ValueError(f"Cannot normalize number: {val!r}") from err
+
 
 
 def normalize_number_word(word: str) -> int | None:
@@ -267,7 +279,12 @@ def normalize_time(hour: int, minute: int, am_pm: str | None = None) -> Tuple[in
     h = hour
     m = minute
 
+    if not (0 <= m <= 59):
+        raise ValueError(f"Minute out of range [0, 59]: {m}")
+
     if am_pm is not None:
+        if not (1 <= h <= 12):
+            raise ValueError(f"12-hour clock hour must be in range [1, 12]: {h}")
         ap = am_pm.strip().lower()
         if ap in ("am", "a.m."):
             if h == 12:
@@ -275,16 +292,17 @@ def normalize_time(hour: int, minute: int, am_pm: str | None = None) -> Tuple[in
         elif ap in ("pm", "p.m."):
             if h < 12:
                 h += 12
-
-    if not (0 <= h <= 23):
-        raise ValueError(f"Hour out of range [0, 23]: {h}")
-    if not (0 <= m <= 59):
-        raise ValueError(f"Minute out of range [0, 59]: {m}")
+        else:
+            raise ValueError(f"Invalid meridiem indicator: {am_pm!r}")
+    else:
+        if not (0 <= h <= 23):
+            raise ValueError(f"24-hour clock hour must be in range [0, 23]: {h}")
 
     return h, m
 
 
 CURRENCY_SYMBOL_MAP = {
+
     "USD": "$",
     "EUR": "€",
     "GBP": "£",
@@ -439,30 +457,40 @@ def validate_structured_fact(fact: StructuredFact) -> None:
     k = fact.kind
 
     if k == StructuredFactKind.MONEY:
-        if not isinstance(n.get("amount"), Decimal) or n["amount"] < 0:
-            raise ValueError("Money amount must be Decimal >= 0")
+        amt = n.get("amount")
+        if not isinstance(amt, Decimal) or not amt.is_finite():
+            raise ValueError("Money amount must be finite Decimal")
         if not n.get("currency") or not isinstance(n["currency"], str):
             raise ValueError("Money currency must be non-empty string")
         if n.get("period") is not None and not isinstance(n["period"], str):
             raise ValueError("Money period must be string if set")
 
     elif k == StructuredFactKind.PERCENTAGE:
-        if not isinstance(n.get("value"), Decimal) or not (0 <= n["value"] <= 100):
-            raise ValueError("Percentage value must be Decimal in range [0, 100]")
+        val = n.get("value")
+        if not isinstance(val, Decimal) or not val.is_finite():
+            raise ValueError("Percentage value must be finite Decimal")
 
     elif k == StructuredFactKind.COUNT:
-        if not isinstance(n.get("value"), int) or n["value"] < 0:
+        val = n.get("value")
+        if not isinstance(val, int) or val < 0:
             raise ValueError("Count value must be int >= 0")
         if not n.get("object") or not isinstance(n["object"], str):
             raise ValueError("Count object must be non-empty string")
 
     elif k == StructuredFactKind.DATE:
-        if not isinstance(n.get("year"), int) or n["year"] <= 0:
+        y, m, d = n.get("year"), n.get("month"), n.get("day")
+        if not isinstance(y, int) or y <= 0:
             raise ValueError("Date year must be positive int")
-        if n.get("month") is not None and not (1 <= n["month"] <= 12):
+        if m is not None and not (1 <= m <= 12):
             raise ValueError("Date month must be in range [1, 12]")
-        if n.get("day") is not None and not (1 <= n["day"] <= 31):
-            raise ValueError("Date day must be in range [1, 31]")
+        if d is not None:
+            if m is None:
+                raise ValueError("Date day requires month")
+            import datetime
+            try:
+                datetime.date(y, m, d)
+            except ValueError as err:
+                raise ValueError(f"Invalid calendar date: {y}-{m}-{d}") from err
 
     elif k == StructuredFactKind.TIME:
         h, m = n.get("hour"), n.get("minute")
@@ -484,20 +512,23 @@ def validate_structured_fact(fact: StructuredFact) -> None:
             raise ValueError("Time range end_minute must be in range [0, 59]")
 
     elif k == StructuredFactKind.DURATION:
-        if not isinstance(n.get("value"), Decimal) or n["value"] <= 0:
-            raise ValueError("Duration value must be Decimal > 0")
+        val = n.get("value")
+        if not isinstance(val, Decimal) or val < 0 or not val.is_finite():
+            raise ValueError("Duration value must be finite Decimal >= 0")
         if not n.get("unit") or not isinstance(n["unit"], str):
             raise ValueError("Duration unit must be non-empty string")
 
     elif k == StructuredFactKind.FREQUENCY:
-        if not isinstance(n.get("count"), Decimal) or n["count"] <= 0:
-            raise ValueError("Frequency count must be Decimal > 0")
+        cnt = n.get("count")
+        if not isinstance(cnt, Decimal) or cnt < 0 or not cnt.is_finite():
+            raise ValueError("Frequency count must be finite Decimal >= 0")
         if not n.get("period") or not isinstance(n["period"], str):
             raise ValueError("Frequency period must be non-empty string")
 
     elif k == StructuredFactKind.MEASUREMENT:
-        if not isinstance(n.get("value"), Decimal) or n["value"] <= 0:
-            raise ValueError("Measurement value must be Decimal > 0")
+        val = n.get("value")
+        if not isinstance(val, Decimal) or not val.is_finite():
+            raise ValueError("Measurement value must be finite Decimal")
         if not n.get("unit") or not isinstance(n["unit"], str):
             raise ValueError("Measurement unit must be non-empty string")
         if not n.get("dimension") or not isinstance(n["dimension"], str):
@@ -507,7 +538,8 @@ def validate_structured_fact(fact: StructuredFact) -> None:
         vals = n.get("values")
         if not isinstance(vals, (tuple, list)) or not vals:
             raise ValueError("Dimensions values must be non-empty sequence")
-        if any(not isinstance(v, Decimal) or v <= 0 for v in vals):
-            raise ValueError("Dimensions values must be Decimals > 0")
+        if any(not isinstance(v, Decimal) or v < 0 or not v.is_finite() for v in vals):
+            raise ValueError("Dimensions values must be finite Decimals >= 0")
         if not n.get("unit") or not isinstance(n["unit"], str):
             raise ValueError("Dimensions unit must be non-empty string")
+

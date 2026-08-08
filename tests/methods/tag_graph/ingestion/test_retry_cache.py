@@ -400,7 +400,8 @@ class TestWrapperNoCache(unittest.TestCase):
         from src.evaluations.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
 
-        candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+        candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
+
         prompt = format_concept_mapping_prompt(candidates, ["activity/swimming"], "I like swimming", "")
         cache = CasePromptCache(self.cache_dir)
         cache.put(

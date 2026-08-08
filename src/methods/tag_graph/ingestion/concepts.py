@@ -62,10 +62,11 @@ def validate_concepts(
             f"  {prefix}[EVIDENCE REJECTED] "
             f"{candidate.temporary_id}: {candidate.reason}"
         )
-    valid = [
-        dict(candidate.candidate)
-        for candidate in deduplicate_validated(assessment.valid)
-    ]
+    valid = []
+    for candidate in deduplicate_validated(assessment.valid):
+        if candidate.type_issue is None and candidate.category_issue is None:
+            valid.append(dict(candidate.candidate))
+
 
     if max_concepts is not None and len(valid) > max_concepts:
         log_fn(

@@ -46,11 +46,17 @@ def structured_facts_to_candidates(
         if fact.source == StructuredFactSource.USER:
             cid = f"du{user_counter}"
             user_counter += 1
-        else:
+        elif fact.source == StructuredFactSource.ASSISTANT:
             cid = f"da{assistant_counter}"
             assistant_counter += 1
+        else:
+            raise ValueError(
+                f"Invalid StructuredFactSource: {fact.source!r}"
+            )
 
-        cand_type, category = KIND_TYPE_MAP.get(fact.kind, ("fact", "what"))
+
+        cand_type, category = KIND_TYPE_MAP[fact.kind]
+
 
         cand = {
             "id": cid,

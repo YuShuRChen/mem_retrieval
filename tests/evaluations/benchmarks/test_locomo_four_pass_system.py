@@ -160,6 +160,8 @@ class TestLocomoFourPassSystem(unittest.TestCase):
             h = hashlib.sha256(call["prompt"].encode("utf-8")).hexdigest()[:16]
             self.assertEqual(h, expected["hash"])
 
+
+
         # 4. Check output directory files against committed golden fixtures
         case_dir = self.temp_dir / "000_conv-30"
         expected_case_dir = golden_dir / "conv-30"

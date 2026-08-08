@@ -169,11 +169,13 @@ class TestStageRunner(unittest.TestCase):
                 "concepts": [
                     {
                         "type": "fact",
+                        "category": "what",
                         "content": "likes apples",
                         "evidence": "I like apples",
                     },
                     {
                         "type": "fact",
+                        "category": "what",
                         "content": "likes grapes",
                         "evidence": "I like grapes",
                     },
@@ -208,18 +210,19 @@ class TestStageRunner(unittest.TestCase):
             [
                 {
                     "type": "fact",
-                    "category": "extra",
+                    "category": "what",
                     "content": "likes apples",
                     "evidence": "I like apples",
                 },
                 {
                     "type": "fact",
-                    "category": "extra",
+                    "category": "what",
                     "content": "likes grapes",
                     "evidence": "I like grapes",
                 },
             ],
         )
+
         self.assertEqual(self.artifact_writer.failures, [])
 
     def test_strict_stage_never_softens_final_validation_attempt(self):

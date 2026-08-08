@@ -81,9 +81,10 @@ class TestPrompts(unittest.TestCase):
 
     def test_pass3_concept_mapping_prompt(self):
         candidates = [
-            {"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"},
-            {"id": "a1", "type": "preference", "content": "running", "evidence": "He likes running"}
+            {"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"},
+            {"id": "a1", "type": "preference", "category": "what", "content": "running", "evidence": "He likes running"}
         ]
+
         original_candidates = json.loads(json.dumps(candidates))
         tags = ["activity/swimming", "activity/running", "food/apple"]
         
@@ -324,8 +325,9 @@ class TestPrompts(unittest.TestCase):
 
     def test_compatibility_import_matches(self):
         candidates = [
-            {"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}
+            {"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}
         ]
+
         tags = ["activity/swimming"]
         
         # Pass 1

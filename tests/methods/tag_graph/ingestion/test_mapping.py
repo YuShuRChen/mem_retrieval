@@ -45,7 +45,7 @@ class SequencedFakeRunner:
 
 class TestMapping(unittest.TestCase):
     def test_successful_mapping(self):
-        candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+        candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]}')
         
         res = map_concepts(
@@ -69,7 +69,7 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(runner.calls[0]["expected_keys"], "mappings")
 
     def test_category_normalization(self):
-        candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+        candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": " WHAT  ", "tag": "activity/swimming"}]}')
         
         res = map_concepts(
@@ -82,17 +82,18 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(res.mappings[0]["category"], "what")
 
     def test_category_fallback_to_extra(self):
-        candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+        candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": "unknown_category", "tag": "activity/swimming"}]}')
         
-        res = map_concepts(
-            runner=runner,
-            candidates=candidates,
-            current_tags=["activity/swimming"],
-            user_text="I like swimming",
-            assistant_text=""
-        )
-        self.assertEqual(res.mappings[0]["category"], "extra")
+        from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+        with self.assertRaises(StructuralResponseError):
+            map_concepts(
+                runner=runner,
+                candidates=candidates,
+                current_tags=["activity/swimming"],
+                user_text="I like swimming",
+                assistant_text=""
+            )
 
     def test_enrich_mappings(self):
         candidates = [
@@ -120,7 +121,7 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(enriched[1]["category"], "what")
         self.assertEqual(enriched[1]["tag"], "activity/running")
 
-    def test_enrich_mappings_promotes_inferred_preference_downstream(self):
+    def test_enrich_mappings_does_not_mutate_candidate_type(self):
         candidates = [
             {
                 "id": "u1",
@@ -141,9 +142,10 @@ class TestMapping(unittest.TestCase):
 
         enriched = enrich_mappings(mappings, candidates)
 
-        self.assertEqual(enriched[0]["candidate_type"], "preference")
-        self.assertIs(enriched[0]["is_preference"], True)
+        self.assertEqual(enriched[0]["candidate_type"], "fact")
+        self.assertNotIn("is_preference", enriched[0])
         self.assertEqual(enriched[0]["tag"], "running")
+
 
     def test_empty_candidates_skip(self):
         runner = FakeRunner('{"mappings": []}')
@@ -163,6 +165,7 @@ class TestMapping(unittest.TestCase):
             {
                 "id": f"u{index}",
                 "type": "fact",
+                "category": "what",
                 "content": f"concept {index}",
                 "evidence": f"concept {index}",
             }
@@ -244,8 +247,9 @@ class TestMapping(unittest.TestCase):
         
         temp_dir = tempfile.mkdtemp()
         try:
-            candidates = [{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}]
+            candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
             client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}], "_metrics": {"proposed": 1, "retained": 1, "expected_candidates": 1}}'])
+
             
             res_mappings, cached = map_concepts_to_proposed_tags(
                 llm=client,

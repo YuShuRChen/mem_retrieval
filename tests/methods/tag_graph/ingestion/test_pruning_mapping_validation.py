@@ -132,7 +132,7 @@ def test_consolidation_recovers_preference_prefix_and_root_tag():
     proposed = [
         {
             "candidate_id": "u1",
-            "candidate_type": "fact",
+            "candidate_type": "preference",
             "category": "what",
             "tag": "running",
         }
@@ -146,7 +146,6 @@ def test_consolidation_recovers_preference_prefix_and_root_tag():
             "candidate_ids": ["u1"],
             "categories": ["what"],
             "tag": "running",
-            "is_preference": True,
         }
     ]
 
@@ -167,7 +166,6 @@ def test_consolidation_merges_prefixed_and_base_versions_of_same_tag():
             "candidate_ids": ["u1", "a1"],
             "categories": ["what"],
             "tag": "activity/running",
-            "is_preference": True,
         },
         {
             "candidate_ids": ["a2"],
@@ -175,3 +173,4 @@ def test_consolidation_merges_prefixed_and_base_versions_of_same_tag():
             "tag": "claim/assistant/encouraging",
         },
     ]
+

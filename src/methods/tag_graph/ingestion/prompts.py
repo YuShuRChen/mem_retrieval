@@ -3,6 +3,9 @@ from typing import List
 
 from src.methods.tag_graph.preference import is_preference_tag
 from src.methods.tag_graph.util import query_tokens, tag_leaf_tokens
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.validation import normalize_category_strict
+
 
 USER_CONCEPT_PROMPT = """
 Extract retrieval-relevant concepts explicitly communicated in the CURRENT
@@ -1214,17 +1217,22 @@ def format_concept_mapping_prompt(
     )
 
     tags_string = ", ".join(sorted(filtered_tags)) if filtered_tags else "None"
-    mapping_candidates = [
-        {
+    mapping_candidates = []
+    for candidate in candidates:
+        cat = normalize_category_strict(candidate.get("category"))
+        if cat is None:
+            raise StructuralResponseError(
+                "Pass 3 prompt received candidate with invalid category"
+            )
+        mapping_candidates.append({
             "id": candidate.get("id", ""),
             "type": candidate.get("type", ""),
-            "category": candidate.get("category", "extra"),
+            "category": cat,
             "content": candidate.get("content", ""),
-        }
-        for candidate in candidates
-    ]
+        })
 
     return CONCEPT_MAPPING_PROMPT.format(
+
         tags=tags_string,
         candidates=json.dumps(mapping_candidates, indent=2),
     )

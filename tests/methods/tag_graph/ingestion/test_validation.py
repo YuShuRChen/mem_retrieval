@@ -90,12 +90,10 @@ class TestValidation(unittest.TestCase):
         # Curly quotation marks
         self.assertTrue(check_evidence_in_source("“simple” sentence", source))
         
-        # Ellipsized evidence in source order
-        self.assertTrue(check_evidence_in_source("simple sentence...the elephant", source))
-        self.assertTrue(check_evidence_in_source("simple sentence…the elephant", source))
+        # Ellipsized wildcard evidence is rejected as noncontiguous
+        self.assertFalse(check_evidence_in_source("simple sentence...the elephant", source))
+        self.assertFalse(check_evidence_in_source("simple sentence…the elephant", source))
 
-        # Ellipsis fragments must be meaningful, not isolated tokens.
-        self.assertFalse(check_evidence_in_source("simple...elephant", source))
         
         # Ellipsized in wrong order
         self.assertFalse(check_evidence_in_source("the elephant...simple sentence", source))
@@ -115,11 +113,10 @@ class TestValidation(unittest.TestCase):
         history = "Previously user said they hate oranges."
         
         validator = validate_concept_response_generator(source, history)
-        
-        # Normal response
+           # Normal response
         data = {
             "concepts": [
-                {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"}
+                {"type": "preference", "category": "what", "content": "likes apples", "evidence": "love eating delicious apples"}
             ]
         }
         validator(data)
@@ -128,7 +125,7 @@ class TestValidation(unittest.TestCase):
         
         # Single concept object
         data = {
-            "concepts": {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"}
+            "concepts": {"type": "preference", "category": "what", "content": "likes apples", "evidence": "love eating delicious apples"}
         }
         validator(data)
         self.assertEqual(len(data["concepts"]), 1)
@@ -136,7 +133,7 @@ class TestValidation(unittest.TestCase):
         # Singleton string lists for fields
         data = {
             "concepts": [
-                {"type": ["preference"], "content": ["likes apples"], "evidence": ["love eating delicious apples"]}
+                {"type": ["preference"], "category": ["what"], "content": ["likes apples"], "evidence": ["love eating delicious apples"]}
             ]
         }
         validator(data)
@@ -145,7 +142,7 @@ class TestValidation(unittest.TestCase):
         # Scalar content/evidence
         data = {
             "concepts": [
-                {"type": "preference", "content": 123, "evidence": "love eating delicious apples"}
+                {"type": "preference", "category": "what", "content": 123, "evidence": "love eating delicious apples"}
             ]
         }
         validator(data)
@@ -154,7 +151,7 @@ class TestValidation(unittest.TestCase):
         # Missing fields
         data = {
             "concepts": [
-                {"type": "preference", "content": "likes apples"}
+                {"type": "preference", "category": "what", "content": "likes apples"}
             ]
         }
         with self.assertRaises(StructuralResponseError):
@@ -163,7 +160,7 @@ class TestValidation(unittest.TestCase):
         # Empty fields
         data = {
             "concepts": [
-                {"type": "preference", "content": "", "evidence": "love eating delicious apples"}
+                {"type": "preference", "category": "what", "content": "", "evidence": "love eating delicious apples"}
             ]
         }
         validator(data)
@@ -190,6 +187,7 @@ class TestValidation(unittest.TestCase):
             "concepts": [
                 {
                     "type": "fact",
+                    "category": "what",
                     "content": value,
                     "evidence": value,
                 }
@@ -220,7 +218,7 @@ class TestValidation(unittest.TestCase):
         # Mixed valid and malformed concepts retain the valid candidate.
         data = {
             "concepts": [
-                {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"},
+                {"type": "preference", "category": "what", "content": "likes apples", "evidence": "love eating delicious apples"},
                 {"type": "preference"}
             ]
         }
@@ -231,8 +229,8 @@ class TestValidation(unittest.TestCase):
         # Mixed valid and unsupported concepts retain the grounded candidate.
         data = {
             "concepts": [
-                {"type": "preference", "content": "likes apples", "evidence": "love eating delicious apples"},
-                {"type": "preference", "content": "likes grapes", "evidence": "love eating grapes"}
+                {"type": "preference", "category": "what", "content": "likes apples", "evidence": "love eating delicious apples"},
+                {"type": "preference", "category": "what", "content": "likes grapes", "evidence": "love eating grapes"}
             ]
         }
         validator(data)
@@ -242,7 +240,7 @@ class TestValidation(unittest.TestCase):
         # All concepts being history leaks
         data = {
             "concepts": [
-                {"type": "preference", "content": "hates oranges", "evidence": "hate oranges"}
+                {"type": "preference", "category": "what", "content": "hates oranges", "evidence": "hate oranges"}
             ]
         }
         validator_soft = validate_concept_response_generator(source, history)
@@ -252,7 +250,7 @@ class TestValidation(unittest.TestCase):
         # A nonempty all-invalid attempt is not reinterpreted as semantic empty.
         data = {
             "concepts": [
-                {"type": "preference", "content": "likes grapes", "evidence": "love eating grapes"}
+                {"type": "preference", "category": "what", "content": "likes grapes", "evidence": "love eating grapes"}
             ]
         }
         with self.assertRaises(StructuralResponseError):
@@ -264,45 +262,49 @@ class TestValidation(unittest.TestCase):
             "",
             allowed_types={"preference", "fact"},
         )
-        data = {
+        data_valid = {
             "concepts": [
                 {
                     "type": "Preferences",
+                    "category": "what",
                     "content": "likes apples",
                     "evidence": "I like apples",
                 },
                 {
                     "type": "preference",
+                    "category": "what",
                     "content": "  likes apples  ",
                     "evidence": "I like apples",
                 },
+            ]
+        }
+        validator(data_valid)
+        self.assertEqual(
+            data_valid["concepts"],
+            [
+                {
+                    "type": "preference",
+                    "category": "what",
+                    "content": "likes apples",
+                    "evidence": "I like apples",
+                },
+            ],
+        )
+
+        data_unexpected = {
+            "concepts": [
                 {
                     "type": "unexpected label",
+                    "category": "what",
                     "content": "apples are liked",
                     "evidence": "I like apples",
                 },
             ]
         }
+        with self.assertRaises(StructuralResponseError):
+            validator(data_unexpected)
 
-        validator(data)
 
-        self.assertEqual(
-            data["concepts"],
-            [
-                {
-                    "type": "preference",
-                    "category": "extra",
-                    "content": "likes apples",
-                    "evidence": "I like apples",
-                },
-                {
-                    "type": "other",
-                    "category": "extra",
-                    "content": "apples are liked",
-                    "evidence": "I like apples",
-                },
-            ],
-        )
 
     def test_tag_normalization_and_validation(self):
         # lowercase conversion & spaces to underscores
@@ -476,7 +478,8 @@ class TestValidation(unittest.TestCase):
         candidates = [
             {
                 "id": "u1",
-                "type": "fact",
+                "type": "preference",
+                "category": "what",
                 "content": "likes running",
                 "evidence": "I like running",
             }
@@ -494,7 +497,9 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
         self.assertEqual(data["mappings"][0]["tag"], "running")
-        self.assertIs(data["mappings"][0]["is_preference"], True)
+        self.assertNotIn("is_preference", data["mappings"][0])
+
+
 
         data = {
             "mappings": [
@@ -511,7 +516,7 @@ class TestValidation(unittest.TestCase):
         candidates = [
             {
                 "id": "u1",
-                "type": "fact",
+                "type": "preference",
                 "category": "what",
                 "content": "likes running",
                 "evidence": "I like running",
@@ -532,6 +537,7 @@ class TestValidation(unittest.TestCase):
                     ]
                 }
             )
+
 
     def test_pass4_pruning_validation(self):
         proposed = [

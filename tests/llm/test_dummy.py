@@ -10,8 +10,9 @@ from src.methods.tag_graph.ingestion.prompts import (
 def test_mapping_uses_only_actual_memory_candidate_section():
     prompt = format_concept_mapping_prompt(
         [
-            {"id": "u1", "type": "fact", "content": "internet speed"},
-            {"id": "a1", "type": "recommendation", "content": "networkx"},
+            {"id": "u1", "type": "fact", "category": "what", "content": "internet speed"},
+            {"id": "a1", "type": "recommendation", "category": "what", "content": "networkx"},
+
         ],
         [],
         "user text",

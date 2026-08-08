@@ -111,10 +111,16 @@ class TestLongMemEvalBaselineSystem(unittest.TestCase):
                             except Exception:
                                 return v
                         elif isinstance(v, dict):
-                            return {k: deep_parsed(val) for k, val in v.items()}
+                            return {
+                                k: deep_parsed(val)
+                                for k, val in v.items()
+                                if k not in ("evidence_matcher_version", "repair_policy_version", "extraction_policy_version", "extraction_schema_version", "policy_version")
+
+                            }
                         elif isinstance(v, list):
                             return [deep_parsed(x) for x in v]
                         return v
+
                     self.assertEqual(deep_parsed(json.loads(g_content)), deep_parsed(json.loads(out_content)))
                 else:
                     self.assertEqual(g_content, out_content)
@@ -190,10 +196,16 @@ class TestLongMemEvalBaselineSystem(unittest.TestCase):
                         except Exception:
                             return v
                     elif isinstance(v, dict):
-                        return {k: deep_parsed(val) for k, val in v.items()}
+                        return {
+                            k: deep_parsed(val)
+                            for k, val in v.items()
+                            if k not in ("evidence_matcher_version", "repair_policy_version", "extraction_policy_version", "extraction_schema_version", "policy_version")
+
+                        }
                     elif isinstance(v, list):
                         return [deep_parsed(x) for x in v]
                     return v
+
                 self.assertEqual(deep_parsed(json.loads(g_content)), deep_parsed(json.loads(out_content)))
             else:
                 self.assertEqual(g_content, out_content)
@@ -254,10 +266,16 @@ class TestLongMemEvalBaselineSystem(unittest.TestCase):
                             except Exception:
                                 return v
                         elif isinstance(v, dict):
-                            return {k: deep_parsed(val) for k, val in v.items()}
+                            return {
+                                k: deep_parsed(val)
+                                for k, val in v.items()
+                                if k not in ("evidence_matcher_version", "repair_policy_version", "extraction_policy_version", "extraction_schema_version", "policy_version")
+
+                            }
                         elif isinstance(v, list):
                             return [deep_parsed(x) for x in v]
                         return v
+
                     self.assertEqual(deep_parsed(json.loads(g_content)), deep_parsed(json.loads(out_content)))
                 else:
                     self.assertEqual(g_content, out_content)

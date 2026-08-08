@@ -152,8 +152,10 @@ class TestStage4CandidateDedup(unittest.TestCase):
         det_res = structured_facts_to_candidates(det_facts)
 
         res = merge_structured_candidates(llm_cands, det_res.candidates, det_res.fact_by_candidate_id)
-        self.assertEqual(len(res.candidates), 1)
-        self.assertEqual(res.candidates[0]["id"], "u1")
+        self.assertEqual(len(res.candidates), 3)
+        self.assertEqual([c["id"] for c in res.candidates], ["u1", "du1", "du2"])
+
+
 
     def test_6_cross_source_isolation(self):
         text = "$95 per month"
