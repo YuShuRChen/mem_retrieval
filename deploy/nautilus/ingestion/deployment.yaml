@@ -29,13 +29,20 @@ spec:
               apt-get update
               apt-get install -y --no-install-recommends ca-certificates git
               rm -rf /var/lib/apt/lists/*
+              git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
+              git config --global --unset-all credential.helper
               cd /workspace/repo
               exec bash deploy/nautilus/ingestion/runner-script.sh
           envFrom:
             - secretRef:
                 name: tree-ingestion-secrets
           env:
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: github-token
+                  key: GITHUB_TOKEN
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
@@ -93,8 +100,8 @@ spec:
               cpu: "2"
               memory: 4Gi
             limits:
-              cpu: "4"
-              memory: 8Gi
+              cpu: "2400m"
+              memory: 4800Mi
           volumeMounts:
             - mountPath: /state
               name: ingestion-state
