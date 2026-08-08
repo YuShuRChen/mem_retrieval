@@ -76,7 +76,10 @@ in the ignored `secret.yaml`; never put a real Secret manifest or token in Git.
 ## 2. Validate and launch
 
 The Job clones `SOURCE_REVISION=main`, so deployment changes must be committed
-and pushed to the source repository before launching it.
+and pushed to the source repository before launching it. Because `benchmark/`
+is intentionally Git-ignored in the main repository, bootstrap also fetches the
+public LoCoMo dataset at pinned revision
+`3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376`.
 
 Validate locally without changing the cluster:
 

@@ -32,6 +32,10 @@ spec:
               git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
               git config --global --unset-all credential.helper
+              git init /workspace/repo/benchmark/locomo
+              git -C /workspace/repo/benchmark/locomo remote add origin "${LOCOMO_REPOSITORY}"
+              git -C /workspace/repo/benchmark/locomo fetch --depth 1 origin "${LOCOMO_REVISION}"
+              git -C /workspace/repo/benchmark/locomo checkout --detach FETCH_HEAD
               cd /workspace/repo
               exec bash deploy/nautilus/ingestion/runner-script.sh
           envFrom:
@@ -52,6 +56,10 @@ spec:
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
               value: "main"
+            - name: LOCOMO_REPOSITORY
+              value: "https://github.com/snap-research/locomo.git"
+            - name: LOCOMO_REVISION
+              value: "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: HF_UPLOAD_ROOT
