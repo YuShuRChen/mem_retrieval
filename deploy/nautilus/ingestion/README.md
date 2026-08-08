@@ -42,9 +42,10 @@ The pod imports every key in `tree-ingestion-secrets`. This supports either
 `OPENAI_API_KEY_2`. Numbered keys are resolved in numeric order, and the total
 concurrency is `WORKERS × number of keys`.
 
-The private source clone uses the existing namespace Secret `github-token`
-with key `GITHUB_TOKEN`. The bootstrap credential helper reads it from the pod
-environment and does not embed the token in the Git remote URL.
+The private source clone uses the dedicated namespace Secret
+`tree-ingestion-github` with key `GITHUB_TOKEN`. The bootstrap credential helper
+reads it from the pod environment and does not embed the token in the Git
+remote URL.
 
 Create the Secret without committing its values:
 
