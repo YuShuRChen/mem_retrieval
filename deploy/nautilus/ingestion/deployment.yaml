@@ -38,6 +38,11 @@ spec:
             - secretRef:
                 name: tree-ingestion-secrets
           env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-huggingface
+                  key: HF_TOKEN
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:

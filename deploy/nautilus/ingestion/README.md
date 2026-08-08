@@ -47,11 +47,14 @@ The private source clone uses the dedicated namespace Secret
 reads it from the pod environment and does not embed the token in the Git
 remote URL.
 
+Hugging Face uploads similarly use the dedicated Secret
+`tree-ingestion-huggingface` with key `HF_TOKEN`. The checked token must have
+write access to `TGMR/four_pass_ingestion`.
+
 Create the Secret without committing its values:
 
 ```bash
 kubectl -n ecepxie create secret generic tree-ingestion-secrets \
-  --from-literal=HF_TOKEN='hf_write_token' \
   --from-literal=OPENAI_API_KEY='model_api_key' \
   --from-literal=SMTP_HOST='smtp.gmail.com' \
   --from-literal=SMTP_PORT='587' \
