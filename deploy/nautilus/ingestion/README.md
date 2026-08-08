@@ -102,6 +102,14 @@ kubectl apply \
 
 ## 3. Monitor
 
+Additional model Jobs can be rendered from the validated base manifest. Each
+variant receives a distinct Job name, output identity, and PVC upload root:
+
+```bash
+python deploy/nautilus/ingestion/render_model_jobs.py \
+  qwen3-small gpt-oss | kubectl apply -f -
+```
+
 ```bash
 kubectl -n ecepxie get job,pod \
   -l app.kubernetes.io/name=tree-ingestion-runner
