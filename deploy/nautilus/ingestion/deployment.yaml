@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: tree-ingestion-locomo-gemma
+  name: tree-ingestion-locomo-multi
   namespace: ecepxie
   labels:
     app.kubernetes.io/name: tree-ingestion-runner
@@ -27,7 +27,7 @@ spec:
             - |
               set -euo pipefail
               apt-get update
-              apt-get install -y --no-install-recommends ca-certificates git
+              apt-get install -y --no-install-recommends ca-certificates git util-linux
               rm -rf /var/lib/apt/lists/*
               git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
@@ -37,7 +37,7 @@ spec:
               git -C /workspace/repo/benchmark/locomo fetch --depth 1 origin "${LOCOMO_REVISION}"
               git -C /workspace/repo/benchmark/locomo checkout --detach FETCH_HEAD
               cd /workspace/repo
-              exec bash deploy/nautilus/ingestion/runner-script.sh
+              exec bash deploy/nautilus/ingestion/multi-model-runner.sh
           envFrom:
             - secretRef:
                 name: tree-ingestion-secrets
@@ -73,7 +73,9 @@ spec:
             - name: PROVIDER
               value: "openai"
             - name: MODEL
-              value: "gemma"
+              value: "multi"
+            - name: MODELS
+              value: "gemma qwen3-small gpt-oss"
             # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
             # Set this to a different base URL only when intentionally overriding it.
             - name: API_URL
@@ -99,7 +101,7 @@ spec:
             - name: EMAIL_REQUIRED
               value: "true"
             - name: JOB_NAME
-              value: "tree-ingestion-locomo-gemma"
+              value: "tree-ingestion-locomo-multi"
             - name: POD_NAME
               valueFrom:
                 fieldRef:
@@ -110,11 +112,11 @@ spec:
                   fieldPath: metadata.namespace
           resources:
             requests:
-              cpu: "2"
-              memory: 4Gi
+              cpu: "3"
+              memory: 6Gi
             limits:
-              cpu: "2400m"
-              memory: 4800Mi
+              cpu: "3600m"
+              memory: 7200Mi
           volumeMounts:
             - mountPath: /state
               name: ingestion-state

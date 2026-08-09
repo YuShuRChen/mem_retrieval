@@ -23,8 +23,8 @@ The checked-in defaults run:
 ```text
 benchmark: locomo
 dataset: benchmark/locomo/data/locomo10.json
-provider/model: openai/gemma
-output: locomo/locomo10/tag_graph/openai/gemma
+provider/models: openai/{gemma,qwen3-small,gpt-oss}
+outputs: locomo/locomo10/tag_graph/openai/<model>
 limit: 10
 workers: 1 per API key
 ```
@@ -89,11 +89,16 @@ kubectl apply --dry-run=client \
   -f deploy/nautilus/ingestion/deployment.yaml
 ```
 
-Kubernetes Job pod templates are immutable. Delete only the previous Job object
-before applying a revised run; the PVC and Hugging Face data are unaffected:
+Kubernetes Job pod templates are immutable. Delete only the previous Job
+objects before applying a revised run; the PVC and Hugging Face data are
+unaffected:
 
 ```bash
-kubectl -n ecepxie delete job tree-ingestion-locomo-gemma \
+kubectl -n ecepxie delete job \
+  tree-ingestion-locomo-gemma \
+  tree-ingestion-locomo-qwen3-small \
+  tree-ingestion-locomo-gpt-oss \
+  tree-ingestion-locomo-multi \
   --ignore-not-found
 kubectl apply \
   -f deploy/nautilus/ingestion/secret.yaml \
@@ -102,20 +107,17 @@ kubectl apply \
 
 ## 3. Monitor
 
-Additional model Jobs can be rendered from the validated base manifest. Each
-variant receives a distinct Job name, output identity, and PVC upload root:
-
-```bash
-python deploy/nautilus/ingestion/render_model_jobs.py \
-  qwen3-small gpt-oss | kubectl apply -f -
-```
+The Job installs dependencies once and starts three ingestion processes in one
+pod. Each process receives its own model identity, output directory, periodic
+checkpoint loop, and completion/error email. A shared file lock serializes
+Hugging Face uploads so concurrent processes cannot race Hub commits.
 
 ```bash
 kubectl -n ecepxie get job,pod \
   -l app.kubernetes.io/name=tree-ingestion-runner
 
 kubectl -n ecepxie logs -f \
-  job/tree-ingestion-locomo-gemma
+  job/tree-ingestion-locomo-multi
 ```
 
 A successful natural ending with zero terminal case failures leaves the Job in
@@ -127,7 +129,9 @@ the ingestion cache.
 
 ## 4. Checkpoint and termination behavior
 
-- Live output is always written beneath `/state/hf-upload` on the PVC.
+- Live output is written beneath a model-specific upload root on the PVC:
+  `/state/hf-upload` for Gemma and `/state/hf-upload-<model>` for the other
+  models.
 - A periodic Hub snapshot runs every `HF_SYNC_INTERVAL_SECONDS` (default 900).
 - On natural exit or a handled `SIGTERM`, the runner waits for any active
   periodic upload, performs a final upload, and sends email.
@@ -140,7 +144,7 @@ the ingestion cache.
 To request graceful termination and give the final upload/email handler time:
 
 ```bash
-kubectl -n ecepxie delete job tree-ingestion-locomo-gemma
+kubectl -n ecepxie delete job tree-ingestion-locomo-multi
 ```
 
 The pod has a five-minute termination grace period. The PVC is never deleted by

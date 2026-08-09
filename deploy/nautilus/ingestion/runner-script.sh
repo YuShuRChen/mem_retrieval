@@ -19,6 +19,8 @@ VALIDATION_ATTEMPTS="${VALIDATION_ATTEMPTS:-3}"
 REQUEST_TIMEOUT="${REQUEST_TIMEOUT:-120}"
 HF_SYNC_INTERVAL_SECONDS="${HF_SYNC_INTERVAL_SECONDS:-900}"
 EMAIL_REQUIRED="${EMAIL_REQUIRED:-true}"
+SKIP_DEPENDENCY_INSTALL="${SKIP_DEPENDENCY_INSTALL:-false}"
+HF_UPLOAD_LOCK_FILE="${HF_UPLOAD_LOCK_FILE:-/state/.huggingface-upload.lock}"
 
 OUTPUT_ROOT="${HF_UPLOAD_ROOT}/${OUTPUT_RELATIVE_ROOT}"
 LEGACY_OUTPUT_ROOT="/state/${OUTPUT_RELATIVE_ROOT}"
@@ -91,6 +93,14 @@ install_dependencies() {
   }
 }
 
+prepare_dependencies() {
+  if [ "${SKIP_DEPENDENCY_INSTALL}" = "true" ]; then
+    log "[SETUP] Reusing dependencies installed by the multi-model supervisor."
+    return 0
+  fi
+  install_dependencies
+}
+
 migrate_legacy_output() {
   mkdir -p "${HF_UPLOAD_ROOT}"
   if [ -d "${LEGACY_OUTPUT_ROOT}" ] && [ ! -e "${LEGACY_MIGRATION_MARKER}" ]; then
@@ -113,13 +123,23 @@ upload_checkpoint() {
   fi
 
   log "[SYNC] Starting ${phase} checkpoint to ${HF_DATASET_REPO}."
+  local upload_status
+  exec 9>"${HF_UPLOAD_LOCK_FILE}"
+  log "[SYNC] Waiting for the shared Hugging Face upload lock."
+  if ! flock -x 9; then
+    log "[SYNC ERROR] Could not acquire the shared Hugging Face upload lock."
+    exec 9>&-
+    return 1
+  fi
   hf upload \
     "${HF_DATASET_REPO}" \
     "${HF_UPLOAD_ROOT}" \
     . \
     --repo-type dataset \
     --commit-message "${commit_message}"
-  local upload_status=$?
+  upload_status=$?
+  flock -u 9
+  exec 9>&-
   if [ "${upload_status}" -eq 0 ]; then
     log "[SYNC] ${phase} checkpoint completed."
   else
@@ -216,7 +236,7 @@ main() {
 
   log "[START] Nautilus CPU ingestion Job started."
 
-  if validate_configuration && install_dependencies && migrate_legacy_output; then
+  if validate_configuration && prepare_dependencies && migrate_legacy_output; then
     run_ingestion
     ingestion_status=$?
     if [ -n "${SIGNAL_NAME}" ]; then
