@@ -20,7 +20,11 @@ def required_environment(name: str) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--status", required=True, choices=("SUCCESS", "ERROR"))
+    parser.add_argument(
+        "--status",
+        required=True,
+        choices=("SUCCESS", "ERROR", "PROGRESS"),
+    )
     parser.add_argument("--exit-code", required=True)
     parser.add_argument("--started-at", required=True)
     parser.add_argument("--finished-at", required=True)
@@ -75,7 +79,8 @@ def main() -> None:
             (
                 f"Status: {args.status}",
                 f"Exit code: {args.exit_code}",
-                f"Detail: {args.detail}",
+                "Detail:",
+                args.detail,
                 "",
                 f"Started: {args.started_at}",
                 f"Finished: {args.finished_at}",

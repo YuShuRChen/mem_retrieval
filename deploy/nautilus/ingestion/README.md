@@ -9,6 +9,8 @@ ingestion runs, the runner uploads a resumable snapshot to the
 [`TGMR/four_pass_ingestion`](https://huggingface.co/datasets/TGMR/four_pass_ingestion)
 dataset every 15 minutes. It performs one mandatory final upload and then
 sends an SMTP email reporting either natural completion or an error.
+While any model is still running, the supervisor also sends an hourly progress
+email with a dashboard row for every model process.
 
 The uploader uses `hf upload`, not a local `git add -A`. This output can contain
 hundreds of thousands of files, and Hugging Face's folder uploader splits the
@@ -110,7 +112,10 @@ kubectl apply \
 The Job installs dependencies once and starts three ingestion processes in one
 pod. Each process receives its own model identity, output directory, periodic
 checkpoint loop, and completion/error email. A shared file lock serializes
-Hugging Face uploads so concurrent processes cannot race Hub commits.
+Hugging Face uploads so concurrent processes cannot race Hub commits. The
+hourly dashboard reports process state, completed and started cases, notes,
+failed-response artifacts, and terminal/fatal failure records. Set
+`PROGRESS_EMAIL_INTERVAL_SECONDS` to change the default 3600-second interval.
 
 ```bash
 kubectl -n ecepxie get job,pod \

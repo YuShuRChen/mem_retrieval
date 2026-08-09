@@ -21,6 +21,7 @@ HF_SYNC_INTERVAL_SECONDS="${HF_SYNC_INTERVAL_SECONDS:-900}"
 EMAIL_REQUIRED="${EMAIL_REQUIRED:-true}"
 SKIP_DEPENDENCY_INSTALL="${SKIP_DEPENDENCY_INSTALL:-false}"
 HF_UPLOAD_LOCK_FILE="${HF_UPLOAD_LOCK_FILE:-/state/.huggingface-upload.lock}"
+RUN_LOG_FILE="${RUN_LOG_FILE:-}"
 
 OUTPUT_ROOT="${HF_UPLOAD_ROOT}/${OUTPUT_RELATIVE_ROOT}"
 LEGACY_OUTPUT_ROOT="/state/${OUTPUT_RELATIVE_ROOT}"
@@ -31,6 +32,14 @@ SIGNAL_NAME=""
 
 log() {
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+
+configure_output_logging() {
+  if [ -z "${RUN_LOG_FILE}" ]; then
+    return 0
+  fi
+  mkdir -p "$(dirname "${RUN_LOG_FILE}")" || return 1
+  exec > >(sed -u "s/^/[${MODEL}] /" | tee -a "${RUN_LOG_FILE}") 2>&1
 }
 
 has_provider_key() {
@@ -233,6 +242,11 @@ main() {
   local final_status=1
   local outcome="ERROR"
   local detail="Runner setup failed before ingestion started."
+
+  if ! configure_output_logging; then
+    log "[SETUP ERROR] Could not configure the persistent model log."
+    return 1
+  fi
 
   log "[START] Nautilus CPU ingestion Job started."
 
