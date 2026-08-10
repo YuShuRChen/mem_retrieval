@@ -3,7 +3,7 @@
 set -uo pipefail
 
 HF_DATASET_REPO="${HF_DATASET_REPO:-TGMR/four_pass_ingestion}"
-HF_UPLOAD_ROOT="${HF_UPLOAD_ROOT:-/state/hf-upload}"
+DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion}"
 OUTPUT_RELATIVE_ROOT="${OUTPUT_RELATIVE_ROOT:-locomo/locomo10/tag_graph/openai/gemma}"
 BENCHMARK="${BENCHMARK:-locomo}"
 DATASET_PATH="${DATASET_PATH:-benchmark/locomo/data/locomo10.json}"
@@ -20,15 +20,15 @@ REQUEST_TIMEOUT="${REQUEST_TIMEOUT:-120}"
 HF_SYNC_INTERVAL_SECONDS="${HF_SYNC_INTERVAL_SECONDS:-900}"
 EMAIL_REQUIRED="${EMAIL_REQUIRED:-true}"
 SKIP_DEPENDENCY_INSTALL="${SKIP_DEPENDENCY_INSTALL:-false}"
-HF_UPLOAD_LOCK_FILE="${HF_UPLOAD_LOCK_FILE:-/state/.huggingface-upload.lock}"
+SKIP_REPOSITORY_PREPARE="${SKIP_REPOSITORY_PREPARE:-false}"
 RUN_LOG_FILE="${RUN_LOG_FILE:-}"
 
-OUTPUT_ROOT="${HF_UPLOAD_ROOT}/${OUTPUT_RELATIVE_ROOT}"
-LEGACY_OUTPUT_ROOT="/state/${OUTPUT_RELATIVE_ROOT}"
-LEGACY_MIGRATION_MARKER="/state/.hf-upload-legacy-migrated-${BENCHMARK}-${MODEL}"
+OUTPUT_ROOT="${DATA_REPO_ROOT}/${OUTPUT_RELATIVE_ROOT}"
 RUN_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 INGESTION_PID=""
 SIGNAL_NAME=""
+
+source deploy/nautilus/ingestion/repository-sync.sh
 
 log() {
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
@@ -110,51 +110,27 @@ prepare_dependencies() {
   install_dependencies
 }
 
-migrate_legacy_output() {
-  mkdir -p "${HF_UPLOAD_ROOT}"
-  if [ -d "${LEGACY_OUTPUT_ROOT}" ] && [ ! -e "${LEGACY_MIGRATION_MARKER}" ]; then
-    log "[MIGRATE] Merging the old PVC output layout into ${OUTPUT_ROOT}."
-    mkdir -p "${OUTPUT_ROOT}" || return 1
-    cp -a -n "${LEGACY_OUTPUT_ROOT}/." "${OUTPUT_ROOT}/" || return 1
-    touch "${LEGACY_MIGRATION_MARKER}" || return 1
-    log "[MIGRATE] The old files remain in place as a recovery copy."
+prepare_output_repository() {
+  if [ "${SKIP_REPOSITORY_PREPARE}" = "true" ]; then
+    if [ ! -d "${DATA_REPO_ROOT}/.git" ]; then
+      log "[SETUP ERROR] The supervisor did not prepare ${DATA_REPO_ROOT}."
+      return 1
+    fi
+  else
+    prepare_data_repository || return 1
   fi
   mkdir -p "${OUTPUT_ROOT}"
 }
 
 upload_checkpoint() {
   local phase="$1"
-  local commit_message="ingestion ${phase}: ${BENCHMARK}/${MODEL} $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
-  if [ -z "$(find "${HF_UPLOAD_ROOT}" -type f -print -quit 2>/dev/null)" ]; then
-    log "[SYNC] No generated files to upload yet."
-    return 0
-  fi
-
-  log "[SYNC] Starting ${phase} checkpoint to ${HF_DATASET_REPO}."
-  local upload_status
-  exec 9>"${HF_UPLOAD_LOCK_FILE}"
-  log "[SYNC] Waiting for the shared Hugging Face upload lock."
-  if ! flock -x 9; then
-    log "[SYNC ERROR] Could not acquire the shared Hugging Face upload lock."
-    exec 9>&-
+  log "[SYNC] Starting ${phase} Git checkpoint for ${BENCHMARK}/${MODEL}."
+  if repository_checkpoint "${phase}" "${BENCHMARK}/${MODEL}"; then
+    log "[SYNC] ${phase} Git checkpoint completed."
+  else
+    log "[SYNC ERROR] ${phase} Git checkpoint failed."
     return 1
   fi
-  hf upload \
-    "${HF_DATASET_REPO}" \
-    "${HF_UPLOAD_ROOT}" \
-    . \
-    --repo-type dataset \
-    --commit-message "${commit_message}"
-  upload_status=$?
-  flock -u 9
-  exec 9>&-
-  if [ "${upload_status}" -eq 0 ]; then
-    log "[SYNC] ${phase} checkpoint completed."
-  else
-    log "[SYNC ERROR] ${phase} checkpoint failed with exit code ${upload_status}."
-  fi
-  return "${upload_status}"
 }
 
 checkpoint_loop() {
@@ -250,7 +226,7 @@ main() {
 
   log "[START] Nautilus CPU ingestion Job started."
 
-  if validate_configuration && prepare_dependencies && migrate_legacy_output; then
+  if validate_configuration && prepare_dependencies && prepare_output_repository; then
     run_ingestion
     ingestion_status=$?
     if [ -n "${SIGNAL_NAME}" ]; then
@@ -270,7 +246,7 @@ main() {
 
   if ! upload_checkpoint "final"; then
     outcome="ERROR"
-    detail="${detail} The final Hugging Face checkpoint failed."
+    detail="${detail} The final Hugging Face Git checkpoint failed."
     final_status=1
   fi
 

@@ -45,7 +45,10 @@ def translate_atant_args(args_list: Optional[Sequence[str]] = None) -> list[str]
     dataset_path = Path(parsed.dataset)
     model_name = parsed.model.replace("/", "_")
     split_tag = parsed.split or "all"
-    output_root = Path(f"data/atant/{split_tag}/tag_graph/{parsed.provider}/{model_name}")
+    output_root = Path(
+        f"data/four_pass_ingestion/atant/{split_tag}/tag_graph/"
+        f"{parsed.provider}/{model_name}"
+    )
 
     translated = [
         "--benchmark", "atant",

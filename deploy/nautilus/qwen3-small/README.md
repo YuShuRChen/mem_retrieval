@@ -74,7 +74,7 @@ second terminal from the repository root:
 python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
   --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
-  --output-root data/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
   --model qwen3-small \
   --api-key EMPTY \

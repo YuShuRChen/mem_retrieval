@@ -4,19 +4,20 @@ This bundle runs LoCoMo four-pass ingestion as a one-shot, CPU-only
 Kubernetes `Job` in the `ecepxie` namespace. The pod orchestrates requests to
 the OpenAI-compatible Nautilus API; it does not host a model or request a GPU.
 
-Generated files are written to the `ysc-storage-claim` PVC first. While
-ingestion runs, the runner uploads a resumable snapshot to the
+The PVC contains a normal Git checkout at `/state/four_pass_ingestion`, which
+corresponds to `data/four_pass_ingestion` in a local source checkout. Generated
+files are written directly into that repository. While ingestion runs, the
+runner creates and pushes a checkpoint commit to the
 [`TGMR/four_pass_ingestion`](https://huggingface.co/datasets/TGMR/four_pass_ingestion)
-dataset every 15 minutes. It performs one mandatory final upload and then
+dataset every 15 minutes. It performs one mandatory final Git push and then
 sends an SMTP email reporting either natural completion or an error.
 While any model is still running, the supervisor also sends an hourly progress
 email with a dashboard row for every model process.
 
-The uploader uses `hf upload`, not a local `git add -A`. This output can contain
-hundreds of thousands of files, and Hugging Face's folder uploader splits the
-snapshot into bounded Hub commits, deduplicates uploaded content, and resumes
-after interruption. It provides Git-backed dataset history without making the
-pod maintain an enormous local Git index.
+All three model processes share the checkout. A PVC-backed `flock` serializes
+`git add`, commit, and push operations so the Git index is never accessed by
+two checkpoints concurrently. Checkpoints never force-push; rejected pushes
+remain committed on the PVC and make a required final checkpoint fail visibly.
 
 ## 1. Configuration
 
@@ -26,7 +27,8 @@ The checked-in defaults run:
 benchmark: locomo
 dataset: benchmark/locomo/data/locomo10.json
 provider/models: openai/{gemma,qwen3-small,gpt-oss}
-outputs: locomo/locomo10/tag_graph/openai/<model>
+local outputs: data/four_pass_ingestion/locomo/locomo10/tag_graph/openai/<model>
+Nautilus outputs: /state/four_pass_ingestion/locomo/locomo10/tag_graph/openai/<model>
 limit: 10
 workers: 1 per API key
 ```
@@ -49,7 +51,7 @@ The private source clone uses the dedicated namespace Secret
 reads it from the pod environment and does not embed the token in the Git
 remote URL.
 
-Hugging Face uploads similarly use the dedicated Secret
+Hugging Face Git operations similarly use the dedicated Secret
 `tree-ingestion-huggingface` with key `HF_TOKEN`. The checked token must have
 write access to `TGMR/four_pass_ingestion`.
 
@@ -112,7 +114,7 @@ kubectl apply \
 The Job installs dependencies once and starts three ingestion processes in one
 pod. Each process receives its own model identity, output directory, periodic
 checkpoint loop, and completion/error email. A shared file lock serializes
-Hugging Face uploads so concurrent processes cannot race Hub commits. The
+Git checkpoints so concurrent processes cannot race the dataset index. The
 hourly dashboard reports process state, completed and started cases, notes,
 failed-response artifacts, and terminal/fatal failure records. Set
 `PROGRESS_EMAIL_INTERVAL_SECONDS` to change the default 3600-second interval.
@@ -134,17 +136,19 @@ the ingestion cache.
 
 ## 4. Checkpoint and termination behavior
 
-- Live output is written beneath a model-specific upload root on the PVC:
-  `/state/hf-upload` for Gemma and `/state/hf-upload-<model>` for the other
-  models.
-- A periodic Hub snapshot runs every `HF_SYNC_INTERVAL_SECONDS` (default 900).
+- Live output is written directly beneath the shared Git checkout at
+  `/state/four_pass_ingestion` on the PVC.
+- A periodic Git commit and push runs every `HF_SYNC_INTERVAL_SECONDS`
+  (default 900). Model runners share a repository lock.
 - On natural exit or a handled `SIGTERM`, the runner waits for any active
-  periodic upload, performs a final upload, and sends email.
+  periodic checkpoint, performs a final commit/push, and sends email.
 - An abrupt node loss or `SIGKILL` cannot run an exit handler. In that case the
-  PVC and last periodic Hub snapshot remain available, but no email can be
+  Git checkout and last pushed commit remain available, but no email can be
   guaranteed.
-- The first new run copies output from the old `/state/locomo/...` layout
-  when needed. It leaves the old directory untouched as a recovery copy.
+- The first Git-backed run clones the Hugging Face dataset, merges the old
+  `/state/hf-upload*` roots, commits any differences, and records a migration
+  marker only after the push succeeds. The old roots remain untouched as
+  recovery copies.
 
 To request graceful termination and give the final upload/email handler time:
 

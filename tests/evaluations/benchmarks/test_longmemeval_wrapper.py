@@ -13,7 +13,11 @@ def test_translate_longmemeval_args_defaults():
     assert args[args.index("--benchmark") + 1] == "longmemeval"
     assert args[args.index("--provider") + 1] == "openai"
     assert args[args.index("--ingestion-mode") + 1] == "four-pass"
-    assert "data/longmemeval/longmemeval_s_cleaned/tag_graph/openai" in args[args.index("--output-root") + 1]
+    assert (
+        "data/four_pass_ingestion/longmemeval/"
+        "longmemeval_s_cleaned/tag_graph/openai"
+        in args[args.index("--output-root") + 1]
+    )
 
 
 def test_translate_longmemeval_args_slicing_and_cache():

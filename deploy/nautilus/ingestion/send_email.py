@@ -64,7 +64,7 @@ def main() -> None:
     provider = os.environ.get("PROVIDER", "unknown")
     model = os.environ.get("MODEL", "unknown")
     output_root = os.environ.get("OUTPUT_ROOT") or (
-        os.environ.get("HF_UPLOAD_ROOT", "/state/hf-upload")
+        os.environ.get("DATA_REPO_ROOT", "/state/four_pass_ingestion")
         + "/"
         + os.environ.get("OUTPUT_RELATIVE_ROOT", "unknown")
     )

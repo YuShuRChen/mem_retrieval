@@ -3,6 +3,7 @@
 set -uo pipefail
 
 MODELS="${MODELS:-gemma qwen3-small gpt-oss}"
+DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion}"
 PROGRESS_EMAIL_INTERVAL_SECONDS="${PROGRESS_EMAIL_INTERVAL_SECONDS:-3600}"
 SUPERVISOR_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 RUNNER_SCRIPT="deploy/nautilus/ingestion/runner-script.sh"
@@ -38,26 +39,15 @@ terminate_children() {
   fi
 }
 
-upload_root_for_model() {
-  local model="$1"
-  if [ "${model}" = "gemma" ]; then
-    printf '%s\n' "/state/hf-upload"
-  else
-    printf '%s\n' "/state/hf-upload-${model}"
-  fi
-}
-
 launch_model() {
   local model="$1"
-  local upload_root
-  upload_root="$(upload_root_for_model "${model}")"
 
-  supervisor_log "Launching ${model} with upload root ${upload_root}."
+  supervisor_log "Launching ${model} in dataset checkout ${DATA_REPO_ROOT}."
   MODEL="${model}" \
   JOB_NAME="tree-ingestion-locomo-multi-${model}" \
-  HF_UPLOAD_ROOT="${upload_root}" \
   OUTPUT_RELATIVE_ROOT="locomo/locomo10/tag_graph/openai/${model}" \
   SKIP_DEPENDENCY_INSTALL=true \
+  SKIP_REPOSITORY_PREPARE=true \
   RUN_LOG_FILE="/state/ingestion-logs/${model}.log" \
     bash "${RUNNER_SCRIPT}" &
   CHILD_PIDS+=("$!")
@@ -99,7 +89,6 @@ render_progress_dashboard() {
   local model
   local pid
   local state
-  local upload_root
   local output_root
 
   printf 'Hourly progress dashboard at %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -117,8 +106,7 @@ render_progress_dashboard() {
     else
       state="FINISHED(${pid})"
     fi
-    upload_root="$(upload_root_for_model "${model}")"
-    output_root="${upload_root}/locomo/locomo10/tag_graph/openai/${model}"
+    output_root="${DATA_REPO_ROOT}/locomo/locomo10/tag_graph/openai/${model}"
     printf '%-13s %-13s %-9s %-8s %-8s %-16s %-14s\n' \
       "${model}" \
       "${state}" \
@@ -137,7 +125,7 @@ send_progress_email() {
   dashboard="$(render_progress_dashboard)"
   JOB_NAME="tree-ingestion-locomo-multi" \
   MODEL="multi" \
-  OUTPUT_ROOT="/state" \
+  OUTPUT_ROOT="${DATA_REPO_ROOT}" \
     python deploy/nautilus/ingestion/send_email.py \
       --status PROGRESS \
       --exit-code 0 \
@@ -182,7 +170,7 @@ main() {
     notify_supervisor_error "Multi-model runner has an invalid progress email interval."
     return 1
   fi
-  if ! validate_configuration || ! install_dependencies; then
+  if ! validate_configuration || ! install_dependencies || ! prepare_data_repository; then
     supervisor_log "Shared setup failed."
     notify_supervisor_error "Multi-model runner setup failed before ingestion started."
     return 1

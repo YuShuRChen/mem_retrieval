@@ -30,9 +30,10 @@ Environment or provider-default authentication uses one slot:
 ```bash
 python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --workers 8
 ```
 
@@ -42,9 +43,10 @@ explicit key also provides one slot and eight total workers:
 ```bash
 python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --api-key "$API_KEY_A" \
   --workers 8
 ```
@@ -54,9 +56,10 @@ Repeat `--api-key` to add authentication slots:
 ```bash
 python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --api-key "$API_KEY_A" \
   --api-key "$API_KEY_B" \
   --workers 8
@@ -280,8 +283,8 @@ are reused through the existing resume behavior.
 ```bash
 python -m src.evaluations.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval_s.json \
-  --output-root outputs/longmemeval \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
   --model qwen3-small \
   --workers 8 \
@@ -333,3 +336,7 @@ runtime code:
 ```bash
 python -m tools.longmemeval.export_markdown --help
 ```
+
+This exporter writes beneath
+`data/four_pass_ingestion/longmemeval/<dataset>/basic`. See the repository
+setup instructions in the project root README before generating data.

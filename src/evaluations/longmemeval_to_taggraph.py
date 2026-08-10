@@ -67,7 +67,7 @@ def translate_longmemeval_args(
     parsed, unknown = parser.parse_known_args(args_list)
     dataset_path = Path(parsed.dataset)
     output_root = Path(
-        "data/longmemeval"
+        "data/four_pass_ingestion/longmemeval"
     ) / dataset_path.stem / "tag_graph" / parsed.provider / (
         parsed.model or "default"
     ).replace("/", "_")

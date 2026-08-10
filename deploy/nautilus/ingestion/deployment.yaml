@@ -27,7 +27,7 @@ spec:
             - |
               set -euo pipefail
               apt-get update
-              apt-get install -y --no-install-recommends ca-certificates git util-linux
+              apt-get install -y --no-install-recommends ca-certificates git git-lfs util-linux
               rm -rf /var/lib/apt/lists/*
               git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
@@ -62,8 +62,12 @@ spec:
               value: "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
-            - name: HF_UPLOAD_ROOT
-              value: "/state/hf-upload"
+            - name: DATA_REPO_ROOT
+              value: "/state/four_pass_ingestion"
+            - name: DATA_REPO_URL
+              value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
+            - name: DATA_REPO_BRANCH
+              value: "main"
             - name: BENCHMARK
               value: "locomo"
             - name: DATASET_PATH
