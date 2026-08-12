@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import heapq
+import json
 import math
+import re
 import threading
 import time
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Generic, Mapping, Sequence, TypeVar
 
 from src.evaluations.benchmarking.contracts import IngestionCaseResult
@@ -19,7 +23,10 @@ from src.evaluations.ingestion.concurrent_runtime import (
     ConcurrentRunOutcome,
     FatalClassifier,
 )
-from src.evaluations.ingestion.errors import FatalIngestionRunError
+from src.evaluations.ingestion.errors import (
+    DeferredRetryLimitError,
+    FatalIngestionRunError,
+)
 from src.evaluations.ingestion.failure_policy import (
     FailureDisposition,
     classify_case_failure,
@@ -38,6 +45,7 @@ FailureCallback = Callable[[CaseT, Exception, int, bool], None]
 DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS = 120.0
 DEFAULT_DEFERRED_BACKOFF_MULTIPLIER = 2.0
 DEFAULT_DEFERRED_MAX_WAIT_SECONDS = 600.0
+DEFAULT_DEFERRED_MAX_ATTEMPTS = 3
 
 
 def _validate_number(name: str, value: object) -> float:
@@ -54,6 +62,7 @@ class DeferredRetryConfig:
     initial_wait_seconds: float = DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
     backoff_multiplier: float = DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
     max_wait_seconds: float = DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+    max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
 
     def __post_init__(self) -> None:
         initial_wait_seconds = _validate_number(
@@ -75,6 +84,12 @@ class DeferredRetryConfig:
             raise ValueError(
                 "max_wait_seconds must be at least initial_wait_seconds"
             )
+        if isinstance(self.max_attempts, bool) or not isinstance(
+            self.max_attempts, int
+        ):
+            raise TypeError("max_attempts must be an integer")
+        if self.max_attempts < 1:
+            raise ValueError("max_attempts must be at least one")
         object.__setattr__(
             self, "initial_wait_seconds", initial_wait_seconds
         )
@@ -94,6 +109,77 @@ class DeferredRetryConfig:
 
     def wait_seconds_for_attempt(self, deferred_attempt: int) -> float:
         return self.wait_seconds_for_round(deferred_attempt)
+
+
+def _failure_fingerprint(error: BaseException) -> str:
+    normalized_message = re.sub(r"\s+", " ", str(error)).strip()
+    identity = f"{type(error).__name__}:{normalized_message}"
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
+
+
+class DeferredRetryStateStore:
+    """Persist per-case deferred attempts so pod restarts keep the hard cap."""
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = path
+        self._cases = self._read_cases()
+
+    def _read_cases(self) -> dict[str, dict[str, Any]]:
+        if self.path is None or not self.path.exists():
+            return {}
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return {}
+        cases = payload.get("cases", {}) if isinstance(payload, dict) else {}
+        if not isinstance(cases, dict):
+            return {}
+        return {
+            str(case_id): dict(record)
+            for case_id, record in cases.items()
+            if isinstance(record, dict)
+        }
+
+    def _write(self) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary_path.write_text(
+            json.dumps(
+                {"version": 1, "cases": self._cases},
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        temporary_path.replace(self.path)
+
+    def attempts_for(self, case_id: str) -> int:
+        record = self._cases.get(case_id, {})
+        attempts = record.get("deferred_attempts", 0)
+        return attempts if isinstance(attempts, int) and attempts > 0 else 0
+
+    def record(
+        self,
+        *,
+        case_id: str,
+        fingerprint: str,
+        deferred_attempts: int,
+        error: BaseException,
+    ) -> None:
+        self._cases[case_id] = {
+            "deferred_attempts": deferred_attempts,
+            "error": str(error),
+            "error_type": type(error).__name__,
+            "fingerprint": fingerprint,
+        }
+        self._write()
+
+    def clear(self, case_id: str) -> None:
+        if self._cases.pop(case_id, None) is not None:
+            self._write()
 
 
 @dataclass(frozen=True)
@@ -137,6 +223,7 @@ def run_cases_until_complete(
     max_workers: int,
     metrics: Mapping[str, Any],
     retry_config: DeferredRetryConfig | None = None,
+    retry_state_path: Path | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     log_fn: Callable[[str], None] | None = None,
     output: IngestionOutput | None = None,
@@ -166,6 +253,7 @@ def run_cases_until_complete(
         raise ValueError("max_workers must be at least one")
 
     retry_config = retry_config or DeferredRetryConfig()
+    retry_state = DeferredRetryStateStore(retry_state_path)
     original_total = len(cases)
     ready = deque(
         _PendingCase(original_index=index, case=case)
@@ -177,6 +265,7 @@ def run_cases_until_complete(
     deferred_rounds_completed = 0
     deferred_case_attempts = 0
     unique_deferred_original_indexes: set[int] = set()
+    deferred_retry_limit_failures = 0
 
     successes: list[tuple[int, IngestionCaseResult]] = []
     terminal_failures: list[CaseExecutionFailure[CaseT]] = []
@@ -316,15 +405,65 @@ def run_cases_until_complete(
                         ) from root_error
 
                     if disposition is FailureDisposition.DEFER_CASE:
-                        deferred_attempt = (
-                            deferred_attempts_by_index.get(
-                                pending_case.original_index, 0
-                            )
-                            + 1
+                        fingerprint = _failure_fingerprint(error)
+                        in_memory_attempts = deferred_attempts_by_index.get(
+                            pending_case.original_index,
+                            0,
                         )
+                        persisted_attempts = retry_state.attempts_for(
+                            pending_case.case_id,
+                        )
+                        previous_attempts = max(
+                            in_memory_attempts,
+                            persisted_attempts,
+                        )
+                        if previous_attempts >= retry_config.max_attempts:
+                            deferred_retry_limit_failures += 1
+                            limited_error = DeferredRetryLimitError(
+                                case_id=pending_case.case_id,
+                                max_attempts=retry_config.max_attempts,
+                                last_error=error,
+                            )
+                            settled_count += 1
+                            terminal_failures.append(
+                                CaseExecutionFailure(
+                                    input_index=pending_case.original_index,
+                                    case_id=pending_case.case_id,
+                                    case=pending_case.case,
+                                    error=limited_error,
+                                )
+                            )
+                            if on_case_failure is not None:
+                                on_case_failure(
+                                    pending_case.case,
+                                    limited_error,
+                                    settled_count,
+                                    concurrent,
+                                )
+                            if output is not None:
+                                output.case_settled(
+                                    case_id=pending_case.case_id,
+                                    succeeded=False,
+                                )
+                            if log_fn is not None:
+                                log_fn(
+                                    "[CASE TERMINAL] "
+                                    f"{pending_case.case_id} exhausted "
+                                    f"{retry_config.max_attempts} deferred "
+                                    "retries."
+                                )
+                            continue
+
+                        deferred_attempt = previous_attempts + 1
                         deferred_attempts_by_index[
                             pending_case.original_index
                         ] = deferred_attempt
+                        retry_state.record(
+                            case_id=pending_case.case_id,
+                            fingerprint=fingerprint,
+                            deferred_attempts=deferred_attempt,
+                            error=error,
+                        )
                         wait_seconds = retry_config.wait_seconds_for_attempt(
                             deferred_attempt
                         )
@@ -363,6 +502,7 @@ def run_cases_until_complete(
                         continue
 
                     settled_count += 1
+                    retry_state.clear(pending_case.case_id)
                     terminal_failures.append(
                         CaseExecutionFailure(
                             input_index=pending_case.original_index,
@@ -385,6 +525,7 @@ def run_cases_until_complete(
                         )
                 else:
                     settled_count += 1
+                    retry_state.clear(pending_case.case_id)
                     successes.append((pending_case.original_index, result))
                     if on_case_success is not None:
                         on_case_success(
@@ -410,6 +551,10 @@ def run_cases_until_complete(
         "unique_cases_deferred": len(unique_deferred_original_indexes),
         "terminal_case_failures": len(ordered_terminal_failures),
     }
+    if deferred_retry_limit_failures:
+        final_metrics["deferred_retry_limit_failures"] = (
+            deferred_retry_limit_failures
+        )
     summary = CaseRunSummary(
         total_cases=original_total,
         succeeded_cases=len(ordered_successes),

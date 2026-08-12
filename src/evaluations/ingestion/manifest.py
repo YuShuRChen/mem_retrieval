@@ -54,6 +54,13 @@ FOUR_PASS_PROMPT_HASHES_BEFORE_AMBIGUITY_GUIDANCE = {
     "pruning": "6d5c647c141d6ad6",
 }
 
+FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING = {
+    "user": "e311ddd3b0e4d5d4",
+    "assistant": "0189254646369552",
+    "mapping": "1389ffc75a7b7ba0",
+    "pruning": "4bff13a60ea6858a",
+}
+
 
 def _prompt_hash(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
@@ -83,6 +90,7 @@ def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_PRUNING_PROMPT),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_COMPACT_ASSISTANT_PROMPT),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_AMBIGUITY_GUIDANCE),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING),
     )
 
 

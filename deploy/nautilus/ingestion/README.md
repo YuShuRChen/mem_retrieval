@@ -14,7 +14,7 @@ sends an SMTP email reporting either natural completion or an error.
 While any model is still running, the supervisor also sends an hourly progress
 email with a dashboard row for every model process.
 
-All three model processes share the checkout. A PVC-backed `flock` serializes
+Both model processes share the checkout. A PVC-backed `flock` serializes
 `git add`, commit, and push operations so the Git index is never accessed by
 two checkpoints concurrently. Checkpoints never force-push; rejected pushes
 remain committed on the PVC and make a required final checkpoint fail visibly.
@@ -26,12 +26,16 @@ The checked-in defaults run:
 ```text
 benchmark: locomo
 dataset: benchmark/locomo/data/locomo10.json
-provider/models: openai/{gemma,qwen3-small,gpt-oss}
+provider/resume models: openai/{gemma,qwen3-small}
 local outputs: data/four_pass_ingestion/locomo/locomo10/tag_graph/openai/<model>
 Nautilus outputs: /state/four_pass_ingestion/locomo/locomo10/tag_graph/openai/<model>
 limit: 10
 workers: 1 per API key
+deferred retries: at most 3 per case
 ```
+
+GPT-OSS is intentionally absent from the resume deployment because its ten
+LoCoMo cases are already complete in the dataset checkout.
 
 The current local Secret contains 20 numbered OpenAI-compatible keys. Because
 LoCoMo has 10 cases, this configuration can run all 10 cases concurrently;
@@ -111,7 +115,7 @@ kubectl apply \
 
 ## 3. Monitor
 
-The Job installs dependencies once and starts three ingestion processes in one
+The Job installs dependencies once and starts two ingestion processes in one
 pod. Each process receives its own model identity, output directory, periodic
 checkpoint loop, and completion/error email. A shared file lock serializes
 Git checkpoints so concurrent processes cannot race the dataset index. The
@@ -138,6 +142,9 @@ the ingestion cache.
 
 - Live output is written directly beneath the shared Git checkout at
   `/state/four_pass_ingestion` on the PVC.
+- Deferred retry counts are persisted in each model output root. A case becomes
+  terminal after `DEFERRED_MAX_ATTEMPTS` retries in total, including across pod
+  restarts.
 - A periodic Git commit and push runs every `HF_SYNC_INTERVAL_SECONDS`
   (default 900). Model runners share a repository lock.
 - On natural exit or a handled `SIGTERM`, the runner waits for any active

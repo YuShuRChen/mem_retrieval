@@ -213,8 +213,9 @@ def test_provider_and_rendering_options(monkeypatch):
         "retry_failed_cases_until_complete": False,
         "deferred_initial_wait_seconds": 120.0,
         "deferred_backoff_multiplier": 2.0,
-        "deferred_max_wait_seconds": 600.0,
-    }
+            "deferred_max_wait_seconds": 600.0,
+            "deferred_max_attempts": 3,
+        }
 
 
 def test_retry_failed_cases_option_is_forwarded(monkeypatch):
@@ -232,6 +233,7 @@ def test_retry_failed_cases_option_is_forwarded(monkeypatch):
         deferred_initial_wait_seconds=30,
         deferred_backoff_multiplier=1.5,
         deferred_max_wait_seconds=180,
+        deferred_max_attempts=5,
     )
 
     run_ingestion(options, {})
@@ -246,3 +248,4 @@ def test_retry_failed_cases_option_is_forwarded(monkeypatch):
     assert kwargs["runtime_options"]["deferred_initial_wait_seconds"] == 30
     assert kwargs["runtime_options"]["deferred_backoff_multiplier"] == 1.5
     assert kwargs["runtime_options"]["deferred_max_wait_seconds"] == 180
+    assert kwargs["runtime_options"]["deferred_max_attempts"] == 5

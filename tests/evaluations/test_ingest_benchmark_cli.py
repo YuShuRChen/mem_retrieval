@@ -391,6 +391,7 @@ def test_deferred_retry_timing_defaults():
     assert parsed.deferred_initial_wait == 120.0
     assert parsed.deferred_backoff_multiplier == 2.0
     assert parsed.deferred_max_wait == 600.0
+    assert parsed.deferred_max_attempts == 3
 
 
 def test_deferred_retry_timing_custom_values():
@@ -403,11 +404,13 @@ def test_deferred_retry_timing_custom_values():
         "--deferred-initial-wait", "30",
         "--deferred-backoff-multiplier", "1.5",
         "--deferred-max-wait", "180",
+        "--deferred-max-attempts", "5",
     ])
 
     assert parsed.deferred_initial_wait == 30.0
     assert parsed.deferred_backoff_multiplier == 1.5
     assert parsed.deferred_max_wait == 180.0
+    assert parsed.deferred_max_attempts == 5
 
 
 def test_ingest_cli_locomo_rejection(tmp_path):

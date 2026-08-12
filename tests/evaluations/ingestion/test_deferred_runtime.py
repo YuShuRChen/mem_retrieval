@@ -58,6 +58,7 @@ def test_deferred_retry_config_defaults_and_numeric_normalization():
     from src.evaluations.ingestion.deferred_runtime import (
         DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
         DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+        DEFAULT_DEFERRED_MAX_ATTEMPTS,
         DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
         DeferredRetryConfig,
     )
@@ -71,6 +72,7 @@ def test_deferred_retry_config_defaults_and_numeric_normalization():
         DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
     )
     assert config.max_wait_seconds == DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+    assert config.max_attempts == DEFAULT_DEFERRED_MAX_ATTEMPTS
     assert isinstance(
         DeferredRetryConfig(initial_wait_seconds=1).initial_wait_seconds,
         float,
@@ -114,6 +116,16 @@ def test_deferred_retry_config_defaults_and_numeric_normalization():
             {"initial_wait_seconds": 10, "max_wait_seconds": 5},
             ValueError,
             "max_wait_seconds must be at least initial_wait_seconds",
+        ),
+        (
+            {"max_attempts": 0},
+            ValueError,
+            "max_attempts must be at least one",
+        ),
+        (
+            {"max_attempts": True},
+            TypeError,
+            "max_attempts must be an integer",
         ),
     ],
 )
@@ -213,11 +225,102 @@ def test_case_can_fail_multiple_rounds_before_succeeding():
         run_case=run_case,
         max_workers=1,
         metrics={},
+        retry_config=_config(max_attempts=4),
         sleep_fn=lambda _seconds: None,
     )
 
     assert attempts == 5
     assert outcome.summary.succeeded_cases == 1
+
+
+def test_case_becomes_terminal_after_bounded_deferred_retries():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        raise LLMConnectionError(f"failure variant {attempts}")
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+            max_attempts=2,
+        ),
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == 3
+    assert outcome.summary.succeeded_cases == 0
+    assert outcome.summary.failed_case_ids == ("case-1",)
+    assert outcome.summary.metrics["deferred_case_attempts"] == 2
+    assert outcome.summary.metrics["deferred_retry_limit_failures"] == 1
+    assert "exhausted 2 deferred retries" in str(
+        outcome.case_failures[0].error
+    )
+
+
+def test_deferred_retry_limit_persists_across_restart(tmp_path):
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    retry_state_path = tmp_path / "deferred-state.json"
+    config = DeferredRetryConfig(
+        initial_wait_seconds=0,
+        backoff_multiplier=1,
+        max_wait_seconds=0,
+        max_attempts=1,
+    )
+    attempts = 0
+
+    def always_fails(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        raise LLMConnectionError("unchanged failure")
+
+    first = run_cases_until_complete(
+        ["case-1"],
+        run_case=always_fails,
+        max_workers=1,
+        metrics={},
+        retry_config=config,
+        retry_state_path=retry_state_path,
+        sleep_fn=lambda _seconds: None,
+    )
+    assert attempts == 2
+    assert first.summary.failed_cases == 1
+
+    attempts = 0
+    second = run_cases_until_complete(
+        ["case-1"],
+        run_case=always_fails,
+        max_workers=1,
+        metrics={},
+        retry_config=config,
+        retry_state_path=retry_state_path,
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == 1
+    assert second.summary.failed_cases == 1
+    assert second.summary.metrics["deferred_case_attempts"] == 0
+    assert second.summary.metrics["deferred_retry_limit_failures"] == 1
+
+    successful = run_cases_until_complete(
+        ["case-1"],
+        run_case=lambda case, *_args: _result(case),
+        max_workers=1,
+        metrics={},
+        retry_config=config,
+        retry_state_path=retry_state_path,
+        sleep_fn=lambda _seconds: None,
+    )
+    assert successful.summary.succeeded_cases == 1
+    assert '"cases": {}' in retry_state_path.read_text(encoding="utf-8")
 
 
 def test_zero_progress_round_does_not_abort():
@@ -344,6 +447,7 @@ def test_deferred_wait_is_capped():
             initial_wait_seconds=120,
             backoff_multiplier=2,
             max_wait_seconds=300,
+            max_attempts=4,
         ),
         sleep_fn=sleeps.append,
     )

@@ -264,7 +264,8 @@ Ingestion has four distinct recovery layers:
    by `run_case_with_retry`.
 4. Deferred retry rounds are enabled by
    `--retry-failed-cases-until-complete`. After the current round finishes,
-   eligible failed cases wait for a shared cooldown and run again.
+   eligible failed cases wait for an independent cooldown and run again, up
+   to the configured per-case deferred retry cap.
 
 Concept extraction may use its explicit soft-final policy. Mapping (Pass 3)
 and pruning/canonicalization (Pass 4) are strict on every attempt: mapping must
@@ -295,16 +296,19 @@ python -m src.evaluations.ingest_benchmark \
   --retry-failed-cases-until-complete \
   --deferred-initial-wait 120 \
   --deferred-backoff-multiplier 2 \
-  --deferred-max-wait 600
+  --deferred-max-wait 600 \
+  --deferred-max-attempts 3
 ```
 
-The cooldown applies once between complete execution rounds, not once per
-worker or failed case. Its default progression is 120, 240, 480, then 600
-seconds for subsequent rounds. Workers and their provider clients are released
-while the scheduler waits; deferred cases may be handled by any available
-worker in the next round. Interactive dashboards show the deferred-case count
-and cooldown countdown in the heading. Retryable case errors are not printed
-as persistent lines above the dashboard; their details remain in each case's
+Each case has its own cooldown. Its default progression is 120, 240, then 480
+seconds, after which the default three-retry budget is exhausted. The maximum
+wait remains 600 seconds when a larger retry budget is configured. Retry counts
+are persisted in `_deferred_retry_state.json` under the model output root, so a
+pod restart does not reset the cap. Workers and their provider clients are
+released while the scheduler waits; deferred cases may be handled by any
+available worker. Interactive dashboards show the deferred-case count and
+cooldown countdown in the heading. Retryable case errors are not printed as
+persistent lines above the dashboard; their details remain in each case's
 `ingestion.log`. Terminal case failures and fatal run errors remain visible.
 
 | Failure type | Behavior |

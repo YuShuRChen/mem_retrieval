@@ -3,6 +3,7 @@ import pytest
 from src.evaluations.atant_runtime import get_four_pass_hashes
 from src.evaluations.ingestion.manifest import (
     FOUR_PASS_PROMPT_HASHES_BEFORE_AMBIGUITY_GUIDANCE,
+    FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING,
     IngestionManifest,
     compatible_extraction_prompt_hashes,
     validate_manifest_for_resume,
@@ -83,6 +84,19 @@ def test_known_prompt_contract_migration_can_resume():
 def test_pre_ambiguity_guidance_run_can_resume_current_pipeline():
     existing = _manifest(
         FOUR_PASS_PROMPT_HASHES_BEFORE_AMBIGUITY_GUIDANCE
+    )
+
+
+def test_pre_list_pruning_run_can_resume_current_pipeline():
+    existing = _manifest(FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING)
+
+    validate_manifest_for_resume(
+        existing,
+        expected_benchmark="atant",
+        expected_mode="four-pass",
+        expected_hashes=get_four_pass_hashes(),
+        expected_config_fingerprint="new-fingerprint",
+        compatible_prompt_hashes=compatible_extraction_prompt_hashes(),
     )
 
     validate_manifest_for_resume(

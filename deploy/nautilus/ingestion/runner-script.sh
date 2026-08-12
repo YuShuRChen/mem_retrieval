@@ -16,6 +16,7 @@ INGESTION_MODE="${INGESTION_MODE:-four-pass}"
 PROVIDER_ATTEMPTS="${PROVIDER_ATTEMPTS:-3}"
 CASE_ATTEMPTS="${CASE_ATTEMPTS:-3}"
 VALIDATION_ATTEMPTS="${VALIDATION_ATTEMPTS:-3}"
+DEFERRED_MAX_ATTEMPTS="${DEFERRED_MAX_ATTEMPTS:-3}"
 REQUEST_TIMEOUT="${REQUEST_TIMEOUT:-120}"
 HF_SYNC_INTERVAL_SECONDS="${HF_SYNC_INTERVAL_SECONDS:-900}"
 EMAIL_REQUIRED="${EMAIL_REQUIRED:-true}"
@@ -83,6 +84,10 @@ validate_configuration() {
 
   if ! [[ "${WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
     log "[CONFIG ERROR] WORKERS must be a positive integer."
+    return 1
+  fi
+  if ! [[ "${DEFERRED_MAX_ATTEMPTS}" =~ ^[1-9][0-9]*$ ]]; then
+    log "[CONFIG ERROR] DEFERRED_MAX_ATTEMPTS must be a positive integer."
     return 1
   fi
   if ! [[ "${HF_SYNC_INTERVAL_SECONDS}" =~ ^[1-9][0-9]*$ ]]; then
@@ -191,6 +196,7 @@ run_ingestion() {
     --case-attempts "${CASE_ATTEMPTS}"
     --validation-attempts "${VALIDATION_ATTEMPTS}"
     --request-timeout "${REQUEST_TIMEOUT}"
+    --deferred-max-attempts "${DEFERRED_MAX_ATTEMPTS}"
     --retry-failed-cases-until-complete
   )
 

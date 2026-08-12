@@ -392,6 +392,7 @@ def run_locomo_ingestion(
         outcome = run_cases_until_complete(
             cases_to_run,
             retry_config=deferred_retry_config,
+            retry_state_path=base_out_dir / "_deferred_retry_state.json",
             output=output,
             **execution_options,
         )

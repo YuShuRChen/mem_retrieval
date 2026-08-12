@@ -174,3 +174,41 @@ def test_consolidation_merges_prefixed_and_base_versions_of_same_tag():
         },
     ]
 
+
+def test_gemma_poison_duplicate_tags_are_safe_in_list_form():
+    proposed = [
+        {
+            "candidate_id": "u7",
+            "candidate_type": "fact",
+            "category": "what",
+            "tag": "jewelry/necklace/symbolism",
+        },
+        {
+            "candidate_id": "u9",
+            "candidate_type": "fact",
+            "category": "what",
+            "tag": "jewelry/necklace/symbolism",
+        },
+    ]
+    response = {
+        "mappings": [
+            {
+                "tag": "jewelry/necklace/symbolism",
+                "candidate_ids": ["u7"],
+            },
+            {
+                "tag": "jewelry/necklace/symbolism",
+                "candidate_ids": ["u9"],
+            },
+        ]
+    }
+
+    validate_pruning_response_generator(proposed)(response)
+
+    assert response["mappings"] == [
+        {
+            "candidate_ids": ["u7", "u9"],
+            "categories": ["what"],
+            "tag": "jewelry/necklace/symbolism",
+        }
+    ]

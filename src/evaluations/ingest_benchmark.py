@@ -20,6 +20,7 @@ from .ingestion.runtime import ingest_benchmark
 from .ingestion.deferred_runtime import (
     DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
     DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_ATTEMPTS,
     DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
 )
 
@@ -217,6 +218,18 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
             f"Default: {DEFAULT_DEFERRED_MAX_WAIT_SECONDS:g}."
         ),
     )
+    parser.add_argument(
+        "--deferred-max-attempts",
+        type=int,
+        default=DEFAULT_DEFERRED_MAX_ATTEMPTS,
+        metavar="COUNT",
+        help=(
+            "Maximum deferred retries for one case before "
+            "the case becomes terminal. The counter is persisted under the "
+            "output root so restarts keep the limit. "
+            f"Default: {DEFAULT_DEFERRED_MAX_ATTEMPTS}."
+        ),
+    )
 
     parser.add_argument(
         "--api-key",
@@ -328,6 +341,11 @@ def run_ingestion(
             != DEFAULT_DEFERRED_MAX_WAIT_SECONDS
         ):
             unsupported.append("--deferred-max-wait")
+        if (
+            options.deferred_max_attempts
+            != DEFAULT_DEFERRED_MAX_ATTEMPTS
+        ):
+            unsupported.append("--deferred-max-attempts")
         if options.explicit_api_key_count > 1:
             unsupported.append("multiple --api-key values")
 
@@ -372,6 +390,7 @@ def run_ingestion(
             "deferred_max_wait_seconds": (
                 options.deferred_max_wait_seconds
             ),
+            "deferred_max_attempts": options.deferred_max_attempts,
         },
         output=output,
     )
@@ -478,6 +497,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
             args.deferred_backoff_multiplier
         ),
         deferred_max_wait_seconds=args.deferred_max_wait,
+        deferred_max_attempts=args.deferred_max_attempts,
     )
 
     runtime_options = {

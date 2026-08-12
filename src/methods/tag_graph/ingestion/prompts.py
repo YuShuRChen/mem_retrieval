@@ -876,13 +876,18 @@ whose proposed tags represent the same retrievable concept.
 Return only strictly valid JSON:
 
 {{
-  "mappings": {{
-    "final/canonical_tag": ["candidate_id"]
-  }}
+  "mappings": [
+    {{
+      "tag": "final/canonical_tag",
+      "candidate_ids": ["candidate_id"]
+    }}
+  ]
 }}
 
-Each object key is a final canonical ontology tag. Its value is the list of
-candidate IDs assigned to that tag.
+Each list entry contains one final canonical ontology tag and the candidate
+IDs assigned to that tag. If multiple candidates use the same final tag,
+return one entry containing all of those IDs. Never use tags as JSON object
+keys; a list prevents duplicate keys from silently losing candidate IDs.
 
 Every supplied candidate ID must appear exactly once under one final canonical
 tag. Do not omit, duplicate, or invent candidate IDs. Python verifies exact
@@ -943,9 +948,12 @@ Input:
 Output:
 
 {{
-  "mappings": {{
-    "software/postgresql": ["u1", "a1"]
-  }}
+  "mappings": [
+    {{
+      "tag": "software/postgresql",
+      "candidate_ids": ["u1", "a1"]
+    }}
+  ]
 }}
 
 Different candidate types do not prevent a merge when the proposed tags denote
@@ -971,10 +979,13 @@ Input:
 Output:
 
 {{
-  "mappings": {{
-    "animal/chicken": ["u2"],
-    "action/take_chicken_across": ["a2"]
-  }}
+  "mappings": [
+    {{"tag": "animal/chicken", "candidate_ids": ["u2"]}},
+    {{
+      "tag": "action/take_chicken_across",
+      "candidate_ids": ["a2"]
+    }}
+  ]
 }}
 
 These tags mention the same entity but represent different retrieval concepts.

@@ -24,6 +24,43 @@ ASSISTANT_CONCEPT_TYPES = frozenset({
 ALL_CONCEPT_TYPES = USER_CONCEPT_TYPES | ASSISTANT_CONCEPT_TYPES
 
 
+def _recover_reserved_preference_tag(
+    tag: str,
+    *,
+    candidate_types: list[str],
+) -> tuple[str, bool]:
+    """Convert a model-invented preference index into an ordinary base tag."""
+
+    base_tag, prefixed = strip_preference_tag_prefix(tag)
+    if not prefixed:
+        return tag, False
+    if not base_tag:
+        return base_tag, True
+
+    normalized_types = [
+        candidate_type.strip().lower()
+        for candidate_type in candidate_types
+        if candidate_type.strip()
+    ]
+    if (
+        "/" in base_tag
+        or "preference" in normalized_types
+    ):
+        return base_tag, True
+
+    unique_types = set(normalized_types)
+    parent = (
+        next(iter(unique_types))
+        if len(unique_types) == 1
+        else "topic"
+    )
+    if parent == "claim":
+        return f"claim/assistant/{base_tag}", True
+    if parent not in ALL_CONCEPT_TYPES or parent == "preference":
+        parent = "topic"
+    return f"{parent}/{base_tag}", True
+
+
 
 _CONCEPT_TYPE_ALIASES = {
     "entities": "entity",
@@ -432,19 +469,16 @@ def validate_mapping_response_generator(candidates: list):
             # The prompt keeps semantic mapping and preference indexing
             # separate. If the model nevertheless emits the reserved prefix,
             # recover its useful intent instead of spending another request.
-            base_tag, prefixed = strip_preference_tag_prefix(tag)
             cand_type = str(
                 candidate_by_id[c_id].get("type", "")
             ).strip().lower()
-            original_is_preference = (cand_type == "preference")
-            if prefixed:
-                if not original_is_preference:
-                    raise StructuralResponseError(
-                        f"Pass 3 emitted reserved preference prefix for non-preference candidate {c_id!r}"
-                    )
-                mapping["tag"] = base_tag
-            else:
-                mapping["tag"] = tag
+            recovered_tag, recovered = _recover_reserved_preference_tag(
+                tag,
+                candidate_types=[cand_type],
+            )
+            mapping["tag"] = recovered_tag
+            if recovered:
+                mapping["_recovered_reserved_preference_prefix"] = True
             validate_tag_path(mapping["tag"])
             seen_candidate_ids.add(c_id)
 
@@ -459,14 +493,26 @@ def validate_mapping_response_generator(candidates: list):
                 "Mapping response does not cover all candidates exactly once"
             )
 
-        data["_metrics"] = {
+        recovered_reserved_prefixes = sum(
+            bool(mapping.pop(
+                "_recovered_reserved_preference_prefix",
+                False,
+            ))
+            for mapping in mappings
+        )
+        metrics = {
             "proposed": len(mappings),
             "retained": len(mappings),
             "discarded": 0,
             "expected_candidates": len(expected_ids),
             "lost_candidates": 0,
-            "lost_candidate_ids": []
+            "lost_candidate_ids": [],
         }
+        if recovered_reserved_prefixes:
+            metrics["recovered_reserved_preference_prefixes"] = (
+                recovered_reserved_prefixes
+            )
+        data["_metrics"] = metrics
 
     return validator
 
@@ -522,29 +568,27 @@ def validate_pruning_response_generator(proposed_mappings: list):
                 ))
         else:
             raise StructuralResponseError(
-                "Consolidation response requires a mappings object"
+                "Consolidation response requires a mappings list or object"
             )
 
         candidate_owner: dict[str, str] = {}
         ids_by_tag: dict[str, list[str]] = {}
+        recovered_reserved_prefixes = 0
         for raw_tag, raw_ids in raw_groups:
 
             if not isinstance(raw_tag, str):
                 raise StructuralResponseError("Tag must be a string")
-            tag = transliterate_tag(raw_tag)
-            tag, prefixed_preference = strip_preference_tag_prefix(tag)
-            validate_tag_path(tag)
-            tag = normalize_tag(tag)
+            raw_tag = transliterate_tag(raw_tag)
 
             if isinstance(raw_ids, str):
                 raw_ids = [raw_ids]
             if not isinstance(raw_ids, list) or not raw_ids:
                 raise StructuralResponseError(
-                    f"Final tag {tag!r} requires at least one candidate ID"
+                    f"Final tag {raw_tag!r} requires at least one candidate ID"
                 )
 
-            group_ids = ids_by_tag.setdefault(tag, [])
-            group_has_preference = False
+            candidate_ids = []
+            candidate_types = []
             for raw_id in raw_ids:
                 if not isinstance(raw_id, str):
                     raise StructuralResponseError(
@@ -559,21 +603,30 @@ def validate_pruning_response_generator(proposed_mappings: list):
                     raise StructuralResponseError(
                         f"Candidate ID {candidate_id!r} appears more than once"
                     )
-                candidate_owner[candidate_id] = tag
-                group_ids.append(candidate_id)
+                if candidate_id in candidate_ids:
+                    raise StructuralResponseError(
+                        f"Candidate ID {candidate_id!r} appears more than once"
+                    )
+                candidate_ids.append(candidate_id)
 
                 cand_type = str(
                     expected_by_id[candidate_id].get("candidate_type")
                     or expected_by_id[candidate_id].get("type")
                     or ""
                 ).strip().lower()
-                if cand_type == "preference":
-                    group_has_preference = True
-
-            if prefixed_preference and not group_has_preference:
-                raise StructuralResponseError(
-                    f"Pass 4 emitted reserved preference prefix for tag {raw_tag!r} without an originating preference candidate"
-                )
+                candidate_types.append(cand_type)
+            tag, recovered = _recover_reserved_preference_tag(
+                raw_tag,
+                candidate_types=candidate_types,
+            )
+            if recovered:
+                recovered_reserved_prefixes += 1
+            validate_tag_path(tag)
+            tag = normalize_tag(tag)
+            group_ids = ids_by_tag.setdefault(tag, [])
+            for candidate_id in candidate_ids:
+                candidate_owner[candidate_id] = tag
+                group_ids.append(candidate_id)
 
         missing_ids = set(expected_by_id) - set(candidate_owner)
         if missing_ids:
@@ -618,13 +671,18 @@ def validate_pruning_response_generator(proposed_mappings: list):
         final_tag_count = len(normalized_mappings)
         data.clear()
         data["mappings"] = normalized_mappings
-        data["_metrics"] = {
+        metrics = {
             "proposed": proposed_count,
             "retained": proposed_count,
             "discarded": 0,
             "final_tags": final_tag_count,
             "merged": proposed_count - final_tag_count,
         }
+        if recovered_reserved_prefixes:
+            metrics["recovered_reserved_preference_prefixes"] = (
+                recovered_reserved_prefixes
+            )
+        data["_metrics"] = metrics
 
     return validator
 

@@ -79,7 +79,7 @@ spec:
             - name: MODEL
               value: "multi"
             - name: MODELS
-              value: "gemma qwen3-small gpt-oss"
+              value: "gemma qwen3-small"
             # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
             # Set this to a different base URL only when intentionally overriding it.
             - name: API_URL
@@ -97,6 +97,8 @@ spec:
             - name: CASE_ATTEMPTS
               value: "3"
             - name: VALIDATION_ATTEMPTS
+              value: "3"
+            - name: DEFERRED_MAX_ATTEMPTS
               value: "3"
             - name: REQUEST_TIMEOUT
               value: "120"

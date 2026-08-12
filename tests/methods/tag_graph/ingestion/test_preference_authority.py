@@ -58,8 +58,45 @@ def test_C_non_preference_gets_preference_prefix_in_pass_3():
     ]
     validator = validate_mapping_response_generator(candidates)
     response_data = {"mappings": [{"candidate_id": "u1", "tag": "preference/style/concise"}]}
-    with pytest.raises(StructuralResponseError, match="Pass 3 emitted reserved preference prefix"):
-        validator(response_data)
+    validator(response_data)
+
+    assert response_data["mappings"][0]["tag"] == "style/concise"
+    assert response_data["_metrics"][
+        "recovered_reserved_preference_prefixes"
+    ] == 1
+    assert retained_preference_tags(
+        [{"candidate_ids": ["u1"], "tag": "style/concise"}],
+        candidates,
+    ) == []
+
+
+def test_qwen_poison_preference_prefix_gets_stable_fact_parent():
+    candidates = [
+        {
+            "id": "u3",
+            "type": "fact",
+            "category": "what",
+            "content": "Joanna likes food",
+        }
+    ]
+    response_data = {
+        "mappings": [
+            {
+                "candidate_id": "u3",
+                "tag": "preference/joanna_likes_food",
+            }
+        ]
+    }
+
+    validate_mapping_response_generator(candidates)(response_data)
+
+    assert response_data["mappings"][0]["tag"] == (
+        "fact/joanna_likes_food"
+    )
+    assert retained_preference_tags(
+        [{"candidate_ids": ["u3"], "tag": "fact/joanna_likes_food"}],
+        candidates,
+    ) == []
 
 
 def test_D_enrich_mappings_preserves_original_type():
@@ -79,8 +116,12 @@ def test_E_pass_4_cannot_invent_preference():
     ]
     prune_validator = validate_pruning_response_generator(proposed)
     prune_data = {"mappings": {"preference/style/concise": ["u1"]}}
-    with pytest.raises(StructuralResponseError, match="Pass 4 emitted reserved preference prefix"):
-        prune_validator(prune_data)
+    prune_validator(prune_data)
+
+    assert prune_data["mappings"][0]["tag"] == "style/concise"
+    assert prune_data["_metrics"][
+        "recovered_reserved_preference_prefixes"
+    ] == 1
 
 
 def test_F_merged_preference_and_non_preference():

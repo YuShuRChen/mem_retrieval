@@ -7,6 +7,7 @@ from src.evaluations.ingestion.failure_policy import (
     classify_case_failure,
 )
 from src.evaluations.ingestion.errors import (
+    DeferredRetryLimitError,
     FatalIngestionRunError,
     LLMClientCreationError,
 )
@@ -91,6 +92,16 @@ def test_unknown_exception_defaults_to_terminal():
     )
 
     assert disposition is FailureDisposition.TERMINAL_CASE
+
+
+def test_deferred_retry_limit_is_terminal_even_for_transient_last_error():
+    error = DeferredRetryLimitError(
+        case_id="case-1",
+        max_attempts=3,
+        last_error=LLMConnectionError("service unavailable"),
+    )
+
+    assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
 
 
 def test_exhausted_extraction_failure_is_terminal_not_deferred():

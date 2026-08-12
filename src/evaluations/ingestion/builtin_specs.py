@@ -17,6 +17,7 @@ from src.evaluations.ingestion.specs import (
 from src.evaluations.ingestion.deferred_runtime import (
     DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
     DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_ATTEMPTS,
     DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
     DeferredRetryConfig,
 )
@@ -44,6 +45,12 @@ def _deferred_retry_config(
             context.runtime_options.get(
                 "deferred_max_wait_seconds",
                 DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
+            )
+        ),
+        max_attempts=int(
+            context.runtime_options.get(
+                "deferred_max_attempts",
+                DEFAULT_DEFERRED_MAX_ATTEMPTS,
             )
         ),
     )

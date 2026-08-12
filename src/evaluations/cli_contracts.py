@@ -7,6 +7,7 @@ from .benchmarking.contracts import BenchmarkCase
 from .ingestion.deferred_runtime import (
     DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
     DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_ATTEMPTS,
     DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
     DeferredRetryConfig,
 )
@@ -77,6 +78,7 @@ class IngestionOptions:
     deferred_max_wait_seconds: float = (
         DEFAULT_DEFERRED_MAX_WAIT_SECONDS
     )
+    deferred_max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
 
     def __post_init__(self) -> None:
         if self.workers < 1:
@@ -89,6 +91,7 @@ class IngestionOptions:
             initial_wait_seconds=self.deferred_initial_wait_seconds,
             backoff_multiplier=self.deferred_backoff_multiplier,
             max_wait_seconds=self.deferred_max_wait_seconds,
+            max_attempts=self.deferred_max_attempts,
         )
         uses_custom_deferred_timing = (
             self.deferred_initial_wait_seconds
@@ -97,6 +100,8 @@ class IngestionOptions:
             != DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
             or self.deferred_max_wait_seconds
             != DEFAULT_DEFERRED_MAX_WAIT_SECONDS
+            or self.deferred_max_attempts
+            != DEFAULT_DEFERRED_MAX_ATTEMPTS
         )
         if (
             uses_custom_deferred_timing

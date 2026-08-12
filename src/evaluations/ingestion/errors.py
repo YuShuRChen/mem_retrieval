@@ -9,6 +9,25 @@ class LLMClientCreationError(FatalIngestionRunError):
     """Raised when an ingestion worker's provider client cannot be created."""
 
 
+class DeferredRetryLimitError(RuntimeError):
+    """Raised when one case exhausts its bounded deferred retry budget."""
+
+    def __init__(
+        self,
+        *,
+        case_id: str,
+        max_attempts: int,
+        last_error: BaseException,
+    ) -> None:
+        self.case_id = case_id
+        self.max_attempts = max_attempts
+        self.last_error = last_error
+        super().__init__(
+            f"Case {case_id!r} exhausted {max_attempts} deferred retries; "
+            f"last error: {type(last_error).__name__}: {last_error}"
+        )
+
+
 def is_fatal_ingestion_exception(error: BaseException) -> bool:
     """Classify exceptions that must terminate the entire ingestion run."""
 

@@ -135,9 +135,14 @@ class TestPrompts(unittest.TestCase):
             p1,
         )
         self.assertIn(
-            '"software/postgresql": ["u1", "a1"]',
+            '"tag": "software/postgresql"',
             p1,
         )
+        self.assertIn(
+            '"candidate_ids": ["u1", "a1"]',
+            p1,
+        )
+        self.assertIn("Never use tags as JSON object\nkeys", p1)
         self.assertNotIn('"candidate_content"', p1)
         self.assertNotIn('"category"', p1)
 

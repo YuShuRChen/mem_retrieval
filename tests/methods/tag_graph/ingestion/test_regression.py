@@ -30,4 +30,4 @@ class TestPromptHashRegression(unittest.TestCase):
         self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "4ed84d679119fd27562caea253993946edaaf45c")
         self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "23ca33e28a3cf06ae2a559eaa9100cd085d6fb77")
         self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "41a64b56e934fe9941e9d00930ad98abd3ea8072")
-        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "ed91a86338f061dcc1f1b163fa5e5928a0bd2a93")
+        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "2a07a6a3e5b65b8a4e13a5cc7bcff15d40363b14")

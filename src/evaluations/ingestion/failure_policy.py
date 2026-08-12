@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import Enum
 
 from src.evaluations.ingestion.errors import (
+    DeferredRetryLimitError,
     is_fatal_ingestion_exception,
 )
 from src.evaluations.ingestion.retry import is_transient_exception
@@ -25,6 +26,8 @@ def classify_case_failure(error: Exception) -> FailureDisposition:
 
     if is_fatal_ingestion_exception(error):
         return FailureDisposition.FATAL_RUN
+    if isinstance(error, DeferredRetryLimitError):
+        return FailureDisposition.TERMINAL_CASE
     if isinstance(error, ExtractionFailure):
         return FailureDisposition.TERMINAL_CASE
     if isinstance(error, StructuralResponseError):
