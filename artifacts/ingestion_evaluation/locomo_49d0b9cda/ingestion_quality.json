@@ -1,0 +1,1496 @@
+{
+  "data_root": "data/four_pass_ingestion/locomo/locomo10/tag_graph/openai",
+  "dataset": "benchmark/locomo/data/locomo10.json",
+  "models": {
+    "gemma": {
+      "extraction": {
+        "ambiguous_source_records": 0,
+        "associated_records": 5882,
+        "association_rate_pct": 100.0,
+        "categories": {
+          "extra": 915,
+          "what": 9023,
+          "when": 801,
+          "where": 567,
+          "who": 4475,
+          "why": 1367
+        },
+        "concepts": 17148,
+        "diagnostics": {
+          "full_retry_count": 0,
+          "hard_invalid_count": 17,
+          "llm_repair_count": 50,
+          "raw_count": 17166,
+          "raw_duplicate_count": 0,
+          "rejected_count": 17,
+          "safe_repair_count": 10
+        },
+        "grounded_concepts": 17148,
+        "grounding_rate_pct": 100.0,
+        "malformed_concepts": 0,
+        "records": 5882,
+        "recovery_outcomes": {},
+        "statuses": {
+          "partial_success": 16,
+          "success": 4313,
+          "success_empty": 1553
+        },
+        "types": {
+          "action": 1334,
+          "attribute": 1541,
+          "constraint": 50,
+          "entity": 5356,
+          "event": 1283,
+          "fact": 3456,
+          "goal": 1019,
+          "location": 479,
+          "preference": 853,
+          "reason": 224,
+          "temporal": 794,
+          "topic": 759
+        },
+        "ungrounded_concepts": 0
+      },
+      "integrity": {
+        "body_mismatches": 0,
+        "by_case": {
+          "conv-26": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 2,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 419,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 419,
+            "ontology_canonical_nodes": 847,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 419,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-30": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 369,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 369,
+            "ontology_canonical_nodes": 586,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 369,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-41": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 663,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 663,
+            "ontology_canonical_nodes": 1176,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 663,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-42": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 6,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 629,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 629,
+            "ontology_canonical_nodes": 1242,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 629,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-43": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 8,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 680,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 680,
+            "ontology_canonical_nodes": 1452,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 680,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-44": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 7,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 675,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: experience/fishing/none",
+                "source_id": "D17:2",
+                "tag": "experience/fishing/none"
+              },
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: experience/sushi/none",
+                "source_id": "D25:5",
+                "tag": "experience/sushi/none"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 675,
+            "ontology_canonical_nodes": 1311,
+            "ontology_errors": [],
+            "orphan_tags": {
+              "experience/fishing/none": 1,
+              "experience/sushi/none": 1
+            },
+            "parse_errors": [],
+            "resolved_notes": 675,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-47": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 4,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 689,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: record/jam_sessions/none",
+                "source_id": "D24:19",
+                "tag": "record/jam_sessions/none"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 689,
+            "ontology_canonical_nodes": 1585,
+            "ontology_errors": [],
+            "orphan_tags": {
+              "record/jam_sessions/none": 1
+            },
+            "parse_errors": [],
+            "resolved_notes": 689,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-48": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 681,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 681,
+            "ontology_canonical_nodes": 1298,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 681,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-49": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 509,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: experience/kayaking/none",
+                "source_id": "D13:8",
+                "tag": "experience/kayaking/none"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 509,
+            "ontology_canonical_nodes": 913,
+            "ontology_errors": [],
+            "orphan_tags": {
+              "experience/kayaking/none": 1
+            },
+            "parse_errors": [],
+            "resolved_notes": 509,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-50": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 7,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 568,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: activity/socializing_with_singers/none",
+                "source_id": "D2:14",
+                "tag": "activity/socializing_with_singers/none"
+              },
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: activity/hiking_recent/none",
+                "source_id": "D8:8",
+                "tag": "activity/hiking_recent/none"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 568,
+            "ontology_canonical_nodes": 1109,
+            "ontology_errors": [],
+            "orphan_tags": {
+              "activity/hiking_recent/none": 1,
+              "activity/socializing_with_singers/none": 1
+            },
+            "parse_errors": [],
+            "resolved_notes": 568,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          }
+        },
+        "coverage_rate_pct": 100.0,
+        "cross_category_tag_uses": 46,
+        "duplicate_tags": 0,
+        "expected_notes": 5882,
+        "invalid_tags": 6,
+        "manifest_values": {
+          "benchmark": [
+            "locomo"
+          ],
+          "ingestion_mode": [
+            "four-pass"
+          ],
+          "input_modality": [
+            "caption-augmented-text"
+          ],
+          "model": [
+            "gemma"
+          ],
+          "note_identity_version": [
+            "compact_v0"
+          ],
+          "pipeline_version": [
+            "four_pass_hierarchical_v1"
+          ],
+          "provider": [
+            "openai"
+          ],
+          "rendering_mode": [
+            "speaker_caption"
+          ]
+        },
+        "ontology_errors": 0,
+        "orphan_tag_uses": 6,
+        "parse_errors": 0,
+        "resolved_notes": 5882,
+        "source_fidelity_rate_pct": 100.0
+      },
+      "qa_tag_signal": {
+        "all_evidence_answer_overlap_question_rate_pct": 61.067708333333336,
+        "all_evidence_answer_overlap_questions": 938,
+        "answer_overlap_notes": 1502,
+        "answer_overlap_rate_pct": 63.563267033432076,
+        "any_evidence_answer_overlap_question_rate_pct": 70.83333333333333,
+        "any_evidence_answer_overlap_questions": 1088,
+        "any_no_memory_evidence_question_rate_pct": 2.34375,
+        "any_no_memory_evidence_questions": 36,
+        "by_category": {
+          "1": {
+            "answer_overlap_notes": 573,
+            "answer_overlap_rate_pct": 64.81900452488688,
+            "either_overlap_notes": 702,
+            "either_overlap_rate_pct": 79.41176470588235,
+            "evidence_notes": 884,
+            "missing_evidence_notes": 2,
+            "no_memory_evidence_note_rate_pct": 1.9230769230769231,
+            "no_memory_evidence_notes": 17,
+            "question_overlap_notes": 378,
+            "question_overlap_rate_pct": 42.76018099547511
+          },
+          "2": {
+            "answer_overlap_notes": 135,
+            "answer_overlap_rate_pct": 36.0,
+            "either_overlap_notes": 314,
+            "either_overlap_rate_pct": 83.73333333333333,
+            "evidence_notes": 375,
+            "no_memory_evidence_note_rate_pct": 1.0666666666666667,
+            "no_memory_evidence_notes": 4,
+            "question_overlap_notes": 271,
+            "question_overlap_rate_pct": 72.26666666666667
+          },
+          "3": {
+            "answer_overlap_notes": 71,
+            "answer_overlap_rate_pct": 34.13461538461539,
+            "either_overlap_notes": 116,
+            "either_overlap_rate_pct": 55.76923076923077,
+            "evidence_notes": 208,
+            "no_memory_evidence_note_rate_pct": 2.8846153846153846,
+            "no_memory_evidence_notes": 6,
+            "question_overlap_notes": 77,
+            "question_overlap_rate_pct": 37.01923076923077
+          },
+          "4": {
+            "answer_overlap_notes": 723,
+            "answer_overlap_rate_pct": 80.69196428571429,
+            "either_overlap_notes": 839,
+            "either_overlap_rate_pct": 93.63839285714286,
+            "evidence_notes": 896,
+            "missing_evidence_notes": 1,
+            "no_memory_evidence_note_rate_pct": 1.4508928571428572,
+            "no_memory_evidence_notes": 13,
+            "question_overlap_notes": 634,
+            "question_overlap_rate_pct": 70.75892857142857
+          }
+        },
+        "either_overlap_notes": 1971,
+        "either_overlap_rate_pct": 83.4109183241642,
+        "evidence_notes": 2363,
+        "evidence_questions": 1536,
+        "missing_evidence_notes": 3,
+        "no_memory_evidence_note_rate_pct": 1.6927634363097757,
+        "no_memory_evidence_notes": 40,
+        "question_overlap_notes": 1360,
+        "question_overlap_rate_pct": 57.55395683453237
+      },
+      "tags": {
+        "category_assignments": {
+          "extra": 3308,
+          "what": 8897,
+          "when": 806,
+          "where": 567,
+          "who": 4471,
+          "why": 1362
+        },
+        "depth_assignments": {
+          "1": 2,
+          "2": 17021,
+          "3": 2208,
+          "4": 179,
+          "5": 1
+        },
+        "mean_tags_per_note": 3.300068004080245,
+        "most_frequent": [
+          [
+            "system/no_memory_worthy_content",
+            1553
+          ],
+          [
+            "person/john",
+            552
+          ],
+          [
+            "person/maria",
+            259
+          ],
+          [
+            "person/dave",
+            239
+          ],
+          [
+            "person/calvin",
+            238
+          ],
+          [
+            "person/joanna",
+            213
+          ],
+          [
+            "person/nate",
+            194
+          ],
+          [
+            "person/caroline",
+            184
+          ],
+          [
+            "person/evan",
+            176
+          ],
+          [
+            "person/james",
+            169
+          ],
+          [
+            "person/jon",
+            154
+          ],
+          [
+            "person/sam",
+            149
+          ],
+          [
+            "person/gina",
+            142
+          ],
+          [
+            "person/melanie",
+            138
+          ],
+          [
+            "person/deborah",
+            132
+          ],
+          [
+            "person/jolene",
+            131
+          ],
+          [
+            "person/andrew",
+            109
+          ],
+          [
+            "person/tim",
+            94
+          ],
+          [
+            "time/last_week",
+            81
+          ],
+          [
+            "person/audrey",
+            79
+          ],
+          [
+            "activity/hiking",
+            49
+          ],
+          [
+            "animal/dog/audrey_dogs",
+            45
+          ],
+          [
+            "time/yesterday",
+            41
+          ],
+          [
+            "time/last_friday",
+            37
+          ],
+          [
+            "goal/make_a_difference",
+            35
+          ]
+        ],
+        "no_memory_note_rate_pct": 26.402584155049304,
+        "no_memory_notes": 1553,
+        "non_empty_note_category_coverage_pct": {
+          "what": 94.34049434049435,
+          "when": 17.902517902517904,
+          "where": 12.404712404712404,
+          "who": 64.03326403326403,
+          "why": 25.086625086625087
+        },
+        "non_empty_notes_with_category": {
+          "extra": 1400,
+          "what": 4084,
+          "when": 775,
+          "where": 537,
+          "who": 2772,
+          "why": 1086
+        },
+        "reuse_assignments_per_unique_tag": 2.0912518853695325,
+        "singleton_tag_rate_pct": 75.38246067657832,
+        "singleton_tags": 6997,
+        "total_tag_assignments": 19411,
+        "unique_tags": 9282
+      }
+    },
+    "gpt-oss": {
+      "extraction": {
+        "ambiguous_source_records": 0,
+        "associated_records": 5882,
+        "association_rate_pct": 100.0,
+        "categories": {
+          "extra": 1007,
+          "what": 16009,
+          "when": 1271,
+          "where": 1276,
+          "who": 8655,
+          "why": 2319
+        },
+        "concepts": 30537,
+        "diagnostics": {
+          "full_retry_count": 0,
+          "hard_invalid_count": 98,
+          "llm_repair_count": 51,
+          "raw_count": 30638,
+          "raw_duplicate_count": 0,
+          "rejected_count": 98,
+          "safe_repair_count": 194
+        },
+        "grounded_concepts": 30537,
+        "grounding_rate_pct": 100.0,
+        "malformed_concepts": 0,
+        "records": 5882,
+        "recovery_outcomes": {
+          "repair_returned_unsupported": 4
+        },
+        "statuses": {
+          "partial_success": 85,
+          "success": 5672,
+          "success_empty": 125
+        },
+        "types": {
+          "action": 3118,
+          "attribute": 1617,
+          "constraint": 102,
+          "entity": 11877,
+          "event": 1347,
+          "fact": 6237,
+          "goal": 1885,
+          "location": 1196,
+          "preference": 390,
+          "reason": 414,
+          "temporal": 1260,
+          "topic": 1094
+        },
+        "ungrounded_concepts": 0
+      },
+      "integrity": {
+        "body_mismatches": 0,
+        "by_case": {
+          "conv-26": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 0,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 419,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 419,
+            "ontology_canonical_nodes": 1641,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 419,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-30": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 0,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 369,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 369,
+            "ontology_canonical_nodes": 1299,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 369,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-41": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 0,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 663,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 663,
+            "ontology_canonical_nodes": 2308,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 663,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-42": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 629,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: reason/unknown",
+                "source_id": "D14:5",
+                "tag": "reason/unknown"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 629,
+            "ontology_canonical_nodes": 2148,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 629,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-43": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 1,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 680,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 680,
+            "ontology_canonical_nodes": 2493,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 680,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-44": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 1,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 675,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 675,
+            "ontology_canonical_nodes": 2314,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 675,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-47": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 0,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 689,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 689,
+            "ontology_canonical_nodes": 2390,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 689,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-48": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 2,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 681,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 681,
+            "ontology_canonical_nodes": 2288,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 681,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-49": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 1,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 509,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 509,
+            "ontology_canonical_nodes": 1757,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 509,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-50": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 2,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 568,
+            "invalid_tags": [
+              {
+                "error": "IngestionResponseError: Tag contains an empty placeholder component: person/unknown",
+                "source_id": "D29:4",
+                "tag": "person/unknown"
+              }
+            ],
+            "missing_sources": [],
+            "note_files": 568,
+            "ontology_canonical_nodes": 2142,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 568,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          }
+        },
+        "coverage_rate_pct": 100.0,
+        "cross_category_tag_uses": 10,
+        "duplicate_tags": 0,
+        "expected_notes": 5882,
+        "invalid_tags": 2,
+        "manifest_values": {
+          "benchmark": [
+            "locomo"
+          ],
+          "ingestion_mode": [
+            "four-pass"
+          ],
+          "input_modality": [
+            "caption-augmented-text"
+          ],
+          "model": [
+            "gpt-oss"
+          ],
+          "note_identity_version": [
+            "compact_v0"
+          ],
+          "pipeline_version": [
+            "four_pass_hierarchical_v1"
+          ],
+          "provider": [
+            "openai"
+          ],
+          "rendering_mode": [
+            "speaker_caption"
+          ]
+        },
+        "ontology_errors": 0,
+        "orphan_tag_uses": 0,
+        "parse_errors": 0,
+        "resolved_notes": 5882,
+        "source_fidelity_rate_pct": 100.0
+      },
+      "qa_tag_signal": {
+        "all_evidence_answer_overlap_question_rate_pct": 68.03385416666667,
+        "all_evidence_answer_overlap_questions": 1045,
+        "answer_overlap_notes": 1628,
+        "answer_overlap_rate_pct": 68.89547185780788,
+        "any_evidence_answer_overlap_question_rate_pct": 77.40885416666667,
+        "any_evidence_answer_overlap_questions": 1189,
+        "any_no_memory_evidence_question_rate_pct": 0.13020833333333334,
+        "any_no_memory_evidence_questions": 2,
+        "by_category": {
+          "1": {
+            "answer_overlap_notes": 596,
+            "answer_overlap_rate_pct": 67.42081447963801,
+            "either_overlap_notes": 726,
+            "either_overlap_rate_pct": 82.12669683257919,
+            "evidence_notes": 884,
+            "missing_evidence_notes": 2,
+            "no_memory_evidence_note_rate_pct": 0.0,
+            "no_memory_evidence_notes": 0,
+            "question_overlap_notes": 396,
+            "question_overlap_rate_pct": 44.796380090497735
+          },
+          "2": {
+            "answer_overlap_notes": 136,
+            "answer_overlap_rate_pct": 36.266666666666666,
+            "either_overlap_notes": 321,
+            "either_overlap_rate_pct": 85.6,
+            "evidence_notes": 375,
+            "no_memory_evidence_note_rate_pct": 0.0,
+            "no_memory_evidence_notes": 0,
+            "question_overlap_notes": 287,
+            "question_overlap_rate_pct": 76.53333333333333
+          },
+          "3": {
+            "answer_overlap_notes": 81,
+            "answer_overlap_rate_pct": 38.94230769230769,
+            "either_overlap_notes": 124,
+            "either_overlap_rate_pct": 59.61538461538461,
+            "evidence_notes": 208,
+            "no_memory_evidence_note_rate_pct": 0.4807692307692308,
+            "no_memory_evidence_notes": 1,
+            "question_overlap_notes": 77,
+            "question_overlap_rate_pct": 37.01923076923077
+          },
+          "4": {
+            "answer_overlap_notes": 815,
+            "answer_overlap_rate_pct": 90.95982142857143,
+            "either_overlap_notes": 876,
+            "either_overlap_rate_pct": 97.76785714285714,
+            "evidence_notes": 896,
+            "missing_evidence_notes": 1,
+            "no_memory_evidence_note_rate_pct": 0.11160714285714286,
+            "no_memory_evidence_notes": 1,
+            "question_overlap_notes": 713,
+            "question_overlap_rate_pct": 79.57589285714286
+          }
+        },
+        "either_overlap_notes": 2047,
+        "either_overlap_rate_pct": 86.62716885315277,
+        "evidence_notes": 2363,
+        "evidence_questions": 1536,
+        "missing_evidence_notes": 3,
+        "no_memory_evidence_note_rate_pct": 0.08463817181548879,
+        "no_memory_evidence_notes": 2,
+        "question_overlap_notes": 1473,
+        "question_overlap_rate_pct": 62.33601354210749
+      },
+      "tags": {
+        "category_assignments": {
+          "extra": 1521,
+          "what": 15944,
+          "when": 1273,
+          "where": 1276,
+          "who": 8651,
+          "why": 2316
+        },
+        "depth_assignments": {
+          "1": 3,
+          "2": 30478,
+          "3": 494,
+          "4": 6
+        },
+        "mean_tags_per_note": 5.267086025161509,
+        "most_frequent": [
+          [
+            "person/john",
+            1000
+          ],
+          [
+            "person/calvin",
+            404
+          ],
+          [
+            "person/dave",
+            404
+          ],
+          [
+            "person/maria",
+            351
+          ],
+          [
+            "person/evan",
+            336
+          ],
+          [
+            "person/tim",
+            321
+          ],
+          [
+            "person/nate",
+            318
+          ],
+          [
+            "person/sam",
+            311
+          ],
+          [
+            "person/deborah",
+            295
+          ],
+          [
+            "person/jolene",
+            285
+          ],
+          [
+            "person/james",
+            280
+          ],
+          [
+            "person/caroline",
+            276
+          ],
+          [
+            "person/joanna",
+            254
+          ],
+          [
+            "person/audrey",
+            237
+          ],
+          [
+            "person/jon",
+            232
+          ],
+          [
+            "person/andrew",
+            232
+          ],
+          [
+            "person/melanie",
+            223
+          ],
+          [
+            "entity/john",
+            210
+          ],
+          [
+            "person/gina",
+            179
+          ],
+          [
+            "system/no_memory_worthy_content",
+            125
+          ],
+          [
+            "animal/dog",
+            108
+          ],
+          [
+            "entity/maria",
+            108
+          ],
+          [
+            "entity/james",
+            89
+          ],
+          [
+            "time/last_week",
+            79
+          ],
+          [
+            "object/photo",
+            61
+          ]
+        ],
+        "no_memory_note_rate_pct": 2.125127507650459,
+        "no_memory_notes": 125,
+        "non_empty_note_category_coverage_pct": {
+          "what": 93.52093104047246,
+          "when": 20.80944936598923,
+          "where": 19.576168143130104,
+          "who": 92.82612471773493,
+          "why": 32.447455271842976
+        },
+        "non_empty_notes_with_category": {
+          "extra": 1105,
+          "what": 5384,
+          "when": 1198,
+          "where": 1127,
+          "who": 5344,
+          "why": 1868
+        },
+        "reuse_assignments_per_unique_tag": 1.7481661212052815,
+        "singleton_tag_rate_pct": 85.73524432908249,
+        "singleton_tags": 15194,
+        "total_tag_assignments": 30981,
+        "unique_tags": 17722
+      }
+    },
+    "qwen3-small": {
+      "extraction": {
+        "ambiguous_source_records": 0,
+        "associated_records": 5882,
+        "association_rate_pct": 100.0,
+        "categories": {
+          "extra": 1159,
+          "what": 13518,
+          "when": 947,
+          "where": 537,
+          "who": 5456,
+          "why": 1659
+        },
+        "concepts": 23276,
+        "diagnostics": {
+          "full_retry_count": 3,
+          "hard_invalid_count": 140,
+          "llm_repair_count": 271,
+          "raw_count": 23422,
+          "raw_duplicate_count": 0,
+          "rejected_count": 140,
+          "safe_repair_count": 15
+        },
+        "grounded_concepts": 23276,
+        "grounding_rate_pct": 100.0,
+        "malformed_concepts": 0,
+        "records": 5882,
+        "recovery_outcomes": {
+          "full_retry_returned_empty": 2,
+          "repair_returned_unsupported": 33,
+          "type_repair_failed": 5
+        },
+        "statuses": {
+          "partial_success": 119,
+          "success": 5077,
+          "success_empty": 686
+        },
+        "types": {
+          "action": 2967,
+          "attribute": 2535,
+          "constraint": 148,
+          "entity": 6130,
+          "event": 1273,
+          "fact": 3029,
+          "goal": 1633,
+          "location": 530,
+          "preference": 2938,
+          "reason": 219,
+          "temporal": 927,
+          "topic": 947
+        },
+        "ungrounded_concepts": 0
+      },
+      "integrity": {
+        "body_mismatches": 0,
+        "by_case": {
+          "conv-26": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 4,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 419,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 419,
+            "ontology_canonical_nodes": 1486,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 419,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-30": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 2,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 369,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 369,
+            "ontology_canonical_nodes": 1038,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 369,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-41": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 8,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 663,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 663,
+            "ontology_canonical_nodes": 2018,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 663,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-42": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 629,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 629,
+            "ontology_canonical_nodes": 1890,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 629,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-43": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 11,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 680,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 680,
+            "ontology_canonical_nodes": 2223,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 680,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-44": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 11,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 675,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 675,
+            "ontology_canonical_nodes": 2109,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 675,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-47": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 4,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 689,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 689,
+            "ontology_canonical_nodes": 2151,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 689,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-48": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 9,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 681,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 681,
+            "ontology_canonical_nodes": 2133,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 681,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-49": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 3,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 509,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 509,
+            "ontology_canonical_nodes": 1555,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 509,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          },
+          "conv-50": {
+            "body_mismatches": [],
+            "cross_category_tag_uses": 6,
+            "duplicate_sources": [],
+            "duplicate_tags": 0,
+            "expected_notes": 568,
+            "invalid_tags": [],
+            "missing_sources": [],
+            "note_files": 568,
+            "ontology_canonical_nodes": 1961,
+            "ontology_errors": [],
+            "orphan_tags": {},
+            "parse_errors": [],
+            "resolved_notes": 568,
+            "unexpected_sources": [],
+            "unresolved_files": []
+          }
+        },
+        "coverage_rate_pct": 100.0,
+        "cross_category_tag_uses": 61,
+        "duplicate_tags": 0,
+        "expected_notes": 5882,
+        "invalid_tags": 0,
+        "manifest_values": {
+          "benchmark": [
+            "locomo"
+          ],
+          "ingestion_mode": [
+            "four-pass"
+          ],
+          "input_modality": [
+            "caption-augmented-text"
+          ],
+          "model": [
+            "qwen3-small"
+          ],
+          "note_identity_version": [
+            "compact_v0"
+          ],
+          "pipeline_version": [
+            "four_pass_hierarchical_v1"
+          ],
+          "provider": [
+            "openai"
+          ],
+          "rendering_mode": [
+            "speaker_caption"
+          ]
+        },
+        "ontology_errors": 0,
+        "orphan_tag_uses": 0,
+        "parse_errors": 0,
+        "resolved_notes": 5882,
+        "source_fidelity_rate_pct": 100.0
+      },
+      "qa_tag_signal": {
+        "all_evidence_answer_overlap_question_rate_pct": 65.625,
+        "all_evidence_answer_overlap_questions": 1008,
+        "answer_overlap_notes": 1600,
+        "answer_overlap_rate_pct": 67.71053745239102,
+        "any_evidence_answer_overlap_question_rate_pct": 75.45572916666667,
+        "any_evidence_answer_overlap_questions": 1159,
+        "any_no_memory_evidence_question_rate_pct": 0.6510416666666666,
+        "any_no_memory_evidence_questions": 10,
+        "by_category": {
+          "1": {
+            "answer_overlap_notes": 597,
+            "answer_overlap_rate_pct": 67.53393665158372,
+            "either_overlap_notes": 725,
+            "either_overlap_rate_pct": 82.01357466063348,
+            "evidence_notes": 884,
+            "missing_evidence_notes": 2,
+            "no_memory_evidence_note_rate_pct": 0.45248868778280543,
+            "no_memory_evidence_notes": 4,
+            "question_overlap_notes": 396,
+            "question_overlap_rate_pct": 44.796380090497735
+          },
+          "2": {
+            "answer_overlap_notes": 135,
+            "answer_overlap_rate_pct": 36.0,
+            "either_overlap_notes": 315,
+            "either_overlap_rate_pct": 84.0,
+            "evidence_notes": 375,
+            "no_memory_evidence_note_rate_pct": 0.26666666666666666,
+            "no_memory_evidence_notes": 1,
+            "question_overlap_notes": 281,
+            "question_overlap_rate_pct": 74.93333333333334
+          },
+          "3": {
+            "answer_overlap_notes": 84,
+            "answer_overlap_rate_pct": 40.38461538461539,
+            "either_overlap_notes": 125,
+            "either_overlap_rate_pct": 60.09615384615385,
+            "evidence_notes": 208,
+            "no_memory_evidence_note_rate_pct": 1.4423076923076923,
+            "no_memory_evidence_notes": 3,
+            "question_overlap_notes": 81,
+            "question_overlap_rate_pct": 38.94230769230769
+          },
+          "4": {
+            "answer_overlap_notes": 784,
+            "answer_overlap_rate_pct": 87.5,
+            "either_overlap_notes": 862,
+            "either_overlap_rate_pct": 96.20535714285714,
+            "evidence_notes": 896,
+            "missing_evidence_notes": 1,
+            "no_memory_evidence_note_rate_pct": 0.22321428571428573,
+            "no_memory_evidence_notes": 2,
+            "question_overlap_notes": 701,
+            "question_overlap_rate_pct": 78.23660714285714
+          }
+        },
+        "either_overlap_notes": 2027,
+        "either_overlap_rate_pct": 85.78078713499788,
+        "evidence_notes": 2363,
+        "evidence_questions": 1536,
+        "missing_evidence_notes": 3,
+        "no_memory_evidence_note_rate_pct": 0.4231908590774439,
+        "no_memory_evidence_notes": 10,
+        "question_overlap_notes": 1459,
+        "question_overlap_rate_pct": 61.74354633939907
+      },
+      "tags": {
+        "category_assignments": {
+          "extra": 4735,
+          "what": 13236,
+          "when": 951,
+          "where": 536,
+          "who": 5448,
+          "why": 1645
+        },
+        "depth_assignments": {
+          "1": 50,
+          "2": 23594,
+          "3": 2885,
+          "4": 22
+        },
+        "mean_tags_per_note": 4.513940836450187,
+        "most_frequent": [
+          [
+            "person/john",
+            724
+          ],
+          [
+            "system/no_memory_worthy_content",
+            686
+          ],
+          [
+            "person/maria",
+            297
+          ],
+          [
+            "person/calvin",
+            263
+          ],
+          [
+            "person/dave",
+            250
+          ],
+          [
+            "person/joanna",
+            246
+          ],
+          [
+            "person/jolene",
+            236
+          ],
+          [
+            "person/andrew",
+            221
+          ],
+          [
+            "person/nate",
+            216
+          ],
+          [
+            "person/tim",
+            215
+          ],
+          [
+            "person/caroline",
+            213
+          ],
+          [
+            "person/james",
+            205
+          ],
+          [
+            "person/deborah",
+            197
+          ],
+          [
+            "person/evan",
+            195
+          ],
+          [
+            "person/melanie",
+            187
+          ],
+          [
+            "person/jon",
+            182
+          ],
+          [
+            "person/sam",
+            178
+          ],
+          [
+            "person/gina",
+            153
+          ],
+          [
+            "person/audrey",
+            113
+          ],
+          [
+            "temporal/last_week",
+            80
+          ],
+          [
+            "activity/yoga",
+            38
+          ],
+          [
+            "activity/hiking",
+            37
+          ],
+          [
+            "temporal/recently",
+            32
+          ],
+          [
+            "animal/audrey_dogs",
+            32
+          ],
+          [
+            "time/last_week",
+            30
+          ]
+        ],
+        "no_memory_note_rate_pct": 11.662699761985719,
+        "no_memory_notes": 686,
+        "non_empty_note_category_coverage_pct": {
+          "what": 97.6905311778291,
+          "when": 17.474980754426483,
+          "where": 9.62278675904542,
+          "who": 72.59430331023864,
+          "why": 24.191685912240185
+        },
+        "non_empty_notes_with_category": {
+          "extra": 2804,
+          "what": 5076,
+          "when": 908,
+          "where": 500,
+          "who": 3772,
+          "why": 1257
+        },
+        "reuse_assignments_per_unique_tag": 1.6585045911674683,
+        "singleton_tag_rate_pct": 81.7102879630208,
+        "singleton_tags": 13081,
+        "total_tag_assignments": 26551,
+        "unique_tags": 16009
+      }
+    }
+  },
+  "pairwise": {
+    "gemma__gpt-oss": {
+      "compared_notes": 5882,
+      "exact_tag_set_match_rate_pct": 1.7851071064263855,
+      "exact_tag_set_matches": 105,
+      "mean_exact_tag_jaccard": 0.10419881823140333
+    },
+    "gemma__qwen3-small": {
+      "compared_notes": 5882,
+      "exact_tag_set_match_rate_pct": 11.271676300578035,
+      "exact_tag_set_matches": 663,
+      "mean_exact_tag_jaccard": 0.20789930963332787
+    },
+    "qwen3-small__gpt-oss": {
+      "compared_notes": 5882,
+      "exact_tag_set_match_rate_pct": 0.7820469228153689,
+      "exact_tag_set_matches": 46,
+      "mean_exact_tag_jaccard": 0.11724578957199219
+    }
+  }
+}

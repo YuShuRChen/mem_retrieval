@@ -76,8 +76,15 @@ def _candidate(content, evidence=None, concept_type="fact", category="what"):
     return result
 
 
-def _response(*candidates):
-    return json.dumps({"concepts": list(candidates)})
+def _response(*candidates, non_memory_tags=None):
+    return json.dumps({
+        "concepts": list(candidates),
+        "non_memory_tags": list(non_memory_tags or []),
+    })
+
+
+def _non_memory_response(tag, evidence):
+    return _response(non_memory_tags=[{"tag": tag, "evidence": evidence}])
 
 
 def _run(runner, source="I like apples and tea."):
@@ -195,10 +202,10 @@ def test_retry_empty_keeps_candidates_already_preserved(tmp_path):
             _candidate("likes grapes", "I like grapes"),
             _candidate("likes pears", "I like pears"),
         ),
-        _response(),
+        _non_memory_response("generic_greeting", "Hello"),
     ])
 
-    result = _run(runner)
+    result = _run(runner, source="Hello. I like apples and tea.")
 
     assert result.status is ExtractionStatus.PARTIAL_SUCCESS
     assert [item["content"] for item in result.candidates] == [
@@ -209,10 +216,10 @@ def test_retry_empty_keeps_candidates_already_preserved(tmp_path):
 def test_retry_empty_can_correct_an_all_invalid_response(tmp_path):
     runner, _client = _runner(tmp_path, [
         _response(_candidate("likes pears", "I like pears")),
-        _response(),
+        _non_memory_response("generic_greeting", "Hello"),
     ])
 
-    result = _run(runner)
+    result = _run(runner, source="Hello.")
 
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
     assert result.candidates == []
@@ -280,15 +287,107 @@ def test_unversioned_cached_empty_is_regenerated_not_accepted(tmp_path):
     assert result.candidates[0]["content"] == "I like apples"
 
 
-def test_explicit_empty_initial_response_is_success_empty(tmp_path):
-    runner, client = _runner(tmp_path, [_response()])
+def test_non_memory_tag_classifies_empty_without_second_call(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("generic_greeting", "Hello"),
+    ])
 
-    result = _run(runner)
+    result = _run(runner, source="Hello!")
 
     assert client.call_count == 1
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
     assert result.candidates == []
+    assert result.non_memory_tags == [
+        {"tag": "generic_greeting", "evidence": "Hello"}
+    ]
+    assert result.diagnostics.non_memory_tag_count == 1
+    assert result.diagnostics.non_memory_labels == ["generic_greeting"]
     assert runner.artifact_writer.diagnostics == []
+
+
+def test_non_memory_tag_can_accompany_a_real_concept(tmp_path):
+    runner, _client = _runner(tmp_path, [
+        _response(
+            _candidate("likes apples", "I like apples"),
+            non_memory_tags=[{
+                "tag": "generic_greeting",
+                "evidence": "Hello",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source="Hello. I like apples.")
+
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["content"] == "likes apples"
+    assert result.non_memory_tags == [
+        {"tag": "generic_greeting", "evidence": "Hello"}
+    ]
+
+
+def test_non_memory_tag_evidence_must_come_from_current_source(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("generic_greeting", "Hello"),
+    ], attempts=1)
+
+    with pytest.raises(ExtractionFailure):
+        _run(runner, source="Goodbye.")
+
+    assert client.call_count == 1
+
+
+def test_bare_empty_is_retried_and_recovers_source_specific_memory(tmp_path):
+    source = (
+        "You're doing something amazing by adopting those children. "
+        "You'll be an awesome mom."
+    )
+    runner, client = _runner(tmp_path, [
+        _response(),
+        _response(
+            _candidate(
+                "believes the adoptive parent will be an awesome mom",
+                "You'll be an awesome mom",
+                concept_type="fact",
+            )
+        ),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.PARTIAL_SUCCESS
+    assert result.candidates[0]["content"] == (
+        "believes the adoptive parent will be an awesome mom"
+    )
+    assert result.non_memory_tags == []
+    assert result.diagnostics.full_retry_count == 1
+
+
+def test_bare_empty_cannot_pass_without_retry_budget(tmp_path):
+    runner, client = _runner(tmp_path, [_response()], attempts=1)
+
+    with pytest.raises(ExtractionFailure) as error:
+        _run(runner)
+
+    assert client.call_count == 1
+    assert error.value.reason == "received_unusable_output"
+
+
+def test_invalid_non_memory_tag_is_retried_until_supported(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("unknown", "What do you think?"),
+        _non_memory_response(
+            "request_or_question_only",
+            "What do you think?",
+        ),
+    ])
+
+    result = _run(runner, source="What do you think?")
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.non_memory_tags[0]["tag"] == "request_or_question_only"
+    assert result.diagnostics.full_retry_count == 1
 
 
 def test_clean_success_does_not_create_detailed_diagnostic_artifact(tmp_path):

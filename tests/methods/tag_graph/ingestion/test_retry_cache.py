@@ -398,7 +398,7 @@ class TestWrapperNoCache(unittest.TestCase):
     def test_map_concepts_to_proposed_tags_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import map_concepts_to_proposed_tags
         from src.evaluations.ingestion.cache import CasePromptCache
-        from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
+        from src.methods.tag_graph.prompts import format_concept_mapping_prompt
 
         candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
 
@@ -412,7 +412,7 @@ class TestWrapperNoCache(unittest.TestCase):
             completion_tokens=10
         )
 
-        client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/new_swimming"}], "_metrics": {"proposed": 1, "retained": 1, "expected_candidates": 1}}'])
+        client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "tag": "activity/new_swimming"}]}'])
         res, cached = map_concepts_to_proposed_tags(
             llm=client,
             candidates=candidates,
@@ -435,14 +435,16 @@ class TestWrapperNoCache(unittest.TestCase):
     def test_prune_and_canonicalize_tags_no_cache(self):
         from src.evaluations.longmemeval_to_taggraph import prune_and_canonicalize_tags
         from src.evaluations.ingestion.cache import CasePromptCache
-        from src.methods.tag_graph.ingestion.prompts import format_pruning_prompt
+        from src.methods.tag_graph.ingestion.prompts import format_group_resolution_prompt
+        from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 
-        proposed_mappings = [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]
-        prompt = format_pruning_prompt(proposed_mappings, ["activity/swimming"])
+        proposed_mappings = [{"candidate_id": "u1", "candidate_content": "swimming", "candidate_type": "fact", "category": "what", "tag": "activity/swimming"}]
+        groups = build_tag_resolution_groups(proposed_mappings=proposed_mappings, current_tags=["activity/swimming_pool"])
+        prompt = format_group_resolution_prompt(group=groups[0], proposed_mappings=proposed_mappings)
         cache = CasePromptCache(self.cache_dir)
         cache.put(
             prompt,
-            text='{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "activity/swimming"}]}',
+            text='{"resolutions": [{"tag": "activity/swimming", "candidate_ids": ["u1"], "decision": "retain_proposed", "reason": "swimming activity distinction"}]}',
             date="2026-07-21",
             prompt_tokens=10,
             completion_tokens=10
@@ -450,24 +452,22 @@ class TestWrapperNoCache(unittest.TestCase):
 
         client = ScriptedLLMClient(
             [
-                '{"mappings": [{"candidate_ids": ["u1"], '
-                '"category": "what", '
-                '"tag": "activity/new_swimming"}]}'
+                '{"resolutions": [{"tag": "activity/swimming_pool", "candidate_ids": ["u1"], "decision": "reuse_existing", "reason": "swimming activity concept matches swimming pool"}]}'
             ]
         )
         res, cached = prune_and_canonicalize_tags(
             llm=client,
             proposed_mappings=proposed_mappings,
-            current_tags=["activity/swimming"],
+            current_tags=["activity/swimming_pool"],
             case_dir=self.cache_dir,
             no_cache=True,
             provider_errors=[]
         )
         self.assertFalse(cached)
-        self.assertEqual(res["what"], ["activity/new_swimming"])
+        self.assertEqual(res["what"], ["activity/swimming_pool"])
         self.assertEqual(client.call_count, 1)
 
         # Verify cache remains untouched
         disk_val = cache.get(prompt)
-        cached_mapping = json.loads(disk_val.text)["mappings"][0]
-        self.assertEqual(cached_mapping["tag"], "activity/swimming")
+        cached_res = json.loads(disk_val.text)["resolutions"][0]
+        self.assertEqual(cached_res["tag"], "activity/swimming")

@@ -32,14 +32,6 @@ FOUR_PASS_PROMPT_HASHES_BEFORE_FILTERED_PRUNING = {
     "mapping": "d3ed340ab26a5708",
     "pruning": "347df0766bbb0d7b",
 }
-
-FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_PRUNING_PROMPT = {
-    "user": "fba846fbd33064cf",
-    "assistant": "3cebe4c8d89215a9",
-    "mapping": "d3ed340ab26a5708",
-    "pruning": "248367fd9ba63288",
-}
-
 FOUR_PASS_PROMPT_HASHES_BEFORE_COMPACT_ASSISTANT_PROMPT = {
     "user": "fba846fbd33064cf",
     "assistant": "3cebe4c8d89215a9",
@@ -75,7 +67,7 @@ def extraction_prompt_hashes() -> dict[str, str]:
         "user": _prompt_hash(prompts.USER_CONCEPT_PROMPT),
         "assistant": _prompt_hash(prompts.ASSISTANT_CONCEPT_PROMPT),
         "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
-        "pruning": _prompt_hash(prompts.PRUNING_PROMPT),
+        "pruning": _prompt_hash(prompts.GROUP_RESOLUTION_PROMPT),
     }
 
 
@@ -87,10 +79,6 @@ def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_PREFERENCE_GUIDANCE),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_MAPPING_PROMPT),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_FILTERED_PRUNING),
-        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_PRUNING_PROMPT),
-        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_COMPACT_ASSISTANT_PROMPT),
-        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_AMBIGUITY_GUIDANCE),
-        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING),
     )
 
 

@@ -56,3 +56,6 @@ config.json
 
 # Local Tools
 alert.sh
+
+# Temporary implementation plans and phase execution records
+docs/implementing/work/

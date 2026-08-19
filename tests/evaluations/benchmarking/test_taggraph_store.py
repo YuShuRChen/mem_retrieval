@@ -58,3 +58,8 @@ class TestTagGraphStore(unittest.TestCase):
         
         # Verify current tags updated in store
         self.assertEqual(store.current_tags(), ["topic", "topic/hobby"])
+
+        # A fresh store must resolve every emitted tag from the persisted
+        # ontology, not only from the in-memory graph that wrote the note.
+        reloaded = FileTagGraphStore(self.case_dir)
+        self.assertIn("topic/hobby", reloaded.current_tags())

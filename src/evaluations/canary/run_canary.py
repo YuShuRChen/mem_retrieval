@@ -322,7 +322,12 @@ def run_stage7d_canary_evaluation():
     print("==================================================")
 
     mock_runner = Pass3Pass4MockRunner()
-    pipeline = FourPassIngestionPipeline(runner=mock_runner, log_fn=lambda msg: None)
+    pipeline = FourPassIngestionPipeline(
+        runner=mock_runner,
+        model_context_limit=65_536,
+        model_output_limit=32_768,
+        log_fn=lambda msg: None,
+    )
 
     total_user_facts = 0
     covered_by_llm_count = 0

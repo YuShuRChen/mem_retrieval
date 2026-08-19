@@ -38,6 +38,15 @@ from src.methods.tag_graph.ingestion.validation import (
 
 _MISSING = object()
 _AMBIGUOUS = object()
+NON_MEMORY_TAGS = frozenset({
+    "closing_or_filler",
+    "format_or_navigation_language",
+    "generic_encouragement",
+    "generic_greeting",
+    "one_off_task_instruction",
+    "politeness_or_acknowledgement",
+    "request_or_question_only",
+})
 
 
 @dataclass
@@ -428,9 +437,72 @@ def deduplicate_validated(
     return winners
 
 
-def _validate_concepts_container(data: dict, soft: bool = False) -> None:
-    del soft
-    data["concepts"] = normalize_concepts_container(data)
+def _normalize_non_memory_tags(
+    data: dict,
+    *,
+    current_source: str,
+) -> list[dict[str, str]]:
+    """Validate evidence-grounded labels for source text with no concept."""
+
+    raw_tags = data.get("non_memory_tags", [])
+    if not isinstance(raw_tags, list):
+        raise StructuralResponseError("non_memory_tags must be a list")
+
+    normalized: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_tags:
+        if not isinstance(raw, dict):
+            raise StructuralResponseError(
+                "Each non-memory tag must be an object"
+            )
+        tag = raw.get("tag")
+        evidence = raw.get("evidence")
+        if not isinstance(tag, str) or not isinstance(evidence, str):
+            raise StructuralResponseError(
+                "Each non-memory tag requires tag and evidence strings"
+            )
+        tag = tag.strip().lower()
+        evidence = evidence.strip()
+        if tag not in NON_MEMORY_TAGS:
+            raise StructuralResponseError(
+                f"Unsupported non-memory tag: {tag or '<empty>'}"
+            )
+        evidence_match = match_evidence(
+            evidence,
+            current_source=current_source,
+        )
+        if not evidence_match.grounded:
+            raise StructuralResponseError(
+                "Non-memory tag evidence must be copied from current source"
+            )
+        identity = (tag, evidence_match.canonical_evidence.casefold())
+        if identity in seen:
+            continue
+        seen.add(identity)
+        normalized.append({
+            "tag": tag,
+            "evidence": evidence_match.canonical_evidence,
+        })
+    return normalized
+
+
+def _concepts_response_validator(current_source: str):
+    def validator(data: dict, soft: bool = False) -> None:
+        del soft
+        data["concepts"] = normalize_concepts_container(data)
+        data["non_memory_tags"] = _normalize_non_memory_tags(
+            data,
+            current_source=current_source,
+        )
+        if isinstance(data.get("_extraction"), dict):
+            return
+        if not data["concepts"] and not data["non_memory_tags"]:
+            raise StructuralResponseError(
+                "Extraction must classify the current source with concepts "
+                "or evidence-grounded non_memory_tags"
+            )
+
+    return validator
 
 
 def _full_retry_prompt(
@@ -453,8 +525,8 @@ def _full_retry_prompt(
         f"({feedback}). Re-extract the complete concept set from the "
         "designated current source. Copy every evidence value from that "
         "source exactly. Do not copy evidence from context or the other "
-        "speaker. Return {\"concepts\": []} only when the current source "
-        "contains no retrieval-relevant concepts."
+        "speaker. Classify source text without a retrieval concept using "
+        "evidence-grounded non_memory_tags; never return both arrays empty."
     )
 
 
@@ -674,7 +746,9 @@ def _diagnostics_for(
     *,
     full_retry_count: int,
     recovery_outcome: str | None,
+    non_memory_tags: list[dict[str, str]] | None = None,
 ) -> ExtractionDiagnostics:
+    non_memory_tags = non_memory_tags or []
     diagnostics = ExtractionDiagnostics(
         raw_count=len(assessments),
         raw_duplicate_count=sum(
@@ -697,6 +771,8 @@ def _diagnostics_for(
             for item in assessments
         ),
         full_retry_count=full_retry_count,
+        non_memory_tag_count=len(non_memory_tags),
+        non_memory_labels=[item["tag"] for item in non_memory_tags],
         recovery_outcome=recovery_outcome,
         assessments=assessments,
     )
@@ -709,6 +785,7 @@ def _cache_envelope(
     status: ExtractionStatus,
     source_hash: str,
     candidates: list[dict[str, str]],
+    non_memory_tags: list[dict[str, str]],
     diagnostics: ExtractionDiagnostics,
     reason: str | None = None,
     attempts: int | None = None,
@@ -726,7 +803,11 @@ def _cache_envelope(
         metadata["reason"] = reason
     if attempts is not None:
         metadata["attempts"] = attempts
-    return {"concepts": candidates, "_extraction": metadata}
+    return {
+        "concepts": candidates,
+        "non_memory_tags": non_memory_tags,
+        "_extraction": metadata,
+    }
 
 
 def _write_final_cache(
@@ -857,10 +938,14 @@ def _result_from_cached_envelope(
     concepts = data.get("concepts")
     if not isinstance(concepts, list):
         return None
+    non_memory_tags = data.get("non_memory_tags")
+    if not isinstance(non_memory_tags, list):
+        return None
     return ExtractionResult(
         status=status,
         candidates=concepts,
         diagnostics=diagnostics,
+        non_memory_tags=non_memory_tags,
         cached=True,
     )
 
@@ -894,9 +979,9 @@ def run_grounded_extraction(
     all_assessments: list[CandidateAssessment] = []
     preserved: list[CandidateAssessment] = []
     full_retry_count = 0
+    non_memory_tags: list[dict[str, str]] = []
     recovery_outcome: str | None = None
     last_assessment: ResponseAssessment | None = None
-    received_nonempty = False
     cached = False
     classification_repairs_attempted: set[str] = set()
     diagnostic_events: list[dict[str, Any]] = []
@@ -987,8 +1072,10 @@ def run_grounded_extraction(
                         diagnostics=_diagnostics_for(
                             all_assessments,
                             full_retry_count=full_retry_count,
+                            non_memory_tags=non_memory_tags,
                             recovery_outcome=recovery_outcome,
                         ),
+                        non_memory_tags=non_memory_tags,
                     )
 
         if max_concepts is not None:
@@ -997,6 +1084,7 @@ def run_grounded_extraction(
         diagnostics = _diagnostics_for(
             all_assessments,
             full_retry_count=full_retry_count,
+            non_memory_tags=non_memory_tags,
             recovery_outcome=recovery_outcome,
         )
         noteworthy = (
@@ -1023,6 +1111,7 @@ def run_grounded_extraction(
             status=status,
             source_hash=source_hash,
             candidates=candidates,
+            non_memory_tags=non_memory_tags,
             diagnostics=diagnostics,
         )
         _write_final_cache(
@@ -1035,6 +1124,7 @@ def run_grounded_extraction(
             status=status,
             candidates=candidates,
             diagnostics=diagnostics,
+            non_memory_tags=non_memory_tags,
             cached=cached,
         )
 
@@ -1042,6 +1132,7 @@ def run_grounded_extraction(
         diagnostics = _diagnostics_for(
             all_assessments,
             full_retry_count=full_retry_count,
+            non_memory_tags=non_memory_tags,
             recovery_outcome=reason,
         )
         _record_diagnostic(
@@ -1060,6 +1151,7 @@ def run_grounded_extraction(
             status=ExtractionStatus.PERMANENT_FAILURE,
             source_hash=source_hash,
             candidates=[],
+            non_memory_tags=non_memory_tags,
             diagnostics=diagnostics,
             reason=reason,
             attempts=attempts,
@@ -1088,7 +1180,7 @@ def run_grounded_extraction(
             "cache_stage": cache_stage,
             "prompt": attempt_prompt,
             "expected_keys": "concepts",
-            "validator": _validate_concepts_container,
+            "validator": _concepts_response_validator(current_source),
             "initial_temperature": min(1.0, 0.3 * (attempt - 1)),
             "max_tokens": min(max_tokens * (2 ** (attempt - 1)), 16384),
             "context_log": context_log,
@@ -1139,6 +1231,7 @@ def run_grounded_extraction(
             raise
 
         raw_entries = normalize_concepts_container(stage_result.parsed)
+        non_memory_tags = list(stage_result.parsed["non_memory_tags"])
         assessment = assess_response(
             raw_entries,
             attempt=attempt,
@@ -1159,7 +1252,6 @@ def run_grounded_extraction(
                     response=stage_result.text,
                 ),
             })
-        received_nonempty = received_nonempty or bool(raw_entries)
         log_fn(
             f"  [{context_log}] [EXTRACTION VALIDATION] "
             f"pass={pass_identity} attempt={attempt}/{attempt_budget} "
@@ -1247,6 +1339,4 @@ def run_grounded_extraction(
             else ExtractionStatus.SUCCESS
         )
 
-    if received_nonempty:
-        fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)
-    return finish(ExtractionStatus.SUCCESS_EMPTY)
+    fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)

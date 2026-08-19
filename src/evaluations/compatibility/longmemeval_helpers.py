@@ -292,6 +292,8 @@ def prune_and_canonicalize_tags(
         runner=runner,
         proposed_mappings=proposed_mappings,
         current_tags=current_tags,
+        model_context_limit=65_536,
+        model_output_limit=32_768,
         context_log=context_log,
         log_fn=log_fn,
     )

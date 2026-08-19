@@ -27,12 +27,22 @@ def _extraction_metrics(result) -> dict:
     return {
         "status": result.extraction_status.value,
         "diagnostics": result.diagnostics.as_cache_dict(),
+        "non_memory_tags": list(result.non_memory_tags),
     }
 
 
 class FourPassIngestionPipeline:
-    def __init__(self, *, runner: IngestionStageRunner, log_fn: Callable[[str], None] = print):
+    def __init__(
+        self,
+        *,
+        runner: IngestionStageRunner,
+        model_context_limit: int,
+        model_output_limit: int,
+        log_fn: Callable[[str], None] = print,
+    ):
         self.runner = runner
+        self.model_context_limit = model_context_limit
+        self.model_output_limit = model_output_limit
         self.log_fn = log_fn
 
     def process_turn(self, *, turn: TurnInput, current_tags: List[str], context_log: str = "",
@@ -84,7 +94,8 @@ class FourPassIngestionPipeline:
 
         if enable_deterministic_facts:
             user_sf = extract_structured_facts(turn.user_text, StructuredFactSource.USER)
-            assistant_sf = extract_structured_facts(turn.assistant_text, StructuredFactSource.ASSISTANT) if turn.assistant_text else ()
+            assistant_sf = extract_structured_facts(turn.assistant_text,
+                                                    StructuredFactSource.ASSISTANT) if turn.assistant_text else ()
 
             user_gate = gate_structured_facts(
                 facts=user_sf,
@@ -175,7 +186,6 @@ class FourPassIngestionPipeline:
                 structured_fact_gate_diagnostics=gate_diagnostics,
             )
 
-
         # Pass 3 Mapping
         if status_callback:
             status_callback("mapping", "running")
@@ -207,8 +217,10 @@ class FourPassIngestionPipeline:
                 self.runner,
                 proposed_mappings=proposed_mappings,
                 current_tags=current_tags,
+                model_context_limit=self.model_context_limit,
+                model_output_limit=self.model_output_limit,
                 context_log=context_log,
-                log_fn=self.log_fn
+                log_fn=self.log_fn,
             )
             p4_status = "cache" if pruning_res.cached else "LIVE"
             pruned_tags = {

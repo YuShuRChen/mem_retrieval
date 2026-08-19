@@ -494,16 +494,19 @@ def test_18_legacy_5w_types_rejected_in_pass12():
 
 
 def test_19_downstream_category_strictness():
-    from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
+    from src.methods.tag_graph.ingestion.prompts import (
+        format_concept_mapping_prompt,
+        select_mapping_ontology,
+    )
     from src.methods.tag_graph.ingestion.validation import (
         validate_mapping_response_generator,
-        validate_pruning_response_generator,
     )
 
     # Pass 3 format_concept_mapping_prompt raises StructuralResponseError on candidate with invalid category
     bad_cand = [{"id": "u1", "type": "fact", "category": "invalid_cat", "content": "tea"}]
     with pytest.raises(StructuralResponseError):
-        format_concept_mapping_prompt(candidates=bad_cand, tags=[], user_text="tea", assistant_text="")
+        sel = select_mapping_ontology("tea", [])
+        format_concept_mapping_prompt(candidates=bad_cand, selection=sel)
 
 
     # Pass 3 validate_mapping_response_generator raises StructuralResponseError on invalid candidate category
@@ -511,11 +514,12 @@ def test_19_downstream_category_strictness():
     with pytest.raises(StructuralResponseError):
         validator_p3({"mappings": [{"candidate_id": "u1", "tag": "food/tea"}]})
 
-    # Pass 4 validate_pruning_response_generator raises StructuralResponseError on invalid candidate category
-    bad_prop = [{"candidate_id": "u1", "category": "invalid_cat", "tag": "food/tea"}]
-    validator_p4 = validate_pruning_response_generator(bad_prop)
-    with pytest.raises(StructuralResponseError):
-        validator_p4({"mappings": [{"candidate_id": "u1", "tag": "food/tea"}]})
+    # Pass 4 build_tag_resolution_groups raises GroupResolutionError on candidate with invalid category
+    from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
+    from src.methods.tag_graph.ingestion.errors import GroupResolutionError
+    bad_prop = [{"candidate_id": "u1", "candidate_content": "tea", "candidate_type": "fact", "category": "invalid_cat", "tag": "food/tea"}]
+    with pytest.raises(GroupResolutionError):
+        build_tag_resolution_groups(proposed_mappings=bad_prop, current_tags=[])
 
 
 def test_20_structured_facts_invariants():

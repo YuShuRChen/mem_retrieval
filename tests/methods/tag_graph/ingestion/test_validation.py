@@ -5,10 +5,9 @@ from src.methods.tag_graph.ingestion.validation import (
     check_evidence_in_source,
     validate_concept_response_generator,
     validate_mapping_response_generator,
-    validate_pruning_response_generator,
-    normalize_pruned_response_dict,
     transliterate_tag,
     validate_tag_path,
+    validate_final_tag_path,
     coerce_text_field,
     coerce_tag_list,
     validate_extraction,
@@ -17,66 +16,9 @@ from src.methods.tag_graph.ingestion.validation import (
 from src.llm.errors import LLMResponseParseError
 
 class TestValidation(unittest.TestCase):
-    def test_pruning_rejects_expansion(self):
-        proposed = [
-            {"candidate_id": "c1", "category": "what", "tag": "food/tea"},
-        ]
-        validator = validate_pruning_response_generator(proposed)
-        response = {
-            "mappings": [
-                {
-                    "candidate_ids": ["c1"],
-                    "tag": "food/tea",
-                },
-                {
-                    "candidate_ids": ["c1"],
-                    "tag": "food/coffee",
-                },
-            ],
-        }
-
-        with self.assertRaisesRegex(
-            StructuralResponseError,
-            "appears more than once",
-        ):
-            validator(response)
-
-    def test_pruning_metrics_compare_inputs_to_unique_outputs(self):
-        proposed = [
-            {
-                "candidate_id": f"c{index}",
-                "category": "what",
-                "tag": f"topic/input-{index}",
-            }
-            for index in range(10)
-        ]
-        response = {
-            "mappings": {
-                "topic/output-0": ["c0", "c1", "c2", "c3", "c4"],
-                **{
-                    f"topic/output-{index}": [f"c{index + 4}"]
-                    for index in range(1, 6)
-                },
-            }
-        }
-
-        validate_pruning_response_generator(proposed)(response)
-
-        self.assertEqual(
-            response["_metrics"],
-            {
-                "proposed": 10,
-                "retained": 10,
-                "discarded": 0,
-                "final_tags": 6,
-                "merged": 4,
-            },
-        )
-        self.assertEqual(len(response["mappings"]), 6)
-
     def test_evidence_matching(self):
         source = "This is a simple sentence. The concatenate mat. We also saw the elephant."
-        
+
         # Exact match
         self.assertTrue(check_evidence_in_source("simple sentence", source))
         # Capitalization differences
@@ -89,29 +31,29 @@ class TestValidation(unittest.TestCase):
         self.assertTrue(check_evidence_in_source("simple\u00a0sentence", source))
         # Curly quotation marks
         self.assertTrue(check_evidence_in_source("“simple” sentence", source))
-        
+
         # Ellipsized wildcard evidence is rejected as noncontiguous
         self.assertFalse(check_evidence_in_source("simple sentence...the elephant", source))
         self.assertFalse(check_evidence_in_source("simple sentence…the elephant", source))
 
-        
+
         # Ellipsized in wrong order
         self.assertFalse(check_evidence_in_source("the elephant...simple sentence", source))
-        
+
         # Token-boundary rejection
         self.assertFalse(check_evidence_in_source("cat", source)) # Matches 'concatenate' in character search, but not word-based
         self.assertFalse(check_evidence_in_source("he", source))  # Matches 'the', but not word-based
-        
+
         # Paraphrased
         self.assertFalse(check_evidence_in_source("easy sentence", source))
-        
+
         # Only in history (returns False for check against current source)
         self.assertFalse(check_evidence_in_source("history evidence", source))
 
     def test_concept_response_handling(self):
         source = "I love eating delicious apples here."
         history = "Previously user said they hate oranges."
-        
+
         validator = validate_concept_response_generator(source, history)
            # Normal response
         data = {
@@ -122,14 +64,14 @@ class TestValidation(unittest.TestCase):
         validator(data)
         self.assertEqual(len(data["concepts"]), 1)
         self.assertEqual(data["concepts"][0]["type"], "preference")
-        
+
         # Single concept object
         data = {
             "concepts": {"type": "preference", "category": "what", "content": "likes apples", "evidence": "love eating delicious apples"}
         }
         validator(data)
         self.assertEqual(len(data["concepts"]), 1)
-        
+
         # Singleton string lists for fields
         data = {
             "concepts": [
@@ -138,7 +80,7 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
         self.assertEqual(data["concepts"][0]["type"], "preference")
-        
+
         # Scalar content/evidence
         data = {
             "concepts": [
@@ -147,7 +89,7 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
         self.assertEqual(data["concepts"][0]["content"], "123")
-        
+
         # Missing fields
         data = {
             "concepts": [
@@ -156,7 +98,7 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(StructuralResponseError):
             validator(data)
-            
+
         # Empty fields
         data = {
             "concepts": [
@@ -168,14 +110,14 @@ class TestValidation(unittest.TestCase):
             data["concepts"][0]["content"],
             "love eating delicious apples",
         )
-            
+
         # Non-dictionary concept entry
         data = {
             "concepts": ["invalid_concept"]
         }
         with self.assertRaises(StructuralResponseError):
             validator(data)
-            
+
         # Explicit empty list
         data = {"concepts": []}
         validator(data)
@@ -214,7 +156,7 @@ class TestValidation(unittest.TestCase):
         source = "I love eating delicious apples here."
         history = "Previously user said they hate oranges."
         validator = validate_concept_response_generator(source, history)
-        
+
         # Mixed valid and malformed concepts retain the valid candidate.
         data = {
             "concepts": [
@@ -225,7 +167,7 @@ class TestValidation(unittest.TestCase):
         validator(data)
         self.assertEqual(len(data["concepts"]), 1)
         self.assertEqual(data["concepts"][0]["content"], "likes apples")
-            
+
         # Mixed valid and unsupported concepts retain the grounded candidate.
         data = {
             "concepts": [
@@ -236,7 +178,7 @@ class TestValidation(unittest.TestCase):
         validator(data)
         self.assertEqual(len(data["concepts"]), 1)
         self.assertEqual(data["concepts"][0]["content"], "likes apples")
-            
+
         # All concepts being history leaks
         data = {
             "concepts": [
@@ -246,7 +188,7 @@ class TestValidation(unittest.TestCase):
         validator_soft = validate_concept_response_generator(source, history)
         with self.assertRaises(StructuralResponseError):
             validator_soft(data, soft=True)
-        
+
         # A nonempty all-invalid attempt is not reinterpreted as semantic empty.
         data = {
             "concepts": [
@@ -311,17 +253,17 @@ class TestValidation(unittest.TestCase):
         self.assertEqual(transliterate_tag("Animal/Fox Cub"), "animal/fox_cub")
         # Latin diacritic removal
         self.assertEqual(transliterate_tag("café/boisson"), "cafe/boisson")
-        
+
         # Valid depth, including a root-level fallback
         validate_tag_path("animal")
         validate_tag_path("animal/fox")
         validate_tag_path("animal/fox/red")
         validate_tag_path("animal/fox/red/north")
-        
+
         # Invalid depth
         with self.assertRaises(ValueError):
             validate_tag_path("animal/fox/red/north/extra")
-            
+
         # Leading / trailing / repeated slash
         with self.assertRaises(ValueError):
             validate_tag_path("/animal/fox")
@@ -329,24 +271,55 @@ class TestValidation(unittest.TestCase):
             validate_tag_path("animal/fox/")
         with self.assertRaises(ValueError):
             validate_tag_path("animal//fox")
-            
+
+        # Surrounding whitespace is rejected per Amendment 001
+        for ws_tag in (" animal/fox ", " animal", "animal/fox ", " animal/fox"):
+            with self.subTest(ws_tag=ws_tag), self.assertRaisesRegex(
+                StructuralResponseError,
+                "whitespace",
+            ):
+                validate_tag_path(ws_tag)
+
         # Category prefix
         with self.assertRaises(ValueError):
             validate_tag_path("what:animal/fox")
-            
+
         # Periods in decimal values
         validate_tag_path("duration/1.5_hours")
-        
+
         # Invalid trailing or repeated periods
         with self.assertRaises(ValueError):
             validate_tag_path("duration/1.5_hours.")
         with self.assertRaises(ValueError):
             validate_tag_path("duration/1..5_hours")
-            
+
         # Invalid punctuation
         with self.assertRaises(ValueError):
             validate_tag_path("animal/fox!")
-            
+
+        # Placeholder path components do not encode a reusable concept.
+        for tag in (
+            "experience/fishing/none",
+            "experience/fishing/unknown",
+            "experience/fishing/n_a",
+            "experience/fishing/n/a",
+        ):
+            with self.subTest(tag=tag), self.assertRaisesRegex(
+                ValueError,
+                "placeholder component",
+            ):
+                validate_tag_path(tag)
+
+        # Preference indexes are added by Python after Pass 4. Their semantic
+        # base path still obeys the ordinary four-component limit.
+        validate_final_tag_path(
+            "preference/media/show/that/character_world_realization"
+        )
+        with self.assertRaises(ValueError):
+            validate_final_tag_path(
+                "preference/media/show/that/character/world_realization"
+            )
+
     def test_pass3_mapping_validation(self):
         candidates = [
             {
@@ -358,7 +331,7 @@ class TestValidation(unittest.TestCase):
             }
         ]
         validator = validate_mapping_response_generator(candidates)
-        
+
         # Complete exact candidate coverage
         data = {
             "mappings": [
@@ -366,7 +339,7 @@ class TestValidation(unittest.TestCase):
             ]
         }
         validator(data)
-        
+
         # Missing candidate
         data = {"mappings": []}
         with self.assertRaises(ValueError):
@@ -381,7 +354,7 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             validator(data)
-            
+
         # Unknown candidate
         data = {
             "mappings": [
@@ -391,7 +364,7 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             validator(data)
-            
+
         # Extra mapping
         data = {
             "mappings": [
@@ -401,7 +374,7 @@ class TestValidation(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             validator(data)
-            
+
         # An LLM-supplied category is ignored in favor of the candidate.
         data = {
             "mappings": [
@@ -410,7 +383,7 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
         self.assertEqual(data["mappings"][0]["category"], "what")
-        
+
         # Casing and surrounding whitespace
         data = {
             "mappings": [
@@ -419,21 +392,21 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
         self.assertEqual(data["mappings"][0]["category"], "what")
-        
+
         # Single mapping object
         data = {
             "mappings": {"candidate_id": "c1", "category": "what", "tag": "food/tea"}
         }
         validator(data)
         self.assertEqual(len(data["mappings"]), 1)
-        
+
         # Stringified JSON mapping list
         data = {
             "mappings": '[{"candidate_id": "c1", "category": "what", "tag": "food/tea"}]'
         }
         validator(data)
         self.assertEqual(len(data["mappings"]), 1)
-        
+
         # Invalid tag syntax
         data = {
             "mappings": [
@@ -512,6 +485,200 @@ class TestValidation(unittest.TestCase):
         }
         validator(data)
 
+    def test_phase3_pass3_root_normalization_and_provenance(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "when", "content": "yesterday"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "time management"},
+            {"id": "u3", "type": "preference", "category": "what", "content": "prefers running"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        raw_data = {
+            "mappings": [
+                {"candidate_id": "u1", "tag": "time/yesterday"},
+                {"candidate_id": "u2", "tag": "activity/time_management"},
+                {"candidate_id": "u3", "tag": "preference/time/yesterday"},
+            ]
+        }
+        validator(raw_data)
+
+        m1 = raw_data["mappings"][0]
+        self.assertEqual(m1["tag"], "temporal/yesterday")
+        self.assertEqual(m1["normalization"], {
+            "original_tag": "time/yesterday",
+            "reserved_preference_prefix_recovered": False,
+            "canonical_root_rewritten": True,
+        })
+
+        m2 = raw_data["mappings"][1]
+        self.assertEqual(m2["tag"], "activity/time_management")
+        self.assertEqual(m2["normalization"], {
+            "original_tag": "activity/time_management",
+            "reserved_preference_prefix_recovered": False,
+            "canonical_root_rewritten": False,
+        })
+
+        m3 = raw_data["mappings"][2]
+        self.assertEqual(m3["tag"], "temporal/yesterday")
+        self.assertEqual(m3["normalization"], {
+            "original_tag": "preference/time/yesterday",
+            "reserved_preference_prefix_recovered": True,
+            "canonical_root_rewritten": True,
+        })
+
+        self.assertEqual(raw_data["_metrics"]["canonical_root_rewrites"], 2)
+        self.assertEqual(raw_data["_metrics"]["recovered_reserved_preference_prefixes"], 1)
+
+        import copy
+        cached_data = copy.deepcopy(raw_data)
+        validator(cached_data)
+        self.assertEqual(cached_data, raw_data)
+
+    def test_phase3_v1_cached_mapping_rejected(self):
+        candidates = [{"id": "u1", "type": "fact", "category": "when", "content": "yesterday"}]
+        validator = validate_mapping_response_generator(candidates)
+
+        v1_cached = {
+            "mappings": [
+                {"candidate_id": "u1", "category": "when", "tag": "temporal/yesterday"}
+            ],
+            "_metrics": {"proposed": 1, "retained": 1, "expected_candidates": 1},
+        }
+        with self.assertRaises(StructuralResponseError):
+            validator(v1_cached)
+
+    def test_phase3_forged_normalization_record_rejected(self):
+        candidates = [{"id": "u1", "type": "fact", "category": "when", "content": "yesterday"}]
+        validator = validate_mapping_response_generator(candidates)
+
+        forged_cached = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "when",
+                    "tag": "temporal/yesterday",
+                    "normalization": {
+                        "original_tag": "time/yesterday",
+                        "reserved_preference_prefix_recovered": False,
+                        "canonical_root_rewritten": False,
+                    },
+                }
+            ]
+        }
+        with self.assertRaises(StructuralResponseError):
+            validator(forged_cached)
+
+    def test_phase3_late_invalid_mapping_commits_no_partial_data(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "when", "content": "yesterday"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "invalid"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        raw_data = {
+            "mappings": [
+                {"candidate_id": "u1", "tag": "time/yesterday"},
+                {"candidate_id": "u2", "tag": "invalid/path//syntax"},
+            ]
+        }
+
+        import copy
+        raw_copy = copy.deepcopy(raw_data)
+        with self.assertRaises(StructuralResponseError):
+            validator(raw_data)
+
+        self.assertEqual(raw_data, raw_copy)
+
+    def test_phase3_late_invalid_stringified_mappings_commits_no_data_or_type_mutation(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "when", "content": "yesterday"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "invalid"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        raw_data = {
+            "mappings": '[{"candidate_id": "u1", "tag": "time/yesterday"}, {"candidate_id": "u2", "tag": "invalid/path//syntax"}]'
+        }
+
+        import copy
+        raw_copy = copy.deepcopy(raw_data)
+        with self.assertRaises(StructuralResponseError):
+            validator(raw_data)
+
+        self.assertEqual(raw_data, raw_copy)
+        self.assertIsInstance(raw_data["mappings"], str)
+
+    def test_phase3_candidate_ordering_preserved_when_model_reverses_order(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "when", "content": "first"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "second"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        # Model returns u2 first, then u1
+        raw_data = {
+            "mappings": [
+                {"candidate_id": "u2", "tag": "time/tomorrow"},
+                {"candidate_id": "u1", "tag": "time/yesterday"},
+            ]
+        }
+
+        validator(raw_data)
+        self.assertEqual(
+            [m["candidate_id"] for m in raw_data["mappings"]],
+            ["u1", "u2"],
+        )
+
+    def test_phase3_mixed_provenance_rejected(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "when", "content": "first"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "second"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        # One cached-style entry with provenance, one raw entry without provenance
+        mixed_data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "when",
+                    "tag": "temporal/yesterday",
+                    "normalization": {
+                        "original_tag": "time/yesterday",
+                        "reserved_preference_prefix_recovered": False,
+                        "canonical_root_rewritten": True,
+                    },
+                },
+                {"candidate_id": "u2", "tag": "activity/swimming"},
+            ]
+        }
+
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            "Inconsistent normalization provenance",
+        ):
+            validator(mixed_data)
+
+    def test_phase3_non_object_normalization_record_rejected(self):
+        candidates = [{"id": "u1", "type": "fact", "category": "when", "content": "yesterday"}]
+        validator = validate_mapping_response_generator(candidates)
+
+        for bad_norm in ["forged", ["forged"], 123, True, None]:
+            bad_data = {
+                "mappings": [
+                    {
+                        "candidate_id": "u1",
+                        "tag": "time/yesterday",
+                        "normalization": bad_norm,
+                    }
+                ]
+            }
+            with self.assertRaisesRegex(
+                StructuralResponseError,
+                "Mapping entry normalization record must be a dictionary",
+            ):
+                validator(bad_data)
+
     def test_pass3_rejects_bare_preference_without_a_subject(self):
         candidates = [
             {
@@ -537,93 +704,6 @@ class TestValidation(unittest.TestCase):
                     ]
                 }
             )
-
-
-    def test_pass4_pruning_validation(self):
-        proposed = [
-            {"candidate_id": "c1", "category": "what", "tag": "food/tea"},
-            {"candidate_id": "c2", "category": "extra", "tag": "activity/swimming"},
-            {"candidate_id": "c3", "category": "extra", "tag": "person/bob"},
-        ]
-        validator = validate_pruning_response_generator(proposed)
-
-        data = {
-            "mappings": {
-                "Food/Tea": ["c1"],
-                "activity/swimming": ["c2"],
-                "person/bob": ["c3"],
-            }
-        }
-        validator(data)
-        self.assertEqual(
-            data["mappings"],
-            [
-                {
-                    "candidate_ids": ["c1"],
-                    "categories": ["what"],
-                    "tag": "food/tea",
-                },
-                {
-                    "candidate_ids": ["c2"],
-                    "categories": ["extra"],
-                    "tag": "activity/swimming",
-                },
-                {
-                    "candidate_ids": ["c3"],
-                    "categories": ["extra"],
-                    "tag": "person/bob",
-                },
-            ],
-        )
-
-        stringified = {
-            "mappings": json.dumps({
-                "food/tea": ["c1"],
-                "activity/swimming": ["c2"],
-                "person/bob": ["c3"],
-            })
-        }
-        validator(stringified)
-        self.assertEqual(
-            stringified["mappings"][1]["candidate_ids"],
-            ["c2"],
-        )
-
-        with self.assertRaises(StructuralResponseError):
-            validator({"mappings": {"nested": "dict"}})
-
-        with self.assertRaisesRegex(
-            ValueError,
-            "did not assign every candidate ID exactly once",
-        ):
-            validator({"mappings": {}})
-
-    def test_pass4_allows_semantically_unusual_category_tag_pairs(self):
-        proposed = [
-            {
-                "candidate_id": "c1",
-                "category": "who",
-                "tag": "object/talking_tree",
-            },
-            {
-                "candidate_id": "c2",
-                "category": "where",
-                "tag": "vehicle/bus",
-            },
-        ]
-        data = {
-            "mappings": {
-                "object/talking_tree": ["c1"],
-                "vehicle/bus": ["c2"],
-            }
-        }
-
-        validate_pruning_response_generator(proposed)(data)
-
-        self.assertEqual(
-            [(item["categories"], item["tag"]) for item in data["mappings"]],
-            [(["who"], "object/talking_tree"), (["where"], "vehicle/bus")],
-        )
 
     def test_final_cleanup(self):
         # Stable ordering and deduplication without semantic parent filtering.

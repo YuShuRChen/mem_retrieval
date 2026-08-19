@@ -7,8 +7,8 @@ from enum import Enum, IntEnum
 from typing import Any, Mapping
 
 
-EXTRACTION_POLICY_VERSION = "pass12_validation_v4"
-EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v2"
+EXTRACTION_POLICY_VERSION = "pass12_validation_v6"
+EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v3"
 EVIDENCE_MATCHER_VERSION = "evidence_match_v3"
 REPAIR_POLICY_VERSION = "pass12_repair_v4"
 
@@ -93,6 +93,8 @@ class ExtractionDiagnostics:
     llm_repair_count: int = 0
     hard_invalid_count: int = 0
     full_retry_count: int = 0
+    non_memory_tag_count: int = 0
+    non_memory_labels: list[str] = field(default_factory=list)
     rejected_count: int = 0
     recovery_outcome: str | None = None
     assessments: list[CandidateAssessment] = field(default_factory=list)
@@ -105,6 +107,8 @@ class ExtractionDiagnostics:
             "llm_repair_count": self.llm_repair_count,
             "hard_invalid_count": self.hard_invalid_count,
             "full_retry_count": self.full_retry_count,
+            "non_memory_tag_count": self.non_memory_tag_count,
+            "non_memory_labels": list(self.non_memory_labels),
             "rejected_count": self.rejected_count,
             "recovery_outcome": self.recovery_outcome,
         }
@@ -115,6 +119,7 @@ class ExtractionResult:
     status: ExtractionStatus
     candidates: list[dict[str, str]]
     diagnostics: ExtractionDiagnostics
+    non_memory_tags: list[dict[str, str]] = field(default_factory=list)
     cached: bool = False
 
 

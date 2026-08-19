@@ -47,7 +47,7 @@ class TestMapping(unittest.TestCase):
     def test_successful_mapping(self):
         candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}]}')
-        
+
         res = map_concepts(
             runner=runner,
             candidates=candidates,
@@ -55,7 +55,7 @@ class TestMapping(unittest.TestCase):
             user_text="I like swimming",
             assistant_text=""
         )
-        
+
         self.assertEqual(len(res.mappings), 1)
         self.assertEqual(res.mappings[0]["candidate_id"], "u1")
         self.assertEqual(res.mappings[0]["category"], "what")
@@ -71,7 +71,7 @@ class TestMapping(unittest.TestCase):
     def test_category_normalization(self):
         candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": " WHAT  ", "tag": "activity/swimming"}]}')
-        
+
         res = map_concepts(
             runner=runner,
             candidates=candidates,
@@ -84,7 +84,7 @@ class TestMapping(unittest.TestCase):
     def test_category_fallback_to_extra(self):
         candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         runner = FakeRunner('{"mappings": [{"candidate_id": "u1", "category": "unknown_category", "tag": "activity/swimming"}]}')
-        
+
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         with self.assertRaises(StructuralResponseError):
             map_concepts(
@@ -105,10 +105,10 @@ class TestMapping(unittest.TestCase):
             {"candidate_id": "a1", "category": "what", "tag": "activity/running"},
             {"candidate_id": "nonexistent", "category": "what", "tag": "activity/flying"}
         ]
-        
+
         enriched = enrich_mappings(mappings, candidates)
         self.assertEqual(len(enriched), 2)
-        
+
         self.assertEqual(enriched[0]["candidate_id"], "u1")
         self.assertEqual(enriched[0]["candidate_content"], "swimming")
         self.assertEqual(enriched[0]["candidate_type"], "fact")
@@ -244,13 +244,13 @@ class TestMapping(unittest.TestCase):
         from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
         import tempfile
         import shutil
-        
+
         temp_dir = tempfile.mkdtemp()
         try:
             candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
-            client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/swimming"}], "_metrics": {"proposed": 1, "retained": 1, "expected_candidates": 1}}'])
+            client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "tag": "activity/swimming"}]}'])
 
-            
+
             res_mappings, cached = map_concepts_to_proposed_tags(
                 llm=client,
                 candidates=candidates,
@@ -261,9 +261,262 @@ class TestMapping(unittest.TestCase):
                 no_cache=True,
                 provider_errors=[]
             )
-            
+
             self.assertEqual(len(res_mappings), 1)
             self.assertEqual(res_mappings[0]["candidate_id"], "u1")
             self.assertFalse(cached)
+        finally:
+            shutil.rmtree(temp_dir)
+
+    def test_phase3_root_normalization_metric_aggregation_across_batches(self):
+        class ValidatorFakeRunner:
+            def __init__(self, responses, cached):
+                self.responses = responses
+                self.cached = cached
+                self.calls = []
+
+            def run(self, **kwargs) -> StageRunResult:
+                index = len(self.calls)
+                self.calls.append(kwargs)
+                data = json.loads(self.responses[index])
+                validator = kwargs.get("validator")
+                if validator:
+                    validator(data, soft=False)
+                text = json.dumps(data, ensure_ascii=False)
+                return StageRunResult(text=text, parsed=data, cached=self.cached[index])
+
+        candidates = [
+            {
+                "id": f"u{i}",
+                "type": "fact",
+                "category": "when",
+                "content": f"time item {i}",
+                "evidence": f"time item {i}",
+            }
+            for i in range(1, 10)  # 9 candidates -> 2 batches (8 + 1)
+        ]
+
+        responses = [
+            json.dumps({
+                "mappings": [
+                    {"candidate_id": f"u{i}", "tag": "time/yesterday"}
+                    for i in range(1, 9)
+                ]
+            }),
+            json.dumps({
+                "mappings": [
+                    {"candidate_id": "u9", "tag": "time/tomorrow"}
+                ]
+            }),
+        ]
+
+        runner = ValidatorFakeRunner(responses, cached=[False, False])
+        res = map_concepts(
+            runner=runner,
+            candidates=candidates,
+            current_tags=[],
+            user_text="",
+            assistant_text="",
+        )
+
+        self.assertEqual(len(res.mappings), 9)
+        self.assertEqual(res.metrics["canonical_root_rewrites"], 9)
+        self.assertEqual(res.mappings[0]["tag"], "temporal/yesterday")
+        self.assertEqual(res.mappings[0]["normalization"]["canonical_root_rewritten"], True)
+        self.assertEqual(res.mappings[8]["tag"], "temporal/tomorrow")
+
+    def test_phase3_add_mapping_metrics_aggregates_rewrites_and_preserves_order(self):
+        from src.methods.tag_graph.ingestion.mapping import _add_mapping_metrics
+
+        target = {"proposed": 5, "lost_candidate_ids": ["u1", "u2"]}
+        batch = {
+            "proposed": 3,
+            "lost_candidate_ids": ["u3", "u4"],
+            "canonical_root_rewrites": 2,
+            "recovered_reserved_preference_prefixes": 1,
+        }
+
+        _add_mapping_metrics(target, batch)
+
+        self.assertEqual(target["proposed"], 8)
+        self.assertEqual(target["lost_candidate_ids"], ["u1", "u2", "u3", "u4"])
+        self.assertEqual(target["canonical_root_rewrites"], 2)
+        self.assertEqual(target["recovered_reserved_preference_prefixes"], 1)
+
+    def test_phase3_batch_failure_commits_no_data_or_mutation(self):
+        from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+
+        candidates = [
+            {
+                "id": f"u{i}",
+                "type": "fact",
+                "category": "when",
+                "content": f"concept {i}",
+                "evidence": f"concept {i}",
+            }
+            for i in range(1, 10)  # 9 candidates -> 2 batches (8 + 1)
+        ]
+
+        class Batch2FailingRunner:
+            def __init__(self):
+                self.calls = []
+
+            def run(self, **kwargs):
+                index = len(self.calls)
+                self.calls.append(kwargs)
+                if index == 0:
+                    data = {
+                        "mappings": [
+                            {"candidate_id": f"u{i}", "tag": "time/yesterday"}
+                            for i in range(1, 9)
+                        ]
+                    }
+                    validator = kwargs.get("validator")
+                    if validator:
+                        validator(data)
+                    return StageRunResult(text=json.dumps(data), parsed=data, cached=False)
+                raise StructuralResponseError("Batch 2 LLM structural failure")
+
+        runner = Batch2FailingRunner()
+        import copy
+        cands_copy = copy.deepcopy(candidates)
+
+        with self.assertRaises(StructuralResponseError) as cm:
+            map_concepts(
+                runner=runner,
+                candidates=candidates,
+                current_tags=[],
+                user_text="",
+                assistant_text="",
+            )
+
+        self.assertEqual(str(cm.exception), "Batch 2 LLM structural failure")
+        self.assertEqual(len(runner.calls), 2)
+        self.assertEqual(candidates, cands_copy)
+
+    def test_phase3_mapping_formatting_receives_one_selection_per_batch_and_never_reselects(self):
+        candidates = [
+            {
+                "id": f"u{i}",
+                "type": "fact",
+                "category": "when",
+                "content": f"concept {i}",
+                "evidence": f"concept {i}",
+            }
+            for i in range(1, 10)  # 9 candidates -> 2 batches (8 + 1)
+        ]
+
+        responses = [
+            json.dumps({
+                "mappings": [
+                    {"candidate_id": f"u{i}", "tag": "time/yesterday"}
+                    for i in range(1, 9)
+                ]
+            }),
+            json.dumps({
+                "mappings": [
+                    {"candidate_id": "u9", "tag": "time/tomorrow"}
+                ]
+            }),
+        ]
+
+        class ValidatorFakeRunner:
+            def __init__(self, responses):
+                self.responses = responses
+                self.calls = []
+
+            def run(self, **kwargs):
+                index = len(self.calls)
+                self.calls.append(kwargs)
+                data = json.loads(self.responses[index])
+                validator = kwargs.get("validator")
+                if validator:
+                    validator(data)
+                return StageRunResult(text=json.dumps(data), parsed=data, cached=False)
+
+        with patch("src.methods.tag_graph.ingestion.mapping.select_mapping_ontology") as mock_select, \
+             patch("src.methods.tag_graph.ingestion.mapping.format_concept_mapping_prompt") as mock_format:
+
+            from src.methods.tag_graph.ingestion.prompts import OntologyPromptSelection
+            mock_select.side_effect = [
+                OntologyPromptSelection(paths=("time/yesterday",), likely_matches=()),
+                OntologyPromptSelection(paths=("time/tomorrow",), likely_matches=()),
+            ]
+            mock_format.side_effect = ["prompt 1", "prompt 2"]
+
+            map_concepts(
+                runner=ValidatorFakeRunner(responses),
+                candidates=candidates,
+                current_tags=["time/yesterday"],
+                user_text="u",
+                assistant_text="",
+            )
+
+            self.assertEqual(mock_select.call_count, 2)
+            self.assertEqual(mock_format.call_count, 2)
+
+            # Verify exact selection passed to formatter as keyword argument
+            self.assertEqual(mock_format.call_args_list[0].kwargs["selection"].paths, ("time/yesterday",))
+            self.assertEqual(mock_format.call_args_list[1].kwargs["selection"].paths, ("time/tomorrow",))
+
+    def test_phase3_live_output_stored_json_and_cache_replay_byte_equivalent(self):
+        from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
+        from src.evaluations.ingestion.cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+        import tempfile
+        import shutil
+
+        temp_dir = tempfile.mkdtemp()
+        try:
+            candidates = [{"id": "u1", "type": "fact", "category": "when", "content": "yesterday", "evidence": "yesterday"}]
+            # Raw model response string
+            llm = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "tag": "time/yesterday"}]}'])
+            cache = CasePromptCache(Path(temp_dir))
+            tracker = StructuralFailureTracker(failure_limit=3)
+
+            runner = IngestionStageRunner(
+                llm=llm,
+                cache=cache,
+                artifact_writer=MagicMock(),
+                structural_failure_tracker=tracker,
+            )
+
+            # Run 1: Live execution
+            res_live = map_concepts(
+                runner=runner,
+                candidates=candidates,
+                current_tags=["time/yesterday"],
+                user_text="yesterday",
+                assistant_text="",
+            )
+
+            cache_file = list(Path(temp_dir).glob("*.json"))[0]
+            stored_text_1 = cache_file.read_text(encoding="utf-8")
+
+            # Run 2: Cache replay
+            res_replay = map_concepts(
+                runner=runner,
+                candidates=candidates,
+                current_tags=["time/yesterday"],
+                user_text="yesterday",
+                assistant_text="",
+            )
+
+            stored_text_2 = cache_file.read_text(encoding="utf-8")
+
+            self.assertFalse(res_live.cached)
+            self.assertTrue(res_replay.cached)
+            self.assertEqual(llm.call_count, 1)  # LLM called exactly once on live run and 0 times on cache replay
+            self.assertEqual(res_live.mappings, res_replay.mappings)
+            self.assertEqual(res_live.metrics, res_replay.metrics)
+
+            # Assert exact string equality between live run stored file and replay stored file
+            self.assertEqual(stored_text_1, stored_text_2)
+
+            # Verify JSON stored on disk in cache match normalized mappings exactly
+            stored_envelope = json.loads(stored_text_1)
+            stored_payload = json.loads(stored_envelope["text"])
+            self.assertEqual(stored_payload["mappings"], res_live.mappings)
+            self.assertEqual(stored_payload["_metrics"], res_live.metrics)
         finally:
             shutil.rmtree(temp_dir)

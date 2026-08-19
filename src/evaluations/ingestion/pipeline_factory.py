@@ -73,6 +73,8 @@ def create_case_ingestion_pipeline(
     pipeline_version: Optional[str] = "four_pass_hierarchical_v1",
     rendering_mode: Optional[str] = "default",
     sleep_fn: Optional[Callable[[float], None]] = None,
+    model_context_limit: int = 65_536,
+    model_output_limit: int = 32_768,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(
@@ -101,5 +103,7 @@ def create_case_ingestion_pipeline(
     )
     return FourPassIngestionPipeline(
         runner=runner,
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
         log_fn=log_fn
     )

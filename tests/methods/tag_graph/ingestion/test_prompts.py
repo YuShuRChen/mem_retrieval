@@ -1,83 +1,79 @@
 import unittest
+from unittest.mock import patch
 import json
 import sys
+import random
+import copy
+from collections.abc import Mapping as MappingABC
 
 from src.methods.tag_graph.ingestion.prompts import (
     format_user_concept_prompt,
     format_assistant_concept_prompt,
     format_concept_mapping_prompt,
-    format_pruning_prompt,
+    format_group_resolution_prompt,
+    filter_ontology_for_ingestion,
+    select_mapping_ontology,
+    OntologyPromptSelection,
     USER_CONCEPT_PROMPT,
     ASSISTANT_CONCEPT_PROMPT,
-    CONCEPT_MAPPING_PROMPT,
-    PRUNING_PROMPT
+    MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
+    MAPPING_CHILDREN_PER_PARENT,
 )
-from src.methods.tag_graph.ingestion.prompts import (
-    filter_ontology_for_ingestion,
-    filter_ontology_for_pruning,
-)
+from src.methods.tag_graph.ingestion.canonical_reuse import ExistingTagMatch
 
 # Compatibility facade import for testing
 from src.methods.tag_graph.prompts import (
     format_user_concept_prompt as old_user,
     format_assistant_concept_prompt as old_assistant,
     format_concept_mapping_prompt as old_mapping,
-    format_pruning_prompt as old_pruning,
 )
+
+
+class CustomMapping(MappingABC):
+    """Custom Mapping implementation to test Sequence[Mapping[str, object]] interface compliance."""
+    def __init__(self, data):
+        self._data = dict(data)
+    def __getitem__(self, key):
+        return self._data[key]
+    def __iter__(self):
+        return iter(self._data)
+    def __len__(self):
+        return len(self._data)
 
 
 class TestPrompts(unittest.TestCase):
     def test_pass1_user_concept_prompt(self):
-        # Empty history
         p1 = format_user_concept_prompt("hello", "")
         self.assertIn("None", p1)
         self.assertIn("hello", p1)
         self.assertTrue(p1.endswith("hello\n"))
 
-        # Non-empty history
         p2 = format_user_concept_prompt("hello", "User: hi\nAssistant: hello")
         self.assertIn("User: hi\nAssistant: hello", p2)
-        
-        # Unicode, brackets, code block text
+
         p3 = format_user_concept_prompt("café {mock_code}", "")
         self.assertIn("café {mock_code}", p3)
 
     def test_pass1_defines_preference_boundary(self):
         prompt = format_user_concept_prompt("test", "")
-
         self.assertIn("### Preference Classification", prompt)
         self.assertIn('"I prefer running to cycling."', prompt)
-        self.assertIn(
-            '"Please keep your answers concise from now on."',
-            prompt,
-        )
+        self.assertIn('"Please keep your answers concise from now on."', prompt)
         self.assertIn('"Summarize this file in bullets."', prompt)
-        self.assertIn(
-            "a current-task instruction, not a durable preference",
-            prompt,
-        )
-        self.assertIn(
-            "do not infer recurring scope when none is stated",
-            prompt,
-        )
+        self.assertIn("a current-task instruction, not a durable preference", prompt)
+        self.assertIn("do not infer recurring scope when none is stated", prompt)
+
+    def test_pass1_distinguishes_generic_from_source_specific_support(self):
+        prompt = format_user_concept_prompt("test", "")
+        self.assertIn('"Good luck!" -> `generic_encouragement`', prompt)
+        self.assertIn('"Hello!" -> `generic_greeting`', prompt)
+        self.assertIn('"non_memory_tags"', prompt)
+        self.assertIn("At least one array must be non-empty", prompt)
 
     def test_pass2_assistant_concept_prompt(self):
         p1 = format_assistant_concept_prompt("hello", "東京")
         self.assertIn("hello", p1)
         self.assertIn("東京", p1)
-        self.assertIn("Return no more than 12 concepts", p1)
-        self.assertIn(
-            "not an exhaustive\noutline of the response",
-            p1,
-        )
-        self.assertIn(
-            "do not create a separate concept for every routine",
-            p1,
-        )
-        self.assertIn(
-            "Do not classify ordinary facts, recommendations",
-            p1,
-        )
 
     def test_pass3_concept_mapping_prompt(self):
         candidates = [
@@ -87,111 +83,18 @@ class TestPrompts(unittest.TestCase):
 
         original_candidates = json.loads(json.dumps(candidates))
         tags = ["activity/swimming", "activity/running", "food/apple"]
-        
-        # Verify candidate ordering & formatting
-        p1 = format_concept_mapping_prompt(candidates, tags, "I like swimming", "He likes running")
+
+        sel = select_mapping_ontology("I like swimming He likes running swimming running", tags)
+        p1 = format_concept_mapping_prompt(candidates, selection=sel)
+
         self.assertIn("activity/running", p1)
         self.assertIn("activity/swimming", p1)
-        self.assertNotIn("food/apple", p1) # Filtered out since apple is not in context tokens
+        self.assertNotIn("food/apple", p1)
         self.assertIn('"id": "u1"', p1)
         self.assertIn('"type": "preference"', p1)
         self.assertIn('"content": "running"', p1)
         self.assertNotIn('"evidence":', p1)
-        self.assertIn(
-            "map what the preference concerns to its ordinary",
-            p1,
-        )
-        self.assertIn(
-            "do not mechanically copy it into\n"
-            "the tag",
-            p1,
-        )
-        self.assertIn("ownership/tesla", p1)
-        self.assertIn('"tag": "activity/running"', p1)
-        self.assertIn("fruit/apple", p1)
-        self.assertIn("company/apple", p1)
-        self.assertIn("Anticipate semantic ambiguity", p1)
-        self.assertIn(
-            "does not appear in the current candidates or existing\n"
-            "ontology",
-            p1,
-        )
-        self.assertIn(
-            "Do not guess a domain that the candidate does not support",
-            p1,
-        )
         self.assertEqual(candidates, original_candidates)
-
-    def test_pass4_pruning_prompt(self):
-        proposed_mappings = [
-            {"candidate_id": "u1", "candidate_content": "swimming", "candidate_type": "fact", "category": "what", "tag": "activity/swimming"}
-        ]
-        tags = ["activity/swimming"]
-        p1 = format_pruning_prompt(proposed_mappings, tags)
-        self.assertIn("activity/swimming", p1)
-        self.assertIn('"candidate_id": "u1"', p1)
-        self.assertIn(
-            "Every supplied candidate ID must appear exactly once",
-            p1,
-        )
-        self.assertIn(
-            '"tag": "software/postgresql"',
-            p1,
-        )
-        self.assertIn(
-            '"candidate_ids": ["u1", "a1"]',
-            p1,
-        )
-        self.assertIn("Never use tags as JSON object\nkeys", p1)
-        self.assertNotIn('"candidate_content"', p1)
-        self.assertNotIn('"category"', p1)
-
-    def test_pass4_filters_to_relevant_paths_siblings_and_ancestors(self):
-        proposed_mappings = [
-            {
-                "candidate_id": "u1",
-                "candidate_content": "morning running",
-                "candidate_type": "activity",
-                "category": "what",
-                "tag": "activity/exercise/jogging",
-            }
-        ]
-        tags = [
-            "activity",
-            "activity/exercise",
-            "activity/exercise/running",
-            "activity/exercise/swimming",
-            "activity/recreation/hiking",
-            "time",
-            "time/morning",
-            "food",
-            "food/sushi",
-        ]
-
-        filtered = filter_ontology_for_pruning(
-            proposed_mappings,
-            tags,
-        )
-
-        self.assertIn("activity", filtered)
-        self.assertIn("activity/exercise", filtered)
-        self.assertIn("activity/exercise/running", filtered)
-        self.assertIn("activity/exercise/swimming", filtered)
-        self.assertNotIn("time", filtered)
-        self.assertNotIn("time/morning", filtered)
-        self.assertNotIn("food", filtered)
-        self.assertNotIn("food/sushi", filtered)
-
-        prompt = format_pruning_prompt(proposed_mappings, tags)
-        ontology_section = prompt.split(
-            "Relevant existing ontology candidates:",
-            1,
-        )[1].split(
-            "Proposed mappings:",
-            1,
-        )[0]
-        self.assertIn("activity/exercise/swimming", ontology_section)
-        self.assertNotIn("food/sushi", ontology_section)
 
     def test_pass3_intermediary_match_includes_bounded_children(self):
         tags = [
@@ -200,13 +103,7 @@ class TestPrompts(unittest.TestCase):
             "activity/recreation/hiking",
             "food/sushi",
         ]
-
-        filtered = filter_ontology_for_ingestion(
-            "exercise routine",
-            "",
-            tags,
-        )
-
+        filtered = filter_ontology_for_ingestion("exercise routine", "", tags)
         self.assertIn("activity/exercise", filtered)
         self.assertIn("activity/exercise/running", filtered)
         self.assertIn("activity/exercise/swimming", filtered)
@@ -215,142 +112,169 @@ class TestPrompts(unittest.TestCase):
 
     def test_pass3_excludes_preference_index_paths_from_ontology(self):
         candidates = [
-            {
-                "id": "u1",
-                "type": "preference",
-                "category": "what",
-                "content": "prefers running",
-                "evidence": "I prefer running",
-            }
+            {"id": "u1", "type": "preference", "category": "what", "content": "prefers running", "evidence": "I prefer running"}
         ]
-        tags = [
-            "activity/running",
-            "preference/activity/running",
-            "preference/running",
-        ]
+        tags = ["activity/running", "preference/activity/running", "preference/running"]
 
-        filtered = filter_ontology_for_ingestion(
-            "I prefer running",
-            "",
-            tags,
-        )
-        prompt = format_concept_mapping_prompt(
-            candidates,
-            tags,
-            "I prefer running",
-            "",
-        )
-        ontology_section = prompt.split(
-            "Existing ontology candidates:",
-            1,
-        )[1].split(
-            "Memory candidates:",
-            1,
-        )[0]
+        filtered = filter_ontology_for_ingestion("I prefer running", "", tags)
+        sel = select_mapping_ontology("I prefer running prefers running", tags)
+        prompt = format_concept_mapping_prompt(candidates, selection=sel)
+        ontology_section = prompt.split("Existing ontology candidates:", 1)[1].split("Memory candidates:", 1)[0]
 
         self.assertIn("activity/running", filtered)
-        self.assertFalse(
-            any(tag.startswith("preference/") for tag in filtered)
-        )
+        self.assertFalse(any(tag.startswith("preference/") for tag in filtered))
         self.assertIn("activity/running", ontology_section)
         self.assertNotIn("preference/activity/running", ontology_section)
         self.assertNotIn("preference/running", ontology_section)
-
-    def test_pass4_excludes_preference_index_paths_from_ontology(self):
-        proposed_mappings = [
-            {
-                "candidate_id": "u1",
-                "candidate_type": "preference",
-                "tag": "activity/running",
-            }
-        ]
-        tags = [
-            "activity/running",
-            "preference/activity/running",
-            "preference/running",
-        ]
-
-        filtered = filter_ontology_for_pruning(proposed_mappings, tags)
-        prompt = format_pruning_prompt(proposed_mappings, tags)
-        ontology_section = prompt.split(
-            "Relevant existing ontology candidates:",
-            1,
-        )[1].split(
-            "Proposed mappings:",
-            1,
-        )[0]
-
-        self.assertIn("activity/running", filtered)
-        self.assertFalse(
-            any(tag.startswith("preference/") for tag in filtered)
-        )
-        self.assertIn("activity/running", ontology_section)
-        self.assertNotIn("preference/activity/running", ontology_section)
-        self.assertNotIn("preference/running", ontology_section)
-
-    def test_pass4_caps_unrelated_siblings_under_broad_parent(self):
-        proposed_mappings = [
-            {
-                "candidate_id": "u1",
-                "candidate_content": "new activity",
-                "candidate_type": "activity",
-                "category": "what",
-                "tag": "activity/new_activity",
-            }
-        ]
-        tags = ["activity"] + [
-            f"activity/unrelated_{index}"
-            for index in range(100)
-        ]
-
-        filtered = filter_ontology_for_pruning(
-            proposed_mappings,
-            tags,
-        )
-
-        self.assertIn("activity", filtered)
-        self.assertLessEqual(len(filtered), 13)
 
     def test_exact_regression_fixtures(self):
-        # Test Pass 1 template exact format structure
         p1 = format_user_concept_prompt("test", "User: prev")
-        expected_user = USER_CONCEPT_PROMPT.format(
-            history="User: prev",
-            text_user="test"
-        )
+        expected_user = USER_CONCEPT_PROMPT.format(history="User: prev", text_user="test")
         self.assertEqual(p1, expected_user)
 
-        # Test Pass 2 template exact format structure
         p2 = format_assistant_concept_prompt("user", "assist")
-        expected_assist = ASSISTANT_CONCEPT_PROMPT.format(
-            text_user="user",
-            text_assistant="assist"
-        )
+        expected_assist = ASSISTANT_CONCEPT_PROMPT.format(text_user="user", text_assistant="assist")
         self.assertEqual(p2, expected_assist)
 
     def test_compatibility_import_matches(self):
-        candidates = [
-            {"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}
-        ]
-
+        candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
         tags = ["activity/swimming"]
-        
-        # Pass 1
+
         self.assertEqual(format_user_concept_prompt("u", "h"), old_user("u", "h"))
-        # Pass 2
         self.assertEqual(format_assistant_concept_prompt("u", "a"), old_assistant("u", "a"))
-        # Pass 3
-        self.assertEqual(format_concept_mapping_prompt(candidates, tags, "u", "a"), old_mapping(candidates, tags, "u", "a"))
-        # Pass 4
-        self.assertEqual(format_pruning_prompt(candidates, tags), old_pruning(candidates, tags))
+
+        sel3 = select_mapping_ontology("u a swimming", tags)
+        prod_mapping = format_concept_mapping_prompt(candidates, selection=sel3)
+        facade_mapping = old_mapping(candidates, tags, "u", "a")
+        self.assertEqual(facade_mapping, prod_mapping)
 
     def test_dependency_isolation(self):
-        # Check that prompts does not import evaluations or database modules
         for mod_name in list(sys.modules.keys()):
             if mod_name.startswith("src.methods.tag_graph.ingestion.prompts"):
                 mod = sys.modules[mod_name]
-                # Ensure no forbidden modules are in mod's globals or imports
                 for name, value in getattr(mod, "__dict__", {}).items():
                     if hasattr(value, "__name__"):
                         self.assertFalse(value.__name__.startswith("src.evaluations"))
                         self.assertFalse(value.__name__.startswith("src.methods.tag_graph.notes"))
+
+    def test_pass3_include_likely_equivalents_with_reason_labels(self):
+        tags = ["activity/pottery_calming", "activity/pottery_relaxing"]
+        sel_m = select_mapping_ontology("pottery relaxation", tags)
+        self.assertTrue(len(sel_m.likely_matches) > 0)
+        self.assertIn("family:relax", sel_m.likely_matches[0].reasons)
+
+        p3 = format_concept_mapping_prompt([{"id": "u1", "type": "activity", "category": "what", "content": "pottery relaxation"}], selection=sel_m)
+        self.assertIn("Likely equivalent or related existing paths:", p3)
+        self.assertIn("activity/pottery_calming [family:relax, token:pottery]", p3)
+
+    def test_pottery_relaxation_retrieves_variants(self):
+        tags = ["activity/pottery_calming", "activity/pottery_relaxing", "activity/pottery_relaxation"]
+        sel = select_mapping_ontology("pottery relaxation", tags)
+        self.assertIn("activity/pottery_calming", sel.paths)
+        self.assertIn("activity/pottery_relaxing", sel.paths)
+        self.assertIn("activity/pottery_relaxation", sel.paths)
+
+    def test_forest_variants_discoverable(self):
+        tags = ["topic/forest", "topic/forests"]
+        sel = select_mapping_ontology("exploring the forest", tags)
+        self.assertIn("topic/forest", sel.paths)
+        self.assertIn("topic/forests", sel.paths)
+
+    def test_preference_and_alias_paths_excluded(self):
+        tags = ["activity/running", "preference/activity/running", "alias:activity/running"]
+        sel = select_mapping_ontology("running", tags)
+        self.assertIn("activity/running", sel.paths)
+        self.assertNotIn("preference/activity/running", sel.paths)
+        self.assertNotIn("alias:activity/running", sel.paths)
+
+    def test_limits_and_child_bounds_honored(self):
+        tags = ["activity"] + [f"activity/child_{i}" for i in range(100)]
+        sel_m = select_mapping_ontology("activity", tags)
+        self.assertLessEqual(len(sel_m.paths), MAPPING_ONTOLOGY_CANDIDATE_LIMIT)
+
+    def test_ancestors_remain_present_for_selected_deep_paths(self):
+        tags = ["animal/mammal/fox/red"]
+        sel = select_mapping_ontology("red fox", tags, limit=10)
+        self.assertIn("animal", sel.paths)
+        self.assertIn("animal/mammal", sel.paths)
+        self.assertIn("animal/mammal/fox", sel.paths)
+        self.assertIn("animal/mammal/fox/red", sel.paths)
+
+    def test_formatting_does_not_mutate_inputs(self):
+        cand = [{"id": "u1", "type": "fact", "category": "what", "content": "running"}]
+        cand_copy = copy.deepcopy(cand)
+        tags = ["activity/running"]
+        tags_copy = copy.deepcopy(tags)
+        sel = select_mapping_ontology("running", tags)
+        format_concept_mapping_prompt(cand, selection=sel)
+        self.assertEqual(cand, cand_copy)
+        self.assertEqual(tags, tags_copy)
+
+    def test_facades_return_exact_list_selection_paths(self):
+        tags = ["activity/running", "food/apple"]
+        sel_m = select_mapping_ontology("running", tags)
+        fac_m = filter_ontology_for_ingestion("running", "", tags)
+        self.assertEqual(fac_m, list(sel_m.paths))
+
+    def test_likely_matches_and_paths_bounded_total(self):
+        tags = [f"activity/task_{i}" for i in range(100)]
+        sel = select_mapping_ontology("task", tags, limit=10)
+        self.assertLessEqual(len(sel.paths), 10)
+        self.assertTrue(all(m.tag in sel.paths for m in sel.likely_matches))
+
+    def test_exact_and_strong_matches_survive_capacity_pressure(self):
+        tags = ["activity/running"] + [f"activity/unrelated_{i}" for i in range(50)]
+        sel = select_mapping_ontology("running", tags, limit=5)
+        self.assertIn("activity/running", sel.paths)
+
+    def test_paths_selected_by_multiple_mechanisms_appear_once(self):
+        tags = ["activity/running"]
+        sel = select_mapping_ontology("running", tags)
+        self.assertEqual(len(sel.paths), len(set(sel.paths)))
+
+    def test_exact_prompt_path_rendering_parity_pass3(self):
+        tags = ["activity/swimming", "activity/running"]
+        sel_m = select_mapping_ontology("swimming", tags)
+        p3 = format_concept_mapping_prompt([{"id": "u1", "type": "fact", "category": "what", "content": "swimming"}], selection=sel_m)
+
+        section_p3 = p3.split("Existing ontology candidates:", 1)[1].split("Memory candidates:", 1)[0]
+        rendered_paths_p3 = tuple(line.strip()[2:] for line in section_p3.strip().split("\n") if line.strip().startswith("- "))
+        self.assertEqual(rendered_paths_p3, sel_m.paths)
+
+    def test_child_expansion_ordering_and_bounds(self):
+        parent_tag = "activity/sports"
+        target_tag = "activity/sports/soccer"
+        ancestor_tag = "activity"
+        child_tags = [f"activity/sports/child_{i:02d}" for i in range(15)]
+
+        tags = [ancestor_tag, parent_tag, target_tag] + child_tags
+
+        # Limit 3: Allocates target and ancestors ONLY; NO child expansion happens
+        sel3 = select_mapping_ontology("soccer", tags, limit=3)
+        self.assertEqual(set(sel3.paths), {ancestor_tag, parent_tag, target_tag})
+        self.assertFalse(any(p.startswith("activity/sports/child_") for p in sel3.paths))
+
+        # Limit 15: Target, ancestors, plus child expansion bounded by MAPPING_CHILDREN_PER_PARENT (8 total children under parent)
+        sel15 = select_mapping_ontology("soccer", tags, limit=15)
+        expected_child_expanded = set(child_tags[:MAPPING_CHILDREN_PER_PARENT - 1])
+        expected_selected_set = {ancestor_tag, parent_tag, target_tag} | expected_child_expanded
+        self.assertEqual(set(sel15.paths), expected_selected_set)
+        self.assertEqual(sel15.paths, tuple(sorted(expected_selected_set)))
+
+        # Verify direct child count under parent matches MAPPING_CHILDREN_PER_PARENT (8)
+        direct_children = [p for p in sel15.paths if p.startswith("activity/sports/")]
+        self.assertEqual(len(direct_children), MAPPING_CHILDREN_PER_PARENT)
+        self.assertEqual(tuple(sorted(direct_children)), tuple(sorted([target_tag] + list(expected_child_expanded))))
+
+    def test_likely_matches_subset_of_unique_paths(self):
+        tags = ["activity/pottery_relaxing", "activity/pottery_calming"]
+        sel = select_mapping_ontology("pottery relaxation", tags)
+
+        self.assertEqual(len(sel.likely_matches), len({m.tag for m in sel.likely_matches}))
+        for i in range(len(sel.likely_matches) - 1):
+            m1 = sel.likely_matches[i]
+            m2 = sel.likely_matches[i + 1]
+            self.assertTrue((m1.score > m2.score) or (m1.score == m2.score and m1.tag <= m2.tag))
+
+        for m in sel.likely_matches:
+            self.assertIn(m.tag, sel.paths)

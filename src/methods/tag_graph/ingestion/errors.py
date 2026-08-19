@@ -4,3 +4,7 @@ class IngestionResponseError(ValueError):
 
 # Compatibility alias
 StructuralResponseError = IngestionResponseError
+
+
+class GroupResolutionError(IngestionResponseError):
+    """Raised when group resolution preflight checks, validation, or orchestration fails."""

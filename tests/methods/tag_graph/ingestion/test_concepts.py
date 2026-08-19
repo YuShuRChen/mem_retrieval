@@ -5,7 +5,6 @@ import shutil
 from pathlib import Path
 from typing import Optional, List
 from src.methods.tag_graph.ingestion.concepts import (
-    ASSISTANT_CONCEPT_LIMIT,
     ASSISTANT_CONCEPT_MAX_TOKENS,
     add_candidate_ids,
     validate_concepts,
@@ -120,7 +119,7 @@ class TestConcepts(unittest.TestCase):
             ASSISTANT_CONCEPT_MAX_TOKENS,
         )
 
-    def test_assistant_concepts_are_deterministically_limited(self):
+    def test_assistant_concepts_are_not_truncated(self):
         evidence = [f"item {index}" for index in range(15)]
         concepts = [
             {
@@ -131,21 +130,18 @@ class TestConcepts(unittest.TestCase):
             }
             for value in evidence
         ]
-        logs = []
-
-        validated = validate_concepts(
-            concepts,
-            " ".join(evidence),
-            log_fn=logs.append,
-            max_concepts=ASSISTANT_CONCEPT_LIMIT,
+        runner = FakeRunner(json.dumps({"concepts": concepts}))
+        result = extract_assistant_concepts(
+            runner=runner,
+            user_text="List the items",
+            assistant_text=" ".join(evidence),
         )
 
-        self.assertEqual(len(validated), ASSISTANT_CONCEPT_LIMIT)
+        self.assertEqual(len(result.concepts), len(evidence))
         self.assertEqual(
-            [concept["content"] for concept in validated],
-            evidence[:ASSISTANT_CONCEPT_LIMIT],
+            [concept["content"] for concept in result.concepts],
+            evidence,
         )
-        self.assertTrue(any("[CONCEPT LIMIT]" in line for line in logs))
 
     def test_empty_assistant_shortcut(self):
         runner = FakeRunner('{"concepts": []}')

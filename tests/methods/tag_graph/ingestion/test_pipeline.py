@@ -13,7 +13,12 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
 class TestPipeline(unittest.TestCase):
     def setUp(self):
         self.runner = MagicMock()
-        self.pipeline = FourPassIngestionPipeline(runner=self.runner, log_fn=lambda x: None)
+        self.pipeline = FourPassIngestionPipeline(
+            runner=self.runner,
+            model_context_limit=65_536,
+            model_output_limit=32_768,
+            log_fn=lambda x: None,
+        )
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
@@ -119,6 +124,59 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(result.stage_status.mapping, "skip")
         self.assertEqual(result.stage_status.pruning, "skip")
         self.assertEqual(result.tags["what"], [])
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_non_memory_tags_are_not_mapped_after_pass2(
+        self,
+        mock_prune,
+        mock_map,
+        mock_assist,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[],
+            cached=False,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            non_memory_tags=[{
+                "tag": "generic_greeting",
+                "evidence": "Hello",
+            }],
+        )
+        mock_assist.return_value = ConceptStageResult(
+            concepts=[],
+            cached=False,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            non_memory_tags=[{
+                "tag": "politeness_or_acknowledgement",
+                "evidence": "You're welcome",
+            }],
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="Hello",
+                assistant_text="You're welcome",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertFalse(result.has_memory_worthy_content)
+        self.assertEqual(result.candidates, [])
+        self.assertEqual(
+            result.metrics["extraction"]["user"]["non_memory_tags"][0]["tag"],
+            "generic_greeting",
+        )
+        self.assertEqual(
+            result.metrics["extraction"]["assistant"]
+            ["non_memory_tags"][0]["tag"],
+            "politeness_or_acknowledgement",
+        )
+        mock_map.assert_not_called()
+        mock_prune.assert_not_called()
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
@@ -310,7 +368,7 @@ class TestPipeline(unittest.TestCase):
                 {
                     "candidate_id": "u1",
                     "category": "what",
-                    "tag": "running",
+                    "tag": "activity/running",
                 }
             ],
             cached=False,
@@ -321,13 +379,13 @@ class TestPipeline(unittest.TestCase):
                 {
                     "candidate_ids": ["u1"],
                     "categories": ["what"],
-                    "tag": "running",
+                    "tag": "activity/running",
                 }
             ],
 
             tags={
                 "who": [],
-                "what": ["running"],
+                "what": ["activity/running"],
                 "when": [],
                 "where": [],
                 "why": [],
@@ -346,8 +404,8 @@ class TestPipeline(unittest.TestCase):
             current_tags=[],
         )
 
-        self.assertEqual(result.tags["what"], ["running"])
-        self.assertEqual(result.tags["extra"], ["preference/running"])
+        self.assertEqual(result.tags["what"], ["activity/running"])
+        self.assertEqual(result.tags["extra"], ["preference/activity/running"])
         self.assertEqual(
             result.proposed_mappings[0]["candidate_type"],
             "preference",

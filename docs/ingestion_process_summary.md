@@ -38,9 +38,9 @@ The TagGraph ingestion system processes user-assistant conversation turns into s
                              Enrich Mappings with Metadata
                                             │
                                             ▼
-                         ┌──────────────────────────────────────┐
-                         │ Pass 4: Pruning & Canonicalization   │ (LLM Consolidation & Deduplication)
-                         └──────────────────┬───────────────────┘
+                          ┌──────────────────────────────────────────┐
+                          │ Pass 4: Canonicalization & Consolidation │ (LLM Consolidation & Deduplication)
+                          └────────────────────┬─────────────────────┘
                                             │ Retained Canonical Mappings
                                             ▼
                Deterministic Post-Processing & Preference Tag Mirroring
@@ -101,7 +101,9 @@ The TagGraph ingestion system processes user-assistant conversation turns into s
 * **Prompt Template**: `ASSISTANT_CONCEPT_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L297)
 * **Formatted via**: `format_assistant_concept_prompt(user_text, assistant_text)`
 * **Variables Provided**: `user_text` (for reference context), `assistant_text`.
-* **Constraints**: Hard cap of 12 max concepts (`ASSISTANT_CONCEPT_LIMIT = 12`).
+* **Constraints**: No fixed concept-count cap. Grounded, independently useful
+  concepts are retained; compactness and deduplication are enforced by the
+  extraction contract rather than silent truncation.
 * **Allowed Types (18)**: `entity`, `topic`, `fact`, `constraint`, `goal`, `reason`, `action`, `event`, `temporal`, `location`, `attribute`, `recommendation`, `solution_step`, `explanation`, `comparison`, `conclusion`, `reference`, `claim`. (`preference` is excluded).
 
 #### Post-LLM Processing & Validation
@@ -177,10 +179,10 @@ proposed_mapping = {
 
 ---
 
-### Pass 4: Pruning & Canonicalization (`prune_mappings`)
+### Pass 4: Canonicalization & Consolidation (`prune_mappings`)
 
 * **Module**: [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py#L55)
-* **Role**: Pruner & Canonicalizer. Consolidates proposed tags across candidates, eliminates redundant or synonymous tags, and maps candidates to canonical ontology nodes.
+* **Role**: Canonicalizer & Consolidation Engine. Judges semantic equivalence and consolidates synonymous tags across candidates. Every supplied candidate ID must survive exactly once (no candidate removal). Retains legacy module and function names (`pruning.py`, `prune_mappings()`) for codebase compatibility.
 
 #### Input & Prompt Structure
 * **Prompt Template**: `PRUNING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L769)
@@ -220,9 +222,9 @@ proposed_mapping = {
 | :--- | :--- | :--- | :--- | :--- |
 | **Pass 1: User Concepts** | `concepts.py` | `user_text` + `history_context` | `{"concepts": [{"type", "category", "content", "evidence"}]}` | String grounding in `user_text`; assign `u1..uN` IDs |
 | **Pass 2: Assistant Concepts** | `concepts.py` | `assistant_text` + `user_text` | `{"concepts": [{"type", "category", "content", "evidence"}]}` | String grounding in `assistant_text`; assign `a1..aN` IDs |
-| **Deterministic Facts** | `structured_extraction.py` | Turn dialogue text | `Tuple[StructuredFact, ...]` | Extract deterministic facts; merge & deduplicate with candidate concepts |
+| **Deterministic Facts** | `structured_extraction.py` | Turn dialogue text | `Tuple[StructuredFact, ...]` | Detect structured facts → gate to Pass-1/2-selected evidence → fixed fact/what or temporal/when conversion → strict merge/deduplication |
 | **Pass 3: Concept Mapping** | `mapping.py` | Batched candidates (max 8) + ontology | `{"mappings": [{"candidate_id", "tag"}]}` | Coverage validation; enrich mappings with candidate category & type |
-| **Pass 4: Pruning** | `pruning.py` | `proposed_mappings` + ontology | `{"mappings": {"<tag>": ["<candidate_id>"]}}` | Canonical tag partition check; categorize tags into 5W+Extra buckets |
+| **Pass 4: Canonicalization & Consolidation** | `pruning.py` | `proposed_mappings` + ontology | `{"mappings": {"<tag>": ["<candidate_id>"]}}` | Canonical tag partition check; categorize tags into 5W+Extra buckets (retains `pruning.py` / `prune_mappings()` as legacy code names) |
 | **Post-Processing** | `pipeline.py` | Retained mappings + candidate metadata | `TurnIngestionResult` | Mirror `preference/...` tags; derive turn aliases; run preservation audit |
 
 ---
@@ -286,7 +288,9 @@ Below is the chronological evolution of the TagGraph Ingestion & Evaluation syst
 * **Key Architecture Changes**:
   * Overhauled `FourPassIngestionPipeline` with strict candidate batching (8 candidates per Pass 3 batch).
   * Decoupled user preference mapping: Pass 3 now maps preferences to base semantic tags, and Python post-processing programmatically mirrors them as `preference/<base_tag>` tags in `"extra"`.
-  * Added SHA-256 prompt hashing and prompt manifest regression tests to guarantee prompt immutability and caching integrity.
+  * Standardized dual-hashing architecture:
+    * **SHA-1** (`CasePromptCache` in `cache.py`): Used for generating deterministic disk cache key paths.
+    * **SHA-256** (`Manifest` in `manifest.py`): Used for prompt fingerprinting, regression manifests, and prompt immutability audits.
 
 ### Phase 5: Deterministic Facts, Retrieval Modularization & Pipeline Hardening (Aug 4 - Aug 7)
 * **Commits**: `56aec66`, `5c12327`, `75e463a`, `7fbb885`, `1a49ca4`, `d1b86f8`
@@ -305,7 +309,7 @@ Below is the chronological evolution of the TagGraph Ingestion & Evaluation syst
 | [`src/methods/tag_graph/ingestion/pipeline.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pipeline.py) | Main 4-pass pipeline coordinator (`FourPassIngestionPipeline`) |
 | [`src/methods/tag_graph/ingestion/concepts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/concepts.py) | User (Pass 1) and Assistant (Pass 2) LLM concept extraction |
 | [`src/methods/tag_graph/ingestion/mapping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/mapping.py) | Pass 3 candidate mapping to ontology paths (batch size 8) |
-| [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag pruning, canonicalization, and deduplication |
+| [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag canonicalization and consolidation (retains legacy module name) |
 | [`src/methods/tag_graph/ingestion/preference_tags.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/preference_tags.py) | Deterministic preference tag mirroring (`preference/<base_tag>`) |
 | [`src/methods/tag_graph/ingestion/structured_facts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_facts.py) | Deterministic rule-based fact extraction |
 | [`src/methods/tag_graph/ingestion/candidate_dedup.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/candidate_dedup.py) | Deterministic candidate merging & provenance tracking |

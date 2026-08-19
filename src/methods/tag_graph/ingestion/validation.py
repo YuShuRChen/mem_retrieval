@@ -1,13 +1,15 @@
 import re
 import json
 import unicodedata
-from typing import Union, List, Tuple, Callable
+from typing import Union, List, Tuple, Callable, Sequence, Iterable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.canonical import normalize_tag
 from src.methods.tag_graph.preference import strip_preference_tag_prefix
+from src.methods.tag_graph.ingestion.canonical_reuse import canonicalize_tag_root
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
+FORBIDDEN_TAG_COMPONENTS = {"n_a", "none", "unknown"}
 _TAG_COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 
 USER_CONCEPT_TYPES = frozenset({
@@ -199,10 +201,11 @@ def validate_tag_path(tag: str) -> None:
     if not isinstance(tag, str):
         raise StructuralResponseError("Tag must be a string")
 
-    tag = tag.strip()
-
     if not tag:
         raise StructuralResponseError("Tag cannot be empty")
+
+    if tag != tag.strip():
+        raise StructuralResponseError("Tag path cannot contain leading or trailing whitespace")
 
     if tag.lower() in FORBIDDEN_EMPTY_TAGS:
         raise StructuralResponseError(f"Tag cannot be an empty placeholder: {tag}")
@@ -221,12 +224,32 @@ def validate_tag_path(tag: str) -> None:
     if not 1 <= len(parts) <= 4:
         raise StructuralResponseError(f"Tag must have depth 1-4: {tag}")
 
+    if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
+        len(parts) >= 2 and parts[-2:] == ["n", "a"]
+    ):
+        raise StructuralResponseError(
+            f"Tag contains an empty placeholder component: {tag}"
+        )
+
     for part in parts:
         if not _TAG_COMPONENT_RE.fullmatch(part):
             raise StructuralResponseError(f"Invalid tag path syntax: {tag}")
 
         if part.endswith(".") or ".." in part:
             raise StructuralResponseError(f"Invalid period placement in tag: {tag}")
+
+
+def validate_final_tag_path(tag: str) -> None:
+    """Validate a persisted tag, including Python-derived preference indexes."""
+
+    base_tag, is_preference_index = strip_preference_tag_prefix(tag)
+    if is_preference_index and not base_tag:
+        raise StructuralResponseError("Preference index requires a semantic base tag")
+    target = base_tag if is_preference_index else tag
+    validate_tag_path(target)
+    parts = target.split("/")
+    if len(parts) < 2:
+        raise StructuralResponseError(f"Final tag path must have 2-4 components, got broad parent: {tag}")
 
 
 def coerce_text_field(value, *, allow_scalar=True):
@@ -408,283 +431,228 @@ def validate_concept_response_generator(
 
 def validate_mapping_response_generator(candidates: list):
     def validator(data: dict, soft: bool = False) -> None:
+        del soft
         if not isinstance(data, dict):
             raise StructuralResponseError("Mapping response must be an object")
 
-        mappings = data.get("mappings")
-
-        # Repair: Stringified JSON inside mappings
-        if isinstance(mappings, str):
+        raw_val = data.get("mappings")
+        if isinstance(raw_val, str):
             try:
-                parsed_val = json.loads(mappings)
+                parsed_val = json.loads(raw_val)
                 if isinstance(parsed_val, (dict, list)):
-                    mappings = parsed_val
-                    data["mappings"] = mappings
-            except Exception:
-                pass
+                    raw_val = parsed_val
+            except json.JSONDecodeError as error:
+                raise StructuralResponseError(
+                    "Mapping response is not valid JSON"
+                ) from error
 
-        # Repair: Single mapping object instead of list
-        if isinstance(mappings, dict):
-            mappings = [mappings]
-            data["mappings"] = mappings
-
-        if not isinstance(mappings, list):
+        if isinstance(raw_val, dict):
+            raw_mappings = [raw_val]
+        elif isinstance(raw_val, list):
+            raw_mappings = raw_val
+        else:
             raise StructuralResponseError("Mapping response requires a mappings list")
-
-        # Pass 3 proposes tags only. Categories come from grounded Pass 1/2
-        # candidates and are injected deterministically below.
-        for mapping in mappings:
-            if isinstance(mapping, dict):
-                if "tag" in mapping and isinstance(mapping["tag"], str):
-                    mapping["tag"] = transliterate_tag(mapping["tag"])
 
         candidate_by_id = {
             str(candidate["id"]): candidate
             for candidate in candidates
         }
         expected_ids = set(candidate_by_id)
-        seen_candidate_ids = set()
 
-        for mapping in mappings:
-            if not isinstance(mapping, dict):
+        has_norm_key_count = sum(
+            1 for m in raw_mappings
+            if isinstance(m, dict) and "normalization" in m
+        )
+
+        if has_norm_key_count > 0:
+            if has_norm_key_count != len(raw_mappings):
+                raise StructuralResponseError(
+                    "Inconsistent normalization provenance: mixed cached and live entries"
+                )
+            for m in raw_mappings:
+                norm = m.get("normalization")
+                if not isinstance(norm, dict):
+                    raise StructuralResponseError(
+                        "Mapping entry normalization record must be a dictionary"
+                    )
+            is_cached = True
+        else:
+            is_cached = False
+
+        if not is_cached and "_metrics" in data:
+            raise StructuralResponseError(
+                "Cached mapping missing normalization provenance record"
+            )
+
+        mappings_by_candidate_id = {}
+
+        for mapping_entry in raw_mappings:
+            if not isinstance(mapping_entry, dict):
                 raise StructuralResponseError("Mapping entry must be a dictionary")
 
-            c_id = str(mapping.get("candidate_id", "")).strip()
-            tag = mapping.get("tag")
-
+            c_id = str(mapping_entry.get("candidate_id", "")).strip()
             if c_id not in expected_ids:
                 raise StructuralResponseError(f"Unknown candidate ID: {c_id!r}")
-            if c_id in seen_candidate_ids:
+            if c_id in mappings_by_candidate_id:
                 raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
-            if not isinstance(tag, str):
-                raise StructuralResponseError("Tag must be a string")
-            category = normalize_category_strict(
-                candidate_by_id[c_id].get("category")
-            )
+
+            cand = candidate_by_id[c_id]
+            cand_type = str(cand.get("type", "")).strip().lower()
+            category = normalize_category_strict(cand.get("category"))
             if category is None:
                 raise StructuralResponseError(
                     "Pass 3 received candidate with invalid category"
                 )
-            mapping["category"] = category
-            # The prompt keeps semantic mapping and preference indexing
-            # separate. If the model nevertheless emits the reserved prefix,
-            # recover its useful intent instead of spending another request.
-            cand_type = str(
-                candidate_by_id[c_id].get("type", "")
-            ).strip().lower()
-            recovered_tag, recovered = _recover_reserved_preference_tag(
-                tag,
-                candidate_types=[cand_type],
-            )
-            mapping["tag"] = recovered_tag
-            if recovered:
-                mapping["_recovered_reserved_preference_prefix"] = True
-            validate_tag_path(mapping["tag"])
-            seen_candidate_ids.add(c_id)
 
+            norm = mapping_entry.get("normalization")
 
+            if is_cached:
+                original_tag = norm.get("original_tag")
+                if not isinstance(original_tag, str):
+                    raise StructuralResponseError("original_tag must be a string")
 
+                stored_recovered = norm.get("reserved_preference_prefix_recovered")
+                if not isinstance(stored_recovered, bool):
+                    raise StructuralResponseError(
+                        "reserved_preference_prefix_recovered must be a boolean"
+                    )
 
+                stored_rewritten = norm.get("canonical_root_rewritten")
+                if not isinstance(stored_rewritten, bool):
+                    raise StructuralResponseError(
+                        "canonical_root_rewritten must be a boolean"
+                    )
 
+                tag1 = transliterate_tag(original_tag)
+                tag2, recovered = _recover_reserved_preference_tag(
+                    tag1,
+                    candidate_types=[cand_type],
+                )
+                canon_tag, root_rewritten = canonicalize_tag_root(tag2)
 
-        # Require exact coverage (all candidates mapped exactly once)
-        if seen_candidate_ids != expected_ids or len(mappings) != len(expected_ids):
+                stored_tag = mapping_entry.get("tag")
+                if stored_tag != canon_tag:
+                    raise StructuralResponseError(
+                        f"Cached tag {stored_tag!r} does not match recomputed tag {canon_tag!r}"
+                    )
+                if stored_recovered != bool(recovered):
+                    raise StructuralResponseError(
+                        "Inconsistent reserved preference prefix recovery flag"
+                    )
+                if stored_rewritten != bool(root_rewritten):
+                    raise StructuralResponseError(
+                        "Inconsistent canonical root rewrite flag"
+                    )
+
+                validate_tag_path(canon_tag)
+
+                norm_record = {
+                    "original_tag": original_tag,
+                    "reserved_preference_prefix_recovered": bool(recovered),
+                    "canonical_root_rewritten": bool(root_rewritten),
+                }
+
+                out_entry = {
+                    "candidate_id": c_id,
+                    "category": category,
+                    "tag": canon_tag,
+                    "normalization": norm_record,
+                }
+            else:
+                raw_tag = mapping_entry.get("tag")
+                if not isinstance(raw_tag, str):
+                    raise StructuralResponseError("Tag must be a string")
+
+                original_tag = raw_tag
+                tag1 = transliterate_tag(raw_tag)
+                tag2, recovered = _recover_reserved_preference_tag(
+                    tag1,
+                    candidate_types=[cand_type],
+                )
+                canon_tag, root_rewritten = canonicalize_tag_root(tag2)
+                validate_tag_path(canon_tag)
+
+                norm_record = {
+                    "original_tag": original_tag,
+                    "reserved_preference_prefix_recovered": bool(recovered),
+                    "canonical_root_rewritten": bool(root_rewritten),
+                }
+
+                out_entry = {
+                    "candidate_id": c_id,
+                    "category": category,
+                    "tag": canon_tag,
+                    "normalization": norm_record,
+                }
+
+            mappings_by_candidate_id[c_id] = out_entry
+
+        if set(mappings_by_candidate_id.keys()) != expected_ids or len(mappings_by_candidate_id) != len(expected_ids):
             raise StructuralResponseError(
                 "Mapping response does not cover all candidates exactly once"
             )
 
+        normalized_mappings = [
+            mappings_by_candidate_id[str(candidate["id"])]
+            for candidate in candidates
+        ]
+
         recovered_reserved_prefixes = sum(
-            bool(mapping.pop(
-                "_recovered_reserved_preference_prefix",
-                False,
-            ))
-            for mapping in mappings
+            1 for m in normalized_mappings if m["normalization"]["reserved_preference_prefix_recovered"]
         )
+        canonical_root_rewrites = sum(
+            1 for m in normalized_mappings if m["normalization"]["canonical_root_rewritten"]
+        )
+
         metrics = {
-            "proposed": len(mappings),
-            "retained": len(mappings),
+            "proposed": len(normalized_mappings),
+            "retained": len(normalized_mappings),
             "discarded": 0,
             "expected_candidates": len(expected_ids),
             "lost_candidates": 0,
             "lost_candidate_ids": [],
         }
         if recovered_reserved_prefixes:
-            metrics["recovered_reserved_preference_prefixes"] = (
-                recovered_reserved_prefixes
-            )
-        data["_metrics"] = metrics
+            metrics["recovered_reserved_preference_prefixes"] = recovered_reserved_prefixes
+        if canonical_root_rewrites:
+            metrics["canonical_root_rewrites"] = canonical_root_rewrites
 
-    return validator
-
-
-def validate_pruning_response_generator(proposed_mappings: list):
-    def validator(data: dict, soft: bool = False) -> None:
-        del soft
-        if not isinstance(data, dict):
-            raise StructuralResponseError(
-                "Consolidation response must be an object"
-            )
-
-        expected_by_id = {}
-        candidate_positions = {}
-        for position, proposed in enumerate(proposed_mappings):
-            if not isinstance(proposed, dict):
-                raise StructuralResponseError(
-                    "Proposed mappings must be objects"
-                )
-            candidate_id = str(proposed.get("candidate_id", "")).strip()
-            if not candidate_id or candidate_id in expected_by_id:
-                raise StructuralResponseError(
-                    "Proposed mappings require unique non-empty candidate IDs"
-                )
-            expected_by_id[candidate_id] = proposed
-            candidate_positions[candidate_id] = position
-
-        mappings = data.get("mappings")
-        if isinstance(mappings, str):
-            try:
-                mappings = json.loads(mappings)
-            except json.JSONDecodeError as error:
-                raise StructuralResponseError(
-                    "Consolidation mappings are not valid JSON"
-                ) from error
-
-        raw_groups = []
-        if isinstance(mappings, dict):
-            raw_groups = [
-                (tag, candidate_ids)
-                for tag, candidate_ids in mappings.items()
-            ]
-        elif isinstance(mappings, list):
-            # Canonical cached results use the normalized internal list shape.
-            for mapping in mappings:
-                if not isinstance(mapping, dict):
-                    raise StructuralResponseError(
-                        "Cached consolidation mappings must be objects"
-                    )
-                raw_groups.append((
-                    mapping.get("tag"),
-                    mapping.get("candidate_ids"),
-                ))
-        else:
-            raise StructuralResponseError(
-                "Consolidation response requires a mappings list or object"
-            )
-
-        candidate_owner: dict[str, str] = {}
-        ids_by_tag: dict[str, list[str]] = {}
-        recovered_reserved_prefixes = 0
-        for raw_tag, raw_ids in raw_groups:
-
-            if not isinstance(raw_tag, str):
-                raise StructuralResponseError("Tag must be a string")
-            raw_tag = transliterate_tag(raw_tag)
-
-            if isinstance(raw_ids, str):
-                raw_ids = [raw_ids]
-            if not isinstance(raw_ids, list) or not raw_ids:
-                raise StructuralResponseError(
-                    f"Final tag {raw_tag!r} requires at least one candidate ID"
-                )
-
-            candidate_ids = []
-            candidate_types = []
-            for raw_id in raw_ids:
-                if not isinstance(raw_id, str):
-                    raise StructuralResponseError(
-                        "Consolidated candidate IDs must be strings"
-                    )
-                candidate_id = raw_id.strip()
-                if candidate_id not in expected_by_id:
-                    raise StructuralResponseError(
-                        f"Unknown consolidated candidate ID: {candidate_id!r}"
-                    )
-                if candidate_id in candidate_owner:
-                    raise StructuralResponseError(
-                        f"Candidate ID {candidate_id!r} appears more than once"
-                    )
-                if candidate_id in candidate_ids:
-                    raise StructuralResponseError(
-                        f"Candidate ID {candidate_id!r} appears more than once"
-                    )
-                candidate_ids.append(candidate_id)
-
-                cand_type = str(
-                    expected_by_id[candidate_id].get("candidate_type")
-                    or expected_by_id[candidate_id].get("type")
-                    or ""
-                ).strip().lower()
-                candidate_types.append(cand_type)
-            tag, recovered = _recover_reserved_preference_tag(
-                raw_tag,
-                candidate_types=candidate_types,
-            )
-            if recovered:
-                recovered_reserved_prefixes += 1
-            validate_tag_path(tag)
-            tag = normalize_tag(tag)
-            group_ids = ids_by_tag.setdefault(tag, [])
-            for candidate_id in candidate_ids:
-                candidate_owner[candidate_id] = tag
-                group_ids.append(candidate_id)
-
-        missing_ids = set(expected_by_id) - set(candidate_owner)
-        if missing_ids:
-            raise StructuralResponseError(
-                "Consolidation did not assign every candidate ID exactly once: "
-                f"{sorted(missing_ids)}"
-            )
-
-        normalized_mappings = []
-        for tag, candidate_ids in ids_by_tag.items():
-            ordered_ids = sorted(
-                candidate_ids,
-                key=candidate_positions.__getitem__,
-            )
-            categories = []
-            for candidate_id in ordered_ids:
-                category = normalize_category_strict(
-                    expected_by_id[candidate_id].get("category")
-                )
-                if category is None:
-                    raise StructuralResponseError(
-                        "Pass 4 received candidate with invalid category"
-                    )
-                if category not in categories:
-                    categories.append(category)
-
-            normalized_mapping = {
-                "candidate_ids": ordered_ids,
-                "categories": categories,
-                "tag": tag,
-            }
-            normalized_mappings.append(normalized_mapping)
-
-        normalized_mappings.sort(
-            key=lambda mapping: min(
-                candidate_positions[candidate_id]
-                for candidate_id in mapping["candidate_ids"]
-            )
-        )
-
-        proposed_count = len(proposed_mappings)
-        final_tag_count = len(normalized_mappings)
-        data.clear()
-        data["mappings"] = normalized_mappings
-        metrics = {
-            "proposed": proposed_count,
-            "retained": proposed_count,
-            "discarded": 0,
-            "final_tags": final_tag_count,
-            "merged": proposed_count - final_tag_count,
+        normalized_result = {
+            "mappings": normalized_mappings,
+            "_metrics": metrics,
         }
-        if recovered_reserved_prefixes:
-            metrics["recovered_reserved_preference_prefixes"] = (
-                recovered_reserved_prefixes
-            )
-        data["_metrics"] = metrics
+        data.clear()
+        data.update(normalized_result)
 
     return validator
+
+
+_GENERIC_REASON_DENYLIST = {
+    "different",
+    "more_specific",
+    "new_concept",
+    "no_equivalent",
+    "not_equivalent",
+    "none",
+}
+
+
+def _validate_new_reason(reason_str: str) -> None:
+    if not isinstance(reason_str, str):
+        raise StructuralResponseError("Reason must be a string")
+    trimmed = reason_str.strip()
+    if len(trimmed) < 12:
+        raise StructuralResponseError("New path reason must be at least 12 characters")
+
+    tokens = re.findall(r"[A-Za-z0-9]+", trimmed)
+    if len(tokens) < 3:
+        raise StructuralResponseError("New path reason must contain at least 3 alphanumeric tokens")
+
+    normalized_reason = re.sub(r"[^A-Za-z0-9]+", "_", trimmed.lower()).strip("_")
+    if normalized_reason in _GENERIC_REASON_DENYLIST:
+        raise StructuralResponseError(
+            f"Generic reason {reason_str!r} is rejected for new path decision"
+        )
 
 
 def validate_extraction(result: dict) -> dict:
@@ -705,6 +673,8 @@ def validate_extraction(result: dict) -> dict:
 
             if tag in seen:
                 continue
+
+            validate_final_tag_path(tag)
 
             cleaned.append(tag)
             seen.add(tag)

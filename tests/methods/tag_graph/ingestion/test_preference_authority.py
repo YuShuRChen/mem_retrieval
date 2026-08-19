@@ -2,11 +2,12 @@
 
 import pytest
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.group_resolution import validate_group_resolution_response
 from src.methods.tag_graph.ingestion.mapping import enrich_mappings
 from src.methods.tag_graph.ingestion.preference_tags import retained_preference_tags
+from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 from src.methods.tag_graph.ingestion.validation import (
     validate_mapping_response_generator,
-    validate_pruning_response_generator,
 )
 
 
@@ -23,12 +24,23 @@ def test_A_original_preference_correct_pass_3():
     assert enriched[0]["tag"] == "style/concise"
     assert "is_preference" not in enriched[0]
 
-    prune_validator = validate_pruning_response_generator(enriched)
-    prune_data = {"mappings": {"style/concise": ["u1"]}}
-    prune_validator(prune_data)
-
-    retained = prune_data["mappings"]
-    pref_tags = retained_preference_tags(retained, candidates)
+    groups = build_tag_resolution_groups(proposed_mappings=enriched, current_tags=[])
+    res = validate_group_resolution_response(
+        {
+            "resolutions": [
+                {
+                    "candidate_ids": ["u1"],
+                    "decision": "retain_proposed",
+                    "reason": "concise style concept distinction",
+                    "tag": "style/concise",
+                }
+            ]
+        },
+        group=groups[0],
+        proposed_mappings=enriched,
+    )
+    assert res["resolutions"][0]["tag"] == "style/concise"
+    pref_tags = retained_preference_tags(res["resolutions"], candidates)
     assert pref_tags == ["preference/style/concise"]
 
 
@@ -112,16 +124,24 @@ def test_D_enrich_mappings_preserves_original_type():
 
 def test_E_pass_4_cannot_invent_preference():
     proposed = [
-        {"candidate_id": "u1", "candidate_type": "fact", "category": "what", "tag": "style/concise"}
+        {"candidate_id": "u1", "candidate_content": "answers are concise", "candidate_type": "fact", "category": "what", "tag": "style/concise"}
     ]
-    prune_validator = validate_pruning_response_generator(proposed)
-    prune_data = {"mappings": {"preference/style/concise": ["u1"]}}
-    prune_validator(prune_data)
-
-    assert prune_data["mappings"][0]["tag"] == "style/concise"
-    assert prune_data["_metrics"][
-        "recovered_reserved_preference_prefixes"
-    ] == 1
+    groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=[])
+    with pytest.raises(StructuralResponseError):
+        validate_group_resolution_response(
+            {
+                "resolutions": [
+                    {
+                        "candidate_ids": ["u1"],
+                        "decision": "retain_proposed",
+                        "reason": "concise style concept distinction",
+                        "tag": "preference/style/concise",
+                    }
+                ]
+            },
+            group=groups[0],
+            proposed_mappings=proposed,
+        )
 
 
 def test_F_merged_preference_and_non_preference():
@@ -130,14 +150,26 @@ def test_F_merged_preference_and_non_preference():
         {"id": "u2", "type": "fact", "category": "what", "content": "answers are concise"},
     ]
     proposed = [
-        {"candidate_id": "u1", "candidate_type": "preference", "category": "extra", "tag": "style/concise"},
-        {"candidate_id": "u2", "candidate_type": "fact", "category": "what", "tag": "style/concise"},
+        {"candidate_id": "u1", "candidate_content": "likes concise answers", "candidate_type": "preference", "category": "extra", "tag": "style/concise"},
+        {"candidate_id": "u2", "candidate_content": "answers are concise", "candidate_type": "fact", "category": "what", "tag": "style/concise"},
     ]
-    prune_validator = validate_pruning_response_generator(proposed)
-    prune_data = {"mappings": {"style/concise": ["u1", "u2"]}}
-    prune_validator(prune_data)
+    groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=[])
+    res = validate_group_resolution_response(
+        {
+            "resolutions": [
+                {
+                    "candidate_ids": ["u1", "u2"],
+                    "decision": "retain_proposed",
+                    "reason": "merged concise style concept distinction",
+                    "tag": "style/concise",
+                }
+            ]
+        },
+        group=groups[0],
+        proposed_mappings=proposed,
+    )
 
-    retained = prune_data["mappings"]
+    retained = res["resolutions"]
     assert len(retained) == 1
     assert retained[0]["tag"] == "style/concise"
     assert retained[0]["candidate_ids"] == ["u1", "u2"]

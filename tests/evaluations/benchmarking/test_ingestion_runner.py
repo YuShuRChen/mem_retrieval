@@ -2,6 +2,7 @@ import unittest
 import tempfile
 import shutil
 import threading
+import json
 from pathlib import Path
 from datetime import date, datetime
 from typing import Mapping, Any
@@ -673,3 +674,795 @@ def test_invalid_case_identity(tmp_path: Path):
     case_no_id = BenchmarkCase(benchmark="bm", case_id="", display_name="c1")
     with pytest.raises(ValueError, match="case.case_id must not be empty"):
         runner.ingest_case(case_no_id, output_dir=tmp_path)
+
+
+# ============================================================================
+# Phase 6 Behavior Tests
+# ============================================================================
+
+try:
+    import src.evaluations.ingestion.decision_audit as decision_audit_mod
+    AUDIT_SCHEMA_VERSION = getattr(decision_audit_mod, "AUDIT_SCHEMA_VERSION", None)
+    DecisionAuditError = getattr(decision_audit_mod, "DecisionAuditError", None)
+    decision_audit_path = getattr(decision_audit_mod, "decision_audit_path", None)
+    write_decision_audit_atomic = getattr(decision_audit_mod, "write_decision_audit_atomic", None)
+    load_decision_audit = getattr(decision_audit_mod, "load_decision_audit", None)
+except ModuleNotFoundError as e:
+    if e.name != "src.evaluations.ingestion.decision_audit":
+        raise
+    AUDIT_SCHEMA_VERSION = None
+    DecisionAuditError = None
+    decision_audit_path = None
+    write_decision_audit_atomic = None
+    load_decision_audit = None
+
+
+class _RunnerAuditErrorFallback(ValueError):
+    pass
+
+
+def _runner_err_type():
+    return DecisionAuditError if DecisionAuditError is not None else _RunnerAuditErrorFallback
+
+
+def _make_phase6_turn_result(*, empty_pruning: bool = False, stage: str = "LIVE"):
+    if empty_pruning:
+        pruning_metrics = {}
+        pruning_status = "skip"
+    else:
+        pruning_metrics = {
+            "proposed": 2,
+            "retained": 2,
+            "discarded": 0,
+            "proposed_tags": 2,
+            "resolution_groups": 1,
+            "deterministic_groups": 0,
+            "model_resolved_groups": 1,
+            "final_tags": 1,
+            "merged": 1,
+            "reused_existing": 1,
+            "created_new": 0,
+            "resolution_decisions": [
+                {
+                    "group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94",
+                    "candidate_ids": ["u1", "u2"],
+                    "proposed_tags": ["activity/pottery_calming"],
+                    "existing_alternatives": ["activity/pottery_relaxing"],
+                    "model_checked": True,
+                    "outcome": "reuse_existing",
+                    "final_tag": "activity/pottery_relaxing",
+                    "reason": "Both describe pottery as calming or relaxing.",
+                }
+            ],
+        }
+        pruning_status = stage
+
+    return TurnIngestionResult(
+        user_concepts=[],
+        assistant_concepts=[],
+        candidates=[],
+        mappings=[],
+        proposed_mappings=[],
+        tags={"what": ["topic/pottery"]},
+        stage_status=StageStatus(stage, stage, stage, pruning_status),
+        metrics={
+            "mapping": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "expected_candidates": 2,
+                "lost_candidates": 0,
+                "lost_candidate_ids": [],
+                "canonical_root_rewrites": 1,
+            },
+            "pruning": pruning_metrics,
+        },
+        has_memory_worthy_content=True,
+    )
+
+
+def _make_valid_sidecar_fixture() -> dict[str, Any]:
+    turn_res = _make_phase6_turn_result()
+    return {
+        "schema_version": "canonical_reuse_audit_v1",
+        "pipeline_version": "four_pass_hierarchical_v2",
+        "benchmark": "test_bm",
+        "case_id": "case_01",
+        "interaction_id": "int-1",
+        "note_prefix": "2026-01-01-001-",
+        "memory_worthy": True,
+        "stage_status": {"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "LIVE", "pruning": "LIVE"},
+        "metrics": {
+            "mapping": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "expected_candidates": 2,
+                "lost_candidates": 0,
+                "lost_candidate_ids": [],
+                "canonical_root_rewrites": 1,
+            },
+            "pruning": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "proposed_tags": 2,
+                "resolution_groups": 1,
+                "deterministic_groups": 0,
+                "model_resolved_groups": 1,
+                "final_tags": 1,
+                "merged": 1,
+                "reused_existing": 1,
+                "created_new": 0,
+                "resolution_decisions": [turn_res.metrics["pruning"]["resolution_decisions"][0]],
+            },
+        },
+    }
+
+
+def test_phase6_empty_pruning_committed_runner(tmp_path: Path):
+    from unittest.mock import MagicMock
+    import hashlib
+
+    interaction = BenchmarkInteraction(
+        interaction_id="int-empty",
+        source_id="src-1",
+        user_text="User msg",
+        assistant_text="Assistant msg",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_bm",
+        case_id="case_empty",
+        display_name="Case Empty",
+        interactions=(interaction,),
+    )
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = _make_phase6_turn_result(empty_pruning=True)
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: FakeStore(cdir),
+        config=BenchmarkIngestionConfig(resume=True),
+    )
+
+    # 1. Live run with empty pruning
+    res1 = runner.ingest_case(case, output_dir=tmp_path)
+    assert res1.processed_count == 1
+    assert res1.skipped_count == 0
+    assert res1.metrics["pass3_canonical_root_rewrites"] == 1
+    assert res1.metrics["pass4_proposed_tags"] == 0
+    assert res1.metrics["pass4_resolution_groups"] == 0
+    assert res1.metrics["pass4_deterministic_groups"] == 0
+    assert res1.metrics["pass4_model_resolved_groups"] == 0
+    assert res1.metrics["pass4_final_tags"] == 0
+    assert res1.metrics["pass4_merged"] == 0
+    assert res1.metrics["pass4_reused_existing"] == 0
+    assert res1.metrics["pass4_created_new"] == 0
+
+    # Sidecar exists and has empty pruning
+    h = hashlib.sha256(b"int-empty").hexdigest()
+    audit_path = tmp_path / ".ingestion_audit" / f"{h}.json"
+    assert audit_path.is_file()
+    audit_data = json.loads(audit_path.read_text(encoding="utf-8"))
+    assert audit_data["stage_status"]["pruning"] == "skip"
+    assert audit_data["metrics"]["pruning"] == {}
+
+    # 2. Resumed run asserting all nine semantic counters
+    res2 = runner.ingest_case(case, output_dir=tmp_path)
+    assert res2.processed_count == 1
+    assert res2.skipped_count == 1
+    assert res2.metrics["pass3_canonical_root_rewrites"] == 1
+    assert res2.metrics["pass4_proposed_tags"] == 0
+    assert res2.metrics["pass4_resolution_groups"] == 0
+    assert res2.metrics["pass4_deterministic_groups"] == 0
+    assert res2.metrics["pass4_model_resolved_groups"] == 0
+    assert res2.metrics["pass4_final_tags"] == 0
+    assert res2.metrics["pass4_merged"] == 0
+    assert res2.metrics["pass4_reused_existing"] == 0
+    assert res2.metrics["pass4_created_new"] == 0
+
+
+class _SpyReporter:
+    def __init__(self):
+        self.completed_interactions = []
+        self.completed_cases = []
+
+    def case_started(self, case) -> None:
+        pass
+
+    def interaction_started(self, case, interaction, index, total) -> None:
+        pass
+
+    def stage_status(self, interaction_id, stage, status) -> None:
+        pass
+
+    def stage_attempt(self, interaction_id, stage, attempt_kind, current, maximum) -> None:
+        pass
+
+    def interaction_completed(self, result) -> None:
+        self.completed_interactions.append(result)
+
+    def case_completed(self, result) -> None:
+        self.completed_cases.append(result)
+
+
+def test_phase6_live_cache_retry_resume_semantic_counts_once(tmp_path: Path):
+    from unittest.mock import MagicMock
+    import hashlib
+
+    int1 = BenchmarkInteraction(
+        interaction_id="int-1",
+        source_id="src-1",
+        user_text="User msg 1",
+        assistant_text="Assistant msg 1",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    int2 = BenchmarkInteraction(
+        interaction_id="int-2",
+        source_id="src-2",
+        user_text="User msg 2",
+        assistant_text="Assistant msg 2",
+        occurred_at=datetime(2026, 1, 2, 12, 0),
+        note_date=date(2026, 1, 2),
+    )
+    case = BenchmarkCase(
+        benchmark="test_bm",
+        case_id="case_01",
+        display_name="Case 01",
+        interactions=(int1, int2),
+    )
+
+    mock_pipeline = MagicMock()
+    # Attempt 1: Pipeline fails on Turn 1
+    mock_pipeline.process_turn.side_effect = RuntimeError("Transient pipeline failure on attempt 1")
+
+    reporter = _SpyReporter()
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True),
+        progress_reporter=reporter,
+    )
+
+    # 1. First execution attempt fails
+    with pytest.raises(RuntimeError):
+        runner.ingest_case(case, output_dir=tmp_path)
+
+    # Failed attempt leaves 0 notes, 0 sidecars, 0 completed interactions, 0 completed cases
+    assert len(list(tmp_path.glob("*.md"))) == 0
+    assert len(list((tmp_path / ".ingestion_audit").glob("*.json"))) == 0 if (tmp_path / ".ingestion_audit").exists() else True
+    assert len(reporter.completed_interactions) == 0
+    assert len(reporter.completed_cases) == 0
+
+    # 2. Reset pipeline for successful retry: Turn 1 LIVE, Turn 2 cache
+    mock_pipeline.process_turn.side_effect = [
+        _make_phase6_turn_result(stage="LIVE"),
+        _make_phase6_turn_result(stage="cache"),
+    ]
+
+    # Retry ingest_case successfully
+    res1 = runner.ingest_case(case, output_dir=tmp_path)
+    assert res1.processed_count == 2
+    assert res1.skipped_count == 0
+    assert len(reporter.completed_interactions) == 2
+    assert len(reporter.completed_cases) == 1
+    # Successful retry contributes once across both turns
+    assert res1.metrics["pass3_canonical_root_rewrites"] == 2
+    assert res1.metrics["pass4_proposed_tags"] == 4
+    assert res1.metrics["pass4_resolution_groups"] == 2
+    assert res1.metrics["pass4_deterministic_groups"] == 0
+    assert res1.metrics["pass4_model_resolved_groups"] == 2
+    assert res1.metrics["pass4_final_tags"] == 2
+    assert res1.metrics["pass4_merged"] == 2
+    assert res1.metrics["pass4_reused_existing"] == 2
+    assert res1.metrics["pass4_created_new"] == 0
+
+    # Sidecars verified on disk
+    audit_dir = tmp_path / ".ingestion_audit"
+    assert audit_dir.is_dir()
+    h1 = hashlib.sha256(b"int-1").hexdigest()
+    h2 = hashlib.sha256(b"int-2").hexdigest()
+    assert (audit_dir / f"{h1}.json").is_file()
+    assert (audit_dir / f"{h2}.json").is_file()
+
+    # 3. First resume (all interactions skipped from existing notes + sidecars)
+    mock_pipeline.process_turn.reset_mock()
+    res2 = runner.ingest_case(case, output_dir=tmp_path)
+    mock_pipeline.process_turn.assert_not_called()
+    assert res2.processed_count == 2
+    assert res2.skipped_count == 2
+    # Exact nine semantic counters must match res1 exactly
+    assert res2.metrics["pass3_canonical_root_rewrites"] == 2
+    assert res2.metrics["pass4_proposed_tags"] == 4
+    assert res2.metrics["pass4_resolution_groups"] == 2
+    assert res2.metrics["pass4_deterministic_groups"] == 0
+    assert res2.metrics["pass4_model_resolved_groups"] == 2
+    assert res2.metrics["pass4_final_tags"] == 2
+    assert res2.metrics["pass4_merged"] == 2
+    assert res2.metrics["pass4_reused_existing"] == 2
+    assert res2.metrics["pass4_created_new"] == 0
+
+    # 4. Repeated resume asserting all nine counters
+    res3 = runner.ingest_case(case, output_dir=tmp_path)
+    assert res3.processed_count == 2
+    assert res3.skipped_count == 2
+    assert res3.metrics["pass3_canonical_root_rewrites"] == 2
+    assert res3.metrics["pass4_proposed_tags"] == 4
+    assert res3.metrics["pass4_resolution_groups"] == 2
+    assert res3.metrics["pass4_deterministic_groups"] == 0
+    assert res3.metrics["pass4_model_resolved_groups"] == 2
+    assert res3.metrics["pass4_final_tags"] == 2
+    assert res3.metrics["pass4_merged"] == 2
+    assert res3.metrics["pass4_reused_existing"] == 2
+    assert res3.metrics["pass4_created_new"] == 0
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "order_audit_before_remember",
+        "audit_write_failure_aborts_primary",
+        "remember_failure_leaves_orphan",
+        "no_note_retry_replaces_valid_orphan",
+        "no_note_retry_rejects_malformed_orphan",
+        "one_note_requires_sidecar",
+        "one_note_mismatched_sidecar_benchmark",
+        "one_note_mismatched_sidecar_schema",
+        "one_note_mismatched_sidecar_pipeline",
+        "one_note_mismatched_sidecar_interaction",
+        "one_note_mismatched_sidecar_case",
+        "one_note_mismatched_sidecar_prefix",
+        "one_note_mismatched_sidecar_malformed_metrics",
+        "existing_note_rejects_uncommitted_replace",
+        "multiple_notes_integrity_error",
+    ],
+    ids=[
+        "order_audit_before_remember",
+        "audit_write_failure_aborts_primary",
+        "remember_failure_leaves_orphan",
+        "no_note_retry_replaces_valid_orphan",
+        "no_note_retry_rejects_malformed_orphan",
+        "one_note_requires_sidecar",
+        "one_note_mismatched_sidecar_benchmark",
+        "one_note_mismatched_sidecar_schema",
+        "one_note_mismatched_sidecar_pipeline",
+        "one_note_mismatched_sidecar_interaction",
+        "one_note_mismatched_sidecar_case",
+        "one_note_mismatched_sidecar_prefix",
+        "one_note_mismatched_sidecar_malformed_metrics",
+        "existing_note_rejects_uncommitted_replace",
+        "multiple_notes_integrity_error",
+    ],
+)
+def test_phase6_runner_transaction_and_resume_matrix(tmp_path: Path, monkeypatch, case_id: str):
+    from unittest.mock import MagicMock
+    import hashlib
+
+    interaction = BenchmarkInteraction(
+        interaction_id="int-1",
+        source_id="src-1",
+        user_text="User msg",
+        assistant_text="Assistant msg",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_bm",
+        case_id="case_01",
+        display_name="Case 01",
+        interactions=(interaction,),
+    )
+
+    audit_dir = tmp_path / ".ingestion_audit"
+    h1 = hashlib.sha256(b"int-1").hexdigest()
+    audit_file = audit_dir / f"{h1}.json"
+
+    call_order_events = []
+    reporter = _SpyReporter()
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = _make_phase6_turn_result()
+
+    store = FakeStore(tmp_path)
+    original_remember = store.remember_turn
+
+    def spy_remember(**kwargs):
+        # Assert audit file exists and is written before remember_turn is invoked
+        sidecar_exists_before_remember = audit_file.is_file()
+        call_order_events.append(("remember_turn", sidecar_exists_before_remember))
+        return original_remember(**kwargs)
+
+    store.remember_turn = spy_remember
+
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True),
+        progress_reporter=reporter,
+    )
+
+    if case_id == "order_audit_before_remember":
+        res = runner.ingest_case(case, output_dir=tmp_path)
+        assert res.processed_count == 1
+        assert len(call_order_events) == 1
+        # Proves sidecar was written to disk prior to remember_turn execution
+        assert call_order_events[0] == ("remember_turn", True)
+        assert len(reporter.completed_interactions) == 1
+        assert len(reporter.completed_cases) == 1
+
+    elif case_id == "audit_write_failure_aborts_primary":
+        # Make audit dir blocked by an ordinary file to force audit write failure
+        audit_dir.write_text("blocking file", encoding="utf-8")
+        with pytest.raises((_runner_err_type(), OSError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        # Primary mutation never called, zero note creation, zero completed interactions
+        assert len(store.remember_calls) == 0
+        assert len(list(tmp_path.glob("*.md"))) == 0
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "remember_failure_leaves_orphan":
+        store.remember_turn = MagicMock(side_effect=RuntimeError("disk full during remember"))
+        with pytest.raises(RuntimeError):
+            runner.ingest_case(case, output_dir=tmp_path)
+        # Sidecar was written before remember_turn failed (orphan)
+        assert audit_file.is_file()
+        # No note written, zero completed interactions
+        assert len(list(tmp_path.glob("*.md"))) == 0
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "no_note_retry_replaces_valid_orphan":
+        # Pre-seed valid orphan from a fully valid audit fixture matching candidate coverage
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        old_orphan = {
+            "schema_version": "canonical_reuse_audit_v1",
+            "pipeline_version": "four_pass_hierarchical_v2",
+            "benchmark": "test_bm",
+            "case_id": "case_01",
+            "interaction_id": "int-1",
+            "note_prefix": "2026-01-01-001-",
+            "memory_worthy": True,
+            "stage_status": {"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "LIVE", "pruning": "LIVE"},
+            "metrics": {
+                "mapping": {"proposed": 2, "retained": 2, "discarded": 0, "expected_candidates": 2, "lost_candidates": 0, "lost_candidate_ids": [], "canonical_root_rewrites": 0},
+                "pruning": {
+                    "proposed": 2,
+                    "retained": 2,
+                    "discarded": 0,
+                    "proposed_tags": 2,
+                    "resolution_groups": 1,
+                    "deterministic_groups": 0,
+                    "model_resolved_groups": 1,
+                    "final_tags": 1,
+                    "merged": 1,
+                    "reused_existing": 1,
+                    "created_new": 0,
+                    "resolution_decisions": [
+                        {
+                            "group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94",
+                            "candidate_ids": ["u1", "u2"],
+                            "proposed_tags": ["activity/pottery_calming"],
+                            "existing_alternatives": ["activity/pottery_relaxing"],
+                            "model_checked": True,
+                            "outcome": "reuse_existing",
+                            "final_tag": "activity/pottery_relaxing",
+                            "reason": "Both describe pottery.",
+                        }
+                    ],
+                },
+            },
+        }
+        audit_file.write_text(json.dumps(old_orphan), encoding="utf-8")
+        old_bytes = audit_file.read_bytes()
+
+        write_flags = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_flags.append(kwargs.get("allow_replace_uncommitted", False))
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        # Retry with no note present replaces orphan cleanly and finishes turn
+        res = runner.ingest_case(case, output_dir=tmp_path)
+        assert res.processed_count == 1
+        assert res.skipped_count == 0
+        assert audit_file.is_file()
+        # Byte content replaced with exact expected canonical content
+        assert audit_file.read_bytes() != old_bytes
+        new_audit = json.loads(audit_file.read_text(encoding="utf-8"))
+        assert new_audit["metrics"]["mapping"]["canonical_root_rewrites"] == 1
+        expected_canonical_bytes = json.dumps(
+            new_audit,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8") + b"\n"
+        assert audit_file.read_bytes() == expected_canonical_bytes
+        assert write_flags == [True]
+
+    elif case_id == "no_note_retry_rejects_malformed_orphan":
+        # Pre-seed malformed orphan (empty JSON object)
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        audit_file.write_text("{}", encoding="utf-8")
+
+        mock_pipeline.process_turn.reset_mock()
+        # Retry fails closed because orphan cannot be validated for same-identity replacement
+        with pytest.raises(_runner_err_type()):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert audit_file.read_text(encoding="utf-8") == "{}"
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_requires_sidecar":
+        # Pre-create note without sidecar
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_benchmark":
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["benchmark"] = "wrong_bm"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_schema":
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["schema_version"] = "wrong_schema_v2"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_pipeline":
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["pipeline_version"] = "wrong_pipeline_v3"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_interaction":
+        # Pre-create note and mismatched sidecar interaction_id
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["interaction_id"] = "int-wrong-mismatch"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_case":
+        # Pre-create note and mismatched sidecar case_id
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["case_id"] = "wrong_case_id"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_prefix":
+        # Pre-create note and mismatched sidecar note_prefix
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        mismatched_audit["note_prefix"] = "wrong-prefix-"
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "one_note_mismatched_sidecar_malformed_metrics":
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("existing note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        mismatched_audit = _make_valid_sidecar_fixture()
+        # Mutate exactly one field: negative proposed count
+        mismatched_audit["metrics"]["mapping"]["proposed"] = -5
+        audit_file.write_text(json.dumps(mismatched_audit), encoding="utf-8")
+        orig_audit_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises((_runner_err_type(), RuntimeError)):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert audit_file.read_bytes() == orig_audit_bytes
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0
+
+    elif case_id == "existing_note_rejects_uncommitted_replace":
+        # A committed note exists, but uncommitted replacement is attempted
+        note_file = tmp_path / "2026-01-01-001-note.md"
+        note_file.write_text("committed note", encoding="utf-8")
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        existing_audit = _make_valid_sidecar_fixture()
+        audit_file.write_text(json.dumps(existing_audit), encoding="utf-8")
+        orig_bytes = audit_file.read_bytes()
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs.get("allow_replace_uncommitted", False))
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        # Attempt to run pipeline with different metrics when note already exists must not overwrite audit
+        mock_pipeline.process_turn.return_value = _make_phase6_turn_result(empty_pruning=True)
+        mock_pipeline.process_turn.reset_mock()
+        res = runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert res.skipped_count == 1
+        assert audit_file.read_bytes() == orig_bytes
+        assert res.metrics["pass3_canonical_root_rewrites"] == 1
+
+    elif case_id == "multiple_notes_integrity_error":
+        # Pre-create two notes matching same prefix
+        (tmp_path / "2026-01-01-001-note1.md").write_text("note1", encoding="utf-8")
+        (tmp_path / "2026-01-01-001-note2.md").write_text("note2", encoding="utf-8")
+
+        write_calls = []
+        if write_decision_audit_atomic is not None:
+            real_write = write_decision_audit_atomic
+            def spy_write(*args, **kwargs):
+                write_calls.append(kwargs)
+                return real_write(*args, **kwargs)
+            monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+        mock_pipeline.process_turn.reset_mock()
+        with pytest.raises(RuntimeError):
+            runner.ingest_case(case, output_dir=tmp_path)
+        mock_pipeline.process_turn.assert_not_called()
+        assert len(store.remember_calls) == 0
+        assert write_calls == []
+        assert len(reporter.completed_interactions) == 0
+        assert len(reporter.completed_cases) == 0

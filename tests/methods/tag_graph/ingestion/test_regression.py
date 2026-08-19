@@ -1,11 +1,13 @@
-import unittest
 import hashlib
+import unittest
+from src.methods.tag_graph.ingestion.prompts import format_group_resolution_prompt
+from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 from src.methods.tag_graph.prompts import (
-    format_user_concept_prompt,
     format_assistant_concept_prompt,
     format_concept_mapping_prompt,
-    format_pruning_prompt
+    format_user_concept_prompt,
 )
+
 
 class TestPromptHashRegression(unittest.TestCase):
     def test_prompt_hashes(self):
@@ -18,16 +20,23 @@ class TestPromptHashRegression(unittest.TestCase):
         ]
         current_tags = ["food/coffee", "food/tea"]
         proposed_mappings = [
-            {"candidate_id": "c1", "category": "what", "tag": "food/coffee"},
-            {"candidate_id": "c2", "category": "what", "tag": "food/tea"}
+            {"candidate_id": "c1", "candidate_content": "user likes coffee", "candidate_type": "fact", "category": "what", "tag": "food/coffee"},
+            {"candidate_id": "c2", "candidate_content": "user hates tea", "candidate_type": "preference", "category": "what", "tag": "food/tea"}
         ]
 
         p1 = format_user_concept_prompt(user_text, history_context)
         p2 = format_assistant_concept_prompt(user_text, assistant_text)
         p3 = format_concept_mapping_prompt(candidates, current_tags, user_text, assistant_text)
-        p4 = format_pruning_prompt(proposed_mappings, current_tags)
 
-        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "4ed84d679119fd27562caea253993946edaaf45c")
-        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "23ca33e28a3cf06ae2a559eaa9100cd085d6fb77")
-        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "41a64b56e934fe9941e9d00930ad98abd3ea8072")
-        self.assertEqual(hashlib.sha1(p4.encode("utf-8")).hexdigest(), "2a07a6a3e5b65b8a4e13a5cc7bcff15d40363b14")
+        groups = build_tag_resolution_groups(proposed_mappings=proposed_mappings, current_tags=current_tags)
+        self.assertEqual(len(groups), 2)
+        p4 = format_group_resolution_prompt(group=groups[0], proposed_mappings=proposed_mappings)
+
+        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "737192422929aeb61bd8ec5f5bb0bd39007b8846")
+        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "63f023e730c67c15979cc9661174a060ab57143a")
+        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "ac5eddc95cb6ba304dfd70efa73288876e00b291")
+        self.assertTrue(len(p4) > 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

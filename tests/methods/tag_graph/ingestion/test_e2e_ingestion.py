@@ -22,23 +22,22 @@ class TestE2EIngestionAndResume(unittest.TestCase):
 
     def test_golden_e2e_ingestion_success(self):
         # Program responses for Case 1:
-        # Session A Turn 1: Pass 1 (User concepts), Pass 2 (Assistant concepts), Pass 3 (Mapping), Pass 4 (Pruning)
+        # Session A Turn 1: Pass 1 (User concepts), Pass 2 (Assistant concepts), Pass 3 (Mapping)
         # Session B Turn 1: Pass 1 (User concepts - empty list)
-        # Session C Turn 1: Pass 1 (User concepts), Pass 3 (Mapping), Pass 4 (Pruning)
+        # Session C Turn 1: Pass 1 (User concepts), Pass 3 (Mapping)
+        # Note: Isolated proposed tags are resolved deterministically by R4 group resolution without Pass 4 LLM calls.
         responses = [
             # Session A Turn 1
             '{"concepts": [{"type": "fact", "category": "what", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
-            '{"concepts": []}',
+            '{"concepts": [], "non_memory_tags": [{"tag": "generic_encouragement", "evidence": "That is cool"}]}',
             '{"mappings": [{"candidate_id": "u1", "tag": "concert/ticket_purchase"}]}',
-            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Conversational/filler turn, candidate-free)
-            '{"concepts": []}',
+            '{"concepts": [], "non_memory_tags": [{"tag": "politeness_or_acknowledgement", "evidence": "Thanks for helping me today"}]}',
             
             # Session C Turn 1
             '{"concepts": [{"type": "fact", "category": "what", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
             '{"mappings": [{"candidate_id": "u1", "tag": "travel/flight_checkin"}]}',
-            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         
         client = ScriptedLLMClient(responses)
@@ -99,9 +98,8 @@ class TestE2EIngestionAndResume(unittest.TestCase):
         responses_run1 = [
             # Session A Turn 1 (Success)
             '{"concepts": [{"type": "fact", "category": "what", "content": "bought a concert ticket to see Phoebe Bridgers", "evidence": "bought a concert ticket to see Phoebe Bridgers"}]}',
-            '{"concepts": []}',
+            '{"concepts": [], "non_memory_tags": [{"tag": "generic_encouragement", "evidence": "That is cool"}]}',
             '{"mappings": [{"candidate_id": "u1", "tag": "concert/ticket_purchase"}]}',
-            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "concert/ticket_purchase"}]}',
             
             # Session B Turn 1 (Fails)
             RuntimeError("Simulated LLM network crash on Session B Turn 1")
@@ -137,12 +135,11 @@ class TestE2EIngestionAndResume(unittest.TestCase):
         # Thus, the LLM responses program should start immediately with Session B Turn 1!
         responses_run2 = [
             # Session B Turn 1 (Resumes here)
-            '{"concepts": []}',
+            '{"concepts": [], "non_memory_tags": [{"tag": "politeness_or_acknowledgement", "evidence": "Thanks for helping me today"}]}',
             
             # Session C Turn 1
             '{"concepts": [{"type": "fact", "category": "what", "content": "checking in for flight to LA", "evidence": "checking in for my flight to LA"}]}',
             '{"mappings": [{"candidate_id": "u1", "tag": "travel/flight_checkin"}]}',
-            '{"mappings": [{"candidate_ids": ["u1"], "category": "what", "tag": "travel/flight_checkin"}]}'
         ]
         
         client_run2 = ScriptedLLMClient(responses_run2)
@@ -170,8 +167,9 @@ class TestE2EIngestionAndResume(unittest.TestCase):
         session_c_notes = list(case_dir.glob("2023-05-21-001-*.md"))
         self.assertEqual(len(session_c_notes), 1)
         
-        # Verify client_run2 was called exactly 4 times (1 for B, 3 for C) and did not process A
-        self.assertEqual(client_run2.call_count, 4)
+        # B uses one classified extraction; C uses extraction and mapping.
+        # No calls should be made for the already committed Session A turn.
+        self.assertEqual(client_run2.call_count, 3)
         
         # Verify the history context for Session B Turn 1 (the first resumed call)
         # It should contain the text of Session A Turn 1, proving that the resume logic

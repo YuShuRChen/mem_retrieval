@@ -165,7 +165,12 @@ def test_integration_zero_duration_with_relevance_gate(mock_assist, mock_user):
         history_context="",
     )
     runner = MagicMock()
-    pipeline = FourPassIngestionPipeline(runner=runner, log_fn=lambda x: None)
+    pipeline = FourPassIngestionPipeline(
+        runner=runner,
+        model_context_limit=65_536,
+        model_output_limit=32_768,
+        log_fn=lambda x: None,
+    )
 
     # 1. Extraction detects 0 minutes
     facts = extract_structured_facts(turn.user_text, StructuredFactSource.USER)

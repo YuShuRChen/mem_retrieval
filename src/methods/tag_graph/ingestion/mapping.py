@@ -2,7 +2,11 @@ from typing import Callable, List, Dict, Any
 from dataclasses import dataclass
 
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
-from src.methods.tag_graph.ingestion.prompts import format_concept_mapping_prompt
+from src.methods.tag_graph.ingestion.prompts import (
+    format_concept_mapping_prompt,
+    select_mapping_ontology,
+    MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
+)
 from src.methods.tag_graph.ingestion.validation import (
     validate_mapping_response_generator,
     normalize_category_strict,
@@ -35,6 +39,16 @@ def _add_mapping_metrics(target: Dict[str, Any], batch: Dict[str, Any]) -> None:
     target.setdefault("lost_candidate_ids", []).extend(
         batch.get("lost_candidate_ids", [])
     )
+    if "canonical_root_rewrites" in batch:
+        target["canonical_root_rewrites"] = (
+            target.get("canonical_root_rewrites", 0)
+            + batch.get("canonical_root_rewrites", 0)
+        )
+    if "recovered_reserved_preference_prefixes" in batch:
+        target["recovered_reserved_preference_prefixes"] = (
+            target.get("recovered_reserved_preference_prefixes", 0)
+            + batch.get("recovered_reserved_preference_prefixes", 0)
+        )
 
 
 def map_concepts(
@@ -62,11 +76,23 @@ def map_concepts(
     metrics: Dict[str, Any] = {}
 
     for batch_index, batch in enumerate(batches, start=1):
+        batch_concept_text = " ".join(
+            str(cand.get("content", "")).strip()
+            for cand in batch
+            if str(cand.get("content", "")).strip()
+        )
+        rel_parts = [t for t in (user_text.strip(), assistant_text.strip(), batch_concept_text) if t]
+        batch_relevance_text = " ".join(rel_parts)
+
+        selection = select_mapping_ontology(
+            batch_relevance_text,
+            current_tags,
+            limit=MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
+        )
+
         prompt = format_concept_mapping_prompt(
             batch,
-            current_tags,
-            user_text,
-            assistant_text,
+            selection=selection,
         )
 
 

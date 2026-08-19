@@ -282,18 +282,27 @@ class TestStage2AliasIsolation(unittest.TestCase):
         self.assertEqual(rel, "unrelated")
 
     def test_8_9_prompts_filtering_never_returns_alias_node_ids(self):
-        from src.methods.tag_graph.ingestion.prompts import filter_ontology_for_ingestion, filter_ontology_for_pruning
+        from src.methods.tag_graph.ingestion.prompts import filter_ontology_for_ingestion
+        from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 
         self.engine.ontology.add_alias("organization/autocare_plus", "AutoCare Plus")
         tags_in_onto = list(self.engine.ontology.graph.nodes)
 
         filtered_ing = filter_ontology_for_ingestion("autocare plus", "workshop", tags_in_onto)
-        filtered_prun = filter_ontology_for_pruning([{"tag": "organization/autocare_plus"}], tags_in_onto)
+        props = [{
+            "candidate_id": "u1",
+            "candidate_content": "autocare plus",
+            "candidate_type": "entity",
+            "category": "who",
+            "tag": "organization/autocare_plus",
+        }]
+        groups = build_tag_resolution_groups(proposed_mappings=props, current_tags=tags_in_onto)
 
         for t in filtered_ing:
             self.assertFalse(t.startswith("alias:"))
-        for t in filtered_prun:
-            self.assertFalse(t.startswith("alias:"))
+        for g in groups:
+            for alt in g.existing_alternatives:
+                self.assertFalse(alt.tag.startswith("alias:"))
 
     def test_10_retrieval_results_identical_before_and_after_aliases(self):
         hits_before = self.engine.search("AutoCare workshop", k=5)
