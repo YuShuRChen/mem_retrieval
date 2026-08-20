@@ -1326,3 +1326,32 @@ def test_phase6_atomic_write_failure_and_replace_matrix(
         assert path1.read_bytes() == original_bytes
         if path_other is not None and conflicting_canonical_bytes is not None:
             assert path_other.read_bytes() == conflicting_canonical_bytes
+
+
+def test_phase6_atomic_write_mkstemp_close_failure_cleanup(tmp_path: Path, monkeypatch):
+    """Implementation-level test: verify that if os.close fails immediately after mkstemp,
+
+    the temporary file is safely cleaned up and no orphan temp files remain in .ingestion_audit.
+    """
+    case_dir = tmp_path / "case_01"
+    audit = _make_valid_audit_dict(case_id="case_01", interaction_id="turn_001")
+
+    real_close = os.close
+    close_called = False
+
+    def failing_close(fd):
+        nonlocal close_called
+        close_called = True
+        real_close(fd)
+        raise OSError("simulated close failure after mkstemp")
+
+    monkeypatch.setattr(os, "close", failing_close)
+
+    with pytest.raises(OSError, match="simulated close failure"):
+        write_decision_audit_atomic(case_dir, audit)
+
+    assert close_called
+    audit_dir = case_dir / ".ingestion_audit"
+    if audit_dir.exists():
+        temp_files = list(audit_dir.glob(".tmp_audit_*"))
+        assert len(temp_files) == 0, f"Found leaked temp files: {temp_files}"

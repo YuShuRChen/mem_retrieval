@@ -4,6 +4,7 @@ import shutil
 import threading
 import json
 import copy
+from dataclasses import replace
 from pathlib import Path
 from datetime import date, datetime
 from typing import Mapping, Any
@@ -1746,3 +1747,197 @@ def test_phase6_committed_note_never_allows_uncommitted_replace_on_resume_false(
     # Both original note and sidecar remain byte-identical
     assert note_file.read_bytes() == orig_note_bytes
     assert audit_file.read_bytes() == orig_audit_bytes
+
+
+@pytest.mark.parametrize(
+    "case_id, metrics_factory, has_memory_worthy_content, stage_status_override",
+    [
+        ("metrics_not_a_mapping", lambda: 123, True, None),
+        ("metrics_string_not_a_mapping", lambda: "invalid", True, None),
+        ("mapping_stage_not_a_mapping", lambda: {"mapping": 123, "pruning": {}}, True, None),
+        ("pruning_stage_not_a_mapping", lambda: {"mapping": {}, "pruning": "invalid"}, True, None),
+        ("memory_worthy_missing_mapping", lambda: {"pruning": _make_phase6_turn_result().metrics["pruning"]}, True, None),
+        ("memory_worthy_missing_pruning", lambda: {"mapping": _make_phase6_turn_result().metrics["mapping"]}, True, None),
+        ("only_mapping_present_memory_unworthy", lambda: {"mapping": _make_phase6_turn_result().metrics["mapping"]}, False, {"mapping": "skip", "pruning": "skip"}),
+        ("only_pruning_present_memory_unworthy", lambda: {"pruning": _make_phase6_turn_result().metrics["pruning"]}, False, {"mapping": "skip", "pruning": "skip"}),
+        ("absent_stages_memory_unworthy_not_skipped", lambda: {}, False, {"mapping": "LIVE", "pruning": "skip"}),
+    ],
+    ids=[
+        "metrics_not_a_mapping",
+        "metrics_string_not_a_mapping",
+        "mapping_stage_not_a_mapping",
+        "pruning_stage_not_a_mapping",
+        "memory_worthy_missing_mapping",
+        "memory_worthy_missing_pruning",
+        "only_mapping_present_memory_unworthy",
+        "only_pruning_present_memory_unworthy",
+        "absent_stages_memory_unworthy_not_skipped",
+    ],
+)
+def test_phase6_invalid_pipeline_metrics_fail_closed(
+    tmp_path: Path,
+    monkeypatch,
+    case_id: str,
+    metrics_factory,
+    has_memory_worthy_content: bool,
+    stage_status_override,
+):
+    """Prove that invalid/malformed live pipeline results or incomplete metric stage combinations
+
+    fail closed before writing audit, remembering turn, emitting completion events, or aggregating metrics.
+    Classification: Coverage completion for the already-approved strict, fail-closed Phase 6 audit-metric boundary.
+    """
+    interaction = BenchmarkInteraction(
+        interaction_id="int-invalid-metrics-1",
+        source_id="src-1",
+        user_text="User message",
+        assistant_text="Assistant response",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_bm",
+        case_id="case_invalid_01",
+        display_name="Case Invalid 01",
+        interactions=(interaction,),
+    )
+
+    base_turn_res = _make_phase6_turn_result()
+    stage_status = base_turn_res.stage_status
+    if stage_status_override:
+        stage_status = replace(stage_status, **stage_status_override)
+
+    turn_res = replace(
+        base_turn_res,
+        has_memory_worthy_content=has_memory_worthy_content,
+        stage_status=stage_status,
+        metrics=metrics_factory(),
+    )
+
+    metrics_snapshot = copy.deepcopy(turn_res.metrics)
+
+    write_calls = []
+    if write_decision_audit_atomic is not None:
+        real_write = write_decision_audit_atomic
+        def spy_write(*args, **kwargs):
+            write_calls.append(kwargs)
+            return real_write(*args, **kwargs)
+        monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = turn_res
+    reporter = _SpyReporter()
+
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True),
+        progress_reporter=reporter,
+    )
+
+    # Ingestion must raise ValueError before writing audit
+    with pytest.raises((ValueError, _runner_err_type())):
+        runner.ingest_case(case, output_dir=tmp_path)
+
+    # Invariants assertion
+    assert write_calls == [], "write_decision_audit_atomic must not be called"
+    assert len(store.remember_calls) == 0, "store.remember_turn must not be called"
+    assert not (tmp_path / ".ingestion_audit").exists(), "no audit directory or sidecar must be created"
+    assert len(list(tmp_path.glob("*.md"))) == 0, "no note file must be created"
+    assert len(reporter.completed_interactions) == 0, "no interaction_completed event must be emitted"
+    assert len(reporter.completed_cases) == 0, "no case_completed event must be emitted"
+    assert turn_res.metrics == metrics_snapshot, "caller-owned TurnIngestionResult metrics must remain unchanged"
+
+
+def test_phase6_candidate_free_skipped_stages_metrics_projection(tmp_path: Path):
+    """Prove that legitimate candidate-free results (has_memory_worthy_content=False with
+
+    mapping and pruning stage_status='skip') project to fresh {"mapping": {}, "pruning": {}},
+    exclude extraction diagnostics from sidecar bytes, commit note and audit normally, and
+    aggregate zero semantic metrics exactly once on live run and resume.
+    Classification: Coverage completion for the already-approved strict, fail-closed Phase 6 audit-metric boundary.
+    """
+    interaction = BenchmarkInteraction(
+        interaction_id="int-cand-free-1",
+        source_id="src-1",
+        user_text="Non memory worthy text",
+        assistant_text="Assistant response",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_cand_free_bm",
+        case_id="case_cand_free_01",
+        display_name="Case Candidate Free 01",
+        interactions=(interaction,),
+    )
+
+    base_turn_res = _make_phase6_turn_result(empty_pruning=True)
+    turn_res = replace(
+        base_turn_res,
+        has_memory_worthy_content=False,
+        stage_status=replace(base_turn_res.stage_status, mapping="skip", pruning="skip"),
+        metrics={
+            "extraction": {
+                "user_concepts": 0,
+                "assistant_concepts": 0,
+                "secret_diag": "SENSITIVE_EXTRACTION_DIAGNOSTIC",
+            }
+        },
+    )
+    metrics_snapshot = copy.deepcopy(turn_res.metrics)
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = turn_res
+    reporter = _SpyReporter()
+
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content"),
+        progress_reporter=reporter,
+    )
+
+    res = runner.ingest_case(case, output_dir=tmp_path)
+    assert res.processed_count == 1
+    assert res.skipped_count == 0
+    assert res.failed_count == 0
+    # Candidate-free increment turns_zero_surviving_tags
+    assert res.metrics["turns_zero_surviving_tags"] == 1
+    assert res.metrics["pass3_proposed"] == 0
+    assert res.metrics["pass4_final_tags"] == 0
+    assert turn_res.metrics == metrics_snapshot
+
+    # Sidecar created and contains empty mapping and pruning
+    audit_dir = tmp_path / ".ingestion_audit"
+    h = hashlib.sha256(b"int-cand-free-1").hexdigest()
+    audit_file = audit_dir / f"{h}.json"
+    assert audit_file.is_file()
+
+    audit_bytes = audit_file.read_bytes()
+    assert b"SENSITIVE_EXTRACTION_DIAGNOSTIC" not in audit_bytes
+    assert b"extraction" not in audit_bytes
+
+    audit_data = json.loads(audit_bytes.decode("utf-8"))
+    assert tuple(audit_data["metrics"].keys()) == ("mapping", "pruning")
+    assert audit_data["metrics"]["mapping"] == {}
+    assert audit_data["metrics"]["pruning"] == {}
+    assert audit_data["memory_worthy"] is False
+
+    # Resume aggregates zero semantic metrics exactly once
+    mock_pipeline.process_turn.reset_mock()
+    reporter_resume = _SpyReporter()
+    runner_resume = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content"),
+        progress_reporter=reporter_resume,
+    )
+    res_resume = runner_resume.ingest_case(case, output_dir=tmp_path)
+    mock_pipeline.process_turn.assert_not_called()
+    assert res_resume.processed_count == 1
+    assert res_resume.skipped_count == 1
+    assert res_resume.metrics == res.metrics
+    assert turn_res.metrics == metrics_snapshot

@@ -59,13 +59,10 @@ def add_ingestion_metrics(
     """Add numeric ingestion metrics from source to destination in-place."""
     for key in INGESTION_METRIC_KEYS:
         val = source.get(key, 0)
-        if isinstance(val, bool):
+        try:
+            int_val = int(val) if val is not None else 0
+        except (ValueError, TypeError):
             int_val = 0
-        else:
-            try:
-                int_val = int(val) if val is not None else 0
-            except (ValueError, TypeError):
-                int_val = 0
         destination[key] = destination.get(key, 0) + int_val
 
 

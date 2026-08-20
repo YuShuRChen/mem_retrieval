@@ -120,7 +120,7 @@ class BenchmarkIngestionRunner:
             ordinal = resolve_note_ordinal(interaction, day_counters)
             prefix = format_note_prefix(interaction.note_date, ordinal)
 
-            matching_notes = sorted(output_dir.glob(f"{prefix}*.md"))
+            matching_notes = sorted(p for p in output_dir.glob(f"{prefix}*.md") if p.is_file())
             if len(matching_notes) > 1:
                 raise RuntimeError(
                     f"Integrity error: multiple notes matching prefix '{prefix}' found: {matching_notes}"
@@ -261,7 +261,48 @@ class BenchmarkIngestionRunner:
                 "pruning": turn_result.stage_status.pruning,
             }
 
-            turn_metrics = extract_turn_ingestion_metrics(turn_result.metrics or {"mapping": {}, "pruning": {}})
+            # Validate and project turn_result.metrics into fresh audit_metrics
+            if not isinstance(turn_result.metrics, Mapping):
+                raise ValueError(
+                    f"turn_result.metrics must be a Mapping, got {type(turn_result.metrics)}"
+                )
+
+            raw_metrics = turn_result.metrics
+            has_mapping = "mapping" in raw_metrics
+            has_pruning = "pruning" in raw_metrics
+
+            if has_mapping and not isinstance(raw_metrics["mapping"], Mapping):
+                raise ValueError("mapping stage metrics must be a Mapping")
+
+            if has_pruning and not isinstance(raw_metrics["pruning"], Mapping):
+                raise ValueError("pruning stage metrics must be a Mapping")
+
+            if has_mapping != has_pruning:
+                raise ValueError(
+                    "turn_result.metrics must contain either both 'mapping' and 'pruning' or neither"
+                )
+
+            if not has_mapping and not has_pruning:
+                if memory_worthy:
+                    raise ValueError(
+                        "Memory-worthy result must provide both 'mapping' and 'pruning' stage metrics"
+                    )
+                if stage_status["mapping"] != "skip" or stage_status["pruning"] != "skip":
+                    raise ValueError(
+                        "Absent mapping/pruning metrics allowed only when both mapping and pruning stage_status are 'skip'"
+                    )
+                mapping_stage = {}
+                pruning_stage = {}
+            else:
+                mapping_stage = raw_metrics["mapping"]
+                pruning_stage = raw_metrics["pruning"]
+
+            audit_metrics = {
+                "mapping": dict(mapping_stage),
+                "pruning": dict(pruning_stage),
+            }
+
+            turn_metrics = extract_turn_ingestion_metrics(audit_metrics)
 
             # 22. Build and atomically write audit before note creation
             audit_dict = build_decision_audit(
@@ -271,13 +312,13 @@ class BenchmarkIngestionRunner:
                 note_prefix=prefix,
                 memory_worthy=memory_worthy,
                 stage_status=stage_status,
-                metrics=turn_result.metrics or {"mapping": {}, "pruning": {}},
+                metrics=audit_metrics,
             )
 
             write_decision_audit_atomic(
                 output_dir,
                 audit_dict,
-                allow_replace_uncommitted=True,
+                allow_replace_uncommitted=(existing_note is None),
             )
 
             # 23. Write the Note

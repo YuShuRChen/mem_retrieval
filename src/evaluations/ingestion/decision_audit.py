@@ -25,7 +25,12 @@ ALLOWED_OUTCOMES = {
     "retain_proposed",
 }
 
-_TAG_PATH_SEGMENT_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+FORBIDDEN_EMPTY_TAGS: frozenset[str] = frozenset({"n/a", "none", "unknown", ""})
+FORBIDDEN_TAG_COMPONENTS: frozenset[str] = frozenset({"n_a", "none", "unknown"})
+_TAG_COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+CANONICAL_ROOT_ALIASES: Mapping[str, str] = {
+    "time": "temporal",
+}
 _GROUP_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -37,10 +42,24 @@ class DecisionAuditError(ValueError):
 def _validate_tag_path(tag: Any, field_name: str) -> None:
     if not isinstance(tag, str) or len(tag) == 0:
         raise DecisionAuditError(f"{field_name} must be a non-empty string, got {tag!r}")
+    if tag != tag.strip():
+        raise DecisionAuditError(f"{field_name} '{tag}' has leading or trailing whitespace")
+    if tag.casefold() in FORBIDDEN_EMPTY_TAGS:
+        raise DecisionAuditError(f"{field_name} '{tag}' is a forbidden placeholder tag")
+    if tag.startswith("/") or tag.endswith("/") or "//" in tag or ":" in tag or "#" in tag:
+        raise DecisionAuditError(f"{field_name} '{tag}' has malformed tag path syntax")
     parts = tag.split("/")
+    if not (1 <= len(parts) <= 4):
+        raise DecisionAuditError(f"{field_name} '{tag}' has invalid tag depth (must be 1-4 parts, got {len(parts)})")
+    if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
+        len(parts) >= 2 and parts[-2:] == ["n", "a"]
+    ):
+        raise DecisionAuditError(f"{field_name} '{tag}' contains forbidden tag components")
     for part in parts:
-        if not part or not _TAG_PATH_SEGMENT_RE.match(part):
-            raise DecisionAuditError(f"{field_name} '{tag}' is not a valid canonical tag path")
+        if not part or not _TAG_COMPONENT_RE.fullmatch(part) or part.endswith(".") or ".." in part:
+            raise DecisionAuditError(f"{field_name} '{tag}' is not a valid canonical tag syntax")
+    if parts[0] in CANONICAL_ROOT_ALIASES:
+        raise DecisionAuditError(f"{field_name} '{tag}' uses noncanonical root alias '{parts[0]}'")
 
 
 def _validate_compact_decision(decision: Any) -> None:
@@ -99,7 +118,7 @@ def _validate_compact_decision(decision: Any) -> None:
         raise DecisionAuditError(f"model_checked must be a boolean, got {type(model_checked)}")
 
     outcome = decision["outcome"]
-    if outcome not in ALLOWED_OUTCOMES:
+    if not isinstance(outcome, str) or outcome not in ALLOWED_OUTCOMES:
         raise DecisionAuditError(f"outcome must be one of {ALLOWED_OUTCOMES}, got {outcome!r}")
 
     if outcome in {"reuse_existing", "retain_proposed"}:
@@ -181,7 +200,7 @@ def _validate_audit_dict(audit: Mapping[str, Any]) -> None:
         raise DecisionAuditError(f"stage_status has unexpected keys: {unexpected}")
 
     for k, status_val in stage_status.items():
-        if status_val not in ALLOWED_STAGE_STATUSES:
+        if not isinstance(status_val, str) or status_val not in ALLOWED_STAGE_STATUSES:
             raise DecisionAuditError(
                 f"stage_status['{k}'] must be one of {ALLOWED_STAGE_STATUSES}, got {status_val!r}"
             )
@@ -554,10 +573,14 @@ def write_decision_audit_atomic(
     audit_dir.mkdir(parents=True, exist_ok=True)
 
     temp_file: Path | None = None
+    fd: int | None = None
     try:
-        fd, temp_path_str = tempfile.mkstemp(prefix=".tmp_audit_", suffix=".tmp", dir=str(audit_dir))
-        os.close(fd)
+        raw_fd, temp_path_str = tempfile.mkstemp(prefix=".tmp_audit_", suffix=".tmp", dir=str(audit_dir))
         temp_file = Path(temp_path_str)
+        fd = raw_fd
+        os.close(fd)
+        fd = None
+
         with open(temp_file, "wb") as f:
             f.write(canonical_bytes)
             f.flush()
@@ -576,6 +599,11 @@ def write_decision_audit_atomic(
             pass
 
     except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         if temp_file is not None and temp_file.exists():
             try:
                 temp_file.unlink()

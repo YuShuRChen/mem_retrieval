@@ -30,7 +30,7 @@ class FakePipeline:
             proposed_mappings=[],
             tags={"who": [], "what": [], "when": [], "where": [], "why": [], "extra": []},
             stage_status=StageStatus("LIVE", "LIVE", "LIVE", "LIVE"),
-            metrics={},
+            metrics={"mapping": {}, "pruning": {}},
             has_memory_worthy_content=True
         )
 
