@@ -19,7 +19,7 @@ from src.methods.tag_graph.ingestion import prompts
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 
 
-def _manifest(prompt_hashes: dict[str, str], pipeline_version: str = "four_pass_hierarchical_v1") -> IngestionManifest:
+def _manifest(prompt_hashes: dict[str, str], pipeline_version: str = FOUR_PASS_PIPELINE_VERSION) -> IngestionManifest:
     return IngestionManifest(
         manifest_version=1,
         benchmark="atant",
@@ -431,4 +431,46 @@ def test_phase7a_v2_bundle_absent_from_historical_compatibility_allowlist():
             expected_hashes=different_expected_hashes,
             expected_config_fingerprint="fingerprint",
             compatible_prompt_hashes=allowlist,
+        )
+
+
+@pytest.mark.parametrize(
+    "benchmark_name, module_path, factory_name",
+    [
+        ("atant", "src.evaluations.atant_runtime", "make_atant_pipeline_factory"),
+        ("locomo", "src.evaluations.locomo_runtime", "make_locomo_pipeline_factory"),
+        ("longmemeval", "src.evaluations.longmemeval_runtime", "make_longmemeval_pipeline_factory"),
+    ],
+    ids=["atant", "locomo", "longmemeval"],
+)
+def test_phase7a1_runtime_factory_pipeline_version_propagation(
+    tmp_path: Path,
+    benchmark_name: str,
+    module_path: str,
+    factory_name: str,
+):
+    """Prove each runtime's pipeline factory closure passes FOUR_PASS_PIPELINE_VERSION down without runtime NameError."""
+    import importlib
+    from unittest.mock import MagicMock, patch
+
+    mod = importlib.import_module(module_path)
+    factory_fn = getattr(mod, factory_name)
+
+    dummy_llm = MagicMock()
+    dummy_llm.model_name = "gpt-4o"
+    dummy_tracker = MagicMock()
+    case_dir = tmp_path / f"case_{benchmark_name}"
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    with patch(f"{module_path}.create_case_ingestion_pipeline") as mock_create:
+        factory_closure = factory_fn(
+            llm=dummy_llm,
+            structural_failure_tracker=dummy_tracker,
+        )
+        factory_closure(case_dir, print)
+
+        mock_create.assert_called_once()
+        _, kwargs = mock_create.call_args
+        assert kwargs.get("pipeline_version") == FOUR_PASS_PIPELINE_VERSION, (
+            f"[{benchmark_name}] Expected pipeline_version={FOUR_PASS_PIPELINE_VERSION!r}, got {kwargs.get('pipeline_version')!r}"
         )
