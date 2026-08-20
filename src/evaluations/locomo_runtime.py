@@ -17,6 +17,7 @@ from src.evaluations.ingestion.runner import (
 )
 from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
 from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 from src.evaluations.ingestion.diagnostics import analyze_case_directory
 from src.evaluations.ingestion.metrics import add_ingestion_metrics
 from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry
@@ -78,7 +79,7 @@ def make_locomo_pipeline_factory(
         validation_attempts=validation_attempts,
         provider=provider,
         model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
-        pipeline_version="four_pass_hierarchical_v1",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode=rendering_mode,
         sleep_fn=sleep_fn,
     )
@@ -145,7 +146,7 @@ def validate_and_write_locomo_manifest(
                         expected_case_id=case_id,
                         expected_provider=provider,
                         expected_model=model,
-                        expected_pipeline_version="four_pass_hierarchical_v1",
+                        expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                         expected_hashes=prompt_hashes,
                         expected_config_fingerprint=expected_fingerprint,
                         expected_note_identity_version="compact_v0",
@@ -313,7 +314,7 @@ def run_locomo_ingestion(
                     ingestion_mode="four-pass",
                     rendering_mode=rendering_mode,
                     input_modality="caption-augmented-text" if rendering_mode == "speaker_caption" else "text",
-                    pipeline_version="four_pass_hierarchical_v1",
+                    pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                     prompt_hashes=get_locomo_four_pass_hashes(),
                     provider=provider,
                     model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),

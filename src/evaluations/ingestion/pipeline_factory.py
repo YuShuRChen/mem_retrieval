@@ -5,6 +5,7 @@ from typing import Callable, Optional
 
 from src.evaluations.ingestion.artifacts import IngestionArtifactWriter
 from src.evaluations.ingestion.cache import CasePromptCache
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 from src.methods.tag_graph.ingestion.pipeline import FourPassIngestionPipeline
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 
@@ -70,7 +71,7 @@ def create_case_ingestion_pipeline(
     validation_attempts: int = 3,
     provider: Optional[str] = None,
     model: Optional[str] = None,
-    pipeline_version: Optional[str] = "four_pass_hierarchical_v1",
+    pipeline_version: Optional[str] = FOUR_PASS_PIPELINE_VERSION,
     rendering_mode: Optional[str] = "default",
     sleep_fn: Optional[Callable[[float], None]] = None,
     model_context_limit: int = 65_536,

@@ -18,6 +18,7 @@ from src.evaluations.ingestion.runner import (
 )
 from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
 from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
 from src.evaluations.ingestion.diagnostics import analyze_case_directory
 from src.evaluations.ingestion.metrics import add_ingestion_metrics
@@ -346,7 +347,7 @@ def make_longmemeval_pipeline_factory(
         validation_attempts=validation_attempts,
         provider=provider,
         model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
-        pipeline_version="four_pass_hierarchical_v1",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode="default",
         sleep_fn=sleep_fn,
     )
@@ -498,7 +499,7 @@ def run_longmemeval_ingestion(
                             expected_case_id=case.case_id,
                             expected_provider=provider,
                             expected_model=expected_model,
-                            expected_pipeline_version="four_pass_hierarchical_v1",
+                            expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                             expected_hashes=prompt_hashes,
                             expected_config_fingerprint=expected_fingerprint,
                             expected_note_identity_version="reserved_slots_v1",
@@ -513,7 +514,7 @@ def run_longmemeval_ingestion(
                     ingestion_mode="four-pass",
                     rendering_mode="default",
                     input_modality="text",
-                    pipeline_version="four_pass_hierarchical_v1",
+                    pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                     prompt_hashes=prompt_hashes,
                     provider=provider,
                     model=expected_model,

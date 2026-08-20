@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, Optional, Any
 
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
+
 
 FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS = {
     "user": "5d65f9fe02bf689b",
@@ -79,6 +81,7 @@ def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_PREFERENCE_GUIDANCE),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_SHORT_MAPPING_PROMPT),
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_FILTERED_PRUNING),
+        dict(FOUR_PASS_PROMPT_HASHES_BEFORE_LIST_PRUNING),
     )
 
 
@@ -236,7 +239,7 @@ def validate_manifest_for_resume(
     expected_case_id: Optional[str] = None,
     expected_provider: Optional[str] = None,
     expected_model: Optional[str] = None,
-    expected_pipeline_version: str = "four_pass_hierarchical_v1",
+    expected_pipeline_version: str = FOUR_PASS_PIPELINE_VERSION,
     expected_hashes: Optional[Mapping[str, str]] = None,
     expected_config_fingerprint: Optional[str] = None,
     expected_note_identity_version: Optional[str] = None,

@@ -18,6 +18,7 @@ from src.evaluations.ingestion.runner import (
 )
 from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
 from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 from src.evaluations.ingestion.retry import CaseRetryConfig, run_case_with_retry, is_transient_exception
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.evaluations.ingestion.metrics import add_ingestion_metrics
@@ -172,7 +173,7 @@ def make_atant_pipeline_factory(
         validation_attempts=validation_attempts,
         provider=provider,
         model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
-        pipeline_version="four_pass_hierarchical_v1",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode="default",
         sleep_fn=sleep_fn,
     )
@@ -231,7 +232,7 @@ def validate_and_write_manifest(
                         expected_case_id=case_id,
                         expected_provider=provider,
                         expected_model=model if ingestion_mode == "four-pass" else None,
-                        expected_pipeline_version="four_pass_hierarchical_v1" if ingestion_mode == "four-pass" else "legacy",
+                        expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION if ingestion_mode == "four-pass" else "legacy",
                         expected_hashes=prompt_hashes if ingestion_mode == "four-pass" else None,
                         expected_config_fingerprint=expected_fingerprint,
                         expected_note_identity_version="compact_v0",
@@ -263,7 +264,7 @@ def validate_and_write_manifest(
             ingestion_mode=ingestion_mode,
             rendering_mode="default",
             input_modality="text",
-            pipeline_version="four_pass_hierarchical_v1",
+            pipeline_version=FOUR_PASS_PIPELINE_VERSION,
             prompt_hashes=prompt_hashes,
             provider=provider,
             model=model,
