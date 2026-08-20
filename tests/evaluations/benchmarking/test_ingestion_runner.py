@@ -3,9 +3,12 @@ import tempfile
 import shutil
 import threading
 import json
+import copy
 from pathlib import Path
 from datetime import date, datetime
 from typing import Mapping, Any
+import hashlib
+from unittest.mock import MagicMock
 import pytest
 
 from src.evaluations.benchmarking.contracts import (
@@ -32,8 +35,40 @@ class FakePipeline(TurnPipeline):
         self.calls = []
         self.has_memory_worthy = True
         self.metrics = {
-            "mapping": {"proposed": 2, "retained": 1, "discarded": 1, "expected_candidates": 2, "lost_candidates": 1},
-            "pruning": {"proposed": 1, "retained": 1, "discarded": 0}
+            "mapping": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "expected_candidates": 2,
+                "lost_candidates": 0,
+                "lost_candidate_ids": [],
+                "canonical_root_rewrites": 1,
+            },
+            "pruning": {
+                "proposed": 1,
+                "retained": 1,
+                "discarded": 0,
+                "proposed_tags": 1,
+                "resolution_groups": 1,
+                "deterministic_groups": 0,
+                "model_resolved_groups": 1,
+                "final_tags": 1,
+                "merged": 0,
+                "reused_existing": 1,
+                "created_new": 0,
+                "resolution_decisions": [
+                    {
+                        "group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94",
+                        "candidate_ids": ["u1"],
+                        "proposed_tags": ["activity/pottery_calming"],
+                        "existing_alternatives": ["activity/pottery_relaxing"],
+                        "model_checked": True,
+                        "outcome": "reuse_existing",
+                        "final_tag": "activity/pottery_relaxing",
+                        "reason": "Both describe pottery.",
+                    }
+                ],
+            },
         }
         
     def process_turn(
@@ -306,6 +341,23 @@ class TestIngestionRunner(unittest.TestCase):
         pre_existing = self.output_dir / "2026-07-21-001-pre.md"
         pre_existing.write_text("pre-existing content", encoding="utf-8")
         
+        import hashlib
+        h = hashlib.sha256(b"turn-001").hexdigest()
+        audit_dir = self.output_dir / ".ingestion_audit"
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        audit_data = {
+            "schema_version": "canonical_reuse_audit_v1",
+            "pipeline_version": "four_pass_hierarchical_v2",
+            "benchmark": "locomo",
+            "case_id": "c1",
+            "interaction_id": "turn-001",
+            "note_prefix": "2026-07-21-001-",
+            "memory_worthy": True,
+            "stage_status": {"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "LIVE", "pruning": "LIVE"},
+            "metrics": self.pipeline.metrics,
+        }
+        (audit_dir / f"{h}.json").write_text(json.dumps(audit_data), encoding="utf-8")
+
         runner = BenchmarkIngestionRunner(
             pipeline_factory=self.p_factory,
             store_factory=self.s_factory,
@@ -417,6 +469,43 @@ def make_dummy_turn_result(
     tags: dict = None,
     metrics: dict = None,
 ) -> TurnIngestionResult:
+    if metrics is None:
+        metrics = {
+            "mapping": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "expected_candidates": 2,
+                "lost_candidates": 0,
+                "lost_candidate_ids": [],
+                "canonical_root_rewrites": 1,
+            },
+            "pruning": {
+                "proposed": 2,
+                "retained": 2,
+                "discarded": 0,
+                "proposed_tags": 2,
+                "resolution_groups": 1,
+                "deterministic_groups": 0,
+                "model_resolved_groups": 1,
+                "final_tags": 1,
+                "merged": 1,
+                "reused_existing": 1,
+                "created_new": 0,
+                "resolution_decisions": [
+                    {
+                        "group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94",
+                        "candidate_ids": ["u1", "u2"],
+                        "proposed_tags": ["activity/pottery_calming"],
+                        "existing_alternatives": ["activity/pottery_relaxing"],
+                        "model_checked": True,
+                        "outcome": "reuse_existing",
+                        "final_tag": "activity/pottery_relaxing",
+                        "reason": "Both describe pottery.",
+                    }
+                ],
+            },
+        }
     return TurnIngestionResult(
         user_concepts=[],
         assistant_concepts=[],
@@ -424,8 +513,8 @@ def make_dummy_turn_result(
         mappings=[],
         proposed_mappings=[],
         tags=tags if tags is not None else {"who": ["Alice"]},
-        stage_status=StageStatus("success", "success", "success", "success"),
-        metrics=metrics or {},
+        stage_status=StageStatus("LIVE", "LIVE", "LIVE", "LIVE"),
+        metrics=metrics,
         has_memory_worthy_content=has_memory_worthy_content,
     )
 
@@ -549,11 +638,30 @@ def test_candidate_free_fallback(tmp_path: Path):
 
 def test_resume_behavior(tmp_path: Path):
     from unittest.mock import MagicMock
+    import hashlib
     case = make_two_turn_case()
 
     # Pre-create note for interaction 1 matching expected prefix 2026-01-01-001-
     existing_note = tmp_path / "2026-01-01-001-int-1.md"
     existing_note.write_text("existing note")
+    audit_dir = tmp_path / ".ingestion_audit"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(b"int-1").hexdigest()
+    audit_data = {
+        "schema_version": "canonical_reuse_audit_v1",
+        "pipeline_version": "four_pass_hierarchical_v2",
+        "benchmark": "test",
+        "case_id": "case-1",
+        "interaction_id": "int-1",
+        "note_prefix": "2026-01-01-001-",
+        "memory_worthy": True,
+        "stage_status": {"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "LIVE", "pruning": "LIVE"},
+        "metrics": {
+            "mapping": {"proposed": 2, "retained": 2, "discarded": 0, "expected_candidates": 2, "lost_candidates": 0, "lost_candidate_ids": [], "canonical_root_rewrites": 1},
+            "pruning": {"proposed": 2, "retained": 2, "discarded": 0, "proposed_tags": 2, "resolution_groups": 1, "deterministic_groups": 0, "model_resolved_groups": 1, "final_tags": 1, "merged": 1, "reused_existing": 1, "created_new": 0, "resolution_decisions": [{"group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94", "candidate_ids": ["u1", "u2"], "proposed_tags": ["activity/pottery_calming"], "existing_alternatives": ["activity/pottery_relaxing"], "model_checked": True, "outcome": "reuse_existing", "final_tag": "activity/pottery_relaxing", "reason": "pottery"}]},
+        },
+    }
+    (audit_dir / f"{h}.json").write_text(json.dumps(audit_data), encoding="utf-8")
 
     mock_pipeline = MagicMock()
     mock_pipeline.process_turn.return_value = make_dummy_turn_result()
@@ -588,12 +696,12 @@ def test_metric_aggregation(tmp_path: Path):
     case = make_two_turn_case()
 
     metrics_turn1 = {
-        "mapping": {"proposed": 5, "retained": 3, "discarded": 2, "expected_candidates": 4, "lost_candidates": 1},
-        "pruning": {"proposed": 3, "retained": 2, "discarded": 1},
+        "mapping": {"proposed": 5, "retained": 3, "discarded": 2, "expected_candidates": 6, "lost_candidates": 1, "lost_candidate_ids": ["u1"]},
+        "pruning": {"proposed": 3, "retained": 3, "discarded": 0, "proposed_tags": 3, "resolution_groups": 2, "deterministic_groups": 1, "model_resolved_groups": 1, "final_tags": 2, "merged": 1, "reused_existing": 1, "created_new": 1, "resolution_decisions": [{"group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94", "candidate_ids": ["u1", "u2"], "proposed_tags": ["activity/pottery_calming"], "existing_alternatives": ["activity/pottery_relaxing"], "model_checked": True, "outcome": "reuse_existing", "final_tag": "activity/pottery_relaxing", "reason": "pottery"}, {"group_key": "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0", "candidate_ids": ["u3"], "proposed_tags": ["activity/origami"], "existing_alternatives": [], "model_checked": False, "outcome": "isolated_new", "final_tag": "activity/origami", "reason": "origami"}]},
     }
     metrics_turn2 = {
-        "mapping": {"proposed": 2, "retained": 2, "discarded": 0, "expected_candidates": 2, "lost_candidates": 0},
-        "pruning": {"proposed": 2, "retained": 1, "discarded": 1},
+        "mapping": {"proposed": 2, "retained": 2, "discarded": 0, "expected_candidates": 2, "lost_candidates": 0, "lost_candidate_ids": []},
+        "pruning": {"proposed": 2, "retained": 2, "discarded": 0, "proposed_tags": 2, "resolution_groups": 1, "deterministic_groups": 0, "model_resolved_groups": 1, "final_tags": 1, "merged": 1, "reused_existing": 1, "created_new": 0, "resolution_decisions": [{"group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94", "candidate_ids": ["u1", "u2"], "proposed_tags": ["activity/pottery_calming"], "existing_alternatives": ["activity/pottery_relaxing"], "model_checked": True, "outcome": "reuse_existing", "final_tag": "activity/pottery_relaxing", "reason": "pottery"}]},
     }
 
     mock_pipeline = MagicMock()
@@ -618,11 +726,12 @@ def test_metric_aggregation(tmp_path: Path):
     assert result.metrics["pass3_proposed"] == 7
     assert result.metrics["pass3_retained"] == 5
     assert result.metrics["pass3_discarded"] == 2
-    assert result.metrics["pass3_expected"] == 6
+    assert result.metrics["pass3_expected"] == 8
     assert result.metrics["pass3_lost"] == 1
     assert result.metrics["pass4_proposed"] == 5
-    assert result.metrics["pass4_retained"] == 3
-    assert result.metrics["pass4_discarded"] == 2
+    assert result.metrics["pass4_retained"] == 5
+    assert result.metrics["pass4_discarded"] == 0
+
 
 
 def test_empty_rendered_user_text(tmp_path: Path):
@@ -1466,3 +1575,174 @@ def test_phase6_runner_transaction_and_resume_matrix(tmp_path: Path, monkeypatch
         assert write_calls == []
         assert len(reporter.completed_interactions) == 0
         assert len(reporter.completed_cases) == 0
+
+
+def test_phase6_runner_projects_audit_excluding_extraction_stage(tmp_path: Path):
+    """Prove that real pipeline metrics containing an extraction stage are projected to
+
+    {mapping, pruning} in the audit, extraction diagnostics are excluded from sidecar bytes,
+    and semantic metrics aggregate exactly once on live run and resume.
+    """
+    interaction = BenchmarkInteraction(
+        interaction_id="int-extract-1",
+        source_id="src-1",
+        user_text="User message with extraction",
+        assistant_text="Assistant response",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_extract_bm",
+        case_id="case_extract_01",
+        display_name="Case Extract 01",
+        interactions=(interaction,),
+    )
+
+    turn_res = _make_phase6_turn_result()
+    # Inject real extraction stage with sensitive diagnostic data
+    turn_res.metrics["extraction"] = {
+        "user_concepts": 2,
+        "assistant_concepts": 1,
+        "raw_prompt_secret": "TOP_SECRET_DIAGNOSTIC_PROMPT_DO_NOT_LEAK",
+        "source_evidence_raw": "RAW_SOURCE_DOCUMENT_CONTENT",
+    }
+    metrics_snapshot = copy.deepcopy(turn_res.metrics)
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = turn_res
+    reporter = _SpyReporter()
+
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True),
+        progress_reporter=reporter,
+    )
+
+    res = runner.ingest_case(case, output_dir=tmp_path)
+    assert res.processed_count == 1
+    assert res.skipped_count == 0
+    assert res.failed_count == 0
+    assert res.metrics["pass3_proposed"] == 2
+    assert res.metrics["pass3_canonical_root_rewrites"] == 1
+    assert res.metrics["pass4_final_tags"] == 1
+    # Caller immutability: pipeline metrics dictionary must not be mutated
+    assert turn_res.metrics == metrics_snapshot
+
+    # Verify sidecar was created and contains ONLY mapping and pruning in exact order
+    audit_dir = tmp_path / ".ingestion_audit"
+    h = hashlib.sha256(b"int-extract-1").hexdigest()
+    audit_file = audit_dir / f"{h}.json"
+    assert audit_file.is_file()
+
+    audit_bytes = audit_file.read_bytes()
+    assert b"TOP_SECRET_DIAGNOSTIC_PROMPT_DO_NOT_LEAK" not in audit_bytes
+    assert b"RAW_SOURCE_DOCUMENT_CONTENT" not in audit_bytes
+    assert b"raw_prompt_secret" not in audit_bytes
+    assert b"source_evidence_raw" not in audit_bytes
+
+    audit_data = json.loads(audit_bytes.decode("utf-8"))
+    assert tuple(audit_data["metrics"].keys()) == ("mapping", "pruning")
+    assert "extraction" not in audit_data["metrics"]
+
+    # Verify audit validates cleanly via load_decision_audit
+    assert load_decision_audit is not None, "load_decision_audit is absent"
+    loaded = load_decision_audit(
+        audit_file,
+        expected_benchmark="test_extract_bm",
+        expected_case_id="case_extract_01",
+        expected_interaction_id="int-extract-1",
+        expected_note_prefix="2026-01-01-001-",
+    )
+    assert tuple(loaded["metrics"].keys()) == ("mapping", "pruning")
+
+    # Verify resume re-uses sidecar without invoking pipeline and aggregates exact metrics once
+    mock_pipeline.process_turn.reset_mock()
+    reporter_resume = _SpyReporter()
+    runner_resume = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=True),
+        progress_reporter=reporter_resume,
+    )
+    res_resume = runner_resume.ingest_case(case, output_dir=tmp_path)
+    mock_pipeline.process_turn.assert_not_called()
+    assert res_resume.processed_count == 1
+    assert res_resume.skipped_count == 1
+    assert res_resume.metrics == res.metrics
+    assert turn_res.metrics == metrics_snapshot
+
+
+def test_phase6_committed_note_never_allows_uncommitted_replace_on_resume_false(tmp_path: Path, monkeypatch):
+    """Prove that when a committed note exists and resume=False, the runner never passes
+
+    allow_replace_uncommitted=True to the atomic audit writer.
+    """
+    interaction = BenchmarkInteraction(
+        interaction_id="int-committed-1",
+        source_id="src-1",
+        user_text="Committed turn",
+        assistant_text="Assistant response",
+        occurred_at=datetime(2026, 1, 1, 12, 0),
+        note_date=date(2026, 1, 1),
+    )
+    case = BenchmarkCase(
+        benchmark="test_bm",
+        case_id="case_01",
+        display_name="Case 01",
+        interactions=(interaction,),
+    )
+
+    # Pre-create committed note on disk
+    note_file = tmp_path / "2026-01-01-001-note.md"
+    note_file.write_text("committed note markdown", encoding="utf-8")
+    orig_note_bytes = note_file.read_bytes()
+
+    # Pre-create sidecar on disk with initial content
+    audit_dir = tmp_path / ".ingestion_audit"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(b"int-committed-1").hexdigest()
+    audit_file = audit_dir / f"{h}.json"
+    initial_audit = _make_valid_sidecar_fixture()
+    initial_audit["interaction_id"] = "int-committed-1"
+    audit_file.write_text(json.dumps(initial_audit), encoding="utf-8")
+    orig_audit_bytes = audit_file.read_bytes()
+
+    write_flags = []
+    if write_decision_audit_atomic is not None:
+        real_write = write_decision_audit_atomic
+        def spy_write(*args, **kwargs):
+            write_flags.append(kwargs.get("allow_replace_uncommitted", False))
+            return real_write(*args, **kwargs)
+        monkeypatch.setattr("src.evaluations.ingestion.runner.write_decision_audit_atomic", spy_write)
+
+    mock_pipeline = MagicMock()
+    mock_pipeline.process_turn.return_value = _make_phase6_turn_result(empty_pruning=True)
+    reporter = _SpyReporter()
+
+    store = FakeStore(tmp_path)
+    runner = BenchmarkIngestionRunner(
+        pipeline_factory=lambda **kwargs: mock_pipeline,
+        store_factory=lambda cdir: store,
+        config=BenchmarkIngestionConfig(resume=False),
+        progress_reporter=reporter,
+    )
+
+    # When resume=False and a committed note exists, allow_replace_uncommitted must be False
+    # and writer will reject overwriting the existing audit with different content
+    with pytest.raises(_runner_err_type()):
+        runner.ingest_case(case, output_dir=tmp_path)
+
+    # Pipeline was called once because resume=False
+    assert mock_pipeline.process_turn.call_count == 1
+    # Primary mutation was aborted before remember_turn
+    assert len(store.remember_calls) == 0
+    # Zero completion events
+    assert len(reporter.completed_interactions) == 0
+    assert len(reporter.completed_cases) == 0
+    # allow_replace_uncommitted must be strictly False (never True) when note exists
+    assert write_flags == [False]
+    # Both original note and sidecar remain byte-identical
+    assert note_file.read_bytes() == orig_note_bytes
+    assert audit_file.read_bytes() == orig_audit_bytes

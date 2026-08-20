@@ -27,6 +27,16 @@ from src.evaluations.ingestion.formatting import (
     prepare_taggraph_response,
 )
 from src.evaluations.ingestion.rendering import InteractionRenderer, DefaultInteractionRenderer
+from src.evaluations.ingestion.metrics import (
+    empty_ingestion_metrics,
+    extract_turn_ingestion_metrics,
+)
+from src.evaluations.ingestion.decision_audit import (
+    decision_audit_path,
+    build_decision_audit,
+    write_decision_audit_atomic,
+    load_decision_audit,
+)
 
 
 @dataclass(frozen=True)
@@ -89,17 +99,7 @@ class BenchmarkIngestionRunner:
         day_counters: Dict[date, int] = {}
         previous_history_entry = "None"
         results = []
-        metrics_acc = {
-            "pass3_proposed": 0,
-            "pass3_retained": 0,
-            "pass3_discarded": 0,
-            "pass3_expected": 0,
-            "pass3_lost": 0,
-            "pass4_proposed": 0,
-            "pass4_retained": 0,
-            "pass4_discarded": 0,
-            "turns_zero_surviving_tags": 0,
-        }
+        metrics_acc = empty_ingestion_metrics()
 
         processed_count = 0
         skipped_count = 0
@@ -119,27 +119,76 @@ class BenchmarkIngestionRunner:
             # 12. Resolve the note prefix before pipeline execution
             ordinal = resolve_note_ordinal(interaction, day_counters)
             prefix = format_note_prefix(interaction.note_date, ordinal)
-            existing_note = find_existing_note(output_dir, prefix)
 
-            # 13. Preserve resume behavior
+            matching_notes = sorted(output_dir.glob(f"{prefix}*.md"))
+            if len(matching_notes) > 1:
+                raise RuntimeError(
+                    f"Integrity error: multiple notes matching prefix '{prefix}' found: {matching_notes}"
+                )
+            existing_note = matching_notes[0] if len(matching_notes) == 1 else None
+
+            # 13. Preserve resume behavior backed by sidecar
             if self.config.resume and existing_note is not None:
-                # Skip pipeline
+                # Load and validate durable sidecar
+                audit_path = decision_audit_path(output_dir, interaction.interaction_id)
+                loaded_audit = load_decision_audit(
+                    audit_path,
+                    expected_benchmark=case.benchmark,
+                    expected_case_id=case.case_id,
+                    expected_interaction_id=interaction.interaction_id,
+                    expected_note_prefix=prefix,
+                )
+
+                turn_metrics = extract_turn_ingestion_metrics(loaded_audit["metrics"])
+                map_metrics = loaded_audit["metrics"].get("mapping", {})
+                prune_metrics = loaded_audit["metrics"].get("pruning", {})
+
+                if map_metrics:
+                    metrics_acc["pass3_proposed"] += map_metrics.get("proposed", 0)
+                    metrics_acc["pass3_retained"] += map_metrics.get("retained", 0)
+                    metrics_acc["pass3_discarded"] += map_metrics.get("discarded", 0)
+                    metrics_acc["pass3_expected"] += map_metrics.get("expected_candidates", 0)
+                    metrics_acc["pass3_lost"] += map_metrics.get("lost_candidates", 0)
+                if prune_metrics:
+                    metrics_acc["pass4_proposed"] += prune_metrics.get("proposed", 0)
+                    metrics_acc["pass4_retained"] += prune_metrics.get("retained", 0)
+                    metrics_acc["pass4_discarded"] += prune_metrics.get("discarded", 0)
+
+                memory_worthy = loaded_audit["memory_worthy"]
+                if not memory_worthy:
+                    metrics_acc["turns_zero_surviving_tags"] += 1
+
+                for k, v in turn_metrics.items():
+                    metrics_acc[k] += v
+
                 processed_count += 1
                 skipped_count += 1
                 previous_history_entry = rendered.history_entry
-                
+
                 res = InteractionIngestionResult(
                     interaction_id=interaction.interaction_id,
                     note_path=existing_note,
                     skipped_existing=True,
-                    memory_worthy=True,
-                    stage_status={},
-                    metrics={}
+                    memory_worthy=memory_worthy,
+                    stage_status=loaded_audit["stage_status"],
+                    metrics=loaded_audit["metrics"],
                 )
                 results.append(res)
                 if self.progress_reporter:
                     self.progress_reporter.interaction_completed(res)
                 continue
+
+            # Check for same-identity orphan when no note exists
+            orphan_path = decision_audit_path(output_dir, interaction.interaction_id)
+            if orphan_path.is_file():
+                # Fail closed if orphan exists but is malformed / mismatched
+                load_decision_audit(
+                    orphan_path,
+                    expected_benchmark=case.benchmark,
+                    expected_case_id=case.case_id,
+                    expected_interaction_id=interaction.interaction_id,
+                    expected_note_prefix=prefix,
+                )
 
             # Check for empty user text in the rendered prompt
             if not rendered.prompt_user_text:
@@ -153,7 +202,7 @@ class BenchmarkIngestionRunner:
             turn = TurnInput(
                 user_text=rendered.prompt_user_text,
                 assistant_text=rendered.prompt_assistant_text,
-                history_context=previous_history_entry
+                history_context=previous_history_entry,
             )
 
             # 18. Execute the Four-Pass Pipeline
@@ -186,7 +235,7 @@ class BenchmarkIngestionRunner:
                 turn=turn,
                 current_tags=current_tags,
                 context_log=f"Case {case.case_id} Turn {interaction.interaction_id}",
-                status_callback=turn_status_callback
+                status_callback=turn_status_callback,
             )
             self._raise_if_cancelled()
 
@@ -200,11 +249,36 @@ class BenchmarkIngestionRunner:
                     for category in ("who", "what", "when", "where", "why", "extra")
                 }
                 tags["extra"] = [cf_tag]
-                metrics_acc["turns_zero_surviving_tags"] += 1
 
             # 21. Prepare conversation markdown & response JSON using rendered output
             conversation_text = rendered.conversation_text
             response_json = prepare_taggraph_response(tags)
+
+            stage_status = {
+                "user_concepts": turn_result.stage_status.user_concepts,
+                "assistant_concepts": turn_result.stage_status.assistant_concepts,
+                "mapping": turn_result.stage_status.mapping,
+                "pruning": turn_result.stage_status.pruning,
+            }
+
+            turn_metrics = extract_turn_ingestion_metrics(turn_result.metrics or {"mapping": {}, "pruning": {}})
+
+            # 22. Build and atomically write audit before note creation
+            audit_dict = build_decision_audit(
+                benchmark=case.benchmark,
+                case_id=case.case_id,
+                interaction_id=interaction.interaction_id,
+                note_prefix=prefix,
+                memory_worthy=memory_worthy,
+                stage_status=stage_status,
+                metrics=turn_result.metrics or {"mapping": {}, "pruning": {}},
+            )
+
+            write_decision_audit_atomic(
+                output_dir,
+                audit_dict,
+                allow_replace_uncommitted=True,
+            )
 
             # 23. Write the Note
             self._raise_if_cancelled()
@@ -212,9 +286,9 @@ class BenchmarkIngestionRunner:
                 conversation_text=conversation_text,
                 response_json=response_json,
                 note_date=interaction.note_date,
-                note_ordinal=ordinal
+                note_ordinal=ordinal,
             )
-            
+
             # 24. Determine note path fallback
             if note_path is None:
                 note_path = find_existing_note(output_dir, prefix)
@@ -238,12 +312,11 @@ class BenchmarkIngestionRunner:
                     metrics_acc["pass4_retained"] += prune_metrics.get("retained", 0)
                     metrics_acc["pass4_discarded"] += prune_metrics.get("discarded", 0)
 
-            stage_status = {
-                "user_concepts": turn_result.stage_status.user_concepts,
-                "assistant_concepts": turn_result.stage_status.assistant_concepts,
-                "mapping": turn_result.stage_status.mapping,
-                "pruning": turn_result.stage_status.pruning,
-            }
+            if not memory_worthy:
+                metrics_acc["turns_zero_surviving_tags"] += 1
+
+            for k, v in turn_metrics.items():
+                metrics_acc[k] += v
 
             res = InteractionIngestionResult(
                 interaction_id=interaction.interaction_id,
@@ -251,10 +324,10 @@ class BenchmarkIngestionRunner:
                 skipped_existing=False,
                 memory_worthy=memory_worthy,
                 stage_status=stage_status,
-                metrics=turn_result.metrics or {}
+                metrics=turn_result.metrics or {},
             )
             results.append(res)
-            
+
             if self.progress_reporter:
                 self.progress_reporter.interaction_completed(res)
 
@@ -266,9 +339,9 @@ class BenchmarkIngestionRunner:
             processed_count=processed_count,
             skipped_count=skipped_count,
             failed_count=0,
-            metrics=metrics_acc
+            metrics=metrics_acc,
         )
-        
+
         if self.progress_reporter:
             self.progress_reporter.case_completed(final_res)
 

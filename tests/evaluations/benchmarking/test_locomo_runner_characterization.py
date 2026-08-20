@@ -28,7 +28,7 @@ class FakePipeline:
             mappings=[],
             proposed_mappings=[],
             tags={"who": [], "what": [], "when": [], "where": [], "why": [], "extra": []},
-            stage_status=StageStatus("complete", "complete", "complete", "complete"),
+            stage_status=StageStatus("LIVE", "LIVE", "LIVE", "LIVE"),
             metrics={},
             has_memory_worthy_content=True
         )

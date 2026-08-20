@@ -15,6 +15,7 @@ from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.llm.errors import LLMRateLimitError
+from src.evaluations.ingestion.decision_audit import DecisionAuditError
 
 
 class FakeRunner:
@@ -213,6 +214,74 @@ class TestLocomoFourPassSystem(unittest.TestCase):
         for f in expected_case_dir.glob("*"):
             shutil.copy(f, case_dir / f.name)
 
+        # Populate valid matching audit sidecars for existing notes
+        from src.evaluations.benchmarking.note_identity import format_note_prefix, resolve_note_ordinal
+        audit_dir = case_dir / ".ingestion_audit"
+        audit_dir.mkdir(parents=True, exist_ok=True)
+        day_counters = {}
+        for interaction in case.interactions:
+            ordinal = resolve_note_ordinal(interaction, day_counters)
+            prefix = format_note_prefix(interaction.note_date, ordinal)
+            h = hashlib.sha256(interaction.interaction_id.encode("utf-8")).hexdigest()
+            audit_data = {
+                "schema_version": "canonical_reuse_audit_v1",
+                "pipeline_version": "four_pass_hierarchical_v2",
+                "benchmark": case.benchmark,
+                "case_id": case.case_id,
+                "interaction_id": interaction.interaction_id,
+                "note_prefix": prefix,
+                "memory_worthy": True,
+                "stage_status": {
+                    "user_concepts": "LIVE",
+                    "assistant_concepts": "LIVE",
+                    "mapping": "LIVE",
+                    "pruning": "LIVE",
+                },
+                "metrics": {
+                    "mapping": {
+                        "proposed": 2,
+                        "retained": 2,
+                        "discarded": 0,
+                        "expected_candidates": 2,
+                        "lost_candidates": 0,
+                        "lost_candidate_ids": [],
+                        "canonical_root_rewrites": 0,
+                    },
+                    "pruning": {
+                        "proposed": 2,
+                        "retained": 2,
+                        "discarded": 0,
+                        "proposed_tags": 2,
+                        "resolution_groups": 1,
+                        "deterministic_groups": 0,
+                        "model_resolved_groups": 1,
+                        "final_tags": 1,
+                        "merged": 1,
+                        "reused_existing": 1,
+                        "created_new": 0,
+                        "resolution_decisions": [
+                            {
+                                "group_key": "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94",
+                                "candidate_ids": ["u1", "u2"],
+                                "proposed_tags": ["activity/pottery_calming"],
+                                "existing_alternatives": ["activity/pottery_relaxing"],
+                                "model_checked": True,
+                                "outcome": "reuse_existing",
+                                "final_tag": "activity/pottery_relaxing",
+                                "reason": "Both describe pottery.",
+                            }
+                        ],
+                    },
+                },
+            }
+            canonical_bytes = json.dumps(
+                audit_data,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8") + b"\n"
+            (audit_dir / f"{h}.json").write_bytes(canonical_bytes)
+
         renderer = LocomoInteractionRenderer(mode="speaker_caption")
         runner = BenchmarkIngestionRunner(
             pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
@@ -221,11 +290,48 @@ class TestLocomoFourPassSystem(unittest.TestCase):
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
         )
 
-        # Re-run: should skip all 7 interactions because notes already exist
+        # Re-run: should skip all 7 interactions because notes and sidecars already exist
         result = runner.ingest_case(case, output_dir=case_dir)
         self.assertEqual(result.processed_count, 7)
         self.assertEqual(result.skipped_count, 7)
         self.assertEqual(len(client.calls), 0)  # No LLM requests made
+
+    def test_resume_fails_closed_when_sidecar_missing(self):
+        cases = self.adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        golden_dir = self.repo_root / "tests/fixtures/benchmarks/locomo/expected_four_pass_ingestion"
+        case_dir = self.temp_dir / "conv-30-missing-sidecar"
+        case_dir.mkdir()
+
+        # Copy existing notes only without sidecars
+        expected_case_dir = golden_dir / "conv-30"
+        orig_notes_bytes = {}
+        for f in expected_case_dir.glob("*.md"):
+            dest_f = case_dir / f.name
+            shutil.copy(f, dest_f)
+            orig_notes_bytes[f.name] = dest_f.read_bytes()
+
+        client = FakeRunner([])
+        tracker = StructuralFailureTracker(failure_limit=8)
+        renderer = LocomoInteractionRenderer(mode="speaker_caption")
+        runner = BenchmarkIngestionRunner(
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            store_factory=make_locomo_store_factory(),
+            interaction_renderer=renderer,
+            config=BenchmarkIngestionConfig(resume=True),
+        )
+
+        with self.assertRaises(DecisionAuditError):
+            runner.ingest_case(case, output_dir=case_dir)
+
+        # Assert zero LLM calls
+        self.assertEqual(len(client.calls), 0)
+        # Assert notes remain byte-identical
+        for name, orig_bytes in orig_notes_bytes.items():
+            self.assertEqual((case_dir / name).read_bytes(), orig_bytes)
+        # Assert no audit directory or sidecar was created
+        self.assertFalse((case_dir / ".ingestion_audit").exists())
 
     def test_validation_error_and_rate_limit_retry(self):
         # Validation failure then success, and Rate Limit error recovery

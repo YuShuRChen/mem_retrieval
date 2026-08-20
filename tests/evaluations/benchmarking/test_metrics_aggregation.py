@@ -56,6 +56,20 @@ class TestMetricsAggregation(unittest.TestCase):
         self.assertEqual(dest["pass4_proposed"], 0)
         self.assertNotIn("unknown_key", dest)
 
+    def test_add_ingestion_metrics_legacy_coercion_including_boolean(self):
+        dest = empty_ingestion_metrics()
+        source = {
+            "pass3_proposed": True,   # int(True) == 1
+            "pass3_retained": False,  # int(False) == 0
+            "pass3_discarded": "4",   # int("4") == 4
+            "pass4_retained": 3,
+        }
+        add_ingestion_metrics(dest, source)
+        self.assertEqual(dest["pass3_proposed"], 1)
+        self.assertEqual(dest["pass3_retained"], 0)
+        self.assertEqual(dest["pass3_discarded"], 4)
+        self.assertEqual(dest["pass4_retained"], 3)
+
     def test_aggregate_case_metrics_and_mutation(self):
         # Two case results
         res1 = IngestionCaseResult(

@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any, List, Dict, Mapping, Tuple
 
+FOUR_PASS_PIPELINE_VERSION = "four_pass_hierarchical_v2"
+
 
 @dataclass(frozen=True)
 class TurnInput:
