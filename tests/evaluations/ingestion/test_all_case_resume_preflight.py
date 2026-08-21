@@ -53,13 +53,14 @@ def _invoke_benchmark_runtime(
     base_out_dir: Path,
     create_llm_for_worker: Any,
     provider: str = "openai",
+    model: str = "gpt-4o",
     workers: int = 1,
     model_context_limit: int = 65536,
     model_output_limit: int = 32768,
     retry_failed_cases_until_complete: bool = False,
     output: IngestionOutput | None = None,
 ) -> Any:
-    """Invoke public benchmark ingestion runtime entrypoint with explicit capability limits."""
+    """Invoke public benchmark ingestion runtime entrypoint with explicit capability limits and model identity."""
     rendering_mode = "speaker_caption" if benchmark_name == "locomo" else "default"
     if benchmark_name == "locomo":
         return run_locomo_ingestion(
@@ -67,6 +68,7 @@ def _invoke_benchmark_runtime(
             base_out_dir=base_out_dir,
             create_llm_for_worker=create_llm_for_worker,
             provider=provider,
+            model=model,
             workers=workers,
             rendering_mode=rendering_mode,
             model_context_limit=model_context_limit,
@@ -80,6 +82,7 @@ def _invoke_benchmark_runtime(
             base_out_dir=base_out_dir,
             create_llm_for_worker=create_llm_for_worker,
             provider=provider,
+            model=model,
             workers=workers,
             model_context_limit=model_context_limit,
             model_output_limit=model_output_limit,
@@ -92,6 +95,7 @@ def _invoke_benchmark_runtime(
             base_out_dir=base_out_dir,
             create_llm_for_worker=create_llm_for_worker,
             provider=provider,
+            model=model,
             workers=workers,
             model_context_limit=model_context_limit,
             model_output_limit=model_output_limit,
@@ -935,3 +939,287 @@ def test_phase7a_positive_preflight_existing_directory_ontology_only(tmp_path: P
                 workers=1,
             )
         assert mock_concurrent.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "benchmark_name",
+    ["longmemeval", "atant", "locomo"],
+)
+def test_phase7a_builtin_specs_forward_model(benchmark_name: str, tmp_path: Path):
+    """Prove built-in ingestion specs forward context.model to the benchmark runtime entrypoint."""
+    from src.evaluations.cli_contracts import CacheMode, CaseSelection
+    from src.evaluations.ingestion.builtin_specs import (
+        _run_atant_four_pass,
+        _run_locomo,
+        _run_longmemeval,
+    )
+    from src.evaluations.ingestion.specs import IngestionRuntimeContext
+
+    context = IngestionRuntimeContext(
+        dataset_path=tmp_path / "dataset.json",
+        output_root=tmp_path,
+        selection=CaseSelection(),
+        provider="openai",
+        model="gpt-4o",
+        workers=1,
+        workers_per_key=1,
+        total_workers=1,
+        authentication_slot_count=1,
+        cache_mode=CacheMode.DEFAULT,
+        provider_attempts=3,
+        validation_attempts=3,
+        case_attempts=3,
+        runtime_options={
+            "model_context_limit": 65536,
+            "model_output_limit": 32768,
+        },
+        load_selected_cases=lambda: [],
+        create_llm_for_worker=MagicMock(),
+        output=MagicMock(spec=IngestionOutput),
+    )
+
+    dispatch_fn = {
+        "longmemeval": _run_longmemeval,
+        "atant": _run_atant_four_pass,
+        "locomo": _run_locomo,
+    }[benchmark_name]
+
+    target_patch_name = {
+        "longmemeval": "src.evaluations.ingestion.builtin_specs.run_longmemeval_ingestion",
+        "atant": "src.evaluations.ingestion.builtin_specs.run_atant_four_pass_ingestion",
+        "locomo": "src.evaluations.ingestion.builtin_specs.run_locomo_ingestion",
+    }[benchmark_name]
+
+    with patch(target_patch_name) as mock_runtime:
+        dispatch_fn(context)
+        mock_runtime.assert_called_once()
+        _, kwargs = mock_runtime.call_args
+        assert kwargs.get("model") == "gpt-4o", (
+            f"Built-in spec for {benchmark_name} did not pass model='gpt-4o' to runtime entrypoint, got {kwargs.get('model')!r}"
+        )
+
+
+@pytest.mark.parametrize("benchmark_name", ["locomo", "atant", "longmemeval"])
+def test_phase7a_preflight_never_calls_create_llm_for_worker(tmp_path: Path, benchmark_name: str):
+    """Prove preflight validation never invokes create_llm_for_worker for valid or invalid manifests."""
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True, exist_ok=True)
+
+    case_id = "1" if benchmark_name == "atant" else ("conv-30" if benchmark_name == "locomo" else "case_01")
+    case_obj = _create_valid_case(benchmark=benchmark_name, case_id=case_id)
+    case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    note_prefix = format_note_prefix(date(2026, 1, 1), 1)
+    (case_dir / f"{note_prefix}note.md").write_text("Existing note content", encoding="utf-8")
+    _write_valid_phase6_sidecar(case_dir, benchmark_name, case_id, "int-001", note_prefix)
+
+    m_dict = _build_valid_manifest_dict(benchmark_name, case_id)
+    _write_manifest_dict(case_dir, m_dict)
+
+    llm_factory_spy = MagicMock(side_effect=RuntimeError("create_llm_for_worker MUST NOT be called during preflight!"))
+
+    runtime_module_name = f"src.evaluations.{benchmark_name}_runtime"
+    if benchmark_name == "atant":
+        runtime_module_name = "src.evaluations.atant_runtime"
+
+    with patch(f"{runtime_module_name}.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached worker boundary")):
+        try:
+            _invoke_benchmark_runtime(
+                benchmark_name=benchmark_name,
+                cases_to_run=[case_obj],
+                base_out_dir=base_out_dir,
+                create_llm_for_worker=llm_factory_spy,
+                provider="openai",
+                model="gpt-4o",
+            )
+        except SentinelExecutionReachedError:
+            pass
+
+    assert llm_factory_spy.call_count == 0, (
+        f"create_llm_for_worker was called {llm_factory_spy.call_count} time(s) during preflight for {benchmark_name}"
+    )
+
+
+@pytest.mark.parametrize("benchmark_name", ["locomo", "atant", "longmemeval"])
+def test_phase7a_mismatched_manifest_model_fails_before_client_creation_or_mutation(
+    tmp_path: Path, benchmark_name: str
+):
+    """Prove an existing manifest with mismatching model fails before client creation or mutation."""
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True, exist_ok=True)
+
+    case_id = "1" if benchmark_name == "atant" else ("conv-30" if benchmark_name == "locomo" else "case_01")
+    case_obj = _create_valid_case(benchmark=benchmark_name, case_id=case_id)
+    case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    note_prefix = format_note_prefix(date(2026, 1, 1), 1)
+    (case_dir / f"{note_prefix}note.md").write_text("Existing note content", encoding="utf-8")
+    _write_valid_phase6_sidecar(case_dir, benchmark_name, case_id, "int-001", note_prefix)
+
+    # Write manifest with model "claude-3-5-sonnet"
+    m_dict = _build_valid_manifest_dict(benchmark_name, case_id)
+    m_dict["model"] = "claude-3-5-sonnet"
+    _write_manifest_dict(case_dir, m_dict)
+
+    snapshot_before = _snapshot_dir_and_files(tmp_path)
+    llm_factory_spy = MagicMock(side_effect=RuntimeError("Client creation prohibited"))
+
+    runtime_module_name = f"src.evaluations.{benchmark_name}_runtime"
+    if benchmark_name == "atant":
+        runtime_module_name = "src.evaluations.atant_runtime"
+
+    with patch(f"{runtime_module_name}.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached worker boundary")):
+        with pytest.raises(ValueError, match=r"(?i)model"):
+            _invoke_benchmark_runtime(
+                benchmark_name=benchmark_name,
+                cases_to_run=[case_obj],
+                base_out_dir=base_out_dir,
+                create_llm_for_worker=llm_factory_spy,
+                provider="openai",
+                model="gpt-4o",
+            )
+
+    snapshot_after = _snapshot_dir_and_files(tmp_path)
+    assert snapshot_before == snapshot_after, "Filesystem was mutated during rejected model preflight"
+    assert llm_factory_spy.call_count == 0, "LLM client was created during rejected model preflight"
+
+
+@pytest.mark.parametrize("benchmark_name", ["locomo", "atant", "longmemeval"])
+def test_phase7a_omitted_model_parameter_fails_before_client_creation_or_mutation(
+    tmp_path: Path, benchmark_name: str
+):
+    """Prove that omitting the required model parameter from runtime entrypoint fails before client creation or mutation."""
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True, exist_ok=True)
+
+    case_id = "1" if benchmark_name == "atant" else ("conv-30" if benchmark_name == "locomo" else "case_01")
+    case_obj = _create_valid_case(benchmark=benchmark_name, case_id=case_id)
+    case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    snapshot_before = _snapshot_dir_and_files(tmp_path)
+    llm_factory_spy = MagicMock(side_effect=RuntimeError("Client creation prohibited"))
+
+    fn = {
+        "locomo": run_locomo_ingestion,
+        "atant": run_atant_four_pass_ingestion,
+        "longmemeval": run_longmemeval_ingestion,
+    }[benchmark_name]
+
+    runtime_module_name = f"src.evaluations.{benchmark_name}_runtime"
+    if benchmark_name == "atant":
+        runtime_module_name = "src.evaluations.atant_runtime"
+
+    with patch(f"{runtime_module_name}.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached worker boundary")):
+        with pytest.raises((TypeError, ValueError), match=r"(?i)model|required"):
+            kwargs = {
+                "cases_to_run": [case_obj],
+                "base_out_dir": base_out_dir,
+                "create_llm_for_worker": llm_factory_spy,
+                "provider": "openai",
+                # Intentionally OMIT model parameter
+                "workers": 1,
+                "model_context_limit": 65536,
+                "model_output_limit": 32768,
+            }
+            if benchmark_name == "locomo":
+                kwargs["rendering_mode"] = "speaker_caption"
+            fn(**kwargs)
+
+    snapshot_after = _snapshot_dir_and_files(tmp_path)
+    assert snapshot_before == snapshot_after, "Filesystem was mutated when model parameter was omitted"
+    assert llm_factory_spy.call_count == 0, "LLM client was created when model parameter was omitted"
+
+
+def test_phase7a_sidecar_preflight_resolves_none_note_ordinal(tmp_path: Path):
+    """Prove sidecar preflight resolves multiple note_ordinal=None interactions canonically using per-case date counters."""
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 3 interactions with note_ordinal=None across two dates
+    inter1 = BenchmarkInteraction(
+        interaction_id="int-001",
+        user_message="Hello 1",
+        note_date=date(2026, 1, 1),
+        note_ordinal=None,
+    )
+    inter2 = BenchmarkInteraction(
+        interaction_id="int-002",
+        user_message="Hello 2",
+        note_date=date(2026, 1, 1),
+        note_ordinal=None,
+    )
+    inter3 = BenchmarkInteraction(
+        interaction_id="int-003",
+        user_message="Hello 3",
+        note_date=date(2026, 1, 2),
+        note_ordinal=None,
+    )
+    case_obj = BenchmarkCase(
+        benchmark="locomo",
+        case_id="conv-none-ord",
+        interactions=[inter1, inter2, inter3],
+    )
+    case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    # Expected canonical prefixes:
+    # 2026-01-01 -> 001, 002
+    # 2026-01-02 -> 001 (resets for new date)
+    prefix1 = "2026-01-01-001-"
+    prefix2 = "2026-01-01-002-"
+    prefix3 = "2026-01-02-001-"
+
+    for prefix in [prefix1, prefix2, prefix3]:
+        (case_dir / f"{prefix}note.md").write_text(f"Note for {prefix}", encoding="utf-8")
+
+    _write_valid_phase6_sidecar(case_dir, "locomo", "conv-none-ord", "int-001", prefix1)
+    _write_valid_phase6_sidecar(case_dir, "locomo", "conv-none-ord", "int-002", prefix2)
+    _write_valid_phase6_sidecar(case_dir, "locomo", "conv-none-ord", "int-003", prefix3)
+
+    m_dict = _build_valid_manifest_dict("locomo", "conv-none-ord")
+    _write_manifest_dict(case_dir, m_dict)
+
+    dummy_llm = MagicMock()
+    dummy_llm.model_name = "gpt-4o"
+
+    with patch("src.evaluations.locomo_runtime.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached scheduler boundary")):
+        with pytest.raises(SentinelExecutionReachedError):
+            _invoke_benchmark_runtime(
+                benchmark_name="locomo",
+                cases_to_run=[case_obj],
+                base_out_dir=base_out_dir,
+                create_llm_for_worker=lambda _id: dummy_llm,
+                provider="openai",
+                model="gpt-4o",
+            )
+
+
+def test_phase7a_directory_impostor_md_is_not_treated_as_committed_note(tmp_path: Path):
+    """Prove a directory named like *.md is not treated as a committed interaction note."""
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True, exist_ok=True)
+
+    case_obj = _create_valid_case(benchmark="locomo", case_id="conv-impostor")
+    case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create a DIRECTORY (impostor) named 2026-01-01-001-impostor.md
+    impostor_dir = case_dir / "2026-01-01-001-impostor.md"
+    impostor_dir.mkdir(parents=True, exist_ok=True)
+
+    dummy_llm = MagicMock()
+    dummy_llm.model_name = "gpt-4o"
+
+    with patch("src.evaluations.locomo_runtime.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached scheduler boundary")):
+        with pytest.raises(SentinelExecutionReachedError):
+            _invoke_benchmark_runtime(
+                benchmark_name="locomo",
+                cases_to_run=[case_obj],
+                base_out_dir=base_out_dir,
+                create_llm_for_worker=lambda _id: dummy_llm,
+                provider="openai",
+                model="gpt-4o",
+            )
