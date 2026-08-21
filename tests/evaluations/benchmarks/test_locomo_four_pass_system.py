@@ -284,7 +284,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
 
         renderer = LocomoInteractionRenderer(mode="speaker_caption")
         runner = BenchmarkIngestionRunner(
-            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_locomo_store_factory(),
             interaction_renderer=renderer,
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
@@ -316,7 +316,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
         tracker = StructuralFailureTracker(failure_limit=8)
         renderer = LocomoInteractionRenderer(mode="speaker_caption")
         runner = BenchmarkIngestionRunner(
-            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_locomo_store_factory(),
             interaction_renderer=renderer,
             config=BenchmarkIngestionConfig(resume=True),
@@ -367,7 +367,7 @@ class TestLocomoFourPassSystem(unittest.TestCase):
 
         renderer = LocomoInteractionRenderer(mode="speaker_caption")
         runner = BenchmarkIngestionRunner(
-            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True),
+            pipeline_factory=make_locomo_pipeline_factory(client, tracker, no_cache=True, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_locomo_store_factory(),
             interaction_renderer=renderer,
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")

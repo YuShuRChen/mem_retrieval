@@ -466,6 +466,8 @@ def test_phase7a1_runtime_factory_pipeline_version_propagation(
         factory_closure = factory_fn(
             llm=dummy_llm,
             structural_failure_tracker=dummy_tracker,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
         factory_closure(case_dir, print)
 

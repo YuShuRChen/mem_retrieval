@@ -1309,7 +1309,7 @@ def test_phase7a2_longmemeval_compatibility_path_capabilities(tmp_path: Path):
         captured_runners.append(self)
         original_init(self, *args, **kwargs)
 
-    with patch("src.evaluations.longmemeval_runtime.create_case_ingestion_pipeline", side_effect=fake_create_pipeline), \
+    with patch("src.evaluations.ingestion.pipeline_factory.create_case_ingestion_pipeline", side_effect=fake_create_pipeline), \
          patch.object(BenchmarkIngestionRunner, "__init__", fake_runner_init), \
          patch.object(BenchmarkIngestionRunner, "ingest_case") as mock_ingest:
 

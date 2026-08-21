@@ -67,11 +67,13 @@ class TestAtantFourPassSystem(unittest.TestCase):
             case_id=case.case_id,
             ingestion_mode="four-pass",
             prompt_hashes=get_four_pass_hashes(),
-            resume=False
+            resume=False,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         runner = BenchmarkIngestionRunner(
-            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False),
+            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_atant_store_factory(),
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
         )
@@ -158,11 +160,13 @@ class TestAtantFourPassSystem(unittest.TestCase):
             case_id=case.case_id,
             ingestion_mode="four-pass",
             prompt_hashes=get_four_pass_hashes(),
-            resume=False
+            resume=False,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         runner = BenchmarkIngestionRunner(
-            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False, sleep_fn=lambda _: None),
+            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False, sleep_fn=lambda _: None, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_atant_store_factory(),
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
         )
@@ -179,7 +183,7 @@ class TestAtantFourPassSystem(unittest.TestCase):
         client_resume = FakeRunner(responses[6:]) # We only need responses for remaining turns (Turn 3 to 6)
         
         runner_resume = BenchmarkIngestionRunner(
-            pipeline_factory=make_atant_pipeline_factory(client_resume, tracker, no_cache=False, sleep_fn=lambda _: None),
+            pipeline_factory=make_atant_pipeline_factory(client_resume, tracker, no_cache=False, sleep_fn=lambda _: None, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_atant_store_factory(),
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
         )
@@ -211,12 +215,14 @@ class TestAtantFourPassSystem(unittest.TestCase):
             case_id=case.case_id,
             ingestion_mode="four-pass",
             prompt_hashes=get_four_pass_hashes(),
-            resume=False
+            resume=False,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         client = FakeRunner(responses)
         runner_cache = BenchmarkIngestionRunner(
-            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False),
+            pipeline_factory=make_atant_pipeline_factory(client, tracker, no_cache=False, model_context_limit=65536, model_output_limit=32768),
             store_factory=make_atant_store_factory(),
             config=BenchmarkIngestionConfig(resume=True, candidate_free_tag="system/no_memory_worthy_content")
         )
