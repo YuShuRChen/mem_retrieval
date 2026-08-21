@@ -8,6 +8,7 @@ DATA_REPO_BRANCH="${DATA_REPO_BRANCH:-main}"
 DATA_REPO_LOCK_FILE="${DATA_REPO_LOCK_FILE:-/state/.four-pass-ingestion-git.lock}"
 DATA_REPO_MIGRATION_MARKER="${DATA_REPO_MIGRATION_MARKER:-/state/.four-pass-ingestion-git-migrated}"
 LEGACY_UPLOAD_ROOTS="${LEGACY_UPLOAD_ROOTS:-/state/hf-upload /state/hf-upload-qwen3-small /state/hf-upload-gpt-oss}"
+MIGRATE_LEGACY_UPLOAD_ROOTS="${MIGRATE_LEGACY_UPLOAD_ROOTS:-true}"
 DATA_REPO_GIT_NAME="${DATA_REPO_GIT_NAME:-Nautilus ingestion}"
 DATA_REPO_GIT_EMAIL="${DATA_REPO_GIT_EMAIL:-noreply@nrp-nautilus.io}"
 DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
@@ -108,6 +109,18 @@ refresh_repository_checkout() {
 }
 
 migrate_legacy_upload_roots() {
+  case "${MIGRATE_LEGACY_UPLOAD_ROOTS}" in
+    true) ;;
+    false)
+      repository_log "[MIGRATE] Legacy upload-root migration is disabled for this run."
+      return 0
+      ;;
+    *)
+      repository_log "[GIT ERROR] MIGRATE_LEGACY_UPLOAD_ROOTS must be true or false."
+      return 1
+      ;;
+  esac
+
   if [ -e "${DATA_REPO_MIGRATION_MARKER}" ]; then
     return 0
   fi
@@ -164,7 +177,9 @@ prepare_data_repository() {
   fi
   if [ "${prepare_status}" -eq 0 ]; then
     commit_and_push_locked "startup" "persistent dataset checkout" || prepare_status=$?
-    if [ "${prepare_status}" -eq 0 ] && [ ! -e "${DATA_REPO_MIGRATION_MARKER}" ]; then
+    if [ "${prepare_status}" -eq 0 ] \
+      && [ "${MIGRATE_LEGACY_UPLOAD_ROOTS}" = "true" ] \
+      && [ ! -e "${DATA_REPO_MIGRATION_MARKER}" ]; then
       touch "${DATA_REPO_MIGRATION_MARKER}" || prepare_status=$?
       if [ "${prepare_status}" -eq 0 ]; then
         repository_log "[MIGRATE] Legacy roots were preserved as recovery copies."

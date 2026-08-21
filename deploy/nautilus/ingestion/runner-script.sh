@@ -11,6 +11,8 @@ PROVIDER="${PROVIDER:-openai}"
 MODEL="${MODEL:-gemma}"
 API_URL="${API_URL:-}"
 WORKERS="${WORKERS:-1}"
+API_KEY_START="${API_KEY_START:-}"
+API_KEY_END="${API_KEY_END:-}"
 LIMIT="${LIMIT:-10}"
 INGESTION_MODE="${INGESTION_MODE:-four-pass}"
 PROVIDER_ATTEMPTS="${PROVIDER_ATTEMPTS:-3}"
@@ -18,6 +20,8 @@ CASE_ATTEMPTS="${CASE_ATTEMPTS:-3}"
 VALIDATION_ATTEMPTS="${VALIDATION_ATTEMPTS:-3}"
 DEFERRED_MAX_ATTEMPTS="${DEFERRED_MAX_ATTEMPTS:-3}"
 REQUEST_TIMEOUT="${REQUEST_TIMEOUT:-120}"
+MODEL_CONTEXT_LIMIT="${MODEL_CONTEXT_LIMIT:-}"
+MODEL_OUTPUT_LIMIT="${MODEL_OUTPUT_LIMIT:-}"
 HF_SYNC_INTERVAL_SECONDS="${HF_SYNC_INTERVAL_SECONDS:-900}"
 EMAIL_REQUIRED="${EMAIL_REQUIRED:-true}"
 SKIP_DEPENDENCY_INSTALL="${SKIP_DEPENDENCY_INSTALL:-false}"
@@ -82,12 +86,40 @@ validate_configuration() {
       ;;
   esac
 
+  if [ -z "${OUTPUT_RELATIVE_ROOT}" ] \
+    || [[ "${OUTPUT_RELATIVE_ROOT}" = /* ]] \
+    || [[ "${OUTPUT_RELATIVE_ROOT}" =~ (^|/)\.\.?(/|$) ]]; then
+    log "[CONFIG ERROR] OUTPUT_RELATIVE_ROOT must be a safe non-empty relative path."
+    return 1
+  fi
+
   if ! [[ "${WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
     log "[CONFIG ERROR] WORKERS must be a positive integer."
     return 1
   fi
+  if { [ -n "${API_KEY_START}" ] && [ -z "${API_KEY_END}" ]; } \
+    || { [ -z "${API_KEY_START}" ] && [ -n "${API_KEY_END}" ]; }; then
+    log "[CONFIG ERROR] API_KEY_START and API_KEY_END must be supplied together."
+    return 1
+  fi
+  if [ -n "${API_KEY_START}" ]; then
+    if ! [[ "${API_KEY_START}" =~ ^[1-9][0-9]*$ ]] \
+      || ! [[ "${API_KEY_END}" =~ ^[1-9][0-9]*$ ]] \
+      || [ "${API_KEY_END}" -lt "${API_KEY_START}" ]; then
+      log "[CONFIG ERROR] API key range must be positive and inclusive."
+      return 1
+    fi
+  fi
   if ! [[ "${DEFERRED_MAX_ATTEMPTS}" =~ ^[1-9][0-9]*$ ]]; then
     log "[CONFIG ERROR] DEFERRED_MAX_ATTEMPTS must be a positive integer."
+    return 1
+  fi
+  if ! [[ "${MODEL_CONTEXT_LIMIT}" =~ ^[1-9][0-9]*$ ]]; then
+    log "[CONFIG ERROR] MODEL_CONTEXT_LIMIT must be a positive integer."
+    return 1
+  fi
+  if ! [[ "${MODEL_OUTPUT_LIMIT}" =~ ^[1-9][0-9]*$ ]]; then
+    log "[CONFIG ERROR] MODEL_OUTPUT_LIMIT must be a positive integer."
     return 1
   fi
   if ! [[ "${HF_SYNC_INTERVAL_SECONDS}" =~ ^[1-9][0-9]*$ ]]; then
@@ -196,12 +228,17 @@ run_ingestion() {
     --case-attempts "${CASE_ATTEMPTS}"
     --validation-attempts "${VALIDATION_ATTEMPTS}"
     --request-timeout "${REQUEST_TIMEOUT}"
+    --model-context-limit "${MODEL_CONTEXT_LIMIT}"
+    --model-output-limit "${MODEL_OUTPUT_LIMIT}"
     --deferred-max-attempts "${DEFERRED_MAX_ATTEMPTS}"
     --retry-failed-cases-until-complete
   )
 
   if [ -n "${API_URL}" ]; then
     command+=(--url "${API_URL}")
+  fi
+  if [ -n "${API_KEY_START}" ]; then
+    command+=(--api-key-start "${API_KEY_START}" --api-key-end "${API_KEY_END}")
   fi
 
   log "[RUN] Starting ${BENCHMARK} ingestion with ${PROVIDER}/${MODEL}."

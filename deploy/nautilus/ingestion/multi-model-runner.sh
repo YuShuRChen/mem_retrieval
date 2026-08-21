@@ -4,6 +4,9 @@ set -uo pipefail
 
 MODELS="${MODELS:-gemma qwen3-small gpt-oss}"
 DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion}"
+OUTPUT_RELATIVE_BASE="${OUTPUT_RELATIVE_BASE:-locomo/locomo10/tag_graph/openai}"
+API_KEYS_PER_MODEL="${API_KEYS_PER_MODEL:-4}"
+MAX_TOTAL_PROVIDER_WORKERS="${MAX_TOTAL_PROVIDER_WORKERS:-8}"
 PROGRESS_EMAIL_INTERVAL_SECONDS="${PROGRESS_EMAIL_INTERVAL_SECONDS:-3600}"
 SUPERVISOR_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 RUNNER_SCRIPT="deploy/nautilus/ingestion/runner-script.sh"
@@ -41,11 +44,15 @@ terminate_children() {
 
 launch_model() {
   local model="$1"
+  local api_key_start="$2"
+  local api_key_end="$3"
 
-  supervisor_log "Launching ${model} in dataset checkout ${DATA_REPO_ROOT}."
+  supervisor_log "Launching ${model} with API key slots ${api_key_start}-${api_key_end}."
   MODEL="${model}" \
   JOB_NAME="tree-ingestion-locomo-multi-${model}" \
-  OUTPUT_RELATIVE_ROOT="locomo/locomo10/tag_graph/openai/${model}" \
+  OUTPUT_RELATIVE_ROOT="${OUTPUT_RELATIVE_BASE}/${model}" \
+  API_KEY_START="${api_key_start}" \
+  API_KEY_END="${api_key_end}" \
   SKIP_DEPENDENCY_INSTALL=true \
   SKIP_REPOSITORY_PREPARE=true \
   RUN_LOG_FILE="/state/ingestion-logs/${model}.log" \
@@ -106,7 +113,7 @@ render_progress_dashboard() {
     else
       state="FINISHED(${pid})"
     fi
-    output_root="${DATA_REPO_ROOT}/locomo/locomo10/tag_graph/openai/${model}"
+    output_root="${DATA_REPO_ROOT}/${OUTPUT_RELATIVE_BASE}/${model}"
     printf '%-13s %-13s %-9s %-8s %-8s %-16s %-14s\n' \
       "${model}" \
       "${state}" \
@@ -164,21 +171,63 @@ main() {
   # Source functions without executing the single-model entry point.
   source "${RUNNER_SCRIPT}"
 
-  supervisor_log "Installing shared dependencies before launching: ${MODELS}."
+  supervisor_log "Validating shared configuration for: ${MODELS}."
   if ! [[ "${PROGRESS_EMAIL_INTERVAL_SECONDS}" =~ ^[1-9][0-9]*$ ]]; then
     supervisor_log "PROGRESS_EMAIL_INTERVAL_SECONDS must be a positive integer."
     notify_supervisor_error "Multi-model runner has an invalid progress email interval."
     return 1
   fi
-  if ! validate_configuration || ! install_dependencies || ! prepare_data_repository; then
+  if [ -z "${OUTPUT_RELATIVE_BASE}" ] \
+    || [[ "${OUTPUT_RELATIVE_BASE}" = /* ]] \
+    || [[ "${OUTPUT_RELATIVE_BASE}" =~ (^|/)\.\.?(/|$) ]]; then
+    supervisor_log "OUTPUT_RELATIVE_BASE must be a safe non-empty relative path."
+    notify_supervisor_error "Multi-model runner has an invalid output-relative base."
+    return 1
+  fi
+  if ! [[ "${API_KEYS_PER_MODEL}" =~ ^[1-9][0-9]*$ ]] \
+    || ! [[ "${MAX_TOTAL_PROVIDER_WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
+    supervisor_log "API_KEYS_PER_MODEL and MAX_TOTAL_PROVIDER_WORKERS must be positive integers."
+    notify_supervisor_error "Multi-model runner has invalid concurrency limits."
+    return 1
+  fi
+  if ! validate_configuration; then
+    supervisor_log "Shared configuration validation failed."
+    notify_supervisor_error "Multi-model runner configuration is invalid."
+    return 1
+  fi
+
+  local -a configured_models=()
+  read -r -a configured_models <<< "${MODELS}"
+  if [ "${#configured_models[@]}" -eq 0 ]; then
+    supervisor_log "MODELS must contain at least one model identifier."
+    notify_supervisor_error "Multi-model runner has no configured models."
+    return 1
+  fi
+
+  local total_provider_workers
+  total_provider_workers=$((${#configured_models[@]} * API_KEYS_PER_MODEL * WORKERS))
+  if [ "${total_provider_workers}" -gt "${MAX_TOTAL_PROVIDER_WORKERS}" ]; then
+    supervisor_log "Configured concurrency ${total_provider_workers} exceeds limit ${MAX_TOTAL_PROVIDER_WORKERS}."
+    notify_supervisor_error "Multi-model runner exceeds its total provider-worker limit."
+    return 1
+  fi
+
+  supervisor_log "Installing shared dependencies before launching ${total_provider_workers} provider workers."
+  if ! install_dependencies || ! prepare_data_repository; then
     supervisor_log "Shared setup failed."
     notify_supervisor_error "Multi-model runner setup failed before ingestion started."
     return 1
   fi
 
+  local index
   local model
-  for model in ${MODELS}; do
-    launch_model "${model}"
+  local api_key_start
+  local api_key_end
+  for index in "${!configured_models[@]}"; do
+    model="${configured_models[${index}]}"
+    api_key_start=$((index * API_KEYS_PER_MODEL + 1))
+    api_key_end=$((api_key_start + API_KEYS_PER_MODEL - 1))
+    launch_model "${model}" "${api_key_start}" "${api_key_end}"
   done
 
   progress_email_loop &

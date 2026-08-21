@@ -72,8 +72,13 @@ spec:
               value: "locomo"
             - name: DATASET_PATH
               value: "benchmark/locomo/data/locomo10.json"
-            - name: OUTPUT_RELATIVE_ROOT
-              value: "locomo/locomo10/tag_graph/openai/gemma"
+            # Dataset main is reserved for v2; partial v1 data is archived on
+            # v1-partial-locomo. All children append /<model> to this base.
+            - name: OUTPUT_RELATIVE_BASE
+              value: "locomo/locomo10/tag_graph/openai"
+            # Never merge the old PVC upload roots back into v2 dataset main.
+            - name: MIGRATE_LEGACY_UPLOAD_ROOTS
+              value: "false"
             - name: PROVIDER
               value: "openai"
             - name: MODEL
@@ -88,6 +93,12 @@ spec:
             # in the Secret therefore provide one concurrent worker each.
             - name: WORKERS
               value: "1"
+            # Two model runners receive four non-overlapping key slots each,
+            # keeping this Job at the current eight-request fair-use ceiling.
+            - name: API_KEYS_PER_MODEL
+              value: "4"
+            - name: MAX_TOTAL_PROVIDER_WORKERS
+              value: "8"
             - name: LIMIT
               value: "10"
             - name: INGESTION_MODE
@@ -102,6 +113,12 @@ spec:
               value: "3"
             - name: REQUEST_TIMEOUT
               value: "120"
+            # Shared conservative limits verified against both live models.
+            # Pipeline effective ceilings are 65,536 context / 32,768 output.
+            - name: MODEL_CONTEXT_LIMIT
+              value: "65536"
+            - name: MODEL_OUTPUT_LIMIT
+              value: "32768"
             - name: HF_SYNC_INTERVAL_SECONDS
               value: "900"
             - name: PROGRESS_EMAIL_INTERVAL_SECONDS
