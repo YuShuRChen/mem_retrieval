@@ -659,12 +659,25 @@ def analyze_locomo_ingestion(
                 "exact_tag_set_match_rate_pct": _percent(exact_matches, compared),
             }
 
+    from src.evaluations.ingestion_canonical_reuse_quality import (
+        _analyze_canonical_reuse_quality_from_filesystem_scoped,
+    )
+    case_filters = tuple({adapter.output_case_name(c) for c in cases} | {c.case_id for c in cases})
+    canonical_reuse_summary = _analyze_canonical_reuse_quality_from_filesystem_scoped(
+        data_root,
+        models=tuple(models),
+        case_ids=case_filters,
+        strict=True,
+    )
+
     summary = {
         "dataset": str(dataset_path),
         "data_root": str(data_root),
         "models": model_summaries,
         "pairwise": pairwise,
     }
+    if canonical_reuse_summary is not None:
+        summary["canonical_reuse"] = canonical_reuse_summary
     return summary, turn_rows
 
 
