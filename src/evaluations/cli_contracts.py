@@ -79,8 +79,24 @@ class IngestionOptions:
         DEFAULT_DEFERRED_MAX_WAIT_SECONDS
     )
     deferred_max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
+    model_context_limit: Optional[int] = None
+    model_output_limit: Optional[int] = None
 
     def __post_init__(self) -> None:
+        for field_name, value in [
+            ("model_context_limit", self.model_context_limit),
+            ("model_output_limit", self.model_output_limit),
+        ]:
+            if value is not None:
+                if type(value) is not int:
+                    raise TypeError(
+                        f"{field_name} must be an exact positive integer, got {type(value).__name__}: {value!r}"
+                    )
+                if value <= 0:
+                    raise ValueError(
+                        f"{field_name} must be a positive integer, got {value}"
+                    )
+
         if self.workers < 1:
             raise ValueError("workers must be at least 1.")
         if not isinstance(self.retry_failed_cases_until_complete, bool):

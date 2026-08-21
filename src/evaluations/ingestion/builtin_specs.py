@@ -74,6 +74,8 @@ def _run_longmemeval(context: IngestionRuntimeContext):
         ),
         deferred_retry_config=_deferred_retry_config(context),
         output=context.output,
+        model_context_limit=context.runtime_options["model_context_limit"],
+        model_output_limit=context.runtime_options["model_output_limit"],
     )
 
 
@@ -95,6 +97,8 @@ def _run_atant_four_pass(context: IngestionRuntimeContext):
         ),
         deferred_retry_config=_deferred_retry_config(context),
         output=context.output,
+        model_context_limit=context.runtime_options["model_context_limit"],
+        model_output_limit=context.runtime_options["model_output_limit"],
     )
 
 
@@ -135,6 +139,8 @@ def _run_locomo(context: IngestionRuntimeContext):
         ),
         deferred_retry_config=_deferred_retry_config(context),
         output=context.output,
+        model_context_limit=context.runtime_options["model_context_limit"],
+        model_output_limit=context.runtime_options["model_output_limit"],
     )
 
 

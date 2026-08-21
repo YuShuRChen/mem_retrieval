@@ -160,6 +160,9 @@ def make_atant_pipeline_factory(
     validation_attempts: int = 3,
     provider: Optional[str] = None,
     sleep_fn: Optional[Callable[[float], None]] = None,
+    *,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create an ATANT case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -176,6 +179,8 @@ def make_atant_pipeline_factory(
         pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode="default",
         sleep_fn=sleep_fn,
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
     )
 
 
@@ -194,8 +199,17 @@ def validate_and_write_manifest(
     resume: bool,
     provider: Optional[str] = None,
     model: Optional[str] = None,
+    model_context_limit: Optional[int] = None,
+    model_output_limit: Optional[int] = None,
 ) -> None:
     """Validate output directory manifest for resume protection, and write it."""
+    if ingestion_mode == "four-pass":
+        for field_name, value in [("model_context_limit", model_context_limit), ("model_output_limit", model_output_limit)]:
+            if type(value) is not int:
+                raise TypeError(f"validate_and_write_manifest requires int for {field_name} in four-pass mode, got {type(value).__name__}")
+            if value <= 0:
+                raise ValueError(f"validate_and_write_manifest requires positive integer for {field_name} in four-pass mode, got {value}")
+
     manifest_path = case_dir / "ingestion_manifest.json"
     
     # Check for existing notes
@@ -208,6 +222,9 @@ def validate_and_write_manifest(
         "prompt_hashes": prompt_hashes if ingestion_mode == "four-pass" else {},
         "note_identity_version": "compact_v0",
     }
+    if ingestion_mode == "four-pass":
+        config_data["model_context_limit"] = model_context_limit
+        config_data["model_output_limit"] = model_output_limit
     from src.evaluations.ingestion.manifest import compute_config_fingerprint
     expected_fingerprint = compute_config_fingerprint(config_data)
 
@@ -323,6 +340,8 @@ def run_atant_four_pass_ingestion(
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
     output: IngestionOutput | None = None,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> CaseRunSummary:
     """Orchestrates case-level concurrency and retries for ATANT four-pass ingestion."""
     output = output or NullIngestionOutput()
@@ -390,6 +409,8 @@ def run_atant_four_pass_ingestion(
                         provider_attempts=provider_attempts,
                         validation_attempts=validation_attempts,
                         provider=provider,
+                        model_context_limit=model_context_limit,
+                        model_output_limit=model_output_limit,
                     ),
                     store_factory=make_atant_store_factory(output),
                     config=BenchmarkIngestionConfig(
@@ -412,6 +433,8 @@ def run_atant_four_pass_ingestion(
                     resume=True,
                     provider=provider,
                     model=expected_model,
+                    model_context_limit=model_context_limit,
+                    model_output_limit=model_output_limit,
                 )
 
                 result = runner.ingest_case(case, output_dir=case_dir)

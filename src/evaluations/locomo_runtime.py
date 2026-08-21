@@ -66,6 +66,9 @@ def make_locomo_pipeline_factory(
     provider: Optional[str] = None,
     rendering_mode: Optional[str] = "speaker_caption",
     sleep_fn: Optional[Callable[[float], None]] = None,
+    *,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create a case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -82,6 +85,8 @@ def make_locomo_pipeline_factory(
         pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode=rendering_mode,
         sleep_fn=sleep_fn,
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
     )
 
 
@@ -108,8 +113,17 @@ def validate_and_write_locomo_manifest(
     prompt_hashes: dict,
     provider: Optional[str] = None,
     model: Optional[str] = None,
+    *,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> None:
     """Validate manifest details for resume protections, and update them."""
+    for field_name, value in [("model_context_limit", model_context_limit), ("model_output_limit", model_output_limit)]:
+        if type(value) is not int:
+            raise TypeError(f"validate_and_write_locomo_manifest requires int for {field_name}, got {type(value).__name__}")
+        if value <= 0:
+            raise ValueError(f"validate_and_write_locomo_manifest requires positive integer for {field_name}, got {value}")
+
     manifest_path = case_dir / "ingestion_manifest.json"
     has_notes = len(list(case_dir.glob("*.md"))) > 0
 
@@ -121,6 +135,8 @@ def validate_and_write_locomo_manifest(
         "rendering_mode": rendering_mode,
         "prompt_hashes": prompt_hashes,
         "note_identity_version": "compact_v0",
+        "model_context_limit": model_context_limit,
+        "model_output_limit": model_output_limit,
     }
     from src.evaluations.ingestion.manifest import (
         compatible_extraction_prompt_hashes,
@@ -194,6 +210,8 @@ def run_locomo_ingestion(
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
     output: IngestionOutput | None = None,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> CaseRunSummary:
     """Orchestrates sequential or concurrent LoCoMo cases ingestion."""
     output = output or NullIngestionOutput()
@@ -237,6 +255,8 @@ def run_locomo_ingestion(
             prompt_hashes=prompt_hashes,
             provider=provider,
             model=expected_model,
+            model_context_limit=model_context_limit,
+            model_output_limit=model_output_limit,
         )
 
         with open(log_file_path, "a", encoding="utf-8") as log_file:
@@ -285,6 +305,8 @@ def run_locomo_ingestion(
                         validation_attempts=validation_attempts,
                         provider=provider,
                         rendering_mode=rendering_mode,
+                        model_context_limit=model_context_limit,
+                        model_output_limit=model_output_limit,
                     ),
                     store_factory=make_locomo_store_factory(output),
                     interaction_renderer=renderer,
@@ -304,6 +326,8 @@ def run_locomo_ingestion(
                     "rendering_mode": rendering_mode,
                     "prompt_hashes": get_locomo_four_pass_hashes(),
                     "note_identity_version": "compact_v0",
+                    "model_context_limit": model_context_limit,
+                    "model_output_limit": model_output_limit,
                 }
                 config_fingerprint = compute_config_fingerprint(config_data)
 

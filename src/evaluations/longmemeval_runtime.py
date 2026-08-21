@@ -334,6 +334,9 @@ def make_longmemeval_pipeline_factory(
     validation_attempts: int = 3,
     provider: Optional[str] = None,
     sleep_fn: Optional[Callable[[float], None]] = None,
+    *,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> Callable[[Path, Callable[[str], None]], Any]:
     """Create a case pipeline factory closure."""
     return lambda case_dir, log_fn: create_case_ingestion_pipeline(
@@ -350,6 +353,8 @@ def make_longmemeval_pipeline_factory(
         pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode="default",
         sleep_fn=sleep_fn,
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
     )
 
 
@@ -378,6 +383,8 @@ def run_longmemeval_ingestion(
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
     output: IngestionOutput | None = None,
+    model_context_limit: int,
+    model_output_limit: int,
 ) -> CaseRunSummary:
     """Orchestrates sequential or concurrent LongMemEval cases ingestion."""
     output = output or NullIngestionOutput()
@@ -450,6 +457,8 @@ def run_longmemeval_ingestion(
                         provider_attempts=provider_attempts,
                         validation_attempts=validation_attempts,
                         provider=provider,
+                        model_context_limit=model_context_limit,
+                        model_output_limit=model_output_limit,
                     ),
                     store_factory=make_longmemeval_store_factory(output),
                     config=BenchmarkIngestionConfig(
@@ -474,6 +483,8 @@ def run_longmemeval_ingestion(
                     "rendering_mode": "default",
                     "prompt_hashes": prompt_hashes,
                     "note_identity_version": "reserved_slots_v1",
+                    "model_context_limit": model_context_limit,
+                    "model_output_limit": model_output_limit,
                 }
                 from src.evaluations.ingestion.manifest import (
                     compute_config_fingerprint,
@@ -662,6 +673,8 @@ def _process_one_case_impl(
             refresh_cache=refresh_cache,
             provider_attempts=6,
             validation_attempts=3,
+            model_context_limit=65_536,
+            model_output_limit=32_768,
         )
 
     store_factory = make_longmemeval_store_factory()

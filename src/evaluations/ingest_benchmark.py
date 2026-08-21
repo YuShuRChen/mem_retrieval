@@ -170,6 +170,8 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
     parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
                         help="Ingestion mode/algorithm")
     parser.add_argument("--rendering-mode", default=None, help="Interaction rendering mode/policy")
+    parser.add_argument("--model-context-limit", type=int, default=None, help="Model context window token limit")
+    parser.add_argument("--model-output-limit", type=int, default=None, help="Model maximum output token limit")
 
     cache_group = parser.add_mutually_exclusive_group()
     cache_group.add_argument("--no-cache", action="store_true", help="Disable cache reading and writing")
@@ -307,6 +309,12 @@ def run_ingestion(
             f"Requested rendering mode '{rendering_mode}' is unsupported for benchmark '{options.benchmark}'. "
             f"Supported: {caps.rendering_modes}"
         )
+    if mode == "four-pass":
+        if options.model_context_limit is None:
+            raise ValueError("model_context_limit is required for four-pass ingestion mode.")
+        if options.model_output_limit is None:
+            raise ValueError("model_output_limit is required for four-pass ingestion mode.")
+
     if mode == "legacy":
         from src.evaluations.cli_contracts import CacheMode
         unsupported = []
@@ -378,6 +386,8 @@ def run_ingestion(
             **runtime_options,
             "api_keys": options.api_keys,
             "rendering_mode": rendering_mode,
+            "model_context_limit": options.model_context_limit,
+            "model_output_limit": options.model_output_limit,
             "retry_failed_cases_until_complete": (
                 options.retry_failed_cases_until_complete
             ),
@@ -489,6 +499,8 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         case_attempts=args.case_attempts,
         rendering_mode=args.rendering_mode,
         api_keys=api_keys,
+        model_context_limit=args.model_context_limit,
+        model_output_limit=args.model_output_limit,
         retry_failed_cases_until_complete=(
             args.retry_failed_cases_until_complete
         ),

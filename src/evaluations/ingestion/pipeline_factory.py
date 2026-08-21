@@ -65,6 +65,8 @@ def create_case_ingestion_pipeline(
     case_dir: Path,
     log_fn: Callable[[str], None],
     structural_failure_tracker,
+    model_context_limit: int,
+    model_output_limit: int,
     no_cache: bool = False,
     refresh_cache: bool = False,
     provider_attempts: int = 3,
@@ -74,8 +76,6 @@ def create_case_ingestion_pipeline(
     pipeline_version: Optional[str] = FOUR_PASS_PIPELINE_VERSION,
     rendering_mode: Optional[str] = "default",
     sleep_fn: Optional[Callable[[float], None]] = None,
-    model_context_limit: int = 65_536,
-    model_output_limit: int = 32_768,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(
