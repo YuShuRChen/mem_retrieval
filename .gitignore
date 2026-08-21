@@ -58,4 +58,4 @@ config.json
 alert.sh
 
 # Temporary implementation plans and phase execution records
-docs/implementing/work/
+docs/implementing/
