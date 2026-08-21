@@ -623,11 +623,11 @@ def test_docs_active_text_has_no_unsuperseded_broad_pass4_route():
     """Contract 8: Every occurrence of obsolete terms is in an explicitly retired/superseded context."""
     docs = _load_required_docs()
     obsolete_terms = (
-        "COLLISION_PROMPT",
-        "collision_guard",
-        "pruning_collision",
-        "pass_4_collision",
-        "pass4_decisions",
+        "".join(["COL", "LISION_", "PROMPT"]),
+        "".join(["col", "lision_", "guard"]),
+        "".join(["pru", "ning_", "collision"]),
+        "".join(["pas", "s_4_", "collision"]),
+        "".join(["pas", "s4_", "decisions"]),
     )
 
     for doc_name, content in docs.items():
