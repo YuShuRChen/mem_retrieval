@@ -217,10 +217,13 @@ Acceptance criteria:
 
 ### 3. Improve canonical reuse without losing specificity
 
-Make reuse of semantically equivalent existing paths a measurable Pass-3/4
-objective. Detect normalized aliases and near-duplicate candidate paths before
-creating another ontology node. Do not force genuinely different facts into a
-broad shared tag merely to improve reuse statistics.
+Implementation status: **completed for future runs**. Four-pass canonical tag reuse and group resolution were implemented across Phases 1–8; Phase 9 added canonical reuse quality evaluation and reporting (`feat(evaluations): report canonical reuse ingestion quality`). Pass 4 runs a focused group-resolution stage that evaluates semantically similar proposed tags before ontology writes. Resolution decisions are recorded per-interaction in a canonical decision audit sidecar (`.ingestion_audit/<sha256_of_interaction_id>.json`), committed atomically before note storage (sidecar-before-storage ordering). Canonical reuse quality is reported separately from retrieval performance; it does not measure evidence-grounded coverage/specificity or prove retrieval improvement.
+
+Key quality measures: `reused_existing`, `created_new`, `resolution_groups`, `deterministic_groups`, `model_resolved_groups`, `model_resolution_rate`, `merge_factor`. Aggregated case metrics include `pass4_reused_existing`, `pass4_created_new`, `pass4_resolution_groups`. Resolution outcome labels: `reuse_existing`, `retain_proposed`, `exact_existing`, `exact_proposed`, `isolated_new`. Audit stage keys: `"user_concepts"`, `"assistant_concepts"`, `"mapping"`, `"pruning"` with statuses `"LIVE"`, `"cache"`, `"skip"`.
+
+The tag value `"n/a"` is a forbidden placeholder in the ingestion taxonomy (`FORBIDDEN_EMPTY_TAGS`). Quality measures that are undefined when V2 audit data is unavailable are `null` in JSON output and displayed as `"n/a"` in the human summary. In non-strict quality evaluation (`strict=False`), an orphan sidecar — one whose interaction ID has no matching committed note — produces an observable warning but contributes no audits, outcomes, metrics, or samples; in strict evaluation (`strict=True`), invalid or orphan audits raise `CanonicalReuseQualityError`. The candidate content (`"candidate_content"`) and all other source text are not stored in sidecars or quality output.
+
+Make reuse of semantically equivalent existing paths a measurable Pass-3/4 objective. Detect normalized aliases and near-duplicate candidate paths before creating another ontology node. Do not force genuinely different facts into a broad shared tag merely to improve reuse statistics.
 
 Acceptance criteria:
 

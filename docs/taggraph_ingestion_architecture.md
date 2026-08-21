@@ -138,3 +138,19 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 * **Structural Circuit Breaker**: Tracks consecutive structural errors (missing keys, invalid JSON) and raises a fatal event across workers.
 * **Validation Regeneration**: Retries stage-level execution up to 3 times on semantic or structural validation failures.
 * **Candidate-Free Ingests**: If no candidates are extracted by Pass 1/2 (or gated structured backstop), the pipeline returns empty 5W+Extra tag lists with `has_memory_worthy_content = False` (skipping Passes 3 & 4).
+
+## Pass 4 Group Resolution
+
+Pass 4 includes a focused group-resolution sub-stage implemented in `group_resolution.py`, activated when similarity groups require a model decision. The pipeline version is `four_pass_hierarchical_v2`.
+
+**Grouping policy**: Similarity groups are built using `compare_canonical_tag_pair` as the scorer. A proposed-to-proposed or existing-to-proposed edge requires a score at or above the threshold of 6,000. Each existing-tag edge requires a matched proposed tag at that threshold; an existing tag cannot join a group through connectivity alone. Candidate content is model evidence, not graph connectivity: high similarity is a signal for the model to evaluate, not authorization to merge automatically. Similarity evidence is discovery-only and cannot itself authorize an automatic merge.
+
+**Cache and request identity**: Each ambiguous group runs under `stage="pruning"`, `cache_stage="pruning_group"`, with request label `pass_4_group_resolution_g{ordinal}_of_{count}`. The ordinal and count are telemetry only and do not invalidate group caches. The `group_key` is a 64-character lowercase hex SHA-256 fingerprint that enters the semantic cache key; it is not the request label. The 64-character group fingerprint is excluded from all public renderers and exports. Each ambiguous group is retried and cached independently under standard stage runner policy.
+
+**Capacity and preflight**: Structural bounds (64/32/32) are enforced during group construction (`build_tag_resolution_groups`). Output ceiling is `min(32_768, model_output_limit)`; context ceiling is `min(65_536, model_context_limit)`. Both `model_output_limit` and `model_context_limit` are required keyword-only arguments and are independently fingerprinted. Required CLI flags: `--model-output-limit` and `--model-context-limit`. `resolve_tag_groups` performs a synchronous all-group capacity preflight check across all ambiguous groups in the turn, raising `GroupResolutionError` immediately if any group exceeds prompt byte limits or token ceilings before issuing any model request. `StructuralResponseError` is raised on response schema or partition violations, and missing required keyword arguments raise standard `TypeError`.
+
+**Protected distinctions**: Semantic distinctions such as negation and numeric qualifiers are protected from being collapsed. The response partition cannot emit more distinct tags than supplied to the group.
+
+**Retirement of legacy broad route**: The old broad prompt (`PRUNING_PROMPT`), ontology selectors/facades, validator, legacy metric keys (`pass4_decisions`), and collision cache routes were retired rather than left as a callable route.
+
+See `docs/ingestion_process_summary.md` §5 for the complete group-resolution specification including schemas, reason contracts, metrics, and audit rules.

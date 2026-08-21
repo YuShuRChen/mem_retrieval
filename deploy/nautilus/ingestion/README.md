@@ -165,3 +165,12 @@ kubectl -n ecepxie delete job tree-ingestion-locomo-multi
 
 The pod has a five-minute termination grace period. The PVC is never deleted by
 this manifest.
+
+## 5. Group-resolution capacity configuration
+
+Pass 4 group resolution requires two model capacity parameters that must be supplied explicitly; neither is inferred from the other:
+
+- `--model-output-limit`: Maximum output tokens the model supports. The effective output ceiling is `min(32_768, model_output_limit)`.
+- `--model-context-limit`: Maximum context tokens the model supports. The effective context ceiling is `min(65_536, model_context_limit)`.
+
+Both limits are required parameters and are independently fingerprinted for cache invalidation. If either limit is insufficient for a group's required budget, the stage raises before any provider call is made.
