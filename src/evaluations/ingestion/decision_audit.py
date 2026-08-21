@@ -376,9 +376,11 @@ def _validate_audit_dict(audit: Mapping[str, Any]) -> None:
             )
 
         all_covered_cids = []
+        distinct_group_keys = set()
         for dec in decisions:
             _validate_compact_decision(dec)
             all_covered_cids.extend(dec["candidate_ids"])
+            distinct_group_keys.add(dec["group_key"])
 
         if len(set(all_covered_cids)) != len(all_covered_cids):
             raise DecisionAuditError("candidate_ids contains duplicate entries across resolution decisions")
@@ -386,9 +388,9 @@ def _validate_audit_dict(audit: Mapping[str, Any]) -> None:
             raise DecisionAuditError(
                 f"Total candidate coverage across decisions ({len(all_covered_cids)}) must equal retained ({p_retained})"
             )
-        if len(decisions) != p_res_groups:
+        if len(distinct_group_keys) != p_res_groups:
             raise DecisionAuditError(
-                f"Number of decisions ({len(decisions)}) must equal resolution_groups ({p_res_groups})"
+                f"Number of distinct decision group keys ({len(distinct_group_keys)}) must equal resolution_groups ({p_res_groups})"
             )
 
 
