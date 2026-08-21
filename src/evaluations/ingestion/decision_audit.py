@@ -667,3 +667,46 @@ def load_decision_audit(
         )
 
     return _canonicalize_audit_dict(audit_data)
+
+
+def validate_sidecars_for_resume(
+    cases: Iterable[Any],
+    base_out_dir: Path,
+    adapter: Any,
+) -> None:
+    """Validate Phase 6 committed interaction sidecars for all selected cases before execution."""
+    from src.evaluations.benchmarking.note_identity import (
+        format_note_prefix,
+        resolve_note_ordinal,
+    )
+
+    for case in cases:
+        if not hasattr(case, "case_id"):
+            continue
+        case_dir = base_out_dir / adapter.output_case_name(case)
+        if not case_dir.exists():
+            continue
+
+        day_counters: dict[date, int] = {}
+        for interaction in getattr(case, "interactions", ()):
+            ordinal = resolve_note_ordinal(interaction, day_counters)
+            note_prefix = format_note_prefix(interaction.note_date, ordinal)
+            matching_notes = [
+                p for p in case_dir.glob(f"{note_prefix}*.md")
+                if p.is_file() and p.name != "ontology.md"
+            ]
+
+            if len(matching_notes) > 1:
+                raise RuntimeError(
+                    f"Multiple notes found for prefix '{note_prefix}' in case directory {case_dir}"
+                )
+
+            if len(matching_notes) == 1:
+                sidecar_path = decision_audit_path(case_dir, interaction.interaction_id)
+                load_decision_audit(
+                    sidecar_path,
+                    expected_benchmark=case.benchmark,
+                    expected_case_id=case.case_id,
+                    expected_interaction_id=interaction.interaction_id,
+                    expected_note_prefix=note_prefix,
+                )

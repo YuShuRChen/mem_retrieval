@@ -2,7 +2,7 @@ import json
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Mapping, Optional, Any
+from typing import Any, Iterable, Mapping, Optional
 
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 
@@ -243,11 +243,18 @@ def validate_manifest_for_resume(
     expected_hashes: Optional[Mapping[str, str]] = None,
     expected_config_fingerprint: Optional[str] = None,
     expected_note_identity_version: Optional[str] = None,
+    expected_rendering_mode: Optional[str] = None,
+    expected_input_modality: Optional[str] = None,
+    expected_manifest_version: Optional[int] = None,
     compatible_prompt_hashes: Optional[
         Iterable[Mapping[str, str]]
     ] = None,
 ) -> None:
     """Validate that the existing manifest matches the expected ingestion configuration."""
+    if expected_manifest_version is not None and existing.manifest_version != expected_manifest_version:
+        raise ValueError(
+            f"Resume rejected: mismatching manifest version (existing: {existing.manifest_version}, expected: {expected_manifest_version})"
+        )
     if existing.benchmark != expected_benchmark:
         raise ValueError(
             f"Resume rejected: mismatching benchmark (existing: {existing.benchmark}, expected: {expected_benchmark})"
@@ -296,3 +303,74 @@ def validate_manifest_for_resume(
         raise ValueError(
             f"Resume rejected: mismatching note-identity version (existing: {existing.note_identity_version}, expected: {expected_note_identity_version})"
         )
+    if expected_rendering_mode is not None and existing.rendering_mode != expected_rendering_mode:
+        raise ValueError(
+            f"Resume rejected: mismatching rendering mode (existing: {existing.rendering_mode}, expected: {expected_rendering_mode})"
+        )
+    if expected_input_modality is not None and existing.input_modality != expected_input_modality:
+        raise ValueError(
+            f"Resume rejected: mismatching input modality (existing: {existing.input_modality}, expected: {expected_input_modality})"
+        )
+
+
+def preflight_all_cases_for_resume(
+    cases: Iterable[Any],
+    base_out_dir: Path,
+    adapter: Any,
+    *,
+    provider: str,
+    model: str,
+    rendering_mode: Optional[str],
+    input_modality: str,
+    note_identity_version: str,
+    model_context_limit: int,
+    model_output_limit: int,
+    expected_pipeline_version: str = FOUR_PASS_PIPELINE_VERSION,
+) -> None:
+    """Synchronously validate manifest identity for all selected cases before worker/output start."""
+    for case in cases:
+        if not hasattr(case, "case_id"):
+            continue
+        case_dir = base_out_dir / adapter.output_case_name(case)
+        if not case_dir.exists():
+            continue
+
+        note_files = [p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]
+        manifest_path = case_dir / "ingestion_manifest.json"
+
+        if manifest_path.exists():
+            manifest = read_ingestion_manifest(manifest_path)
+            expected_hashes = extraction_prompt_hashes()
+
+            config_data = {
+                "provider": provider,
+                "model": model,
+                "rendering_mode": rendering_mode,
+                "prompt_hashes": expected_hashes,
+                "note_identity_version": note_identity_version,
+                "model_context_limit": model_context_limit,
+                "model_output_limit": model_output_limit,
+            }
+            expected_fingerprint = compute_config_fingerprint(config_data)
+
+            validate_manifest_for_resume(
+                manifest,
+                expected_benchmark=case.benchmark,
+                expected_mode="four-pass",
+                expected_case_id=case.case_id,
+                expected_provider=provider,
+                expected_model=model,
+                expected_pipeline_version=expected_pipeline_version,
+                expected_hashes=expected_hashes,
+                expected_config_fingerprint=expected_fingerprint,
+                expected_note_identity_version=note_identity_version,
+                expected_rendering_mode=rendering_mode,
+                expected_input_modality=input_modality,
+                expected_manifest_version=2,
+                compatible_prompt_hashes=None,
+            )
+        else:
+            if len(note_files) > 0:
+                raise ValueError(
+                    f"Resume rejected: case {case.case_id} directory has existing notes but lacks a manifest."
+                )

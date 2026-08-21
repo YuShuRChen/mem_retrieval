@@ -213,7 +213,7 @@ def validate_and_write_manifest(
     manifest_path = case_dir / "ingestion_manifest.json"
     
     # Check for existing notes
-    has_notes = len(list(case_dir.glob("*.md"))) > 0
+    has_notes = len([p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]) > 0
     
     config_data = {
         "provider": provider,
@@ -269,13 +269,14 @@ def validate_and_write_manifest(
             if not resume:
                 # If not resuming, clean out incompatible files
                 for p in case_dir.glob("*.md"):
-                    p.unlink(missing_ok=True)
+                    if p.is_file() and p.name != "ontology.md":
+                        p.unlink(missing_ok=True)
                 manifest_path.unlink(missing_ok=True)
 
     if ingestion_mode == "four-pass":
         from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest
         manifest = IngestionManifest(
-            manifest_version=1,
+            manifest_version=2,
             benchmark="atant",
             case_id=case_id,
             ingestion_mode=ingestion_mode,
@@ -331,6 +332,7 @@ def run_atant_four_pass_ingestion(
     base_out_dir: Path,
     create_llm_for_worker: Callable[[int], Any],
     provider: str,
+    model: str,
     workers: int,
     no_cache: bool = False,
     refresh_cache: bool = False,
@@ -348,6 +350,28 @@ def run_atant_four_pass_ingestion(
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
     adapter = AtantAdapter()
+
+    from src.evaluations.ingestion.decision_audit import validate_sidecars_for_resume
+    from src.evaluations.ingestion.manifest import preflight_all_cases_for_resume
+
+    preflight_all_cases_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+        provider=provider,
+        model=model,
+        rendering_mode="default",
+        input_modality="text",
+        note_identity_version="compact_v0",
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
+    )
+    validate_sidecars_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+    )
+
     output.run_started(
         benchmark="atant",
         total_cases=total_cases_count,
@@ -424,7 +448,6 @@ def run_atant_four_pass_ingestion(
 
                 # Manifest protection
                 prompt_hashes = get_four_pass_hashes()
-                expected_model = getattr(llm, "model_name", getattr(llm, "model", "unknown"))
                 validate_and_write_manifest(
                     case_dir=case_dir,
                     case_id=case.case_id,
@@ -432,7 +455,7 @@ def run_atant_four_pass_ingestion(
                     prompt_hashes=prompt_hashes,
                     resume=True,
                     provider=provider,
-                    model=expected_model,
+                    model=model,
                     model_context_limit=model_context_limit,
                     model_output_limit=model_output_limit,
                 )

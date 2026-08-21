@@ -125,7 +125,7 @@ def validate_and_write_locomo_manifest(
             raise ValueError(f"validate_and_write_locomo_manifest requires positive integer for {field_name}, got {value}")
 
     manifest_path = case_dir / "ingestion_manifest.json"
-    has_notes = len(list(case_dir.glob("*.md"))) > 0
+    has_notes = len([p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]) > 0
 
     expected_modality = "caption-augmented-text" if rendering_mode == "speaker_caption" else "text"
 
@@ -187,7 +187,8 @@ def validate_and_write_locomo_manifest(
         if existing_mode != rendering_mode or existing_mode == "incompatible":
             if not resume:
                 for p in case_dir.glob("*.md"):
-                    p.unlink(missing_ok=True)
+                    if p.is_file() and p.name != "ontology.md":
+                        p.unlink(missing_ok=True)
                 manifest_path.unlink(missing_ok=True)
 
 
@@ -200,6 +201,7 @@ def run_locomo_ingestion(
     base_out_dir: Path,
     create_llm_for_worker: Callable[[int], Any],
     provider: str,
+    model: str,
     workers: int,
     rendering_mode: str,
     no_cache: bool = False,
@@ -218,6 +220,28 @@ def run_locomo_ingestion(
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
     adapter = LocomoAdapter()
+
+    from src.evaluations.ingestion.decision_audit import validate_sidecars_for_resume
+    from src.evaluations.ingestion.manifest import preflight_all_cases_for_resume
+
+    preflight_all_cases_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+        provider=provider,
+        model=model,
+        rendering_mode=rendering_mode,
+        input_modality="caption-augmented-text" if rendering_mode == "speaker_caption" else "text",
+        note_identity_version="compact_v0",
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
+    )
+    validate_sidecars_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+    )
+
     output.run_started(
         benchmark="locomo",
         total_cases=total_cases_count,
@@ -322,7 +346,7 @@ def run_locomo_ingestion(
                 from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest, compute_config_fingerprint
                 config_data = {
                     "provider": provider,
-                    "model": getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+                    "model": model,
                     "rendering_mode": rendering_mode,
                     "prompt_hashes": get_locomo_four_pass_hashes(),
                     "note_identity_version": "compact_v0",
@@ -332,7 +356,7 @@ def run_locomo_ingestion(
                 config_fingerprint = compute_config_fingerprint(config_data)
 
                 manifest = IngestionManifest(
-                    manifest_version=1,
+                    manifest_version=2,
                     benchmark="locomo",
                     case_id=case.case_id,
                     ingestion_mode="four-pass",
@@ -341,7 +365,7 @@ def run_locomo_ingestion(
                     pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                     prompt_hashes=get_locomo_four_pass_hashes(),
                     provider=provider,
-                    model=getattr(llm, "model_name", getattr(llm, "model", "unknown")),
+                    model=model,
                     config_fingerprint=config_fingerprint,
                     note_identity_version="compact_v0",
                 )

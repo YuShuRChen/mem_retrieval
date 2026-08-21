@@ -62,6 +62,7 @@ def _run_longmemeval(context: IngestionRuntimeContext):
         base_out_dir=context.output_root,
         create_llm_for_worker=context.create_llm_for_worker,
         provider=context.provider,
+        model=context.model,
         workers=context.total_workers,
         no_cache=context.cache_mode == CacheMode.DISABLED,
         refresh_cache=context.cache_mode == CacheMode.REFRESH,
@@ -85,6 +86,7 @@ def _run_atant_four_pass(context: IngestionRuntimeContext):
         base_out_dir=context.output_root,
         create_llm_for_worker=context.create_llm_for_worker,
         provider=context.provider,
+        model=context.model,
         workers=context.total_workers,
         no_cache=context.cache_mode == CacheMode.DISABLED,
         refresh_cache=context.cache_mode == CacheMode.REFRESH,
@@ -124,6 +126,7 @@ def _run_locomo(context: IngestionRuntimeContext):
         base_out_dir=context.output_root,
         create_llm_for_worker=context.create_llm_for_worker,
         provider=context.provider,
+        model=context.model,
         workers=context.total_workers,
         rendering_mode=context.runtime_options.get(
             "rendering_mode", "speaker_caption"

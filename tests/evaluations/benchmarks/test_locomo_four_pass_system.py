@@ -149,9 +149,12 @@ class TestLocomoFourPassSystem(unittest.TestCase):
             base_out_dir=self.temp_dir,
             create_llm_for_worker=lambda _worker_id: client,
             provider="mock",
+            model="gpt-4o",
             workers=1,
             rendering_mode="speaker_caption",
-            no_cache=True
+            no_cache=True,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         # 3. Check prompt text, call order and hashes parity

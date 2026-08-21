@@ -1141,26 +1141,36 @@ def test_phase7a_sidecar_preflight_resolves_none_note_ordinal(tmp_path: Path):
     # 3 interactions with note_ordinal=None across two dates
     inter1 = BenchmarkInteraction(
         interaction_id="int-001",
-        user_message="Hello 1",
+        source_id="src-001",
+        user_text="Hello 1",
+        assistant_text="Hi 1",
+        occurred_at=datetime(2026, 1, 1, 0, 0, 0),
         note_date=date(2026, 1, 1),
         note_ordinal=None,
     )
     inter2 = BenchmarkInteraction(
         interaction_id="int-002",
-        user_message="Hello 2",
+        source_id="src-002",
+        user_text="Hello 2",
+        assistant_text="Hi 2",
+        occurred_at=datetime(2026, 1, 1, 0, 0, 0),
         note_date=date(2026, 1, 1),
         note_ordinal=None,
     )
     inter3 = BenchmarkInteraction(
         interaction_id="int-003",
-        user_message="Hello 3",
+        source_id="src-003",
+        user_text="Hello 3",
+        assistant_text="Hi 3",
+        occurred_at=datetime(2026, 1, 2, 0, 0, 0),
         note_date=date(2026, 1, 2),
         note_ordinal=None,
     )
     case_obj = BenchmarkCase(
         benchmark="locomo",
         case_id="conv-none-ord",
-        interactions=[inter1, inter2, inter3],
+        display_name="Case None Ord",
+        interactions=(inter1, inter2, inter3),
     )
     case_dir = _get_adapter_case_dir(base_out_dir, case_obj)
     case_dir.mkdir(parents=True, exist_ok=True)

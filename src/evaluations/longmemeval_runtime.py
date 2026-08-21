@@ -374,6 +374,7 @@ def run_longmemeval_ingestion(
     base_out_dir: Path,
     create_llm_for_worker: Callable[[int], Any],
     provider: str,
+    model: str,
     workers: int,
     no_cache: bool = False,
     refresh_cache: bool = False,
@@ -391,6 +392,28 @@ def run_longmemeval_ingestion(
     total_cases_count = len(cases_to_run)
     metrics: dict = {}
     adapter = LongMemEvalAdapter()
+
+    from src.evaluations.ingestion.decision_audit import validate_sidecars_for_resume
+    from src.evaluations.ingestion.manifest import preflight_all_cases_for_resume
+
+    preflight_all_cases_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+        provider=provider,
+        model=model,
+        rendering_mode="default",
+        input_modality="text",
+        note_identity_version="reserved_slots_v1",
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
+    )
+    validate_sidecars_for_resume(
+        cases_to_run,
+        base_out_dir,
+        adapter,
+    )
+
     output.run_started(
         benchmark="longmemeval",
         total_cases=total_cases_count,
@@ -475,11 +498,10 @@ def run_longmemeval_ingestion(
                 )
 
                 prompt_hashes = extraction_prompt_hashes()
-                expected_model = getattr(llm, "model_name", getattr(llm, "model", "unknown"))
 
                 config_data = {
                     "provider": provider,
-                    "model": expected_model,
+                    "model": model,
                     "rendering_mode": "default",
                     "prompt_hashes": prompt_hashes,
                     "note_identity_version": "reserved_slots_v1",
@@ -497,7 +519,7 @@ def run_longmemeval_ingestion(
                 expected_fingerprint = compute_config_fingerprint(config_data)
 
                 # Resume check: do not infer four-pass merely because a directory lacks a manifest
-                if len(list(case_dir.glob("*.md"))) > 0:
+                if len([p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]) > 0:
                     manifest_path = case_dir / "ingestion_manifest.json"
                     if not manifest_path.exists():
                         raise ValueError(f"Resume rejected: case {case.case_id} directory has existing notes but lacks a manifest.")
@@ -509,7 +531,7 @@ def run_longmemeval_ingestion(
                             expected_mode="four-pass",
                             expected_case_id=case.case_id,
                             expected_provider=provider,
-                            expected_model=expected_model,
+                            expected_model=model,
                             expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                             expected_hashes=prompt_hashes,
                             expected_config_fingerprint=expected_fingerprint,
@@ -519,7 +541,7 @@ def run_longmemeval_ingestion(
                             ),
                         )
                 manifest = IngestionManifest(
-                    manifest_version=1,
+                    manifest_version=2,
                     benchmark="longmemeval",
                     case_id=case.case_id,
                     ingestion_mode="four-pass",
@@ -528,7 +550,7 @@ def run_longmemeval_ingestion(
                     pipeline_version=FOUR_PASS_PIPELINE_VERSION,
                     prompt_hashes=prompt_hashes,
                     provider=provider,
-                    model=expected_model,
+                    model=model,
                     config_fingerprint=expected_fingerprint,
                     note_identity_version="reserved_slots_v1",
                 )
@@ -789,7 +811,7 @@ def map_notes_to_sessions(case, case_dir: Path, note_identity_version: Optional[
             prefix = f"{s_date_str}-{turn_num:03d}-"
 
             for file_path in case_dir.glob(f"{prefix}*.md"):
-                if file_path.name != "ontology.md":
+                if file_path.is_file() and file_path.name != "ontology.md":
                     note_to_session[file_path.name] = session.session_id
 
     return note_to_session
