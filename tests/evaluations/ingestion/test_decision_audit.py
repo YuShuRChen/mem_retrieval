@@ -1355,3 +1355,163 @@ def test_phase6_atomic_write_mkstemp_close_failure_cleanup(tmp_path: Path, monke
     if audit_dir.exists():
         temp_files = list(audit_dir.glob(".tmp_audit_*"))
         assert len(temp_files) == 0, f"Found leaked temp files: {temp_files}"
+
+
+def test_model_partitioned_group_multi_decision_audit_regression(tmp_path: Path):
+    """Phase 6 defect regression discovered by Phase 8:
+
+    A single model-resolved similarity group (resolution_groups=1) can produce
+    multiple partition decisions sharing the same group_key with disjoint candidate
+    partitions and complete candidate coverage.
+    """
+    case_dir = tmp_path / "case_01"
+    group_key = "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94"
+    decisions = [
+        _make_valid_compact_decision(
+            group_key=group_key,
+            candidate_ids=["u1"],
+            proposed_tags=["activity/pottery_relaxing"],
+            existing_alternatives=["activity/pottery_relaxing"],
+            model_checked=True,
+            outcome="reuse_existing",
+            final_tag="activity/pottery_relaxing",
+            reason="candidate describes pottery relaxing",
+        ),
+        _make_valid_compact_decision(
+            group_key=group_key,
+            candidate_ids=["u2"],
+            proposed_tags=["activity/pottery_creative_relaxation"],
+            existing_alternatives=["activity/pottery_relaxing"],
+            model_checked=True,
+            outcome="retain_proposed",
+            final_tag="activity/pottery_creative_relaxation",
+            reason="candidate describes creative relaxation",
+        ),
+    ]
+
+    metrics = {
+        "mapping": {
+            "proposed": 2,
+            "retained": 2,
+            "discarded": 0,
+            "expected_candidates": 2,
+            "lost_candidates": 0,
+            "lost_candidate_ids": [],
+            "canonical_root_rewrites": 0,
+        },
+        "pruning": {
+            "proposed": 2,
+            "retained": 2,
+            "discarded": 0,
+            "proposed_tags": 2,
+            "resolution_groups": 1,
+            "deterministic_groups": 0,
+            "model_resolved_groups": 1,
+            "final_tags": 2,
+            "merged": 0,
+            "reused_existing": 1,
+            "created_new": 1,
+            "resolution_decisions": decisions,
+        },
+    }
+
+    # 1. Build decision audit
+    audit = build_decision_audit(
+        benchmark="locomo",
+        case_id="case_01",
+        interaction_id="turn_001",
+        note_prefix="2026-07-21-001-",
+        memory_worthy=True,
+        stage_status={
+            "user_concepts": "LIVE",
+            "assistant_concepts": "skip",
+            "mapping": "LIVE",
+            "pruning": "LIVE",
+        },
+        metrics=metrics,
+    )
+
+    assert len(audit["metrics"]["pruning"]["resolution_decisions"]) == 2
+    assert audit["metrics"]["pruning"]["resolution_groups"] == 1
+
+    # 2. Write atomically and load
+    audit_path = write_decision_audit_atomic(case_dir, audit)
+    loaded = load_decision_audit(
+        audit_path,
+        expected_benchmark="locomo",
+        expected_case_id="case_01",
+        expected_interaction_id="turn_001",
+        expected_note_prefix="2026-07-21-001-",
+    )
+
+    assert len(loaded["metrics"]["pruning"]["resolution_decisions"]) == 2
+    assert loaded["metrics"]["pruning"]["resolution_groups"] == 1
+    assert loaded["metrics"]["pruning"]["resolution_decisions"][0]["final_tag"] == "activity/pottery_relaxing"
+    assert loaded["metrics"]["pruning"]["resolution_decisions"][1]["final_tag"] == "activity/pottery_creative_relaxation"
+
+
+def test_distinct_decision_group_keys_mismatch_resolution_groups_raises():
+    """Negative counterpart: two distinct decision group_key values with resolution_groups=1
+
+    must raise DecisionAuditError naming the group-count mismatch.
+    """
+    key1 = "8f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f94"
+    key2 = "9f8c0b6f9c5d36b2e6a779f46c05e11d25b8a5c1044751b2c501f11788f22f95"
+    decisions = [
+        _make_valid_compact_decision(
+            group_key=key1,
+            candidate_ids=["u1"],
+            proposed_tags=["activity/pottery_relaxing"],
+            outcome="reuse_existing",
+            final_tag="activity/pottery_relaxing",
+        ),
+        _make_valid_compact_decision(
+            group_key=key2,
+            candidate_ids=["u2"],
+            proposed_tags=["activity/pottery_creative_relaxation"],
+            outcome="retain_proposed",
+            final_tag="activity/pottery_creative_relaxation",
+        ),
+    ]
+
+    metrics = {
+        "mapping": {
+            "proposed": 2,
+            "retained": 2,
+            "discarded": 0,
+            "expected_candidates": 2,
+            "lost_candidates": 0,
+            "lost_candidate_ids": [],
+            "canonical_root_rewrites": 0,
+        },
+        "pruning": {
+            "proposed": 2,
+            "retained": 2,
+            "discarded": 0,
+            "proposed_tags": 2,
+            "resolution_groups": 1,
+            "deterministic_groups": 0,
+            "model_resolved_groups": 1,
+            "final_tags": 2,
+            "merged": 0,
+            "reused_existing": 1,
+            "created_new": 1,
+            "resolution_decisions": decisions,
+        },
+    }
+
+    with pytest.raises(_err_type(), match=r"(?i)resolution_groups|group_key|group"):
+        build_decision_audit(
+            benchmark="locomo",
+            case_id="case_01",
+            interaction_id="turn_001",
+            note_prefix="2026-07-21-001-",
+            memory_worthy=True,
+            stage_status={
+                "user_concepts": "LIVE",
+                "assistant_concepts": "skip",
+                "mapping": "LIVE",
+                "pruning": "LIVE",
+            },
+            metrics=metrics,
+        )
