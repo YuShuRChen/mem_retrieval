@@ -1,0 +1,63 @@
+{
+  "benchmark": "canonical_reuse_group_resolution",
+  "case_id": "case_001_group_resolution_system",
+  "display_name": "Canonical Reuse Group Resolution System Case",
+  "interactions": [
+    {
+      "interaction_id": "turn_1",
+      "source_id": "src_turn_1",
+      "user_text": "I love pottery class for relaxation.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T10:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_2",
+      "source_id": "src_turn_2",
+      "user_text": "Pottery is a calming hobby.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T11:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_3",
+      "source_id": "src_turn_3",
+      "user_text": "Pottery is relaxing and pottery is creative relaxation.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T12:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_4",
+      "source_id": "src_turn_4",
+      "user_text": "I did pottery yesterday.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T13:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_5",
+      "source_id": "src_turn_5",
+      "user_text": "I went exploring forest and exploring forests.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T14:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_6",
+      "source_id": "src_turn_6",
+      "user_text": "I go swimming alone and I go swimming alone with friends.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T15:00:00",
+      "note_date": "2026-08-20"
+    },
+    {
+      "interaction_id": "turn_7",
+      "source_id": "src_turn_7",
+      "user_text": "I did pottery yesterday again.",
+      "assistant_text": "",
+      "occurred_at": "2026-08-20T16:00:00",
+      "note_date": "2026-08-20"
+    }
+  ]
+}
