@@ -42,7 +42,9 @@ class TestAtantRuntime(unittest.TestCase):
             case_id="1",
             ingestion_mode="four-pass",
             prompt_hashes=prompt_hashes,
-            resume=False
+            resume=False,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         manifest_path = case_dir / "ingestion_manifest.json"
@@ -59,7 +61,9 @@ class TestAtantRuntime(unittest.TestCase):
             case_id="1",
             ingestion_mode="four-pass",
             prompt_hashes=prompt_hashes,
-            resume=True
+            resume=True,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
 
         # Touch a note file again to simulate existing notes
@@ -80,7 +84,9 @@ class TestAtantRuntime(unittest.TestCase):
         pipeline_factory = make_atant_pipeline_factory(
             llm=None,
             structural_failure_tracker=tracker,
-            no_cache=True
+            no_cache=True,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
         store_factory = make_atant_store_factory()
 

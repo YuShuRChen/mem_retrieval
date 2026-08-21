@@ -55,7 +55,9 @@ class TestExceptionBoundaries(unittest.TestCase):
                 case_id="case-123",
                 ingestion_mode="four-pass",
                 prompt_hashes={"mapping": "h1"},
-                resume=True
+                resume=True,
+                model_context_limit=65536,
+                model_output_limit=32768,
             )
         self.assertIn("Resume rejected", str(ctx.exception))
 

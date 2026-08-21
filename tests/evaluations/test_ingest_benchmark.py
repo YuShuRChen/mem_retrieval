@@ -23,6 +23,8 @@ def make_ingestion_options(**kwargs) -> IngestionOptions:
         validation_attempts=3,
         case_attempts=3,
         rendering_mode=None,
+        model_context_limit=65536,
+        model_output_limit=32768,
     )
     defaults.update(kwargs)
     return IngestionOptions(**defaults)
@@ -213,9 +215,11 @@ def test_provider_and_rendering_options(monkeypatch):
         "retry_failed_cases_until_complete": False,
         "deferred_initial_wait_seconds": 120.0,
         "deferred_backoff_multiplier": 2.0,
-            "deferred_max_wait_seconds": 600.0,
-            "deferred_max_attempts": 3,
-        }
+        "deferred_max_wait_seconds": 600.0,
+        "deferred_max_attempts": 3,
+        "model_context_limit": 65536,
+        "model_output_limit": 32768,
+    }
 
 
 def test_retry_failed_cases_option_is_forwarded(monkeypatch):

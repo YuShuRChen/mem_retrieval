@@ -44,7 +44,9 @@ class TestAtantLegacyIsolation(unittest.TestCase):
             case_id="story_1",
             ingestion_mode="four-pass",
             prompt_hashes={"mapping": "h1"},
-            resume=False
+            resume=False,
+            model_context_limit=65536,
+            model_output_limit=32768,
         )
         self.assertTrue(manifest_path_4p.exists())
         data_4p = json.loads(manifest_path_4p.read_text(encoding="utf-8"))
@@ -66,6 +68,8 @@ class TestAtantLegacyIsolation(unittest.TestCase):
                 case_id="story_1",
                 ingestion_mode="four-pass",
                 prompt_hashes={"mapping": "h1"},
-                resume=True
+                resume=True,
+                model_context_limit=65536,
+                model_output_limit=32768,
             )
         self.assertIn("Resume rejected", str(ctx.exception))

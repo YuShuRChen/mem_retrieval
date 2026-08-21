@@ -96,6 +96,8 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
             "url": "http://localhost:8000",
             "no_json_mode": False,
             "retry_failed_cases_until_complete": True,
+            "model_context_limit": 65536,
+            "model_output_limit": 32768,
         },
     )
 
@@ -129,6 +131,8 @@ def test_longmemeval_four_pass_dispatch(monkeypatch):
         retry_failed_cases_until_complete=True,
         deferred_retry_config=DeferredRetryConfig(),
         output=ANY,
+        model_context_limit=65536,
+        model_output_limit=32768,
     )
 
 
@@ -158,7 +162,7 @@ def test_four_pass_without_explicit_key_delegates_default_auth(monkeypatch):
         model="gpt-4o",
         workers=8,
         cache_mode=CacheMode.DEFAULT,
-        runtime_options={},
+        runtime_options={"model_context_limit": 65536, "model_output_limit": 32768},
     )
 
     assert result is expected_summary
@@ -490,7 +494,11 @@ def test_atant_four_pass_dispatch(monkeypatch):
         provider_attempts=3,
         validation_attempts=3,
         case_attempts=3,
-        runtime_options={"api_keys": ("KEY_A", "KEY_B")},
+        runtime_options={
+            "api_keys": ("KEY_A", "KEY_B"),
+            "model_context_limit": 65536,
+            "model_output_limit": 32768,
+        },
     )
 
     assert res is expected_summary
@@ -512,6 +520,8 @@ def test_atant_four_pass_dispatch(monkeypatch):
         retry_failed_cases_until_complete=False,
         deferred_retry_config=DeferredRetryConfig(),
         output=ANY,
+        model_context_limit=65536,
+        model_output_limit=32768,
     )
 
 
@@ -547,6 +557,8 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         runtime_options={
             "api_keys": ("KEY_A", "KEY_B"),
             "rendering_mode": "speaker_caption",
+            "model_context_limit": 65536,
+            "model_output_limit": 32768,
         },
     )
 
@@ -570,6 +582,8 @@ def test_locomo_four_pass_dispatch(monkeypatch):
         retry_failed_cases_until_complete=False,
         deferred_retry_config=DeferredRetryConfig(),
         output=ANY,
+        model_context_limit=65536,
+        model_output_limit=32768,
     )
 
 

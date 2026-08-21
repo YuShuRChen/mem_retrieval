@@ -56,7 +56,7 @@ def test_canonical_cli_multikey_run_and_resume(
         key_by_client_identity[id(client)] = api_key
         return client
 
-    def fake_pipeline_factory(*, llm, **_kwargs):
+    def fake_pipeline_factory(*, llm, model_context_limit, model_output_limit, **_kwargs):
         def create_pipeline(**_factory_kwargs):
             return llm
 
@@ -113,6 +113,8 @@ def test_canonical_cli_multikey_run_and_resume(
         "--provider", "openai",
         "--model", "test-model",
         "--workers", "2",
+        "--model-context-limit", "65536",
+        "--model-output-limit", "32768",
     ]
     main([
         *common_args,

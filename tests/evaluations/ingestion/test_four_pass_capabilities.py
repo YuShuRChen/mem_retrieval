@@ -414,7 +414,7 @@ def test_phase7a2_run_ingestion_forwards_capabilities_to_pipeline_factory(
 
     mock_case = BenchmarkCase(
         benchmark=benchmark_name,
-        case_id="c1",
+        case_id="1",
         display_name="Case 1",
         interactions=(),
     )
@@ -443,6 +443,10 @@ def test_phase7a2_run_ingestion_forwards_capabilities_to_pipeline_factory(
 
         mock_run_concurrently.side_effect = fake_run_concurrently
 
+        extra_kwargs = {}
+        if benchmark_name == "locomo":
+            extra_kwargs["rendering_mode"] = "speaker_caption"
+
         run_fn(
             cases_to_run=[mock_case],
             base_out_dir=case_dir,
@@ -459,6 +463,7 @@ def test_phase7a2_run_ingestion_forwards_capabilities_to_pipeline_factory(
             output=MagicMock(),
             model_context_limit=123456,
             model_output_limit=65432,
+            **extra_kwargs,
         )
 
         mock_factory.assert_called()
@@ -740,6 +745,8 @@ def test_phase7a2_longmemeval_runtime_manifest_assembly_captures_capabilities(tm
 
     with patch("src.evaluations.ingestion.manifest.compute_config_fingerprint") as mock_fingerprint, \
          patch("src.evaluations.longmemeval_runtime.run_cases_concurrently") as mock_run_concurrently:
+
+        mock_fingerprint.return_value = "dummy_fingerprint"
 
         def fake_run_concurrently(cases, run_case, **kwargs):
             result = run_case(mock_case, 1, 1, 0)
@@ -1079,3 +1086,251 @@ def test_phase7a2_real_semantic_exclusion_contract():
 
     hashes_after = extraction_prompt_hashes()
     assert hashes_after == hashes_before
+
+
+@pytest.mark.parametrize(
+    "benchmark,patch_target",
+    [
+        ("atant", "src.evaluations.atant_runtime.create_case_ingestion_pipeline"),
+        ("locomo", "src.evaluations.locomo_runtime.create_case_ingestion_pipeline"),
+        ("longmemeval", "src.evaluations.longmemeval_runtime.create_case_ingestion_pipeline"),
+    ],
+)
+@pytest.mark.parametrize(
+    "omitted_field,explicit_kwargs",
+    [
+        ("model_context_limit", {"model_output_limit": 32768}),
+        ("model_output_limit", {"model_context_limit": 65536}),
+    ],
+    ids=["missing_context", "missing_output"],
+)
+def test_phase7a2_factories_require_explicit_capabilities(
+    benchmark: str,
+    patch_target: str,
+    omitted_field: str,
+    explicit_kwargs: dict,
+):
+    """Signatures of make_atant_pipeline_factory, make_locomo_pipeline_factory, and make_longmemeval_pipeline_factory must require explicit model_context_limit and model_output_limit without default values.
+
+    For every parameter node:
+    - require signature default for omitted_field to be inspect.Parameter.empty;
+    - supply the other capability explicitly;
+    - assert omission raises TypeError;
+    - patch create_case_ingestion_pipeline at the runtime module's lookup location;
+    - assert the patched constructor receives zero calls.
+    """
+    import inspect
+
+    if benchmark == "atant":
+        from src.evaluations.atant_runtime import make_atant_pipeline_factory as factory
+    elif benchmark == "locomo":
+        from src.evaluations.locomo_runtime import make_locomo_pipeline_factory as factory
+    else:
+        from src.evaluations.longmemeval_runtime import make_longmemeval_pipeline_factory as factory
+
+    sig = inspect.signature(factory)
+    assert omitted_field in sig.parameters, f"{benchmark} factory missing {omitted_field} parameter"
+
+    assert sig.parameters[omitted_field].default == inspect.Parameter.empty, (
+        f"{benchmark} factory {omitted_field} has unsafe fallback default {sig.parameters[omitted_field].default}"
+    )
+
+    with patch(patch_target) as mock_pipeline_create:
+        with pytest.raises(TypeError):
+            factory(llm=MagicMock(), structural_failure_tracker=MagicMock(), **explicit_kwargs)
+        assert mock_pipeline_create.call_count == 0, f"{benchmark} factory called create_case_ingestion_pipeline despite missing {omitted_field}"
+
+
+@pytest.mark.parametrize("test_case", ["missing_context", "missing_output", "none_context", "none_output"])
+def test_phase7a2_locomo_manifest_requires_capabilities(tmp_path: Path, test_case: str):
+    """LoCoMo four-pass-only manifest assembly requires explicit integer model_context_limit and model_output_limit.
+
+    Strengthened boundary:
+    - require signature default for omitted_field to be inspect.Parameter.empty;
+    - independently test omission of each argument;
+    - independently test explicit None for each argument;
+    - require the correct TypeError/ValueError boundary and field name;
+    - patch src.evaluations.ingestion.manifest.compute_config_fingerprint and assert zero calls;
+    - compare complete filesystem structure and bytes before and after rejection.
+    """
+    import inspect
+    from src.evaluations.locomo_runtime import validate_and_write_locomo_manifest
+
+    sig = inspect.signature(validate_and_write_locomo_manifest)
+    if test_case == "missing_context":
+        assert sig.parameters["model_context_limit"].default == inspect.Parameter.empty, (
+            "validate_and_write_locomo_manifest model_context_limit must be inspect.Parameter.empty"
+        )
+    elif test_case == "missing_output":
+        assert sig.parameters["model_output_limit"].default == inspect.Parameter.empty, (
+            "validate_and_write_locomo_manifest model_output_limit must be inspect.Parameter.empty"
+        )
+
+    case_dir = tmp_path / "locomo_manifest_test"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_before = {p: (p.read_bytes() if p.is_file() else "dir") for p in tmp_path.glob("**/*")}
+
+    base_kwargs = {
+        "case_dir": case_dir,
+        "case_id": "c1",
+        "rendering_mode": "default",
+        "resume": False,
+        "prompt_hashes": {},
+        "provider": "openai",
+        "model": "gpt-4o",
+    }
+
+    if test_case == "missing_context":
+        kwargs = {**base_kwargs, "model_output_limit": 32768}
+        expected_field = "model_context_limit"
+    elif test_case == "missing_output":
+        kwargs = {**base_kwargs, "model_context_limit": 65536}
+        expected_field = "model_output_limit"
+    elif test_case == "none_context":
+        kwargs = {**base_kwargs, "model_context_limit": None, "model_output_limit": 32768}
+        expected_field = "model_context_limit"
+    elif test_case == "none_output":
+        kwargs = {**base_kwargs, "model_context_limit": 65536, "model_output_limit": None}
+        expected_field = "model_output_limit"
+
+    with patch("src.evaluations.ingestion.manifest.compute_config_fingerprint") as mock_fp:
+        mock_fp.return_value = "dummy_fingerprint"
+        with pytest.raises((TypeError, ValueError)) as exc_info:
+            validate_and_write_locomo_manifest(**kwargs)
+        assert expected_field in str(exc_info.value), f"Exception message must name missing field '{expected_field}', got: {exc_info.value}"
+        assert mock_fp.call_count == 0, "compute_config_fingerprint must not be called when capabilities are missing/None"
+
+    snapshot_after = {p: (p.read_bytes() if p.is_file() else "dir") for p in tmp_path.glob("**/*")}
+    assert snapshot_after == snapshot_before, "Zero filesystem mutation allowed during manifest capability validation failure"
+
+
+@pytest.mark.parametrize(
+    "mode,test_case",
+    [
+        ("four-pass", "missing_context"),
+        ("four-pass", "missing_output"),
+        ("four-pass", "none_context"),
+        ("four-pass", "none_output"),
+    ],
+)
+def test_phase7a2_atant_manifest_four_pass_rejection(tmp_path: Path, mode: str, test_case: str):
+    """ATANT manifest assembly four-pass rejection: parameterize four-pass rejection for missing/None context and missing/None output."""
+    from src.evaluations.atant_runtime import validate_and_write_manifest
+
+    case_dir = tmp_path / "atant_manifest_4p"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_before = {p: (p.read_bytes() if p.is_file() else "dir") for p in tmp_path.glob("**/*")}
+
+    base_kwargs = {
+        "case_dir": case_dir,
+        "case_id": "c1",
+        "ingestion_mode": "four-pass",
+        "prompt_hashes": {},
+        "resume": False,
+    }
+
+    if test_case == "missing_context":
+        kwargs = {**base_kwargs, "model_output_limit": 32768}
+        expected_field = "model_context_limit"
+    elif test_case == "missing_output":
+        kwargs = {**base_kwargs, "model_context_limit": 65536}
+        expected_field = "model_output_limit"
+    elif test_case == "none_context":
+        kwargs = {**base_kwargs, "model_context_limit": None, "model_output_limit": 32768}
+        expected_field = "model_context_limit"
+    elif test_case == "none_output":
+        kwargs = {**base_kwargs, "model_context_limit": 65536, "model_output_limit": None}
+        expected_field = "model_output_limit"
+
+    with patch("src.evaluations.ingestion.manifest.compute_config_fingerprint") as mock_fp:
+        mock_fp.return_value = "dummy_fingerprint"
+        with pytest.raises((TypeError, ValueError)) as exc_info:
+            validate_and_write_manifest(**kwargs)
+        assert expected_field in str(exc_info.value), f"Exception message must name missing field '{expected_field}', got: {exc_info.value}"
+        assert mock_fp.call_count == 0, "compute_config_fingerprint must not be called on invalid four-pass capabilities"
+
+    snapshot_after = {p: (p.read_bytes() if p.is_file() else "dir") for p in tmp_path.glob("**/*")}
+    assert snapshot_after == snapshot_before, "Zero filesystem mutation allowed during ATANT four-pass manifest capability rejection"
+
+
+def test_phase7a2_atant_manifest_legacy_omission_validity(tmp_path: Path):
+    """ATANT manifest assembly legacy omission: legacy mode remains valid without capabilities and does not fabricate capability fields into config_data."""
+    from src.evaluations.atant_runtime import validate_and_write_manifest
+
+    case_dir = tmp_path / "atant_manifest_leg"
+    case_dir.mkdir(parents=True, exist_ok=True)
+
+    captured_config_data = []
+
+    with patch("src.evaluations.ingestion.manifest.compute_config_fingerprint") as mock_fp:
+        mock_fp.side_effect = lambda cfg: captured_config_data.append(cfg) or "dummy_fp"
+        validate_and_write_manifest(
+            case_dir=case_dir,
+            case_id="c1",
+            ingestion_mode="legacy",
+            prompt_hashes={},
+            resume=False,
+            model_context_limit=None,
+            model_output_limit=None,
+        )
+        assert mock_fp.call_count == 1, "compute_config_fingerprint must be called during valid legacy manifest assembly"
+
+    assert len(captured_config_data) == 1
+    cfg_data = captured_config_data[0]
+    assert "model_context_limit" not in cfg_data, "Legacy config_data must not contain fabricated model_context_limit"
+    assert "model_output_limit" not in cfg_data, "Legacy config_data must not contain fabricated model_output_limit"
+
+
+def test_phase7a2_longmemeval_compatibility_path_capabilities(tmp_path: Path):
+    """LongMemEval direct compatibility path must pass model_context_limit=65_536 and model_output_limit=32_768 explicitly to create_case_ingestion_pipeline via _process_one_case_impl."""
+    from src.evaluations.longmemeval_runtime import _process_one_case_impl
+    from src.evaluations.benchmarking.contracts import BenchmarkCase
+    from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
+
+    mock_case = BenchmarkCase(
+        benchmark="longmemeval",
+        case_id="c1",
+        display_name="Case 1",
+        interactions=(),
+    )
+    mock_llm = MagicMock()
+    mock_llm.model_name = "gpt-4o"
+
+    captured_pipeline_kwargs = []
+
+    def fake_create_pipeline(*args, **kwargs):
+        captured_pipeline_kwargs.append(kwargs)
+        return MagicMock()
+
+    original_init = BenchmarkIngestionRunner.__init__
+    captured_runners = []
+
+    def fake_runner_init(self, *args, **kwargs):
+        captured_runners.append(self)
+        original_init(self, *args, **kwargs)
+
+    with patch("src.evaluations.longmemeval_runtime.create_case_ingestion_pipeline", side_effect=fake_create_pipeline), \
+         patch.object(BenchmarkIngestionRunner, "__init__", fake_runner_init), \
+         patch.object(BenchmarkIngestionRunner, "ingest_case") as mock_ingest:
+
+        mock_ingest.return_value = MagicMock(processed_count=1, skipped_count=0, metrics={})
+
+        _process_one_case_impl(
+            case=mock_case,
+            base_out_dir=tmp_path,
+            llm=mock_llm,
+            provider="openai",
+            no_cache=True,
+            refresh_cache=False,
+            verbose=False,
+        )
+
+        assert len(captured_runners) == 1, "Expected BenchmarkIngestionRunner to be instantiated in _process_one_case_impl"
+        runner_instance = captured_runners[0]
+        # Execute the local pipeline_factory closure created inside _process_one_case_impl
+        runner_instance.pipeline_factory(tmp_path / "c1", lambda m: None)
+
+    assert len(captured_pipeline_kwargs) == 1, f"Expected 1 call to create_case_ingestion_pipeline, got {len(captured_pipeline_kwargs)}"
+    kwargs = captured_pipeline_kwargs[0]
+    assert kwargs.get("model_context_limit") == 65536, f"Expected model_context_limit=65536 in compatibility path, got {kwargs.get('model_context_limit')}"
+    assert kwargs.get("model_output_limit") == 32768, f"Expected model_output_limit=32768 in compatibility path, got {kwargs.get('model_output_limit')}"

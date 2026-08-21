@@ -35,17 +35,17 @@ def _empty_outcome(metrics):
         (
             "src.evaluations.longmemeval_runtime",
             "run_longmemeval_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.atant_runtime",
             "run_atant_four_pass_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.locomo_runtime",
             "run_locomo_ingestion",
-            {"rendering_mode": "speaker_caption"},
+            {"rendering_mode": "speaker_caption", "model_context_limit": 65536, "model_output_limit": 32768},
         ),
     ],
 )
@@ -108,17 +108,17 @@ def test_four_pass_runtime_requests_client_after_worker_id_is_known(
         (
             "src.evaluations.longmemeval_runtime",
             "run_longmemeval_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.atant_runtime",
             "run_atant_four_pass_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.locomo_runtime",
             "run_locomo_ingestion",
-            {"rendering_mode": "speaker_caption"},
+            {"rendering_mode": "speaker_caption", "model_context_limit": 65536, "model_output_limit": 32768},
         ),
     ],
 )
@@ -192,17 +192,17 @@ def test_four_pass_retry_mode_configures_structural_tracker(
         (
             "src.evaluations.longmemeval_runtime",
             "run_longmemeval_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.atant_runtime",
             "run_atant_four_pass_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.locomo_runtime",
             "run_locomo_ingestion",
-            {"rendering_mode": "speaker_caption"},
+            {"rendering_mode": "speaker_caption", "model_context_limit": 65536, "model_output_limit": 32768},
         ),
     ],
 )
@@ -273,17 +273,17 @@ def test_four_pass_runtime_selects_expected_execution_engine(
         (
             "src.evaluations.longmemeval_runtime",
             "run_longmemeval_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.atant_runtime",
             "run_atant_four_pass_ingestion",
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.locomo_runtime",
             "run_locomo_ingestion",
-            {"rendering_mode": "speaker_caption"},
+            {"rendering_mode": "speaker_caption", "model_context_limit": 65536, "model_output_limit": 32768},
         ),
     ],
 )
@@ -331,7 +331,7 @@ def test_four_pass_runtime_preserves_deferred_scheduler_metrics(
             "src.evaluations.longmemeval_runtime",
             "run_longmemeval_ingestion",
             SimpleNamespace(case_id="case-1", metadata={}),
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.atant_runtime",
@@ -340,7 +340,7 @@ def test_four_pass_runtime_preserves_deferred_scheduler_metrics(
                 case_id="1",
                 metadata={"story_name": "Story"},
             ),
-            {},
+            {"model_context_limit": 65536, "model_output_limit": 32768},
         ),
         (
             "src.evaluations.locomo_runtime",
@@ -349,7 +349,7 @@ def test_four_pass_runtime_preserves_deferred_scheduler_metrics(
                 case_id="case-1",
                 metadata={"source_index": 0},
             ),
-            {"rendering_mode": "speaker_caption"},
+            {"rendering_mode": "speaker_caption", "model_context_limit": 65536, "model_output_limit": 32768},
         ),
     ],
 )
