@@ -84,7 +84,7 @@ spec:
             - name: MODEL
               value: "multi"
             - name: MODELS
-              value: "gemma qwen3-small"
+              value: "gpt-oss gemma qwen3-small"
             # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
             # Set this to a different base URL only when intentionally overriding it.
             - name: API_URL
@@ -93,10 +93,10 @@ spec:
             # in the Secret therefore provide one concurrent worker each.
             - name: WORKERS
               value: "1"
-            # Two model runners receive four non-overlapping key slots each,
-            # keeping this Job at the current eight-request fair-use ceiling.
+            # Three model runners receive two non-overlapping key slots each,
+            # keeping this Job below the configured eight-request ceiling.
             - name: API_KEYS_PER_MODEL
-              value: "4"
+              value: "2"
             - name: MAX_TOTAL_PROVIDER_WORKERS
               value: "8"
             - name: LIMIT
@@ -113,7 +113,7 @@ spec:
               value: "3"
             - name: REQUEST_TIMEOUT
               value: "120"
-            # Shared conservative limits verified against both live models.
+            # Shared conservative limits verified against all three live models.
             # Pipeline effective ceilings are 65,536 context / 32,768 output.
             - name: MODEL_CONTEXT_LIMIT
               value: "65536"

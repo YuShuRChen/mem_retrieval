@@ -20,15 +20,15 @@ ysc-storage-claim. Replace them if your Nautilus allocation differs.
 ## V2 branch isolation policy
 
 Four-pass ingestion requires explicit model capability values. The deployment
-uses shared conservative values verified against both configured live models:
+uses shared conservative values verified against all three configured models:
 MODEL_CONTEXT_LIMIT=65536 and MODEL_OUTPUT_LIMIT=32768. runner-script.sh
 validates and forwards them to the CLI as:
 
     --model-context-limit "$MODEL_CONTEXT_LIMIT"
     --model-output-limit "$MODEL_OUTPUT_LIMIT"
 
-The NRP model catalog currently reports larger context windows for both models,
-and a live minimal request confirmed that each accepts the 32,768 output-token
+The NRP model catalog currently reports larger context windows for all three,
+and live minimal requests confirmed that each accepts the 32,768 output-token
 ceiling. Recheck the operator documentation before later runs because aliases
 and capabilities can change.
 
@@ -143,22 +143,22 @@ creates a nested checkout and fetches the pinned LoCoMo revision.
 | Field | Checked-in value | What to enter |
 | --- | --- | --- |
 | PROVIDER | openai | Provider adapter |
-| MODELS | gemma qwen3-small | Space-separated endpoint model aliases |
+| MODELS | gpt-oss gemma qwen3-small | Space-separated endpoint model aliases |
 | MODEL | multi | Supervisor label; child processes replace it |
 | API_URL | empty | Empty uses https://ellm.nrp-nautilus.io/v1; otherwise full compatible base URL |
-| MODEL_CONTEXT_LIMIT | 65536 | Shared context ceiling verified below both selected model limits |
-| MODEL_OUTPUT_LIMIT | 32768 | Shared output ceiling accepted by both live model aliases |
+| MODEL_CONTEXT_LIMIT | 65536 | Shared context ceiling verified below all selected model limits |
+| MODEL_OUTPUT_LIMIT | 32768 | Shared output ceiling accepted by all three live model aliases |
 | WORKERS | 1 | Concurrent workers per API key, per model |
-| API_KEYS_PER_MODEL | 4 | Non-overlapping numbered key slots assigned to each model |
+| API_KEYS_PER_MODEL | 2 | Non-overlapping numbered key slots assigned to each model |
 | MAX_TOTAL_PROVIDER_WORKERS | 8 | Hard launch guard across all model processes |
 | INGESTION_MODE | four-pass | Keep for v2 ingestion |
 | OUTPUT_RELATIVE_BASE | locomo/locomo10/tag_graph/openai | V2 path on dataset main; model name is appended |
 
 Each child inherits the Secret but receives a non-overlapping inclusive key
-range. With two models, API_KEYS_PER_MODEL=4, and WORKERS=1, the Job runs at
-most eight provider requests concurrently. This matches the current fair-use
-ceiling for gemma and qwen3-small. The supervisor refuses to launch when the
-calculated total exceeds MAX_TOTAL_PROVIDER_WORKERS.
+range. With three models, API_KEYS_PER_MODEL=2, and WORKERS=1, the Job runs at
+most six provider requests concurrently. This remains below the configured
+eight-request ceiling. The supervisor refuses to launch when the calculated
+total exceeds MAX_TOTAL_PROVIDER_WORKERS.
 
 Use either OPENAI_API_KEY or numbered keys such as OPENAI_API_KEY_1 and
 OPENAI_API_KEY_2. Numbered keys are resolved in numeric order.
@@ -354,6 +354,7 @@ Get the pod name for inspection:
 
 Persistent model logs are written under:
 
+    /state/ingestion-logs/gpt-oss.log
     /state/ingestion-logs/gemma.log
     /state/ingestion-logs/qwen3-small.log
 
