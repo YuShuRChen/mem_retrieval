@@ -254,6 +254,35 @@ Record findings that constrain the design. Cite files, symbols, and observed
 behavior precisely enough that the implementer does not need to rediscover why
 the plan made a decision.
 
+## Classify existing conformance before planning changes
+
+Before prescribing new production work, perform a read-only conformance pass
+over the requested behavior. Classify each independently verifiable contract
+as one of:
+
+- **missing** — current production demonstrably does not provide it;
+- **partial or uncertain** — some path provides it, but a named boundary lacks
+  proof or contradicts the contract; or
+- **already conforming** — current code and existing executable evidence
+  provide it.
+
+This pass is not a substitute for behavior-first testing. It prevents the plan
+from assuming that every requested behavior requires a production diff. A
+behavior test for an already-conforming contract is preserved characterization
+and should be expected to pass. Never force such a test red, weaken its fixture,
+or manufacture production changes merely to create an implementation commit.
+
+If all approved behavior tests pass on the confirmed baseline and direct code
+inspection finds no contract violation, define Subphase B as a production
+conformance audit with an explicit **verified no-op** completion path. A no-op
+phase still records the baseline, reviewed production scope, commands, results,
+and remaining risk, but it has no production commit checkpoint because there is
+no implementation inventory to commit.
+
+The phase packet must state the initial conformance classification and the
+evidence that would justify changing it. Use `missing` only for a reproduced
+defect, not because a plan originally anticipated implementation work.
+
 ## Preserve the starting state
 
 The plan must identify applicable repository-state precautions:
@@ -792,6 +821,16 @@ fixtures, and applicable static or executable acceptance checks. It defines:
    intended reasons; and
 10. the read-only command used to inspect the requester-created commit contents.
 
+Before handoff, require a discriminating-test audit. Each new behavior test
+must reach the intended public or stable boundary and must not pass or fail only
+because of an unrelated fixture, unknown keyword, permissive mock, broad
+exception catch, conditional assertion, or real retry sleep. For high-risk
+negative paths, use exact exceptions and side-effect sentinels where practical.
+For identity and invalidation contracts, prefer comparison, replay, or targeted
+mutation evidence over assertions about the printed form of a hash. Tests need
+not duplicate production, but their failure must distinguish the claimed
+contract from a nearby incorrect implementation.
+
 After Subphase A, the implementer stops. The named planner–reviewer audits the
 complete behavior-test boundary in one pass and explains tests by behavior
 contract or material edge-case class. For a large parameterized suite, the
@@ -804,6 +843,22 @@ test-only commit message:
 ```text
 test(<scope>): define <phase behavior> contract
 ```
+
+The review distinguishes blockers from optional improvements. A blocker is a
+false green, failure at the wrong boundary, missing material contract or
+edge-case class, unsafe side effect, inaccurate baseline classification, or
+evidence that cannot support the claimed conclusion. Naming, explanatory
+comments, redundant assertions, broader-than-required coverage, and other
+non-material test polish do not reopen the checkpoint when the approved
+behavior is already proved.
+
+Deliver all findings discoverable from the submitted boundary in one batch.
+After a corrective submission, recheck the affected contracts and their direct
+cross-cutting dependents, then issue one replacement verdict. If a second
+corrective cycle appears necessary, pause briefly to determine whether the
+phase packet, fixture strategy, or review standard is unstable; consolidate the
+remaining requirements before requesting more work. Do not create a chain of
+single-finding handoffs.
 
 No agent creates that commit unless separately authorized. The workflow waits
 until the requester commits the reviewed tests on the non-protected branch and
@@ -950,11 +1005,18 @@ or, for a defect correction:
 fix(<scope>): correct <defect>
 ```
 
-No agent commits unless separately authorized. The workflow waits for the
-requester to commit, confirm the commit, and accept the phase. The implementer
-verifies the commit against the reviewed inventory and records known unrelated
-content. Missing or unexpected content stops the workflow; never rewrite or
-amend the requester's commit.
+When conformance passes with zero production changes, record a verified no-op
+instead. Do not propose or require an empty implementation commit. The
+requester accepts the phase against the confirmed behavior-test baseline and
+the no-op conformance evidence, and the next phase may use that baseline as its
+prerequisite.
+
+When production changed, no agent commits unless separately authorized. The
+workflow waits for the requester to commit, confirm the commit, and accept the
+phase. The implementer verifies the commit against the reviewed inventory and
+records known unrelated content. Missing or unexpected content stops the
+workflow; never rewrite or amend the requester's commit. For a verified no-op,
+the workflow waits only for requester phase acceptance.
 
 ## Require an evidence-based implementation handoff
 
@@ -979,13 +1041,22 @@ The approved plan must require the implementer to report:
 12. applicable cache, retry, resume, migration, and version result;
 13. confirmation that protected data and unrelated work were preserved;
 14. deviations or plan amendments;
-15. reviewed implementation file inventory, suggested commit message,
-    commit-content verification, and requester commit/acceptance status;
+15. reviewed implementation file inventory, suggested commit message, and
+    commit-content verification when production changed, or verified-no-op
+    evidence when it did not; always include requester acceptance status;
 16. remaining risks requiring integration, real-world, external-system,
     performance, or other validation.
 
 Unit tests prove specified behavior. They do not, by themselves, prove
 real-world or external-system quality.
+
+Keep requester-visible handoffs concise and machine-verifiable. Lead with the
+outcome, changed-file inventory, blockers or deviations, and exact command
+results. Keep exhaustive parameter IDs and repeated fixture details in the
+ignored phase execution record unless the requester asks for them or they are
+needed to explain a failure. Do not manually repeat the same metadata, node, or
+result in multiple sections; copied reports are a common source of stale counts
+and contradictory status.
 
 ## Audit the plan before handoff
 
@@ -1011,6 +1082,8 @@ Ask:
 - Are thresholds and limits specified and tested at their boundaries?
 - Were all advisory phase-complexity triggers assessed, with cohesion and
   reviewability explained when a trigger is crossed?
+- Was each contract classified from repository evidence before production work
+  was prescribed, including an explicit already-conforming/no-op path?
 - Does each phase have its own behavioral tests and completion gate?
 - Does each phase put behavior tests and acceptance checks before production
   work, require the planner–reviewer report and requester-confirmed test commit,
@@ -1025,6 +1098,8 @@ Ask:
   boundaries while retaining exact node/case details in the phase record?
 - Does the planned review batch the complete test boundary rather than expose
   the requester to rolling, partial findings?
+- Do behavior tests discriminate the claimed contract from nearby incorrect
+  behavior, and does the review distinguish blockers from optional polish?
 - Could an implementer satisfy the literal words while violating the intended
   behavior?
 - Does any part of the plan require authority the requester did not grant?
@@ -1195,7 +1270,8 @@ behavior-test baseline commit, implementation-level and late tests, negative
 and boundary behavior, applicable compatibility/migration/retirement,
 metadata/revisions, verification, protected data, and scope. Require a suggested
 implementation commit message, exact reviewed implementation file inventory,
-requester commit-content verification, and requester acceptance checkpoint.>
+and requester commit-content verification when production changed; otherwise
+require verified-no-op evidence. Always require requester acceptance.>
 
 ## Acceptance checklist
 
@@ -1229,7 +1305,8 @@ Use this template once for every numbered phase file:
 - Behavior-test baseline commit: Pending requester confirmation
 - Production implementation gate: Blocked pending behavior-test commit
 - Final review gate: Pending
-- Implementation commit and requester acceptance: Pending
+- Implementation commit and requester acceptance: Pending; implementation
+  commit becomes n/a for an accepted verified no-op
 - Working branch and protection status: Pending
 
 ## Goal
@@ -1253,6 +1330,14 @@ Use this template once for every numbered phase file:
   and name; review trigger above 1>
 - Cohesion and reviewability assessment: <why this is one phase or how it must
   be split>
+
+## Starting production-conformance classification
+
+| Contract | Missing, partial/uncertain, or already conforming | Repository evidence | Evidence that would justify production change |
+| --- | --- | --- | --- |
+
+<State whether Subphase B may close as a verified no-op if the approved tests
+and direct audit confirm existing conformance.>
 
 ## Required behavior
 
@@ -1342,12 +1427,15 @@ requester-confirmed test commit before implementation resumes.
 - Blockers versus optional improvements separated: Pending
 - All findings delivered as one batch: Pending
 - Verdict: Pending
-- Exact reviewed implementation file inventory: Pending
+- Outcome: Production changes required | Verified no-op | Pending
+- Exact reviewed implementation file inventory: Pending | None (verified no-op)
 - Suggested implementation commit: `feat(<scope>): implement <phase behavior>`
-  | `fix(<scope>): correct <defect>`
-- Requester confirmed implementation commit: Pending
-- Read-only implementation-commit inspection command/result: Pending
-- Implementation commit contains reviewed inventory: Pending
+  | `fix(<scope>): correct <defect>` | n/a (verified no-op)
+- Requester confirmed implementation commit: Pending | n/a (verified no-op)
+- Read-only implementation-commit inspection command/result: Pending | n/a
+  (verified no-op)
+- Implementation commit contains reviewed inventory: Pending | n/a (verified
+  no-op)
 - Known unrelated implementation-commit content: None | <exact inventory>
 - Unexpected content or omission: None | <stop-and-report details>
 - Requester accepted phase: Pending
@@ -1370,6 +1458,8 @@ requester-confirmed test commit before implementation resumes.
 - [ ] Implementation-level tests were written just in time where applicable.
 - [ ] Every late test is classified and explained; material changes followed
       amendment rules.
+- [ ] Already-conforming behavior did not cause manufactured production work;
+      a zero-diff result used the verified no-op completion path.
 - [ ] No agent committed without separate requester authorization.
 - [ ] <Objectively verifiable phase result.>
 
@@ -1384,8 +1474,9 @@ commit and verified inventory, branch protection, intentionally failing tests,
 known unrelated content, corrected behavior-test commits, implementation-level
 tests, every late test and classification, commands, counts, deviations,
 final-review result, reviewed implementation inventory, suggested
-implementation commit, verified requester commit/acceptance, and remaining
-risk.>
+implementation commit and verified requester commit when production changed,
+or verified-no-op evidence when it did not; include requester acceptance and
+remaining risk.>
 
 ## Execution record
 
@@ -1449,6 +1540,13 @@ in current repository instructions, status, APIs, callers, tests, conditional
 external dependencies/cache/persistence/migration concerns, metrics,
 documentation, and representative artifacts.
 
+Before prescribing changes, perform a read-only production-conformance pass
+and classify every contract as missing, partial/uncertain, or already
+conforming. Treat already-conforming behavior as expected-green
+characterization. Do not force tests red or manufacture a production diff. If
+all approved tests and direct inspection confirm current conformance, plan an
+explicit verified-no-op Subphase B with no implementation commit.
+
 Create the temporary plan under
 docs/implementing/work/<change-slug>/. Put global contracts and a linked phase
 index in 00_overview.md, and put each behavioral phase in its own numbered
@@ -1505,6 +1603,14 @@ intentionally failing checkpoint unless I explicitly authorize it. Use file
 hashes only when no stable repository checkpoint exists or byte identity is
 genuinely required.
 
+Treat false greens, wrong-boundary failures, missing material behavior,
+unsafe side effects, and inaccurate baseline classifications as blockers.
+Treat naming, redundant assertions, comments, and non-material coverage polish
+as optional when the approved contract is already proved. Deliver all
+discoverable findings in one batch. If corrections are needed again, reassess
+the fixture strategy and consolidate the remaining requirements before asking
+for another cycle.
+
 In Subphase B, require implementation-level TDD immediately before each
 corresponding production slice. These internal tests need no separate requester
 checkpoint when they preserve approved behavior. Require every late test to be
@@ -1526,6 +1632,12 @@ file inventory. Wait for me to commit, confirm, and accept the phase. Require
 the implementer to verify my commit against that inventory and report known
 unrelated or unexpected content without rewriting or amending it. Never commit
 automatically.
+
+If Subphase B verifies conformance with zero production changes, close the phase
+as a verified no-op. Do not request an empty implementation commit. Keep the
+requester-visible handoff short: outcome, changed files, blockers/deviations,
+and exact command results; retain exhaustive node inventories in the ignored
+execution record.
 
 Do not leave design work behind phrases such as "as needed," "appropriate,"
 "handle edge cases," "equivalent implementation," or "add tests." Use one
@@ -1555,6 +1667,51 @@ durable material is promoted or archived and I explicitly instruct deletion of
 that directory.
 ```
 
+## Requester prompting guidance
+
+The requester should prompt for outcomes and decision rules, not reproduce the
+entire phase packet in chat. A useful phase-start prompt states:
+
+1. the confirmed baseline commit and active phase;
+2. whether the agent is planning, writing behavior tests, implementing, or
+   reviewing;
+3. that existing conformance must be checked before assuming production work;
+4. that approved behavior should receive the smallest decisive test boundary;
+5. that review findings must be delivered in one batch and separated into
+   blockers and optional improvements;
+6. that a fully conforming baseline closes as a verified no-op; and
+7. the actions the requester has not authorized, such as staging, committing,
+   pushing, deployment, or deletion.
+
+Suggested phase-start prompt:
+
+```text
+Continue <phase> from confirmed baseline <sha>. First perform a read-only
+conformance audit and classify each contract as missing, partial/uncertain, or
+already conforming. Then execute the approved phase packet.
+
+Use the smallest discriminating behavior-test boundary. Do not force tests red
+or manufacture production changes. During review, report all blockers in one
+batch; treat non-material polish as optional. If the approved tests and code
+audit show that production already conforms, close the phase as a verified
+no-op with no implementation commit.
+
+Keep handoffs concise: outcome, changed files, exact command results,
+blockers/deviations, and next gate. Preserve unrelated work. Do not stage,
+commit, push, deploy, delete, or start the next phase without my authorization.
+```
+
+At a checkpoint, the requester normally needs to respond with only one of:
+
+- `Approved. Commit the reviewed test inventory with <message>, then send the SHA.`
+- `Use the committed baseline <sha> and begin Subphase B.`
+- `Accept the verified no-op and move to the next phase.`
+- `Stop. Consolidate every remaining blocker into one report before more edits.`
+
+If the same checkpoint returns for a second corrective cycle, ask the
+planner–reviewer whether the remaining items are genuine false-green or safety
+blockers. Do not encourage indefinite refinement of already-proved behavior.
+
 ## Planner–reviewer planning checklist
 
 - [ ] The shared-working-tree assumption is valid, and `git check-ignore`
@@ -1575,6 +1732,8 @@ that directory.
 - [ ] The task has an appropriate planning level and applicability declaration.
 - [ ] Clarification was requested only for material, undiscoverable choices.
 - [ ] Current behavior and root cause are supported by repository evidence.
+- [ ] Each contract is classified as missing, partial/uncertain, or already
+      conforming before production changes are prescribed.
 - [ ] The baseline, requester-owned changes, and protected data are recorded.
 - [ ] Outcomes, invariants, and non-goals prevent scope drift.
 - [ ] Bounded policies list their complete initial contents.
@@ -1629,8 +1788,11 @@ that directory.
 - [ ] Final planner–reviewer conformance review batches the complete boundary,
       provides the reviewed implementation inventory, proposes the commit
       message, and waits for requester commit confirmation and phase acceptance.
-- [ ] The implementer verifies the requester-created implementation commit and
-      reports discrepancies without rewriting or amending it.
+- [ ] A fully conforming zero-diff phase has a verified no-op completion path
+      and does not require an empty implementation commit.
+- [ ] When production changed, the implementer verifies the requester-created
+      implementation commit and reports discrepancies without rewriting or
+      amending it; a verified no-op has no implementation commit to inspect.
 - [ ] Verification commands and allowed search matches are specified.
 - [ ] The plan passed a separate ambiguity and contradiction audit.
 - [ ] Any material later change to a settled contract uses a numbered
