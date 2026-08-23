@@ -32,12 +32,8 @@ spec:
               git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
               git config --global --unset-all credential.helper
-              git init /workspace/repo/benchmark/locomo
-              git -C /workspace/repo/benchmark/locomo remote add origin "${LOCOMO_REPOSITORY}"
-              git -C /workspace/repo/benchmark/locomo fetch --depth 1 origin "${LOCOMO_REVISION}"
-              git -C /workspace/repo/benchmark/locomo checkout --detach FETCH_HEAD
               cd /workspace/repo
-              exec bash deploy/nautilus/ingestion/multi-model-runner.sh
+              exec bash deploy/nautilus/ingestion/entrypoint.sh
           envFrom:
             - secretRef:
                 name: tree-ingestion-secrets
@@ -56,10 +52,6 @@ spec:
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
               value: "main"
-            - name: LOCOMO_REPOSITORY
-              value: "https://github.com/snap-research/locomo.git"
-            - name: LOCOMO_REVISION
-              value: "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
@@ -68,63 +60,17 @@ spec:
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
               value: "main"
-            - name: BENCHMARK
-              value: "locomo"
-            - name: DATASET_PATH
-              value: "benchmark/locomo/data/locomo10.json"
-            # Dataset main is reserved for v2; partial v1 data is archived on
-            # v1-partial-locomo. All children append /<model> to this base.
-            - name: OUTPUT_RELATIVE_BASE
-              value: "locomo/locomo10/tag_graph/openai"
             # Never merge the old PVC upload roots back into v2 dataset main.
             - name: MIGRATE_LEGACY_UPLOAD_ROOTS
               value: "false"
-            - name: PROVIDER
-              value: "openai"
-            - name: MODEL
-              value: "multi"
-            - name: MODELS
-              value: "gpt-oss gemma qwen3-small"
             # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
             # Set this to a different base URL only when intentionally overriding it.
             - name: API_URL
               value: ""
-            # Workers are per resolved API key. Numbered OPENAI_API_KEY_N values
-            # in the Secret therefore provide one concurrent worker each.
-            - name: WORKERS
-              value: "1"
-            # Three model runners receive two non-overlapping key slots each,
-            # keeping this Job below the configured eight-request ceiling.
-            - name: API_KEYS_PER_MODEL
-              value: "2"
-            - name: MAX_TOTAL_PROVIDER_WORKERS
-              value: "8"
-            - name: LIMIT
-              value: "10"
-            - name: INGESTION_MODE
-              value: "four-pass"
-            - name: PROVIDER_ATTEMPTS
-              value: "3"
-            - name: CASE_ATTEMPTS
-              value: "3"
-            - name: VALIDATION_ATTEMPTS
-              value: "3"
-            - name: DEFERRED_MAX_ATTEMPTS
-              value: "3"
-            - name: REQUEST_TIMEOUT
-              value: "120"
-            # Shared conservative limits verified against all three live models.
-            # Pipeline effective ceilings are 65,536 context / 32,768 output.
-            - name: MODEL_CONTEXT_LIMIT
-              value: "65536"
-            - name: MODEL_OUTPUT_LIMIT
-              value: "32768"
-            - name: HF_SYNC_INTERVAL_SECONDS
-              value: "900"
-            - name: PROGRESS_EMAIL_INTERVAL_SECONDS
-              value: "3600"
-            - name: EMAIL_REQUIRED
-              value: "true"
+            - name: RUN_CONFIG_PATH
+              value: "deploy/nautilus/ingestion/run-config.yaml"
+            - name: INGESTION_RUNS_ROOT
+              value: "/state/ingestion-runs"
             - name: JOB_NAME
               value: "tree-ingestion-locomo-multi"
             - name: POD_NAME
@@ -135,6 +81,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
           resources:
             requests:
               cpu: "3"

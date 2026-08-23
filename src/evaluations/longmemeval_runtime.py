@@ -170,6 +170,7 @@ class LongMemEvalProgressReporter(IngestionProgressReporter):
         self.total_interactions = len(case.interactions)
         self.current_interaction_index = -1
         self.turns_processed_in_current_session = 0
+        self.output.case_started(case_id=case.case_id)
 
         # Map session IDs and interaction indexes to session-relative turns.
         sessions_ordered = []
@@ -585,6 +586,7 @@ def run_longmemeval_ingestion(
             turns=result.processed_count,
             tags=result.metrics.get("ontology_size", 0),
         )
+        output.case_settled(case_id=result.case_id, succeeded=True)
 
     def on_case_failure(case, error, _completed, concurrent):
         disposition = classify_case_failure(error)

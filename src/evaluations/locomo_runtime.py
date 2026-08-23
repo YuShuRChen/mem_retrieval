@@ -401,6 +401,7 @@ def run_locomo_ingestion(
             turns=result.processed_count,
             tags=result.metrics.get("ontology_size", 0),
         )
+        output.case_settled(case_id=result.case_id, succeeded=True)
 
     def on_case_failure(case, error, _completed, concurrent):
         disposition = classify_case_failure(error)

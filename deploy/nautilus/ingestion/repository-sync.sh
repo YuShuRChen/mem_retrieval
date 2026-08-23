@@ -209,3 +209,33 @@ repository_checkpoint() {
   exec 8>&-
   return "${checkpoint_status}"
 }
+
+repository_sync_main() {
+  local command="${1:-}"
+  case "${command}" in
+    prepare)
+      [ "$#" -eq 1 ] || {
+        repository_log "[GIT ERROR] Usage: repository-sync.sh prepare"
+        return 2
+      }
+      prepare_data_repository
+      ;;
+    checkpoint)
+      [ "$#" -eq 3 ] || {
+        repository_log "[GIT ERROR] Usage: repository-sync.sh checkpoint PHASE SCOPE"
+        return 2
+      }
+      repository_checkpoint "$2" "$3"
+      ;;
+    *)
+      repository_log "[GIT ERROR] Expected prepare or checkpoint command."
+      return 2
+      ;;
+  esac
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -uo pipefail
+  repository_sync_main "$@"
+  exit $?
+fi

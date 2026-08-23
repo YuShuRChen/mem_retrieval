@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.evaluations.cli_contracts import CacheMode, CaseSelection, IngestionOptions
+from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingest_benchmark import parse_ingestion_args, run_ingestion
 
 
@@ -54,6 +55,31 @@ def test_default_capability_resolution(monkeypatch):
         _, kwargs = mock_ingest.call_args
         assert kwargs["ingestion_mode"] == expected_mode
         assert kwargs["runtime_options"]["rendering_mode"] == expected_rendering
+
+
+def test_run_ingestion_returns_summary_without_publishing_completion(monkeypatch):
+    summary = CaseRunSummary(
+        total_cases=1,
+        succeeded_cases=1,
+        failed_cases=0,
+        skipped_interactions=0,
+        processed_interactions=1,
+    )
+    ingest = MagicMock(return_value=summary)
+    output = MagicMock()
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.ingest_benchmark",
+        ingest,
+    )
+    monkeypatch.setattr(
+        "src.evaluations.ingest_benchmark.get_builtin_adapter",
+        lambda name: MagicMock(name=name),
+    )
+
+    result = run_ingestion(make_ingestion_options(), {}, output=output)
+
+    assert result == summary
+    output.run_completed.assert_not_called()
 
 
 def test_cache_mode_forwarding():

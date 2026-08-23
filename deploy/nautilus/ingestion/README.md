@@ -1,517 +1,581 @@
-# Run LoCoMo ingestion on NRP Nautilus
+# Run benchmark ingestion on NRP Nautilus
 
-This directory contains a one-shot Kubernetes Job that runs LoCoMo four-pass
-ingestion against an OpenAI-compatible API. The pod is CPU-only: it submits
-requests to an existing endpoint and does not host a model or request a GPU.
+This directory deploys a CPU-only Kubernetes Job that sends four-pass ingestion
+requests to an existing OpenAI-compatible endpoint. It currently runs all ten
+LoCoMo cases for `gpt-oss`, `gemma`, and `qwen3-small`.
 
-The Job:
+The runtime has four boundaries:
 
-1. clones this source repository at a selected revision;
-2. fetches LoCoMo at a pinned revision;
-3. clones a Hugging Face dataset repository onto a persistent volume;
-4. starts one ingestion process for each configured model;
-5. writes notes, ontologies, manifests, caches, and audits into that checkout;
-6. commits and pushes periodic and final checkpoints to Hugging Face; and
-7. sends progress and final success or failure email.
+1. `deployment.yaml` supplies Kubernetes infrastructure and Secrets.
+2. `entrypoint.sh` installs dependencies and prepares source, benchmark, and
+   Hugging Face repositories.
+3. `run_matrix.py` expands `run-config.yaml`, schedules workers, checkpoints
+   output, and sends aggregate email.
+4. Each `run_ingestion.py` process calls the Python ingestion API for exactly
+   one benchmark/model pair and atomically publishes structured status JSON.
 
-The examples use namespace ecepxie, Job tree-ingestion-locomo-multi, and PVC
-ysc-storage-claim. Replace them if your Nautilus allocation differs.
+The supervisor never infers progress from logs or from old output directories.
+Logs are for people; status JSON is for automation; process exit codes determine
+success or failure.
 
-## V2 branch isolation policy
+Run commands from the source repository root unless a step says otherwise.
 
-Four-pass ingestion requires explicit model capability values. The deployment
-uses shared conservative values verified against all three configured models:
-MODEL_CONTEXT_LIMIT=65536 and MODEL_OUTPUT_LIMIT=32768. runner-script.sh
-validates and forwards them to the CLI as:
+## Files
 
-    --model-context-limit "$MODEL_CONTEXT_LIMIT"
-    --model-output-limit "$MODEL_OUTPUT_LIMIT"
-
-The NRP model catalog currently reports larger context windows for all three,
-and live minimal requests confirmed that each accepts the 32,768 output-token
-ceiling. Recheck the operator documentation before later runs because aliases
-and capabilities can change.
-
-The multi-model runner writes v2 results beneath the configurable
-OUTPUT_RELATIVE_BASE. The checked-in base is:
-
-    locomo/locomo10/tag_graph/openai/<model>
-
-Hugging Face dataset main is reserved for v2 and later compatible output. The
-partial historical LoCoMo v1 tree is preserved unchanged on branch
-v1-partial-locomo at commit 49d0b9cdaec0e8cabd02493353b4d2cfea93a1dc.
-Do not configure an ingestion Job to write to that archival branch.
-
-OUTPUT_RELATIVE_BASE must be a safe relative path: it cannot be empty,
-absolute, or contain a dot/dot-dot path segment. Each model name is appended by
-the supervisor. A later run may resume only when its resulting model directory
-contains a compatible v2 manifest.
-
-## 1. Files in this deployment
-
-| File | Purpose | Normally edited? |
+| File | Responsibility | Normally edited? |
 | --- | --- | --- |
-| README.md | Operator runbook | No |
-| deployment.yaml | Job, repositories, models, retry policy, resources, and PVC | Yes, before a run |
-| secret.example.yaml | Provider and SMTP Secret template without usable credentials | Copy it |
-| secret.yaml | Local real provider/SMTP Secret; ignored by Git | Yes; never commit |
-| multi-model-runner.sh | Shared setup, configurable per-model output paths, child processes, and progress email | Normally no |
-| runner-script.sh | Ingestion CLI, checkpoints, and final email | Only for CLI plumbing |
-| repository-sync.sh | Serialized Hugging Face clone, commit, and push lifecycle | No |
-| run_ingestion_checked.py | Makes terminal case failures fail the Job | No |
-| send_email.py | SMTP progress/completion/error client | No |
+| `README.md` | This operator runbook | No |
+| `deployment.yaml` | Job, image, source revisions, Secrets, PVC, and resources | Before deployment |
+| `run-config.yaml` | Benchmarks, models, limits, retries, concurrency, output, email/checkpoint intervals | Before a run |
+| `entrypoint.sh` | Container bootstrap only | Rarely |
+| `prepare_benchmarks.py` | Fetch selected benchmark Git sources at pinned commits | Rarely |
+| `run_matrix.py` | Matrix supervisor and strict config validation | Rarely |
+| `run_ingestion.py` | One benchmark/model ingestion worker | Rarely |
+| `progress_state.py` | Atomic operational status schema | No |
+| `repository-sync.sh` | Serialized Hugging Face Git lifecycle | No |
+| `send_email.py` | SMTP progress/final notifications | No |
+| `secret.example.yaml` | Credential template without usable secrets | Copy, never fill in-place |
+| `secret.yaml` | Local real provider/SMTP Secret, ignored by Git | Yes; never commit |
 
-Run all commands from the repository root unless stated otherwise.
+The former Bash model supervisor and CLI-output parser have been retired. Python
+now owns YAML parsing, scheduling, result aggregation, and email composition.
 
-## 2. Requirements
+## Requirements
 
 ### Local operator
 
-- kubectl installed with the intended Nautilus context.
-- Access to the target namespace.
-- Permission to create/get/delete Jobs and Secrets and read Pods, logs, and
-  events.
-- A clean source commit pushed to SOURCE_REVISION.
+- `kubectl` configured for the intended Nautilus cluster and namespace.
+- Permission to manage Jobs and Secrets and to read Pods, logs, and events.
+- A clean source revision committed and pushed to `SOURCE_REVISION`.
+- Python 3.11 with PyYAML when running the local config/test commands.
 
-Verify the context and permissions:
+Check access:
 
-    kubectl config current-context
-    kubectl config get-contexts
-    kubectl auth can-i create jobs.batch -n ecepxie
-    kubectl auth can-i delete jobs.batch -n ecepxie
-    kubectl auth can-i create secrets -n ecepxie
-    kubectl auth can-i get pods -n ecepxie
-    kubectl auth can-i get pods/log -n ecepxie
+```bash
+kubectl config current-context
+kubectl auth can-i create jobs.batch -n ecepxie
+kubectl auth can-i delete jobs.batch -n ecepxie
+kubectl auth can-i create secrets -n ecepxie
+kubectl auth can-i get pods -n ecepxie
+kubectl auth can-i get pods/log -n ecepxie
+```
 
-### Cluster
+### Cluster and external services
 
-- The namespace exists.
-- The configured PVC exists and is Bound.
-- The pod can reach GitHub, LoCoMo, the model endpoint, Hugging Face,
-  PyPI/Debian mirrors, and the SMTP server.
-- The pod can pull python:3.11 and install Git, Git LFS, certificates, and
-  util-linux.
-- The namespace has the requested CPU and memory available.
+- Namespace `ecepxie` (or an intentionally substituted namespace).
+- Bound PVC `ysc-storage-claim` mounted at `/state`.
+- Egress to GitHub and selected benchmark Git hosts, PyPI, Debian mirrors, the model endpoint,
+  Hugging Face, and SMTP.
+- A writable Hugging Face dataset repository.
+- Six usable endpoint API-key slots for the checked-in matrix.
+- SMTP delivery when `run.email_required: true`.
 
-Verify the namespace and PVC:
+```bash
+kubectl get namespace ecepxie
+kubectl -n ecepxie get pvc ysc-storage-claim
+```
 
-    kubectl get namespace ecepxie
-    kubectl -n ecepxie get pvc ysc-storage-claim
+The checked-in Job requests 3 CPU and 6 GiB, with limits of 3.6 CPU and
+7,200 MiB. It does not request a GPU because the models are hosted elsewhere.
 
-The checked-in Job requests 3 CPUs and 6 GiB and limits the container to 3.6
-CPUs and 7,200 MiB.
+## Configuration boundaries
 
-### Credentials and external resources
+### Infrastructure fields in `deployment.yaml`
 
-You need:
+Review these fields before deploying:
 
-- a GitHub token that can clone SOURCE_REPOSITORY at SOURCE_REVISION;
-- a Hugging Face token with write access to HF_DATASET_REPO;
-- an existing writable Hugging Face dataset repository;
-- one or more API keys accepted by the selected endpoint; and
-- SMTP credentials when EMAIL_REQUIRED=true.
+| Field | Checked-in value | Meaning |
+| --- | --- | --- |
+| `metadata.namespace` | `ecepxie` | Target namespace |
+| `metadata.name`, `JOB_NAME` | `tree-ingestion-locomo-multi` | Job identity |
+| `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
+| `SOURCE_REVISION` | `main` | Pushed branch, tag, or commit |
+| `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
+| `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
+| `DATA_REPO_BRANCH` | `main` | Branch receiving v2 checkpoints |
+| `DATA_REPO_ROOT` | `/state/four_pass_ingestion` | Stable resumable output checkout |
+| `RUN_CONFIG_PATH` | checked-in YAML | Declarative experiment config |
+| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs` | Per-launch operational state |
+| `API_URL` | empty | Empty uses the repository default endpoint |
+| `claimName` | `ysc-storage-claim` | Existing PVC |
+
+Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Historical partial v1 LoCoMo output
+belongs on the archival `v1-partial-locomo` dataset branch and must not be
+copied into v2 `main`.
+
+### Experiment fields in `run-config.yaml`
+
+`run` controls orchestration:
+
+| Field | Meaning |
+| --- | --- |
+| `output_relative_base` | Optional safe prefix inside `DATA_REPO_ROOT` |
+| `max_parallel_runs` | Maximum model-task processes within the current benchmark |
+| `max_total_provider_workers` | Optional weighted cap; `null` disables this additional cap |
+| `benchmark_execution` | Must be `sequential`; benchmarks run in selection order |
+| `continue_after_benchmark_failure` | Whether later benchmarks run after a failed benchmark phase |
+| `checkpoint_interval_seconds` | Hugging Face commit/push interval |
+| `progress_email_interval_seconds` | Aggregate progress-email interval |
+| `email_required` | Any progress/final email failure makes the final Job fail |
+
+`selection` is the only block changed to choose the current experiment:
+
+```yaml
+selection:
+  benchmarks:
+    - name: locomo
+      limit: 10
+  models:
+    - gpt-oss
+    - gemma
+    - qwen3-small
+```
+
+Benchmark limits belong to the selection because they may vary per run. The
+supervisor rejects duplicate selections and names absent from their catalogs.
+
+Every `benchmark_catalog` entry defines:
+
+- a catalog key used as its benchmark name;
+- `source.type: git`;
+- a repository URL;
+- a revision field, replaced with a full pinned 40-character commit before selection;
+- a safe, unique repository-relative checkout path;
+- a safe dataset path relative to that checkout; and
+- a safe output subtree.
+
+All catalog entries are structurally validated, but only selected benchmarks
+must contain deployable repository/revision values and are fetched.
+`prepare_benchmarks.py` verifies an existing checkout's origin, fetches the
+configured commit, checks out that exact revision, and confirms the selected
+dataset exists. The task receives the combined checkout-plus-dataset path.
+
+Every `model_catalog` entry defines:
+
+- a catalog key used as its endpoint model name;
+- the `provider` adapter;
+- nonempty, ascending `api_key_slots`;
+- a positive `context_limit`; and
+- a positive `output_limit`.
+
+`ingestion` controls the Python ingestion API:
+
+| Field | Checked-in value | Meaning |
+| --- | ---: | --- |
+| `mode` | `four-pass` | Required ingestion mode |
+| `workers_per_key` | 1 | Provider workers allocated per selected key |
+| `provider_attempts` | 3 | Provider/transport attempts |
+| `validation_attempts` | 3 | Structured-response regeneration attempts |
+| `case_attempts` | 3 | Immediate whole-case attempts |
+| `deferred_max_attempts` | 3 | Deferred retries before terminal failure |
+| `request_timeout_seconds` | 120 | Timeout for one provider request |
+| `retry_failed_cases_until_complete` | true | Enable deferred case retries |
+
+The supervisor expands only the selected benchmark/model Cartesian product.
+The checked-in selection resolves to:
+
+```text
+locomo × gpt-oss     -> locomo/locomo10/tag_graph/openai/gpt-oss
+locomo × gemma       -> locomo/locomo10/tag_graph/openai/gemma
+locomo × qwen3-small -> locomo/locomo10/tag_graph/openai/qwen3-small
+```
+
+Different models may run concurrently. Multiple benchmarks for the same model
+do not overlap: all selected model tasks for one benchmark must exit before any
+task for the next selected benchmark starts. Within that phase,
+`max_parallel_runs` limits model-task processes. Each model's selected key slots
+and `workers_per_key` determine that task's provider-worker weight.
+
+The checked-in `max_total_provider_workers: null` disables the additional
+weighted cap. Concurrency remains finite because only the selected models for
+one benchmark can run, each model has a finite key list and worker count, and
+`max_parallel_runs` still applies. To enable a cap later, replace `null` with a
+positive integer. Validation reports the uncapped estimated peak by sorting the
+selected model weights and summing the largest `max_parallel_runs` weights.
+Benchmark count never multiplies this instantaneous estimate because benchmark
+phases are sequential. A run succeeding above eight provider workers only
+demonstrates accepted concurrency for that run; it does not establish that
+higher concurrency improves throughput.
+
+With `continue_after_benchmark_failure: true`, sibling model tasks finish and
+later benchmark phases still run, but any task failure makes the final Job
+nonzero. With `false`, already launched siblings still finish, later benchmark
+tasks receive explicit `not_run` status, and the Job fails.
+
+Paths must be relative and cannot contain `.` or `..`. Task output paths must
+be unique. The YAML contains key slot numbers only, never credentials. Key-slot
+overlap is rejected among models selected together; inactive catalog models may
+reuse a pool because they launch no workers. The redacted resolved configuration
+records selected benchmark definitions, including source revisions, and fully
+resolved tasks, but not inactive catalog entries.
+
+## Secrets to create
 
 The Job expects three Kubernetes Secrets:
 
-| Secret | Required keys | Purpose |
-| --- | --- | --- |
-| tree-ingestion-github | GITHUB_TOKEN | Clone the private source repository |
-| tree-ingestion-huggingface | HF_TOKEN | Clone and push the output dataset |
-| tree-ingestion-secrets | Provider keys and SMTP settings | Model requests and notifications |
-
-## 3. Values to fill in
-
-### Source and benchmark fields in deployment.yaml
-
-| Field | Checked-in value | What to enter |
-| --- | --- | --- |
-| metadata.namespace | ecepxie | Your namespace |
-| metadata.name and JOB_NAME | tree-ingestion-locomo-multi | One consistent unique Job name |
-| SOURCE_REPOSITORY | GitHub mem_retrieval URL | Repository containing the ingestion code |
-| SOURCE_REVISION | main | Pushed branch, tag, or commit to clone |
-| LOCOMO_REPOSITORY | snap-research/locomo | Normally unchanged |
-| LOCOMO_REVISION | 3eb6f2c... | Pinned LoCoMo revision; change only deliberately |
-| BENCHMARK | locomo | Leave unchanged for this bundle |
-| DATASET_PATH | benchmark/locomo/data/locomo10.json | Dataset inside the cloned workspace |
-| LIMIT | 10 | Maximum selected cases |
-
-The source repository intentionally does not supply benchmark/locomo. Bootstrap
-creates a nested checkout and fetches the pinned LoCoMo revision.
-
-### Model and endpoint fields
-
-| Field | Checked-in value | What to enter |
-| --- | --- | --- |
-| PROVIDER | openai | Provider adapter |
-| MODELS | gpt-oss gemma qwen3-small | Space-separated endpoint model aliases |
-| MODEL | multi | Supervisor label; child processes replace it |
-| API_URL | empty | Empty uses https://ellm.nrp-nautilus.io/v1; otherwise full compatible base URL |
-| MODEL_CONTEXT_LIMIT | 65536 | Shared context ceiling verified below all selected model limits |
-| MODEL_OUTPUT_LIMIT | 32768 | Shared output ceiling accepted by all three live model aliases |
-| WORKERS | 1 | Concurrent workers per API key, per model |
-| API_KEYS_PER_MODEL | 2 | Non-overlapping numbered key slots assigned to each model |
-| MAX_TOTAL_PROVIDER_WORKERS | 8 | Hard launch guard across all model processes |
-| INGESTION_MODE | four-pass | Keep for v2 ingestion |
-| OUTPUT_RELATIVE_BASE | locomo/locomo10/tag_graph/openai | V2 path on dataset main; model name is appended |
-
-Each child inherits the Secret but receives a non-overlapping inclusive key
-range. With three models, API_KEYS_PER_MODEL=2, and WORKERS=1, the Job runs at
-most six provider requests concurrently. This remains below the configured
-eight-request ceiling. The supervisor refuses to launch when the calculated
-total exceeds MAX_TOTAL_PROVIDER_WORKERS.
-
-Use either OPENAI_API_KEY or numbered keys such as OPENAI_API_KEY_1 and
-OPENAI_API_KEY_2. Numbered keys are resolved in numeric order.
-
-### Persistent output and checkpoints
-
-| Field | Checked-in value | What to enter |
-| --- | --- | --- |
-| HF_DATASET_REPO | TGMR/four_pass_ingestion | Writable dataset identifier |
-| DATA_REPO_URL | matching Hugging Face URL | URL for the same dataset |
-| DATA_REPO_BRANCH | main | Branch receiving checkpoints |
-| DATA_REPO_ROOT | /state/four_pass_ingestion | Persistent Git checkout |
-| claimName | ysc-storage-claim | Existing Bound PVC |
-| HF_SYNC_INTERVAL_SECONDS | 900 | Positive checkpoint interval |
-| MIGRATE_LEGACY_UPLOAD_ROOTS | false | Prevent old PVC upload roots from repopulating clean v2 main |
-
-The dataset's v1-partial-locomo branch is the recovery copy for historical v1
-data. Before the first v2 launch, confirm each resulting model directory is
-absent or empty on main. For a resume, it must contain a compatible v2
-manifest. Keep legacy upload-root migration disabled so old PVC recovery trees
-cannot be copied back into main.
-
-### Retry, timeout, and notification fields
-
-| Field | Default | Meaning |
-| --- | ---: | --- |
-| PROVIDER_ATTEMPTS | 3 | Transport/provider attempts per request |
-| VALIDATION_ATTEMPTS | 3 | Regenerations after invalid structured output |
-| CASE_ATTEMPTS | 3 | Immediate whole-case attempts |
-| DEFERRED_MAX_ATTEMPTS | 3 | Persisted deferred retries per failed case |
-| REQUEST_TIMEOUT | 120 | Per-request timeout in seconds |
-| HF_SYNC_INTERVAL_SECONDS | 900 | Git checkpoint interval |
-| PROGRESS_EMAIL_INTERVAL_SECONDS | 3600 | Progress email interval |
-| EMAIL_REQUIRED | true | Final email failure fails the model runner |
-| terminationGracePeriodSeconds | 300 | Shutdown handler window |
-| backoffLimit | 0 | No Kubernetes replacement pod after failure |
-
-Deferred retry counters persist under each model output root across Job
-recreation.
-
-## 4. Prepare and verify the source revision
-
-The pod shallow-clones SOURCE_REVISION. Uncommitted local changes are invisible.
-
-    git status --short
-    git rev-parse HEAD
-    git rev-parse origin/main
-    git log -1 --oneline origin/main
-
-When SOURCE_REVISION=main, commit and push the selected deployment values before
-launch so the pod clones the intended configuration.
-
-## 5. Create the Kubernetes Secrets
-
-### GitHub source token
+| Secret | Keys |
+| --- | --- |
+| `tree-ingestion-github` | `GITHUB_TOKEN` with source read access |
+| `tree-ingestion-huggingface` | `HF_TOKEN` with dataset write access |
+| `tree-ingestion-secrets` | Numbered provider keys and SMTP settings |
+
+Create the source and Hugging Face Secrets without putting tokens in shell
+history:
+
+```bash
+read -rsp 'GitHub token: ' GITHUB_TOKEN_VALUE; echo
+kubectl -n ecepxie create secret generic tree-ingestion-github \
+  --from-literal=GITHUB_TOKEN="$GITHUB_TOKEN_VALUE" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset GITHUB_TOKEN_VALUE
+
+read -rsp 'Hugging Face token: ' HF_TOKEN_VALUE; echo
+kubectl -n ecepxie create secret generic tree-ingestion-huggingface \
+  --from-literal=HF_TOKEN="$HF_TOKEN_VALUE" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset HF_TOKEN_VALUE
+```
+
+Create the ignored provider/SMTP file:
+
+```bash
+cp deploy/nautilus/ingestion/secret.example.yaml \
+  deploy/nautilus/ingestion/secret.yaml
+git check-ignore -v deploy/nautilus/ingestion/secret.yaml
+```
+
+Fill all six configured provider slots:
+
+```text
+OPENAI_API_KEY_1, OPENAI_API_KEY_2  -> gpt-oss
+OPENAI_API_KEY_3, OPENAI_API_KEY_4  -> gemma
+OPENAI_API_KEY_5, OPENAI_API_KEY_6  -> qwen3-small
+```
 
-Read tokens interactively so their values do not enter shell history:
+Also fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `EMAIL_FROM`, and comma-separated `EMAIL_TO`.
+`SMTP_SECURITY` accepts `starttls`, `ssl`, or `plain`. `EMAIL_SUBJECT_PREFIX`
+is optional.
 
-    read -rsp 'GitHub token: ' GITHUB_TOKEN_VALUE; echo
-    kubectl -n ecepxie create secret generic tree-ingestion-github \
-      --from-literal=GITHUB_TOKEN="$GITHUB_TOKEN_VALUE" \
-      --dry-run=client -o yaml | kubectl apply -f -
-    unset GITHUB_TOKEN_VALUE
+Validate and apply only after checking that the file contains real values:
+
+```bash
+kubectl apply --dry-run=client \
+  -f deploy/nautilus/ingestion/secret.yaml
+kubectl apply -f deploy/nautilus/ingestion/secret.yaml
+kubectl -n ecepxie get secret \
+  tree-ingestion-github tree-ingestion-huggingface tree-ingestion-secrets
+```
 
-### Hugging Face write token
+Do not print Secret contents into logs and never commit `secret.yaml`.
 
-    read -rsp 'Hugging Face token: ' HF_TOKEN_VALUE; echo
-    kubectl -n ecepxie create secret generic tree-ingestion-huggingface \
-      --from-literal=HF_TOKEN="$HF_TOKEN_VALUE" \
-      --dry-run=client -o yaml | kubectl apply -f -
-    unset HF_TOKEN_VALUE
+## Step-by-step launch
+
+### 1. Verify and push the source revision
 
-### Provider and SMTP Secret
+The Pod can see only committed remote content:
+
+```bash
+git status --short
+git rev-parse HEAD
+git rev-parse origin/main
+git log -1 --oneline origin/main
+```
 
-Create the ignored local file:
+Commit and push configuration changes before launching when
+`SOURCE_REVISION=main`.
 
-    cp deploy/nautilus/ingestion/secret.example.yaml \
-      deploy/nautilus/ingestion/secret.yaml
+### 2. Validate code and configuration locally
+
+Static validation intentionally does not require prepared benchmark files or
+mounted API-key Secrets. It prints the selected matrix, estimated provider
+concurrency, optional cap, and sequential benchmark policy:
 
-Fill in:
+```bash
+python deploy/nautilus/ingestion/run_matrix.py \
+  --config deploy/nautilus/ingestion/run-config.yaml \
+  --validate-only
+
+python -m py_compile \
+  deploy/nautilus/ingestion/progress_state.py \
+  deploy/nautilus/ingestion/prepare_benchmarks.py \
+  deploy/nautilus/ingestion/run_matrix.py \
+  deploy/nautilus/ingestion/run_ingestion.py \
+  deploy/nautilus/ingestion/send_email.py
+
+bash -n \
+  deploy/nautilus/ingestion/entrypoint.sh \
+  deploy/nautilus/ingestion/repository-sync.sh
+
+pytest -q tests/deploy
+```
 
-- OPENAI_API_KEY or numbered OPENAI_API_KEY_N values;
-- SMTP_HOST, SMTP_PORT, and SMTP_SECURITY;
-- SMTP_USERNAME and SMTP_PASSWORD when authentication is required;
-- EMAIL_FROM;
-- comma-separated EMAIL_TO; and
-- optional EMAIL_SUBJECT_PREFIX.
+An actual supervisor launch additionally verifies every numbered API key and
+every dataset file before creating operational run state.
+
+### 3. Confirm output safety
 
-SMTP_SECURITY accepts starttls, ssl, or plain. Gmail generally requires an app
-password when two-factor authentication is enabled. STARTTLS normally uses port
-587 and implicit SSL normally uses port 465.
+Before a new run, confirm:
 
-Verify that the real file is ignored, validate it, and apply it:
-
-    git check-ignore -v deploy/nautilus/ingestion/secret.yaml
-    kubectl apply --dry-run=client \
-      -f deploy/nautilus/ingestion/secret.yaml
-    kubectl apply -f deploy/nautilus/ingestion/secret.yaml
-
-Confirm only Secret names, never print their values:
-
-    kubectl -n ecepxie get secret \
-      tree-ingestion-github \
-      tree-ingestion-huggingface \
-      tree-ingestion-secrets
-
-If email is intentionally optional, set EMAIL_REQUIRED=false. The
-tree-ingestion-secrets object must still exist because the pod imports it
-through envFrom.
-
-## 6. Preflight the run
-
-Confirm manually:
-
-- SOURCE_REVISION exists remotely and the GitHub token can read it.
-- HF_DATASET_REPO, DATA_REPO_URL, and DATA_REPO_BRANCH refer to one writable
-  dataset.
-- DATA_REPO_BRANCH is main, not the archival v1-partial-locomo branch.
-- OUTPUT_RELATIVE_BASE is the intended safe relative path.
-- MIGRATE_LEGACY_UPLOAD_ROOTS is false for the clean v2 run.
-- Resulting model roots are empty or contain compatible v2 manifests.
-- Every model alias exists at API_URL.
-- MODEL_CONTEXT_LIMIT and MODEL_OUTPUT_LIMIT are verified and forwarded.
-- API key ranges exist and total provider workers fit endpoint quota.
-- The PVC is Bound.
-- No other Job writes to the same DATA_REPO_ROOT.
-
-Validate locally and through the Kubernetes API:
-
-    kubectl apply --dry-run=client \
-      -f deploy/nautilus/ingestion/secret.yaml \
-      -f deploy/nautilus/ingestion/deployment.yaml
-
-    kubectl apply --dry-run=server \
-      -f deploy/nautilus/ingestion/secret.yaml \
-      -f deploy/nautilus/ingestion/deployment.yaml
-
-Check for another writer:
-
-    kubectl -n ecepxie get job,pod \
-      -l app.kubernetes.io/name=tree-ingestion-runner
-
-The Git lock serializes checkpoints but does not make two independent Jobs safe
-to write the same case directories.
-
-## 7. Launch
-
-Job pod templates are immutable. Delete only the previous Job object before
-applying a revised run. This does not delete the PVC or Hugging Face data.
-
-    kubectl -n ecepxie delete job tree-ingestion-locomo-multi \
-      --ignore-not-found
-
-    kubectl apply \
-      -f deploy/nautilus/ingestion/secret.yaml \
-      -f deploy/nautilus/ingestion/deployment.yaml
-
-Confirm exactly one Job and one Pod:
-
-    kubectl -n ecepxie get job tree-ingestion-locomo-multi
-    kubectl -n ecepxie get pods \
-      -l job-name=tree-ingestion-locomo-multi -o wide
-
-Wait for readiness and follow logs:
-
-    kubectl -n ecepxie wait \
-      --for=condition=Ready pod \
-      -l job-name=tree-ingestion-locomo-multi \
-      --timeout=15m
-
-    kubectl -n ecepxie logs -f \
-      job/tree-ingestion-locomo-multi
-
-Startup installs OS/Python dependencies, clones two repositories, authenticates
-Hugging Face, and performs a startup checkpoint before the first model request.
-
-## 8. Monitor
-
-    kubectl -n ecepxie get job,pod \
-      -l app.kubernetes.io/name=tree-ingestion-runner
-
-    kubectl -n ecepxie describe job tree-ingestion-locomo-multi
-
-    kubectl -n ecepxie get events \
-      --sort-by=.metadata.creationTimestamp
-
-Get the pod name for inspection:
-
-    POD_NAME=$(kubectl -n ecepxie get pod \
-      -l job-name=tree-ingestion-locomo-multi \
-      -o jsonpath='{.items[0].metadata.name}')
-    kubectl -n ecepxie logs "$POD_NAME"
-
-Persistent model logs are written under:
-
-    /state/ingestion-logs/gpt-oss.log
-    /state/ingestion-logs/gemma.log
-    /state/ingestion-logs/qwen3-small.log
-
-Inspect the persistent checkout without modifying it:
-
-    kubectl -n ecepxie exec "$POD_NAME" -- \
-      git -C /state/four_pass_ingestion status --short
-
-    kubectl -n ecepxie exec "$POD_NAME" -- \
-      find /state/four_pass_ingestion/locomo/locomo10/tag_graph/openai \
-      -name ingestion_manifest.json -type f -print
-
-Progress email reports model process state, case progress, manifests, notes,
-failed-response artifacts, and terminal/fatal records. Progress-email failure
-does not stop ingestion. Final email obeys EMAIL_REQUIRED.
-
-Periodic and final checkpoint commits are serialized with a PVC-backed flock.
-They never force-push. A rejected push leaves the local commit on the PVC and
-makes a required final checkpoint fail visibly.
-
-## 9. Determine success
-
-    kubectl -n ecepxie wait \
-      --for=condition=complete \
-      job/tree-ingestion-locomo-multi \
-      --timeout=24h
-
-    kubectl -n ecepxie get job tree-ingestion-locomo-multi -o wide
-    kubectl -n ecepxie logs job/tree-ingestion-locomo-multi
-
-A successful Job means:
-
-- every model process ended naturally;
-- no case settled as terminally failed;
-- the final Hugging Face checkpoint succeeded; and
-- required final email succeeded.
-
-Setup, ingestion, terminal-case detection, final upload, or required email
-failure makes the Job fail. backoffLimit=0 prevents an automatic replacement
-pod from obscuring the original error.
-
-## 10. Resume a compatible v2 run
-
-Resume is automatic when the Job is recreated with identical semantic identity
-and output roots. Keep unchanged:
-
-- benchmark and selected cases;
-- provider and model;
-- ingestion and rendering modes;
-- pipeline version and prompt hashes;
-- model context/output limits;
-- all configuration-fingerprint inputs; and
-- output directory.
-
-    kubectl -n ecepxie delete job tree-ingestion-locomo-multi \
-      --ignore-not-found
-    kubectl apply \
-      -f deploy/nautilus/ingestion/secret.yaml \
-      -f deploy/nautilus/ingestion/deployment.yaml
-
-Preflight validates every selected manifest and committed audit sidecar before
-workers start. Missing, corrupt, v1, or identity-mismatched committed state
-fails before new output mutation. Uncommitted cases may reuse compatible prompt
-caches. Committed cases reuse notes and sidecars without provider calls or
-double-counting.
-
-Changing model limits, provider identity, prompt hashes, or another fingerprint
-input is a new run, not a resume. Use a new clean output root.
-
-## 11. Stop gracefully
-
-    kubectl -n ecepxie delete job tree-ingestion-locomo-multi
-
-The five-minute termination grace period allows child runners to stop, wait for
-an active checkpoint, attempt a final push, and send final email. Node loss or
-SIGKILL cannot guarantee those handlers, but the PVC and last pushed checkpoint
-remain available.
-
-Never delete ysc-storage-claim during normal Job cleanup.
-
-## 12. Troubleshooting
-
-### No Pod is created
-
-    kubectl -n ecepxie describe job tree-ingestion-locomo-multi
-    kubectl -n ecepxie get events --sort-by=.metadata.creationTimestamp
-
-Check quota, admission policy, Secret names, and the PVC.
-
-### Pod remains Pending
-
-    kubectl -n ecepxie describe pod "$POD_NAME"
-    kubectl -n ecepxie get pvc ysc-storage-claim
-
-Inspect scheduling and volume events.
-
-### Source clone fails
-
-Check SOURCE_REPOSITORY, SOURCE_REVISION, and
-tree-ingestion-github/GITHUB_TOKEN. The temporary credential helper does not
-embed the token in the Git remote URL.
-
-### Hugging Face authentication or push fails
-
-Check that HF_TOKEN can write the selected dataset. The checkout refuses to
-continue when its origin differs from DATA_REPO_URL, histories diverge, or
-origin advances while uncommitted output exists.
-
-### Four-pass ingestion says model limits are required or invalid
-
-MODEL_CONTEXT_LIMIT or MODEL_OUTPUT_LIMIT is empty or not a positive integer.
-Fill both deployment fields with endpoint-supported values. runner-script.sh
-rejects missing, zero, negative, or non-integer values before ingestion starts.
+- `DATA_REPO_BRANCH=main`, not `v1-partial-locomo`;
+- `MIGRATE_LEGACY_UPLOAD_ROOTS=false`;
+- each resolved model directory is absent, empty, or contains compatible v2
+  manifests;
+- no other Job writes the same `DATA_REPO_ROOT`; and
+- context/output limits and endpoint model aliases are still supported.
+
+Resume identity includes model/provider, prompt hashes, pipeline/rendering
+configuration, capability limits, selected cases, and output root. Change the
+output path for an intentionally incompatible run.
+
+### 4. Dry-run Kubernetes validation
+
+```bash
+kubectl apply --dry-run=client \
+  -f deploy/nautilus/ingestion/secret.yaml \
+  -f deploy/nautilus/ingestion/deployment.yaml
+
+kubectl apply --dry-run=server \
+  -f deploy/nautilus/ingestion/secret.yaml \
+  -f deploy/nautilus/ingestion/deployment.yaml
+
+kubectl -n ecepxie get job,pod \
+  -l app.kubernetes.io/name=tree-ingestion-runner
+```
+
+Do not launch a second writer merely because the Git checkpoint lock exists;
+that lock serializes Git operations, not writes to ingestion case directories.
+
+### 5. Launch the Job
+
+Job Pod templates are immutable. Deleting the old Job object does not delete
+the PVC or Hugging Face data:
+
+```bash
+kubectl -n ecepxie delete job tree-ingestion-locomo-multi \
+  --ignore-not-found
+
+kubectl apply \
+  -f deploy/nautilus/ingestion/secret.yaml \
+  -f deploy/nautilus/ingestion/deployment.yaml
+
+kubectl -n ecepxie get job tree-ingestion-locomo-multi
+kubectl -n ecepxie get pods \
+  -l job-name=tree-ingestion-locomo-multi -o wide
+```
+
+Wait for the Pod and follow supervisor output:
+
+```bash
+kubectl -n ecepxie wait --for=condition=Ready pod \
+  -l job-name=tree-ingestion-locomo-multi --timeout=15m
+kubectl -n ecepxie logs -f job/tree-ingestion-locomo-multi
+```
+
+Bootstrap installs the source package and PyYAML, checks Hugging Face auth,
+fetches every selected benchmark at its catalog-pinned commit, verifies each
+selected dataset, prepares the persistent dataset checkout, performs a startup
+checkpoint, validates the run config, and finally replaces itself with the
+Python supervisor.
+
+## Monitor current progress
+
+Get the Pod name:
+
+```bash
+POD_NAME=$(kubectl -n ecepxie get pod \
+  -l job-name=tree-ingestion-locomo-multi \
+  -o jsonpath='{.items[0].metadata.name}')
+```
+
+Operational state is stored per Kubernetes launch:
+
+```text
+/state/ingestion-runs/<run-id>/resolved-config.json
+/state/ingestion-runs/<run-id>/supervisor-status.json
+/state/ingestion-runs/<run-id>/status/locomo--gpt-oss.json
+/state/ingestion-runs/<run-id>/status/locomo--gemma.json
+/state/ingestion-runs/<run-id>/status/locomo--qwen3-small.json
+/state/ingestion-runs/<run-id>/logs/<task-id>.log
+```
+
+List current run state and read status JSON:
+
+```bash
+kubectl -n ecepxie exec "$POD_NAME" -- \
+  find /state/ingestion-runs -maxdepth 3 -type f -print
+
+kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
+  'for f in /state/ingestion-runs/*/status/*.json; do echo "$f"; cat "$f"; done'
+```
+
+Each status contains `total`, `selected`, `started`, `succeeded`, `failed`,
+`in_progress`, `deferred`, `finished`, failed case IDs, timestamps, and final
+exit information. It represents only its own run ID. Old logs and old manifests
+cannot inflate current email counts.
+
+`supervisor-status.json` and each progress email identify the current benchmark,
+its selection position, phase status, active provider-worker weight, configured
+cap, and per-benchmark task summary. Future benchmark tasks appear as pending
+in the dashboard but have no worker process or task status file until their
+phase begins. After a phase completes, the next dashboard identifies the next
+benchmark. Final email includes one concise succeeded/failed task summary per
+benchmark.
+
+`selected` is the number of cases chosen for the task. `started` counts distinct
+case IDs observed through the ingestion lifecycle callback, so retries do not
+increment it. `in_progress` is current worker activity, while terminal failure
+counts change only when a case settles. The final `CaseRunSummary` reconciles
+the authoritative succeeded and failed totals. A case reused as already
+complete during resume is selected and successful but is not counted as started
+in the new launch because it never re-enters case processing.
+
+Human worker logs remain separate:
+
+```bash
+kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
+  'tail -n 100 /state/ingestion-runs/*/logs/*.log'
+```
+
+Inspect persistent output read-only:
+
+```bash
+kubectl -n ecepxie exec "$POD_NAME" -- \
+  git -C /state/four_pass_ingestion status --short
+
+kubectl -n ecepxie exec "$POD_NAME" -- \
+  find /state/four_pass_ingestion/locomo/locomo10/tag_graph/openai \
+  -name ingestion_manifest.json -type f -print
+```
+
+Every 15 minutes the supervisor takes one serialized dataset checkpoint. Every
+hour it emails one matrix dashboard assembled from status JSON. Workers do not
+commit, push, or send mail independently. At completion the supervisor performs
+one final checkpoint and sends one aggregate final email.
+
+## Success, retry, and resume
+
+Wait for completion:
+
+```bash
+kubectl -n ecepxie wait --for=condition=complete \
+  job/tree-ingestion-locomo-multi --timeout=24h
+kubectl -n ecepxie get job tree-ingestion-locomo-multi -o wide
+kubectl -n ecepxie logs job/tree-ingestion-locomo-multi
+```
+
+The Job succeeds only when:
+
+- every matrix task exits successfully;
+- no case settles as terminally failed;
+- the final Hugging Face checkpoint succeeds; and
+- every required progress/final email succeeds.
+
+`backoffLimit: 0` prevents Kubernetes from starting a replacement Pod that
+could obscure the original error. Successful model output remains resumable
+even when another task fails.
+
+To resume compatible v2 state, keep the same semantic configuration and output
+paths, then recreate the Job using the launch commands. Preflight validates all
+selected manifests and committed audit sidecars before workers mutate output.
+Completed cases replay without provider calls or double-counting; compatible
+prompt caches may be reused for incomplete cases.
+
+## Stop safely
+
+```bash
+kubectl -n ecepxie delete job tree-ingestion-locomo-multi
+```
+
+The supervisor sends `SIGTERM` to each worker process group. After four minutes
+it sends `SIGKILL` to any process group still running, reserving roughly one
+minute of the Kubernetes grace period for the final checkpoint and email. Node
+loss or a Kubernetes-level `SIGKILL` cannot guarantee handlers, but the PVC and
+last pushed checkpoint remain.
+Never delete `ysc-storage-claim` as routine Job cleanup.
+
+## Add benchmarks or models
+
+Edit only `run-config.yaml` unless Kubernetes infrastructure also changes.
+
+- Adding three benchmarks to the three checked-in models yields nine tasks.
+- Add reusable definitions under `benchmark_catalog` and `model_catalog`.
+- Give every benchmark a unique checkout path and output subtree.
+- Give models selected together non-overlapping key slots for their provider.
+- Select the desired names together in the consolidated `selection` block.
+- Raise concurrency only after verifying endpoint quota and Pod resources.
+- Benchmarks run sequentially in selection order; models may overlap only within
+  the current benchmark.
+- Set `max_total_provider_workers` to a positive integer to add a weighted cap,
+  or leave it `null` to rely on the other finite concurrency controls.
+- Do not add benchmark-specific checkout code to `entrypoint.sh`.
+
+Run static validation and deployment tests after every change.
+
+## Troubleshooting
+
+### Config validation fails
+
+The parser rejects unknown/missing fields, unsafe paths, duplicate outputs,
+duplicate selections or checkout paths, unknown selected names,
+overlapping/non-ascending slots, invalid types, nonpositive limits, and a model
+selected for the run whose worker allocation exceeds an enabled global cap.
+Inactive catalog models are not constrained by the current run's cap and may
+reuse key slots. Benchmark preparation rejects
+non-pinned selected revisions, origin mismatches, failed fetches, and missing
+datasets. A real supervisor launch also rejects missing numbered provider keys.
+
+### Pod is Pending or absent
+
+```bash
+kubectl -n ecepxie describe job tree-ingestion-locomo-multi
+kubectl -n ecepxie get events --sort-by=.metadata.creationTimestamp
+kubectl -n ecepxie get pvc ysc-storage-claim
+```
+
+Check admission policy, quota, scheduling, Secret names, and PVC events.
+
+### Source or benchmark clone fails
+
+Check source/LoCoMo repository URLs and revisions. The source credential helper
+is temporary and does not embed the GitHub token in the remote URL.
+
+### Hugging Face checkpoint fails
+
+Check token write access, dataset URL/branch, and network reachability. The
+checkout refuses an unexpected origin, divergent history, or a remote advance
+while local output is uncommitted. A rejected push leaves local commits on the
+PVC and makes the required final checkpoint fail.
 
 ### Resume rejects a manifest
 
-Common causes:
+Common causes are historical v1 output, changed model/provider/capability
+identity, changed prompts or pipeline code, corrupt/missing audit sidecars, or
+duplicate notes. Do not merge archival v1 output into dataset `main`; choose a
+new output subtree for an intentionally incompatible run.
 
-- historical four_pass_hierarchical_v1 output;
-- different provider, model, or capability fingerprint;
-- changed prompts or pipeline code;
-- missing or malformed committed audit sidecars; or
-- duplicate notes for one interaction.
-
-Do not copy rejected historical output from v1-partial-locomo into main. Select
-a new clean OUTPUT_RELATIVE_BASE when the existing v2 path is incompatible.
-
-### One model succeeds and another fails
-
-The supervisor waits for every model and fails if any child fails. Successful
-output remains on the PVC and is included in checkpoints. Correct the failure
-and resume using compatible configuration.
-
-### Final email fails
+### Email fails
 
 Validate SMTP host, port, security mode, sender, recipients, username, and
-password. With EMAIL_REQUIRED=true, final-email failure fails the Job even when
-ingestion and the final push succeeded.
+password. With `email_required: true`, ingestion continues after a progress
+email error but the final Job result is failure, so monitoring failures cannot
+be silently accepted.
 
-## 13. Final pre-launch checklist
+## Final checklist
 
-- [ ] Correct Kubernetes context and namespace confirmed.
-- [ ] Required permissions confirmed.
-- [ ] PVC exists and is Bound.
-- [ ] No other Job writes the same dataset checkout.
-- [ ] Source revision is committed and pushed.
-- [ ] GitHub source Secret exists.
-- [ ] Hugging Face dataset exists and its token can write.
-- [ ] Provider model aliases and API keys are valid.
-- [ ] Model capabilities are verified and forwarded.
-- [ ] Dataset main is selected; v1-partial-locomo remains archival/read-only.
-- [ ] OUTPUT_RELATIVE_BASE is safe and intentional.
-- [ ] MIGRATE_LEGACY_UPLOAD_ROOTS is false.
-- [ ] Resulting model roots are empty or v2-compatible.
-- [ ] Historical v1 output remains untouched on v1-partial-locomo.
-- [ ] API key ranges and total worker concurrency fit endpoint quota.
-- [ ] SMTP is valid or email is explicitly optional.
-- [ ] Client and server dry runs pass.
-- [ ] Previous Job object is deleted without deleting the PVC.
-- [ ] Logs, recipients, and checkpoint destination are known.
+- [ ] Correct context, namespace, permissions, PVC, and resource quota.
+- [ ] No other Job writes the destination checkout.
+- [ ] Source/config changes are committed and pushed.
+- [ ] Selected benchmark repositories, pinned commits, checkout paths, and dataset paths are correct.
+- [ ] GitHub and Hugging Face Secrets exist and work.
+- [ ] All six numbered API keys match the configured model slots.
+- [ ] Sequential benchmark order, continuation policy, estimated peak, and any
+      optional provider-worker cap are intentional.
+- [ ] SMTP settings and recipients are correct.
+- [ ] Model aliases and context/output limits are currently supported.
+- [ ] Dataset `main` is selected; archival v1 remains untouched.
+- [ ] Legacy-root migration is disabled.
+- [ ] Output roots are empty or v2-compatible.
+- [ ] Static config, Python, shell, tests, and Kubernetes dry runs pass.
+- [ ] Previous Job object is removed without deleting the PVC.
+- [ ] Status, log, checkpoint, and email destinations are understood.

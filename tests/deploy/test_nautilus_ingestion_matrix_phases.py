@@ -1,0 +1,692 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from deploy.nautilus.ingestion import run_matrix as matrix_module
+from deploy.nautilus.ingestion.prepare_benchmarks import (
+    BenchmarkPreparationError,
+    prepare_selected_benchmarks,
+)
+from deploy.nautilus.ingestion.progress_state import TaskStatusStore, read_status
+from deploy.nautilus.ingestion.run_matrix import (
+    MatrixSupervisor,
+    RunConfigError,
+    load_run_config,
+    render_dashboard,
+    write_resolved_config,
+)
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
+DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
+
+
+def _write_policy_config(
+    tmp_path: Path,
+    *,
+    cap: object = None,
+    max_parallel_runs: int = 3,
+    continue_after_failure: bool = True,
+    benchmark_count: int = 1,
+    workers_per_key: int = 1,
+    selected_models: list[str] | None = None,
+    mutate=None,
+) -> Path:
+    payload = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    payload["run"].update(
+        {
+            "max_parallel_runs": max_parallel_runs,
+            "max_total_provider_workers": cap,
+            "benchmark_execution": "sequential",
+            "continue_after_benchmark_failure": continue_after_failure,
+        }
+    )
+    payload["ingestion"]["workers_per_key"] = workers_per_key
+    if selected_models is not None:
+        payload["selection"]["models"] = selected_models
+    if benchmark_count == 2:
+        payload["benchmark_catalog"]["second"] = {
+            "source": {
+                "type": "git",
+                "repository": "https://example.test/second.git",
+                "revision": "b" * 40,
+                "checkout_path": "benchmark/second",
+            },
+            "dataset": "data/second.json",
+            "output_name": "second/tag_graph",
+        }
+        payload["selection"]["benchmarks"].append(
+            {"name": "second", "limit": 20}
+        )
+    if mutate is not None:
+        mutate(payload)
+    path = tmp_path / "run-config.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def test_checked_in_config_disables_cap_and_enables_sequential_continuation() -> None:
+    payload = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+
+    assert payload["run"]["max_total_provider_workers"] is None
+    assert payload["run"]["benchmark_execution"] == "sequential"
+    assert payload["run"]["continue_after_benchmark_failure"] is True
+
+
+@pytest.mark.parametrize("cap", [0, -1, True, False, "8", 8.0, [], {}])
+def test_provider_worker_cap_rejects_invalid_values(
+    tmp_path: Path,
+    cap: object,
+) -> None:
+    with pytest.raises(RunConfigError, match="max_total_provider_workers"):
+        load_run_config(_write_policy_config(tmp_path, cap=cap))
+
+
+@pytest.mark.parametrize("value", ["parallel", None, True, 1])
+def test_benchmark_execution_requires_exact_sequential_policy(
+    tmp_path: Path,
+    value: object,
+) -> None:
+    path = _write_policy_config(
+        tmp_path,
+        mutate=lambda payload: payload["run"].update(
+            benchmark_execution=value
+        ),
+    )
+
+    with pytest.raises(RunConfigError, match="must be exactly sequential"):
+        load_run_config(path)
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_continue_after_benchmark_failure_requires_boolean(
+    tmp_path: Path,
+    value: object,
+) -> None:
+    path = _write_policy_config(
+        tmp_path,
+        mutate=lambda payload: payload["run"].update(
+            continue_after_benchmark_failure=value
+        ),
+    )
+
+    with pytest.raises(RunConfigError, match="must be a boolean"):
+        load_run_config(path)
+
+
+@pytest.mark.parametrize("cap", [None, 6, 8])
+def test_provider_worker_cap_accepts_null_or_positive_integer(
+    tmp_path: Path,
+    cap: int | None,
+) -> None:
+    config = load_run_config(_write_policy_config(tmp_path, cap=cap))
+
+    assert config.max_total_provider_workers == cap
+
+
+def test_inactive_oversized_model_is_not_constrained_by_run_cap(
+    tmp_path: Path,
+) -> None:
+    def add_inactive(payload) -> None:
+        payload["model_catalog"]["inactive-huge"] = {
+            "provider": "openai",
+            "api_key_slots": list(range(20, 40)),
+            "context_limit": 65536,
+            "output_limit": 32768,
+        }
+
+    config = load_run_config(
+        _write_policy_config(tmp_path, cap=6, mutate=add_inactive)
+    )
+
+    assert "inactive-huge" not in {task.model for task in config.tasks}
+
+
+def test_selected_model_larger_than_enabled_cap_is_rejected(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(RunConfigError, match="above the global limit"):
+        load_run_config(
+            _write_policy_config(
+                tmp_path,
+                cap=3,
+                workers_per_key=2,
+                selected_models=["gpt-oss"],
+            )
+        )
+
+
+def test_selected_model_larger_than_disabled_cap_is_accepted(
+    tmp_path: Path,
+) -> None:
+    config = load_run_config(
+        _write_policy_config(
+            tmp_path,
+            cap=None,
+            workers_per_key=10,
+            selected_models=["gpt-oss"],
+        )
+    )
+
+    assert config.tasks[0].provider_workers == 20
+
+
+def test_inactive_key_slot_overlap_is_allowed_but_selected_overlap_is_rejected(
+    tmp_path: Path,
+) -> None:
+    def add_overlap(payload) -> None:
+        payload["model_catalog"]["inactive-overlap"] = {
+            "provider": "openai",
+            "api_key_slots": [1, 2],
+            "context_limit": 65536,
+            "output_limit": 32768,
+        }
+
+    inactive_path = _write_policy_config(tmp_path / "inactive", mutate=add_overlap)
+    load_run_config(inactive_path)
+
+    def select_overlap(payload) -> None:
+        add_overlap(payload)
+        payload["selection"]["models"] = ["gpt-oss", "inactive-overlap"]
+
+    selected_path = _write_policy_config(tmp_path / "selected", mutate=select_overlap)
+    with pytest.raises(RunConfigError, match="share provider API key slots"):
+        load_run_config(selected_path)
+
+
+def test_resolved_config_records_nullable_cap_and_benchmark_policies(
+    tmp_path: Path,
+) -> None:
+    config = load_run_config(
+        _write_policy_config(
+            tmp_path,
+            cap=None,
+            continue_after_failure=False,
+            benchmark_count=2,
+        )
+    )
+    path = tmp_path / "resolved-config.json"
+
+    write_resolved_config(
+        path,
+        config=config,
+        run_id="run-1",
+        data_repo_root=tmp_path / "data",
+    )
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["run"]["max_total_provider_workers"] is None
+    assert payload["run"]["benchmark_execution"] == "sequential"
+    assert payload["run"]["continue_after_benchmark_failure"] is False
+    assert [item["name"] for item in payload["selected_benchmarks"]] == [
+        "locomo",
+        "second",
+    ]
+    assert payload["selected_benchmarks"][0]["source"]["revision"] == (
+        "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376"
+    )
+
+
+def test_validation_reports_uncapped_peak_without_multiplying_benchmarks(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _write_policy_config(
+        tmp_path,
+        cap=None,
+        benchmark_count=2,
+        workers_per_key=2,
+    )
+
+    assert matrix_module.main(["--config", str(path), "--validate-only"]) == 0
+    output = capsys.readouterr().out
+    assert "Selected tasks: 3 models per benchmark, 2 benchmarks" in output
+    assert "Estimated peak provider workers: 12" in output
+    assert "Global provider-worker cap: disabled" in output
+    assert "Benchmark execution: sequential" in output
+
+
+def test_validation_reports_enabled_cap_and_uncapped_peak(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _write_policy_config(
+        tmp_path,
+        cap=8,
+        benchmark_count=2,
+        workers_per_key=2,
+    )
+
+    assert matrix_module.main(["--config", str(path), "--validate-only"]) == 0
+    output = capsys.readouterr().out
+    assert "Estimated uncapped peak provider workers: 12" in output
+    assert "Global provider-worker cap: 8" in output
+
+
+class _ControlledProcess:
+    _next_pid = 41000
+
+    def __init__(self) -> None:
+        self.pid = self.__class__._next_pid
+        self.__class__._next_pid += 1
+        self.return_code: int | None = None
+
+    def poll(self) -> int | None:
+        return self.return_code
+
+
+def _controlled_supervisor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    cap: int | None = None,
+    max_parallel_runs: int = 3,
+    continue_after_failure: bool = True,
+) -> tuple[MatrixSupervisor, list[str]]:
+    config_path = _write_policy_config(
+        tmp_path,
+        cap=cap,
+        max_parallel_runs=max_parallel_runs,
+        continue_after_failure=continue_after_failure,
+        benchmark_count=2,
+    )
+    config = load_run_config(config_path)
+    monkeypatch.setenv("INGESTION_RUNS_ROOT", str(tmp_path / "runs"))
+    monkeypatch.setenv("DATA_REPO_ROOT", str(tmp_path / "data-repo"))
+    supervisor = MatrixSupervisor(config, config_path=config_path)
+    launched: list[str] = []
+
+    def fake_popen(command, **_kwargs):
+        task_id = command[command.index("--task-id") + 1]
+        launched.append(task_id)
+        return _ControlledProcess()
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", fake_popen)
+    return supervisor, launched
+
+
+def _settle_active_task(
+    supervisor: MatrixSupervisor,
+    task_id: str,
+    *,
+    exit_code: int,
+) -> None:
+    record = supervisor.active[task_id]
+    store = TaskStatusStore(
+        record.status_file,
+        run_id=supervisor.run_id,
+        task_id=task_id,
+        benchmark=record.task.benchmark,
+        provider=record.task.provider,
+        model=record.task.model,
+    )
+    store.finish(
+        status="succeeded" if exit_code == 0 else "failed",
+        exit_code=exit_code,
+        total=0,
+        succeeded=0,
+        failed=0,
+    )
+    record.process.return_code = exit_code
+    supervisor._collect_finished()
+
+
+def test_strict_benchmark_barrier_and_selection_order(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, launched = _controlled_supervisor(tmp_path, monkeypatch)
+
+    supervisor._launch_available()
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+
+    _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
+    supervisor._launch_available()
+    assert not any(task_id.startswith("second--") for task_id in launched)
+    assert not list(supervisor.status_dir.glob("second--*.json"))
+
+    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
+    _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
+    supervisor._launch_available()
+    assert launched[3:] == [
+        "second--gpt-oss",
+        "second--gemma",
+        "second--qwen3-small",
+    ]
+
+
+def test_structured_supervisor_status_tracks_benchmark_phase_transition(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+
+    supervisor._launch_available()
+    first = read_status(supervisor.supervisor_status_path)
+    assert first["current_benchmark"] == "locomo"
+    assert first["benchmark_position"] == 1
+    assert first["benchmark_count"] == 2
+    assert first["benchmark_status"] == "running"
+    assert first["active_provider_workers"] == 6
+    assert first["provider_worker_cap"] is None
+
+    for task_id in tuple(supervisor.active):
+        _settle_active_task(supervisor, task_id, exit_code=0)
+    supervisor._launch_available()
+
+    second = read_status(supervisor.supervisor_status_path)
+    assert second["current_benchmark"] == "second"
+    assert second["benchmark_position"] == 2
+    assert second["benchmark_count"] == 2
+    assert second["benchmark_status"] == "running"
+
+
+@pytest.mark.parametrize(
+    "cap,max_parallel,expected",
+    [
+        (None, 3, 3),
+        (None, 2, 2),
+        (4, 3, 2),
+    ],
+)
+def test_current_benchmark_launch_respects_process_and_optional_worker_caps(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cap: int | None,
+    max_parallel: int,
+    expected: int,
+) -> None:
+    supervisor, launched = _controlled_supervisor(
+        tmp_path,
+        monkeypatch,
+        cap=cap,
+        max_parallel_runs=max_parallel,
+    )
+
+    supervisor._launch_available()
+
+    assert len(launched) == expected
+    assert all(task_id.startswith("locomo--") for task_id in launched)
+
+
+def test_parallel_limit_refills_current_benchmark_before_advancing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, launched = _controlled_supervisor(
+        tmp_path,
+        monkeypatch,
+        cap=None,
+        max_parallel_runs=2,
+    )
+
+    supervisor._launch_available()
+    assert launched == ["locomo--gpt-oss", "locomo--gemma"]
+
+    _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
+    supervisor._launch_available()
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+    assert not any(task_id.startswith("second--") for task_id in launched)
+
+    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
+    supervisor._launch_available()
+    assert not any(task_id.startswith("second--") for task_id in launched)
+
+    _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
+    supervisor._launch_available()
+    assert launched[3:] == ["second--gpt-oss", "second--gemma"]
+
+
+def _run_with_immediate_processes(
+    supervisor: MatrixSupervisor,
+    monkeypatch: pytest.MonkeyPatch,
+    exit_codes: dict[str, int],
+) -> tuple[int, list[str]]:
+    launched: list[str] = []
+    tasks = {task.task_id: task for task in supervisor.config.tasks}
+
+    class ImmediateProcess:
+        _next_pid = 51000
+
+        def __init__(self, return_code: int) -> None:
+            self.pid = self.__class__._next_pid
+            self.__class__._next_pid += 1
+            self.return_code = return_code
+
+        def poll(self) -> int:
+            return self.return_code
+
+    def fake_popen(command, **_kwargs):
+        task_id = command[command.index("--task-id") + 1]
+        status_path = Path(command[command.index("--status-file") + 1])
+        launched.append(task_id)
+        task = tasks[task_id]
+        code = exit_codes.get(task_id, 0)
+        store = TaskStatusStore(
+            status_path,
+            run_id=supervisor.run_id,
+            task_id=task_id,
+            benchmark=task.benchmark,
+            provider=task.provider,
+            model=task.model,
+        )
+        store.finish(
+            status="succeeded" if code == 0 else "failed",
+            exit_code=code,
+            total=0,
+            succeeded=0,
+            failed=0,
+        )
+        if code == 0:
+            output = supervisor.data_repo_root / task.output_relative_root / "result.txt"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text("preserved\n", encoding="utf-8")
+        return ImmediateProcess(code)
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(matrix_module.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(matrix_module.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(supervisor, "_checkpoint", lambda _phase: True)
+    monkeypatch.setattr(supervisor, "_send_email", lambda *_args, **_kwargs: True)
+    return supervisor.run(), launched
+
+
+def test_failure_continuation_runs_later_benchmark_but_final_result_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(
+        tmp_path,
+        monkeypatch,
+        continue_after_failure=True,
+    )
+
+    exit_code, launched = _run_with_immediate_processes(
+        supervisor,
+        monkeypatch,
+        {"locomo--gpt-oss": 2},
+    )
+
+    assert launched[:3] == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+    assert launched[3:] == [
+        "second--gpt-oss",
+        "second--gemma",
+        "second--qwen3-small",
+    ]
+    assert exit_code != 0
+
+
+def test_failure_stop_finishes_siblings_and_marks_future_tasks_not_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(
+        tmp_path,
+        monkeypatch,
+        continue_after_failure=False,
+    )
+
+    exit_code, launched = _run_with_immediate_processes(
+        supervisor,
+        monkeypatch,
+        {"locomo--gpt-oss": 2},
+    )
+
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+    assert exit_code != 0
+    assert supervisor.finished["locomo--gemma"] == 0
+    assert supervisor.finished["locomo--qwen3-small"] == 0
+    assert (
+        supervisor.data_repo_root
+        / "locomo/locomo10/tag_graph/openai/gemma/result.txt"
+    ).read_text(encoding="utf-8") == "preserved\n"
+    for model in ("gpt-oss", "gemma", "qwen3-small"):
+        state = read_status(supervisor.status_dir / f"second--{model}.json")
+        assert state["status"] == "not_run"
+        assert state["exit_code"] is None
+
+
+def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
+    tmp_path: Path,
+) -> None:
+    status_path = tmp_path / "status" / "locomo--gemma.json"
+    store = TaskStatusStore(
+        status_path,
+        run_id="run-1",
+        task_id="locomo--gemma",
+        benchmark="locomo",
+        provider="openai",
+        model="gemma",
+    )
+    store.run_started(total=10)
+    store.worker_status(0, active=True)
+    (tmp_path / "historical.log").write_text(
+        "succeeded=999 failed=999 in_progress=999\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "ingestion_manifest.json").write_text(
+        '{"succeeded": 999, "failed": 999}\n',
+        encoding="utf-8",
+    )
+
+    dashboard = render_dashboard(
+        run_id="run-1",
+        started_at="2026-08-23T10:00:00Z",
+        status_files=[status_path, tmp_path / "status" / "second--gemma.json"],
+        dataset_repo="owner/dataset",
+        current_benchmark="locomo",
+        benchmark_position=1,
+        benchmark_count=2,
+        benchmark_status="running",
+        active_provider_workers=2,
+        provider_worker_cap=None,
+        benchmark_results=[
+            {
+                "benchmark": "locomo",
+                "status": "completed",
+                "succeeded": 3,
+                "failed": 0,
+            },
+            {
+                "benchmark": "second",
+                "status": "completed",
+                "succeeded": 2,
+                "failed": 1,
+            },
+        ],
+    )
+
+    assert "Run ID: run-1" in dashboard
+    assert "Started at: 2026-08-23T10:00:00Z" in dashboard
+    assert "Current benchmark: locomo" in dashboard
+    assert "Benchmark position: 1/2" in dashboard
+    assert "Benchmark status: running" in dashboard
+    assert "Active provider workers: 2" in dashboard
+    assert "Global provider-worker cap: disabled" in dashboard
+    assert "IN_PROGRESS" in dashboard
+    assert "locomo: completed, 3 succeeded, 0 failed" in dashboard
+    assert "second: completed, 2 succeeded, 1 failed" in dashboard
+    assert "999" not in dashboard
+
+
+def test_selected_benchmark_revision_must_be_full_commit_and_paths_must_be_safe(
+    tmp_path: Path,
+) -> None:
+    short_revision = _write_policy_config(
+        tmp_path / "short",
+        mutate=lambda payload: payload["benchmark_catalog"]["locomo"][
+            "source"
+        ].update(revision="main"),
+    )
+    config = load_run_config(short_revision)
+    with pytest.raises(BenchmarkPreparationError, match="40-character"):
+        prepare_selected_benchmarks(
+            config,
+            repository_root=tmp_path / "checkout",
+        )
+
+    for field, value in (("checkout_path", "../escape"),):
+        path = _write_policy_config(
+            tmp_path / field,
+            mutate=lambda payload, field=field, value=value: payload[
+                "benchmark_catalog"
+            ]["locomo"]["source"].update({field: value}),
+        )
+        with pytest.raises(RunConfigError, match="safe relative path"):
+            load_run_config(path)
+
+    dataset_escape = _write_policy_config(
+        tmp_path / "dataset",
+        mutate=lambda payload: payload["benchmark_catalog"]["locomo"].update(
+            dataset="../escape.json"
+        ),
+    )
+    with pytest.raises(RunConfigError, match="safe relative path"):
+        load_run_config(dataset_escape)
+
+
+def test_generated_metadata_and_bytecode_are_ignored_and_untracked() -> None:
+    ignore = (REPOSITORY_ROOT / ".gitignore").read_text(encoding="utf-8")
+    for rule in (".DS_Store", "__MACOSX/", "__pycache__/", "*.py[cod]"):
+        assert rule in ignore
+
+    tracked = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "*.pyc",
+            "*.pyo",
+            "*.pyd",
+            "**/__pycache__/**",
+            "**/.DS_Store",
+            "**/__MACOSX/**",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert tracked == ""

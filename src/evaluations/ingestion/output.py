@@ -111,6 +111,8 @@ class IngestionOutput(Protocol):
 
     def deferred_queue_updated(self, deferred: int) -> None: ...
 
+    def case_started(self, *, case_id: str) -> None: ...
+
     def detail(self, message: str) -> None: ...
 
     def turn_completed(
@@ -215,6 +217,9 @@ class NullIngestionOutput:
         return None
 
     def deferred_queue_updated(self, deferred: int) -> None:
+        return None
+
+    def case_started(self, *, case_id: str) -> None:
         return None
 
     def detail(self, message: str) -> None:

@@ -776,6 +776,11 @@ class TerminalIngestionOutput:
             if self._interactive:
                 self._redraw_requested.set()
 
+    def case_started(self, *, case_id: str) -> None:
+        """Accept the machine-readable case lifecycle event."""
+
+        return None
+
     def detail(self, message: str) -> None:
         with self._lock:
             if self._workers == 1:

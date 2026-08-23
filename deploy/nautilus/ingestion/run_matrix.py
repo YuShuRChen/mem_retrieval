@@ -1,0 +1,1198 @@
+#!/usr/bin/env python3
+"""YAML-driven supervisor for Nautilus benchmark/model ingestion tasks."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any, Mapping, Sequence
+
+import yaml
+
+try:
+    from .progress_state import (
+        TaskStatusStore,
+        mark_process_exit,
+        read_status,
+        write_status_atomic,
+    )
+except ImportError:  # Direct script execution.
+    from progress_state import (
+        TaskStatusStore,
+        mark_process_exit,
+        read_status,
+        write_status_atomic,
+    )
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY_SYNC = HERE / "repository-sync.sh"
+SEND_EMAIL = HERE / "send_email.py"
+WORKER = HERE / "run_ingestion.py"
+COMPONENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*--[a-z0-9][a-z0-9_.-]*$")
+WORKER_TERMINATION_TIMEOUT_SECONDS = 240
+
+
+class RunConfigError(ValueError):
+    """Raised when the declarative run configuration is unsafe or invalid."""
+
+
+@dataclass(frozen=True)
+class TaskConfig:
+    task_id: str
+    benchmark: str
+    dataset: str
+    limit: int
+    benchmark_output_name: str
+    provider: str
+    model: str
+    api_key_slots: tuple[int, ...]
+    context_limit: int
+    output_limit: int
+    output_relative_root: str
+    provider_workers: int
+
+
+@dataclass(frozen=True)
+class BenchmarkSourceConfig:
+    type: str
+    repository: str
+    revision: str
+    checkout_path: str
+
+
+@dataclass(frozen=True)
+class SelectedBenchmarkConfig:
+    name: str
+    limit: int
+    dataset: str
+    dataset_relative_path: str
+    output_name: str
+    source: BenchmarkSourceConfig
+
+
+@dataclass(frozen=True)
+class MatrixConfig:
+    source_path: Path
+    output_relative_base: str
+    max_parallel_runs: int
+    max_total_provider_workers: int | None
+    benchmark_execution: str
+    continue_after_benchmark_failure: bool
+    checkpoint_interval_seconds: int
+    progress_email_interval_seconds: int
+    email_required: bool
+    ingestion: Mapping[str, Any]
+    selected_benchmarks: tuple[SelectedBenchmarkConfig, ...]
+    tasks: tuple[TaskConfig, ...]
+
+
+@dataclass
+class ProcessRecord:
+    task: TaskConfig
+    process: subprocess.Popen[bytes]
+    status_file: Path
+    log_handle: Any
+
+
+def _mapping(value: object, name: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise RunConfigError(f"{name} must be a mapping")
+    return value
+
+
+def _exact_keys(value: Mapping[str, Any], name: str, expected: set[str]) -> None:
+    actual = set(value)
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        raise RunConfigError(
+            f"{name} keys do not match the schema; missing={missing}, extra={extra}"
+        )
+
+
+def _string(value: object, name: str, *, allow_empty: bool = False) -> str:
+    if not isinstance(value, str):
+        raise RunConfigError(f"{name} must be a string")
+    cleaned = value.strip()
+    if not cleaned and not allow_empty:
+        raise RunConfigError(f"{name} must not be empty")
+    return cleaned
+
+
+def _positive_int(value: object, name: str) -> int:
+    if type(value) is not int or value < 1:
+        raise RunConfigError(f"{name} must be a positive integer")
+    return value
+
+
+def _optional_positive_int(value: object, name: str) -> int | None:
+    if value is None:
+        return None
+    return _positive_int(value, name)
+
+
+def _boolean(value: object, name: str) -> bool:
+    if type(value) is not bool:
+        raise RunConfigError(f"{name} must be a boolean")
+    return value
+
+
+def _safe_relative_path(
+        value: object,
+        name: str,
+        *,
+        allow_empty: bool = False,
+) -> str:
+    cleaned = _string(value, name, allow_empty=allow_empty)
+    if not cleaned:
+        return ""
+    path = PurePosixPath(cleaned)
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        raise RunConfigError(f"{name} must be a safe relative path")
+    return path.as_posix()
+
+
+def _component_id(value: object, name: str) -> str:
+    cleaned = _string(value, name)
+    if not COMPONENT_ID_RE.fullmatch(cleaned):
+        raise RunConfigError(
+            f"{name} must contain only lowercase letters, digits, dots, "
+            "underscores, or hyphens and must start with a letter or digit"
+        )
+    return cleaned
+
+
+def _output_relative_root(
+        base: str,
+        benchmark_output: str,
+        provider: str,
+        model: str,
+) -> str:
+    parts = [part for part in (base, benchmark_output, provider, model) if part]
+    return PurePosixPath(*parts).as_posix()
+
+
+def load_run_config(path: Path) -> MatrixConfig:
+    """Load, strictly validate, and expand the benchmark/model matrix."""
+
+    if not isinstance(path, Path):
+        raise TypeError("config path must be a pathlib.Path")
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as error:
+        raise RunConfigError(f"Could not load {path}: {error}") from error
+    root = _mapping(raw, "config")
+    _exact_keys(
+        root,
+        "config",
+        {
+            "version",
+            "run",
+            "selection",
+            "ingestion",
+            "benchmark_catalog",
+            "model_catalog",
+        },
+    )
+    if root["version"] != 1:
+        raise RunConfigError("config.version must be exactly 1")
+
+    run = _mapping(root["run"], "run")
+    _exact_keys(
+        run,
+        "run",
+        {
+            "output_relative_base",
+            "max_parallel_runs",
+            "max_total_provider_workers",
+            "benchmark_execution",
+            "continue_after_benchmark_failure",
+            "checkpoint_interval_seconds",
+            "progress_email_interval_seconds",
+            "email_required",
+        },
+    )
+    output_relative_base = _safe_relative_path(
+        run["output_relative_base"],
+        "run.output_relative_base",
+        allow_empty=True,
+    )
+    max_parallel_runs = _positive_int(run["max_parallel_runs"], "run.max_parallel_runs")
+    max_total_workers = _optional_positive_int(
+        run["max_total_provider_workers"],
+        "run.max_total_provider_workers",
+    )
+    if run["benchmark_execution"] != "sequential" or not isinstance(
+        run["benchmark_execution"], str
+    ):
+        raise RunConfigError(
+            "run.benchmark_execution must be exactly sequential"
+        )
+    benchmark_execution = "sequential"
+    continue_after_benchmark_failure = _boolean(
+        run["continue_after_benchmark_failure"],
+        "run.continue_after_benchmark_failure",
+    )
+    checkpoint_interval = _positive_int(
+        run["checkpoint_interval_seconds"],
+        "run.checkpoint_interval_seconds",
+    )
+    email_interval = _positive_int(
+        run["progress_email_interval_seconds"],
+        "run.progress_email_interval_seconds",
+    )
+    email_required = _boolean(run["email_required"], "run.email_required")
+
+    ingestion = _mapping(root["ingestion"], "ingestion")
+    _exact_keys(
+        ingestion,
+        "ingestion",
+        {
+            "mode",
+            "workers_per_key",
+            "provider_attempts",
+            "validation_attempts",
+            "case_attempts",
+            "deferred_max_attempts",
+            "request_timeout_seconds",
+            "retry_failed_cases_until_complete",
+        },
+    )
+    resolved_ingestion: dict[str, Any] = {
+        "mode": _string(ingestion["mode"], "ingestion.mode"),
+        "workers_per_key": _positive_int(
+            ingestion["workers_per_key"], "ingestion.workers_per_key"
+        ),
+        "provider_attempts": _positive_int(
+            ingestion["provider_attempts"], "ingestion.provider_attempts"
+        ),
+        "validation_attempts": _positive_int(
+            ingestion["validation_attempts"], "ingestion.validation_attempts"
+        ),
+        "case_attempts": _positive_int(
+            ingestion["case_attempts"], "ingestion.case_attempts"
+        ),
+        "deferred_max_attempts": _positive_int(
+            ingestion["deferred_max_attempts"], "ingestion.deferred_max_attempts"
+        ),
+        "request_timeout_seconds": _positive_int(
+            ingestion["request_timeout_seconds"], "ingestion.request_timeout_seconds"
+        ),
+        "retry_failed_cases_until_complete": _boolean(
+            ingestion["retry_failed_cases_until_complete"],
+            "ingestion.retry_failed_cases_until_complete",
+        ),
+    }
+    if resolved_ingestion["mode"] != "four-pass":
+        raise RunConfigError("The Nautilus matrix runner currently requires mode: four-pass")
+
+    selection = _mapping(root["selection"], "selection")
+    _exact_keys(selection, "selection", {"benchmarks", "models"})
+    selected_benchmarks_raw = selection["benchmarks"]
+    selected_models_raw = selection["models"]
+    if not isinstance(selected_benchmarks_raw, list) or not selected_benchmarks_raw:
+        raise RunConfigError("selection.benchmarks must be a non-empty list")
+    if not isinstance(selected_models_raw, list) or not selected_models_raw:
+        raise RunConfigError("selection.models must be a non-empty list")
+
+    benchmark_catalog_raw = _mapping(
+        root["benchmark_catalog"],
+        "benchmark_catalog",
+    )
+    if not benchmark_catalog_raw:
+        raise RunConfigError("benchmark_catalog must not be empty")
+    benchmark_catalog: dict[str, dict[str, Any]] = {}
+    checkout_paths: set[str] = set()
+    for raw_name, item in benchmark_catalog_raw.items():
+        name = _component_id(raw_name, "benchmark_catalog name")
+        benchmark = _mapping(item, f"benchmark_catalog.{name}")
+        _exact_keys(
+            benchmark,
+            f"benchmark_catalog.{name}",
+            {"source", "dataset", "output_name"},
+        )
+        source = _mapping(
+            benchmark["source"],
+            f"benchmark_catalog.{name}.source",
+        )
+        _exact_keys(
+            source,
+            f"benchmark_catalog.{name}.source",
+            {"type", "repository", "revision", "checkout_path"},
+        )
+        source_type = _string(
+            source["type"],
+            f"benchmark_catalog.{name}.source.type",
+        )
+        if source_type != "git":
+            raise RunConfigError(
+                f"benchmark_catalog.{name}.source.type must be exactly git"
+            )
+        checkout_path = _safe_relative_path(
+            source["checkout_path"],
+            f"benchmark_catalog.{name}.source.checkout_path",
+        )
+        if checkout_path in checkout_paths:
+            raise RunConfigError(
+                f"Duplicate benchmark checkout path: {checkout_path}"
+            )
+        checkout_paths.add(checkout_path)
+        dataset_relative_path = _safe_relative_path(
+            benchmark["dataset"],
+            f"benchmark_catalog.{name}.dataset",
+        )
+        benchmark_catalog[name] = {
+            "name": name,
+            "source": BenchmarkSourceConfig(
+                type=source_type,
+                repository=_string(
+                    source["repository"],
+                    f"benchmark_catalog.{name}.source.repository",
+                ),
+                revision=_string(
+                    source["revision"],
+                    f"benchmark_catalog.{name}.source.revision",
+                ),
+                checkout_path=checkout_path,
+            ),
+            "dataset_relative_path": dataset_relative_path,
+            "dataset": PurePosixPath(
+                checkout_path,
+                dataset_relative_path,
+            ).as_posix(),
+            "output_name": _safe_relative_path(
+                benchmark["output_name"],
+                f"benchmark_catalog.{name}.output_name",
+            ),
+        }
+
+    selected_benchmarks: list[SelectedBenchmarkConfig] = []
+    selected_benchmark_names: set[str] = set()
+    for index, item in enumerate(selected_benchmarks_raw):
+        selected = _mapping(item, f"selection.benchmarks[{index}]")
+        _exact_keys(
+            selected,
+            f"selection.benchmarks[{index}]",
+            {"name", "limit"},
+        )
+        name = _component_id(
+            selected["name"],
+            f"selection.benchmarks[{index}].name",
+        )
+        if name in selected_benchmark_names:
+            raise RunConfigError(f"Duplicate selected benchmark: {name}")
+        if name not in benchmark_catalog:
+            raise RunConfigError(f"Selected benchmark is not in the catalog: {name}")
+        selected_benchmark_names.add(name)
+        catalog_entry = benchmark_catalog[name]
+        selected_benchmarks.append(
+            SelectedBenchmarkConfig(
+                name=name,
+                limit=_positive_int(
+                    selected["limit"],
+                    f"selection.benchmarks[{index}].limit",
+                ),
+                dataset=catalog_entry["dataset"],
+                dataset_relative_path=catalog_entry["dataset_relative_path"],
+                output_name=catalog_entry["output_name"],
+                source=catalog_entry["source"],
+            )
+        )
+
+    model_catalog_raw = _mapping(root["model_catalog"], "model_catalog")
+    if not model_catalog_raw:
+        raise RunConfigError("model_catalog must not be empty")
+    model_catalog: dict[str, dict[str, Any]] = {}
+    for raw_name, item in model_catalog_raw.items():
+        name = _component_id(raw_name, "model_catalog name")
+        model = _mapping(item, f"model_catalog.{name}")
+        _exact_keys(
+            model,
+            f"model_catalog.{name}",
+            {"provider", "api_key_slots", "context_limit", "output_limit"},
+        )
+        provider = _component_id(
+            model["provider"],
+            f"model_catalog.{name}.provider",
+        )
+        slots_raw = model["api_key_slots"]
+        if not isinstance(slots_raw, list) or not slots_raw:
+            raise RunConfigError(
+                f"model_catalog.{name}.api_key_slots must be a non-empty list"
+            )
+        slots = tuple(
+            _positive_int(slot, f"model_catalog.{name}.api_key_slots")
+            for slot in slots_raw
+        )
+        if len(set(slots)) != len(slots) or tuple(sorted(slots)) != slots:
+            raise RunConfigError(
+                f"model_catalog.{name}.api_key_slots must be unique and ascending"
+            )
+        provider_workers = len(slots) * resolved_ingestion["workers_per_key"]
+        model_catalog[name] = {
+            "name": name,
+            "provider": provider,
+            "api_key_slots": slots,
+            "context_limit": _positive_int(
+                model["context_limit"],
+                f"model_catalog.{name}.context_limit",
+            ),
+            "output_limit": _positive_int(
+                model["output_limit"],
+                f"model_catalog.{name}.output_limit",
+            ),
+            "provider_workers": provider_workers,
+        }
+
+    selected_models: list[dict[str, Any]] = []
+    selected_model_names: set[str] = set()
+    selected_provider_slots: dict[str, set[int]] = {}
+    for index, raw_name in enumerate(selected_models_raw):
+        name = _component_id(raw_name, f"selection.models[{index}]")
+        if name in selected_model_names:
+            raise RunConfigError(f"Duplicate selected model: {name}")
+        if name not in model_catalog:
+            raise RunConfigError(f"Selected model is not in the catalog: {name}")
+        selected_model_names.add(name)
+        selected_model = model_catalog[name]
+        provider = selected_model["provider"]
+        slots = selected_model["api_key_slots"]
+        overlap = selected_provider_slots.setdefault(provider, set()).intersection(slots)
+        if overlap:
+            raise RunConfigError(
+                "Selected models share provider API key slots: "
+                f"{sorted(overlap)}"
+            )
+        selected_provider_slots[provider].update(slots)
+        if (
+            max_total_workers is not None
+            and selected_model["provider_workers"] > max_total_workers
+        ):
+            raise RunConfigError(
+                f"Model {name} alone requires "
+                f"{selected_model['provider_workers']} provider workers, "
+                f"above the global limit {max_total_workers}"
+            )
+        selected_models.append(selected_model)
+
+    tasks: list[TaskConfig] = []
+    output_paths: set[str] = set()
+    for benchmark in selected_benchmarks:
+        for model in selected_models:
+            task_id = f"{benchmark.name}--{model['name']}"
+            if not TASK_ID_RE.fullmatch(task_id):
+                raise RunConfigError(f"Unsafe task identifier: {task_id}")
+            output_relative_root = _output_relative_root(
+                output_relative_base,
+                benchmark.output_name,
+                model["provider"],
+                model["name"],
+            )
+            if output_relative_root in output_paths:
+                raise RunConfigError(f"Duplicate task output path: {output_relative_root}")
+            output_paths.add(output_relative_root)
+            tasks.append(
+                TaskConfig(
+                    task_id=task_id,
+                    benchmark=benchmark.name,
+                    dataset=benchmark.dataset,
+                    limit=benchmark.limit,
+                    benchmark_output_name=benchmark.output_name,
+                    provider=model["provider"],
+                    model=model["name"],
+                    api_key_slots=model["api_key_slots"],
+                    context_limit=model["context_limit"],
+                    output_limit=model["output_limit"],
+                    output_relative_root=output_relative_root,
+                    provider_workers=model["provider_workers"],
+                )
+            )
+
+    return MatrixConfig(
+        source_path=path,
+        output_relative_base=output_relative_base,
+        max_parallel_runs=max_parallel_runs,
+        max_total_provider_workers=max_total_workers,
+        benchmark_execution=benchmark_execution,
+        continue_after_benchmark_failure=continue_after_benchmark_failure,
+        checkpoint_interval_seconds=checkpoint_interval,
+        progress_email_interval_seconds=email_interval,
+        email_required=email_required,
+        ingestion=resolved_ingestion,
+        selected_benchmarks=tuple(selected_benchmarks),
+        tasks=tuple(tasks),
+    )
+
+
+def make_run_id(*, now: datetime | None = None, pod_name: str | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    timestamp = current.strftime("%Y%m%dT%H%M%SZ")
+    identity = pod_name or os.environ.get("POD_UID") or os.environ.get("POD_NAME") or "local"
+    safe_identity = re.sub(r"[^A-Za-z0-9_.-]+", "-", identity).strip("-") or "local"
+    return f"{timestamp}-{safe_identity}"
+
+
+def estimated_peak_provider_workers(config: MatrixConfig) -> int:
+    """Return the uncapped peak for one sequential benchmark phase."""
+
+    if not config.selected_benchmarks:
+        return 0
+    first_benchmark = config.selected_benchmarks[0].name
+    weights = sorted(
+        (
+            task.provider_workers
+            for task in config.tasks
+            if task.benchmark == first_benchmark
+        ),
+        reverse=True,
+    )
+    return sum(weights[: config.max_parallel_runs])
+
+
+def render_validation_summary(config: MatrixConfig) -> str:
+    benchmark_count = len(config.selected_benchmarks)
+    model_count = (
+        len(config.tasks) // benchmark_count if benchmark_count else 0
+    )
+    benchmark_label = "benchmark" if benchmark_count == 1 else "benchmarks"
+    peak = estimated_peak_provider_workers(config)
+    lines = [
+        f"Validated {len(config.tasks)} task(s).",
+        f"Selected tasks: {model_count} models per benchmark, "
+        f"{benchmark_count} {benchmark_label}",
+    ]
+    if config.max_total_provider_workers is None:
+        lines.extend(
+            (
+                f"Estimated peak provider workers: {peak}",
+                "Global provider-worker cap: disabled",
+            )
+        )
+    else:
+        lines.extend(
+            (
+                f"Estimated uncapped peak provider workers: {peak}",
+                "Global provider-worker cap: "
+                f"{config.max_total_provider_workers}",
+            )
+        )
+    lines.append(f"Benchmark execution: {config.benchmark_execution}")
+    return "\n".join(lines)
+
+
+def write_resolved_config(
+        path: Path,
+        *,
+        config: MatrixConfig,
+        run_id: str,
+        data_repo_root: Path,
+) -> None:
+    payload = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "data_repo_root": str(data_repo_root),
+        "run": {
+            "output_relative_base": config.output_relative_base,
+            "max_parallel_runs": config.max_parallel_runs,
+            "max_total_provider_workers": config.max_total_provider_workers,
+            "benchmark_execution": config.benchmark_execution,
+            "continue_after_benchmark_failure": (
+                config.continue_after_benchmark_failure
+            ),
+            "checkpoint_interval_seconds": config.checkpoint_interval_seconds,
+            "progress_email_interval_seconds": config.progress_email_interval_seconds,
+            "email_required": config.email_required,
+        },
+        "ingestion": dict(config.ingestion),
+        "selected_benchmarks": [
+            asdict(benchmark) for benchmark in config.selected_benchmarks
+        ],
+        "tasks": [asdict(task) for task in config.tasks],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def load_resolved_task(path: Path, task_id: str) -> tuple[dict[str, Any], TaskConfig]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise RunConfigError("Resolved config has an unsupported schema")
+    matches = [task for task in payload.get("tasks", []) if task.get("task_id") == task_id]
+    if len(matches) != 1:
+        raise RunConfigError(f"Resolved task {task_id!r} was not found exactly once")
+    task = dict(matches[0])
+    task["api_key_slots"] = tuple(task["api_key_slots"])
+    return payload, TaskConfig(**task)
+
+
+def render_dashboard(
+        *,
+        run_id: str,
+        started_at: str,
+        status_files: Sequence[Path],
+        dataset_repo: str,
+        current_benchmark: str | None,
+        benchmark_position: int,
+        benchmark_count: int,
+        benchmark_status: str,
+        active_provider_workers: int,
+        provider_worker_cap: int | None,
+        benchmark_results: Sequence[Mapping[str, Any]],
+) -> str:
+    cap_label = (
+        "disabled" if provider_worker_cap is None else str(provider_worker_cap)
+    )
+    lines = [
+        "Ingestion matrix status at "
+        f"{datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        f"Run ID: {run_id}",
+        f"Started at: {started_at}",
+        "Pod: "
+        f"{os.environ.get('POD_NAMESPACE', 'unknown')}/"
+        f"{os.environ.get('POD_NAME', 'unknown')}",
+        f"Current benchmark: {current_benchmark or 'none'}",
+        f"Benchmark position: {benchmark_position}/{benchmark_count}",
+        f"Benchmark status: {benchmark_status}",
+        f"Active provider workers: {active_provider_workers}",
+        f"Global provider-worker cap: {cap_label}",
+        "",
+        "TASK                         STATUS       SELECTED STARTED "
+        "SUCCEEDED FAILED IN_PROGRESS DEFERRED FINISHED",
+        "---------------------------- ------------ -------- ------- "
+        "--------- ------ ----------- -------- --------",
+    ]
+    for path in status_files:
+        try:
+            status = read_status(path)
+        except FileNotFoundError:
+            lines.append(f"{path.stem:<28} {'pending':<12}")
+            continue
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            lines.append(f"{path.stem:<28} UNAVAILABLE  ({error})")
+            continue
+        lines.append(
+            f"{status['task_id']:<28} {status['status']:<12} "
+            f"{status['selected']:<8} {status['started']:<7} "
+            f"{status['succeeded']:<9} {status['failed']:<6} "
+            f"{status['in_progress']:<6} {status['deferred']:<8} "
+            f"{status['finished']:<8}"
+        )
+        if status.get("error"):
+            lines.append(f"  error: {status['error']}")
+    if benchmark_results:
+        lines.extend(("", "Benchmark results:"))
+        for result in benchmark_results:
+            lines.append(
+                f"{result['benchmark']}: {result['status']}, "
+                f"{result['succeeded']} succeeded, "
+                f"{result['failed']} failed"
+            )
+    lines.extend(("", f"Hugging Face: https://huggingface.co/datasets/{dataset_repo}"))
+    return "\n".join(lines)
+
+
+class MatrixSupervisor:
+    def __init__(self, config: MatrixConfig, *, config_path: Path) -> None:
+        self.config = config
+        self.config_path = config_path
+        self.started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.run_id = make_run_id()
+        self.data_repo_root = Path(os.environ.get("DATA_REPO_ROOT", "/state/four_pass_ingestion"))
+        runs_root = Path(os.environ.get("INGESTION_RUNS_ROOT", "/state/ingestion-runs"))
+        self.run_dir = runs_root / self.run_id
+        self.status_dir = self.run_dir / "status"
+        self.log_dir = self.run_dir / "logs"
+        self.resolved_config_path = self.run_dir / "resolved-config.json"
+        self.supervisor_status_path = self.run_dir / "supervisor-status.json"
+        self.benchmark_names = tuple(
+            benchmark.name for benchmark in config.selected_benchmarks
+        )
+        self.current_benchmark_index = 0
+        self.pending_by_benchmark: dict[str, list[TaskConfig]] = {
+            benchmark: [
+                task for task in config.tasks if task.benchmark == benchmark
+            ]
+            for benchmark in self.benchmark_names
+        }
+        self.active: dict[str, ProcessRecord] = {}
+        self.finished: dict[str, int | None] = {}
+        self.termination_requested = False
+        self.termination_deadline: float | None = None
+        self.force_kill_sent = False
+        self.progress_email_failed = False
+        self.periodic_checkpoint_failed = False
+
+    def log(self, message: str) -> None:
+        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        print(f"{timestamp} [SUPERVISOR] {message}", flush=True)
+
+    def request_termination(self, signum: int, _frame: object) -> None:
+        self.termination_requested = True
+        if self.termination_deadline is None:
+            self.termination_deadline = (
+                    time.monotonic() + WORKER_TERMINATION_TIMEOUT_SECONDS
+            )
+        self.log(f"Received signal {signum}; terminating active workers.")
+        for record in self.active.values():
+            try:
+                os.killpg(record.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                continue
+
+    def _enforce_termination_deadline(self) -> None:
+        if (
+                not self.termination_requested
+                or self.termination_deadline is None
+                or self.force_kill_sent
+                or time.monotonic() < self.termination_deadline
+        ):
+            return
+        self.force_kill_sent = True
+        self.log("Worker termination deadline expired; killing process groups.")
+        for record in self.active.values():
+            try:
+                os.killpg(record.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                continue
+
+    def _status_file(self, task: TaskConfig) -> Path:
+        return self.status_dir / f"{task.task_id}.json"
+
+    @property
+    def current_benchmark(self) -> str | None:
+        if self.current_benchmark_index >= len(self.benchmark_names):
+            return None
+        return self.benchmark_names[self.current_benchmark_index]
+
+    def _pending_tasks(self) -> list[TaskConfig]:
+        benchmark = self.current_benchmark
+        if benchmark is None:
+            return []
+        return self.pending_by_benchmark[benchmark]
+
+    def _has_pending_tasks(self) -> bool:
+        return any(self.pending_by_benchmark.values())
+
+    def _active_provider_workers(self) -> int:
+        return sum(
+            record.task.provider_workers for record in self.active.values()
+        )
+
+    def _benchmark_results(self) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for index, benchmark in enumerate(self.benchmark_names):
+            tasks = [
+                task for task in self.config.tasks if task.benchmark == benchmark
+            ]
+            statuses: list[str] = []
+            for task in tasks:
+                try:
+                    statuses.append(read_status(self._status_file(task))["status"])
+                except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+                    continue
+            succeeded = statuses.count("succeeded")
+            failed = statuses.count("failed") + statuses.count("terminated")
+            if statuses and len(statuses) == len(tasks) and all(
+                status == "not_run" for status in statuses
+            ):
+                status = "not_run"
+            elif len(statuses) == len(tasks) and all(
+                item in {"succeeded", "failed", "terminated"}
+                for item in statuses
+            ):
+                status = "completed"
+            elif index < self.current_benchmark_index:
+                status = "completed"
+            elif index == self.current_benchmark_index:
+                status = "running"
+            else:
+                status = "pending"
+            results.append(
+                {
+                    "benchmark": benchmark,
+                    "status": status,
+                    "succeeded": succeeded,
+                    "failed": failed,
+                }
+            )
+        return results
+
+    def _phase_view(self) -> tuple[str | None, int, int, str]:
+        count = len(self.benchmark_names)
+        benchmark = self.current_benchmark
+        if benchmark is None:
+            return None, count, count, "completed"
+        status = "terminating" if self.termination_requested else "running"
+        return benchmark, self.current_benchmark_index + 1, count, status
+
+    def _write_supervisor_status(self) -> None:
+        benchmark, position, count, status = self._phase_view()
+        write_status_atomic(
+            self.supervisor_status_path,
+            {
+                "schema_version": 1,
+                "run_id": self.run_id,
+                "started_at": self.started_at,
+                "current_benchmark": benchmark,
+                "benchmark_position": position,
+                "benchmark_count": count,
+                "benchmark_status": status,
+                "active_provider_workers": self._active_provider_workers(),
+                "provider_worker_cap": self.config.max_total_provider_workers,
+                "benchmark_results": self._benchmark_results(),
+            },
+        )
+
+    def _mark_future_tasks_not_run(self) -> None:
+        for benchmark in self.benchmark_names[self.current_benchmark_index + 1 :]:
+            pending = self.pending_by_benchmark[benchmark]
+            for task in tuple(pending):
+                store = TaskStatusStore(
+                    self._status_file(task),
+                    run_id=self.run_id,
+                    task_id=task.task_id,
+                    benchmark=task.benchmark,
+                    provider=task.provider,
+                    model=task.model,
+                )
+                store.finish(
+                    status="not_run",
+                    exit_code=None,
+                    error="Not run because an earlier benchmark task failed",
+                )
+                self.finished[task.task_id] = None
+                pending.remove(task)
+
+    def _advance_benchmark_phase(self) -> None:
+        while self.current_benchmark is not None:
+            benchmark = self.current_benchmark
+            if self.pending_by_benchmark[benchmark]:
+                return
+            if any(
+                record.task.benchmark == benchmark
+                for record in self.active.values()
+            ):
+                return
+            benchmark_failed = any(
+                self.finished.get(task.task_id) not in {None, 0}
+                for task in self.config.tasks
+                if task.benchmark == benchmark
+            )
+            if benchmark_failed and not self.config.continue_after_benchmark_failure:
+                self._mark_future_tasks_not_run()
+                self.current_benchmark_index = len(self.benchmark_names)
+                self._write_supervisor_status()
+                return
+            self.current_benchmark_index += 1
+            self._write_supervisor_status()
+
+    def _can_launch(self, task: TaskConfig) -> bool:
+        if task.benchmark != self.current_benchmark:
+            return False
+        if len(self.active) >= self.config.max_parallel_runs:
+            return False
+        if any(record.task.model == task.model for record in self.active.values()):
+            return False
+        if self.config.max_total_provider_workers is None:
+            return True
+        return (
+            self._active_provider_workers() + task.provider_workers
+            <= self.config.max_total_provider_workers
+        )
+
+    def _launch_available(self) -> None:
+        self._advance_benchmark_phase()
+        pending = self._pending_tasks()
+        launched = True
+        while launched and pending and not self.termination_requested:
+            launched = False
+            for task in tuple(pending):
+                if not self._can_launch(task):
+                    continue
+                status_file = self._status_file(task)
+                log_path = self.log_dir / f"{task.task_id}.log"
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                log_handle = log_path.open("ab", buffering=0)
+                command = [
+                    sys.executable,
+                    str(WORKER),
+                    "--config",
+                    str(self.resolved_config_path),
+                    "--task-id",
+                    task.task_id,
+                    "--run-id",
+                    self.run_id,
+                    "--status-file",
+                    str(status_file),
+                ]
+                try:
+                    process = subprocess.Popen(
+                        command,
+                        stdout=log_handle,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                except OSError as error:
+                    log_handle.close()
+                    store = TaskStatusStore(
+                        status_file,
+                        run_id=self.run_id,
+                        task_id=task.task_id,
+                        benchmark=task.benchmark,
+                        provider=task.provider,
+                        model=task.model,
+                    )
+                    store.finish(
+                        status="failed",
+                        exit_code=1,
+                        error=f"Could not launch worker: {error}",
+                    )
+                    pending.remove(task)
+                    self.finished[task.task_id] = 1
+                    self.log(f"Could not launch {task.task_id}: {error}")
+                    launched = True
+                    break
+                self.active[task.task_id] = ProcessRecord(
+                    task=task,
+                    process=process,
+                    status_file=status_file,
+                    log_handle=log_handle,
+                )
+                pending.remove(task)
+                self.log(
+                    f"Launched {task.task_id} as PID {process.pid} with "
+                    f"{task.provider_workers} provider worker(s)."
+                )
+                launched = True
+                break
+        self._write_supervisor_status()
+
+    def _collect_finished(self) -> None:
+        for task_id, record in tuple(self.active.items()):
+            return_code = record.process.poll()
+            if return_code is None:
+                continue
+            record.log_handle.close()
+            protocol_valid = False
+            status_corrupt = False
+            if record.status_file.exists():
+                try:
+                    protocol_valid = mark_process_exit(
+                        record.status_file,
+                        exit_code=return_code,
+                        terminated=self.termination_requested,
+                    )
+                except (OSError, ValueError, json.JSONDecodeError):
+                    status_corrupt = True
+            if not record.status_file.exists() or status_corrupt:
+                store = TaskStatusStore(
+                    record.status_file,
+                    run_id=self.run_id,
+                    task_id=task_id,
+                    benchmark=record.task.benchmark,
+                    provider=record.task.provider,
+                    model=record.task.model,
+                )
+                store.finish(
+                    status="terminated" if self.termination_requested else "failed",
+                    exit_code=return_code or 1,
+                    error="Worker exited without publishing structured status",
+                )
+            effective_code = return_code if protocol_valid else (return_code or 1)
+            self.finished[task_id] = effective_code
+            del self.active[task_id]
+            self.log(f"Worker {task_id} exited with code {effective_code}.")
+        self._write_supervisor_status()
+
+    def _checkpoint(self, phase: str) -> bool:
+        try:
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(REPOSITORY_SYNC),
+                    "checkpoint",
+                    phase,
+                    f"matrix/{self.run_id}",
+                ],
+                check=False,
+            )
+        except OSError as error:
+            self.log(f"Could not execute {phase} checkpoint: {error}")
+            return False
+        if result.returncode != 0:
+            self.log(f"{phase.capitalize()} Hugging Face checkpoint failed.")
+            return False
+        self.log(f"{phase.capitalize()} Hugging Face checkpoint completed.")
+        return True
+
+    def _dashboard(self) -> str:
+        status_files = [self._status_file(task) for task in self.config.tasks]
+        benchmark, position, count, benchmark_status = self._phase_view()
+        dashboard = render_dashboard(
+            run_id=self.run_id,
+            started_at=self.started_at,
+            status_files=status_files,
+            dataset_repo=os.environ.get("HF_DATASET_REPO", "unknown"),
+            current_benchmark=benchmark,
+            benchmark_position=position,
+            benchmark_count=count,
+            benchmark_status=benchmark_status,
+            active_provider_workers=self._active_provider_workers(),
+            provider_worker_cap=self.config.max_total_provider_workers,
+            benchmark_results=self._benchmark_results(),
+        )
+        checkpoint_status = "yes" if self.periodic_checkpoint_failed else "no"
+        return (
+            f"{dashboard}\n"
+            f"Periodic checkpoint failure observed: {checkpoint_status}"
+        )
+
+    def _send_email(self, status: str, *, exit_code: int) -> bool:
+        environment = dict(os.environ)
+        environment.update(
+            {
+                "JOB_NAME": os.environ.get("JOB_NAME", "tree-ingestion-matrix"),
+                "BENCHMARK": "matrix",
+                "PROVIDER": "multiple",
+                "MODEL": "multiple",
+                "OUTPUT_ROOT": str(self.data_repo_root),
+            }
+        )
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SEND_EMAIL),
+                    "--status",
+                    status,
+                    "--exit-code",
+                    str(exit_code),
+                    "--started-at",
+                    self.started_at,
+                    "--finished-at",
+                    datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "--detail",
+                    self._dashboard(),
+                ],
+                env=environment,
+                check=False,
+            )
+        except OSError as error:
+            self.log(f"Could not execute email client: {error}")
+            return False
+        return result.returncode == 0
+
+    def run(self) -> int:
+        self.status_dir.mkdir(parents=True, exist_ok=False)
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        write_resolved_config(
+            self.resolved_config_path,
+            config=self.config,
+            run_id=self.run_id,
+            data_repo_root=self.data_repo_root,
+        )
+        signal.signal(signal.SIGTERM, self.request_termination)
+        signal.signal(signal.SIGINT, self.request_termination)
+        self._write_supervisor_status()
+        self.log(
+            f"Starting run {self.run_id} with {len(self.config.tasks)} task(s); "
+            f"estimated peak provider workers "
+            f"{estimated_peak_provider_workers(self.config)}."
+        )
+
+        next_checkpoint = time.monotonic() + self.config.checkpoint_interval_seconds
+        next_email = time.monotonic() + self.config.progress_email_interval_seconds
+        while self._has_pending_tasks() or self.active:
+            self._launch_available()
+            self._enforce_termination_deadline()
+            self._collect_finished()
+            now = time.monotonic()
+            if now >= next_checkpoint and self.active:
+                if not self._checkpoint("periodic"):
+                    self.periodic_checkpoint_failed = True
+                next_checkpoint = now + self.config.checkpoint_interval_seconds
+            if now >= next_email:
+                if not self._send_email("PROGRESS", exit_code=0):
+                    self.progress_email_failed = True
+                    self.log("Progress email failed; ingestion continues.")
+                else:
+                    self.log("Progress email sent.")
+                next_email = now + self.config.progress_email_interval_seconds
+            if self.termination_requested and not self.active:
+                break
+            time.sleep(1)
+
+        self._advance_benchmark_phase()
+        final_checkpoint_ok = self._checkpoint("final")
+        task_failure = self._has_pending_tasks() or any(
+            code != 0 for code in self.finished.values()
+        )
+        exit_code = (
+            143
+            if self.termination_requested
+            else int(task_failure or not final_checkpoint_ok)
+        )
+        if self.config.email_required and self.progress_email_failed:
+            exit_code = 1
+        final_status = "SUCCESS" if exit_code == 0 else "ERROR"
+        final_email_ok = self._send_email(final_status, exit_code=exit_code)
+        if not final_email_ok:
+            self.log("Final email failed.")
+        if self.config.email_required and not final_email_ok:
+            exit_code = 1
+        self.log(f"Run {self.run_id} finished with exit code {exit_code}.")
+        return exit_code
+
+
+def validate_provider_environment(config: MatrixConfig) -> None:
+    for task in config.tasks:
+        prefix = f"{task.provider.upper()}_API_KEY"
+        missing = [
+            slot
+            for slot in task.api_key_slots
+            if not os.environ.get(f"{prefix}_{slot}", "").strip()
+        ]
+        if missing:
+            raise RunConfigError(
+                f"Task {task.task_id} is missing configured {task.provider} API key slots {missing}"
+            )
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--validate-only", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        config = load_run_config(args.config)
+        if args.validate_only:
+            print(render_validation_summary(config))
+            return 0
+        for task in config.tasks:
+            if not Path(task.dataset).is_file():
+                raise RunConfigError(f"Dataset does not exist: {task.dataset}")
+        validate_provider_environment(config)
+        return MatrixSupervisor(config, config_path=args.config).run()
+    except (OSError, RunConfigError, json.JSONDecodeError) as error:
+        print(f"[CONFIG ERROR] {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

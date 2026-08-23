@@ -1,0 +1,636 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from deploy.nautilus.ingestion.progress_state import (
+    TaskStatusStore,
+    mark_process_exit,
+    read_status,
+)
+from deploy.nautilus.ingestion.prepare_benchmarks import (
+    BenchmarkPreparationError,
+    prepare_selected_benchmarks,
+)
+from deploy.nautilus.ingestion.run_ingestion import build_options
+from deploy.nautilus.ingestion.run_ingestion import StructuredIngestionOutput
+from deploy.nautilus.ingestion.run_matrix import (
+    MatrixSupervisor,
+    RunConfigError,
+    load_run_config,
+    main as run_matrix_main,
+    make_run_id,
+    render_dashboard,
+    validate_provider_environment,
+    write_resolved_config,
+)
+from src.evaluations.benchmarking.contracts import BenchmarkCase
+from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+from src.evaluations.longmemeval_runtime import LongMemEvalProgressReporter
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
+DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
+
+
+def _mutated_config(tmp_path: Path, mutate) -> Path:
+    payload = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    mutate(payload)
+    path = tmp_path / "run-config.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def test_default_run_config_expands_the_three_model_matrix() -> None:
+    config = load_run_config(DEFAULT_CONFIG)
+
+    assert [task.task_id for task in config.tasks] == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+    assert [task.output_relative_root for task in config.tasks] == [
+        "locomo/locomo10/tag_graph/openai/gpt-oss",
+        "locomo/locomo10/tag_graph/openai/gemma",
+        "locomo/locomo10/tag_graph/openai/qwen3-small",
+    ]
+    assert [task.api_key_slots for task in config.tasks] == [
+        (1, 2),
+        (3, 4),
+        (5, 6),
+    ]
+    assert [task.limit for task in config.tasks] == [10, 10, 10]
+    assert [benchmark.name for benchmark in config.selected_benchmarks] == ["locomo"]
+    assert config.max_parallel_runs == 3
+    assert config.max_total_provider_workers is None
+    assert config.benchmark_execution == "sequential"
+    assert config.continue_after_benchmark_failure is True
+
+
+@pytest.mark.parametrize(
+    "mutate,match",
+    [
+        (
+            lambda payload: payload["model_catalog"]["gemma"].update(
+                api_key_slots=[2, 3]
+            ),
+            "Selected models share provider API key slots",
+        ),
+        (
+            lambda payload: payload["benchmark_catalog"]["locomo"].update(
+                output_name="../escape"
+            ),
+            "safe relative path",
+        ),
+        (
+            lambda payload: payload["run"].update(max_total_provider_workers=1),
+            "above the global limit",
+        ),
+        (
+            lambda payload: payload["model_catalog"]["gpt-oss"].update(
+                provider="../openai"
+            ),
+            "must contain only lowercase letters",
+        ),
+        (
+            lambda payload: payload["selection"]["models"].append("gpt-oss"),
+            "Duplicate selected model",
+        ),
+        (
+            lambda payload: payload["selection"]["benchmarks"].append(
+                {"name": "missing", "limit": 1}
+            ),
+            "not in the catalog",
+        ),
+        (
+            lambda payload: payload["benchmark_catalog"]["longmemeval"][
+                "source"
+            ].update(checkout_path="benchmark/locomo"),
+            "Duplicate benchmark checkout path",
+        ),
+    ],
+)
+def test_run_config_rejects_unsafe_or_oversubscribed_values(
+    tmp_path: Path,
+    mutate,
+    match: str,
+) -> None:
+    path = _mutated_config(tmp_path, mutate)
+
+    with pytest.raises(RunConfigError, match=match):
+        load_run_config(path)
+
+
+def test_runtime_key_validation_is_separate_from_static_config_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_run_config(DEFAULT_CONFIG)
+    for slot in range(1, 7):
+        monkeypatch.delenv(f"OPENAI_API_KEY_{slot}", raising=False)
+
+    with pytest.raises(RunConfigError, match="missing configured openai API key slots"):
+        validate_provider_environment(config)
+
+    for slot in range(1, 7):
+        monkeypatch.setenv(f"OPENAI_API_KEY_{slot}", f"secret-{slot}")
+    validate_provider_environment(config)
+
+
+def test_validate_only_does_not_require_prepared_benchmark_files(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _mutated_config(
+        tmp_path,
+        lambda payload: payload["benchmark_catalog"]["locomo"]["source"].update(
+            checkout_path="benchmark/not-prepared"
+        ),
+    )
+
+    assert run_matrix_main(["--config", str(path), "--validate-only"]) == 0
+    assert run_matrix_main(["--config", str(path)]) == 1
+    assert "Dataset does not exist" in capsys.readouterr().err
+
+
+def test_inactive_catalog_models_may_reuse_selected_key_slots(
+    tmp_path: Path,
+) -> None:
+    def add_inactive_model(payload) -> None:
+        payload["model_catalog"]["inactive-model"] = {
+            "provider": "openai",
+            "api_key_slots": [1, 2],
+            "context_limit": 65536,
+            "output_limit": 32768,
+        }
+
+    config = load_run_config(_mutated_config(tmp_path, add_inactive_model))
+
+    assert [task.model for task in config.tasks] == [
+        "gpt-oss",
+        "gemma",
+        "qwen3-small",
+    ]
+
+
+def test_resolved_worker_options_use_only_the_assigned_key_slots(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_run_config(DEFAULT_CONFIG)
+    resolved = tmp_path / "resolved.json"
+    write_resolved_config(
+        resolved,
+        config=config,
+        run_id="run-1",
+        data_repo_root=tmp_path / "data",
+    )
+    payload = json.loads(resolved.read_text(encoding="utf-8"))
+    assert set(payload) == {
+        "schema_version",
+        "run_id",
+        "data_repo_root",
+        "run",
+        "ingestion",
+        "selected_benchmarks",
+        "tasks",
+    }
+    assert payload["selected_benchmarks"] == [
+        {
+            "name": "locomo",
+            "limit": 10,
+            "dataset": "benchmark/locomo/data/locomo10.json",
+            "dataset_relative_path": "data/locomo10.json",
+            "output_name": "locomo/locomo10/tag_graph",
+            "source": {
+                "type": "git",
+                "repository": "https://github.com/snap-research/locomo.git",
+                "revision": "3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376",
+                "checkout_path": "benchmark/locomo",
+            },
+        }
+    ]
+    assert len(payload["tasks"]) == 3
+    task = config.tasks[1]
+    monkeypatch.setenv("OPENAI_API_KEY_3", "gemma-key-3")
+    monkeypatch.setenv("OPENAI_API_KEY_4", "gemma-key-4")
+    monkeypatch.setenv("OPENAI_API_KEY_1", "unrelated")
+
+    options, runtime_options = build_options(payload=payload, task=task)
+
+    assert options.api_keys == ("gemma-key-3", "gemma-key-4")
+    assert options.workers == 1
+    assert options.model_context_limit == 65536
+    assert options.model_output_limit == 32768
+    assert options.output_root == (
+        tmp_path / "data/locomo/locomo10/tag_graph/openai/gemma"
+    )
+    assert runtime_options["request_timeout_seconds"] == 120
+
+
+def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "status" / "locomo--gemma.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--gemma",
+        benchmark="locomo",
+        provider="openai",
+        model="gemma",
+    )
+    store.run_started(total=10)
+    store.worker_status(1, active=True)
+    store.case_started(case_id="case-1")
+    store.case_started(case_id="case-1")
+    store.case_started(case_id="case-2")
+    store.case_settled(case_id="case-1", succeeded=True)
+    store.deferred_queue_updated(2)
+
+    state = read_status(path)
+    assert state["status"] == "running"
+    assert state["total"] == state["selected"] == 10
+    assert state["succeeded"] == state["finished"] == 1
+    assert state["failed"] == 0
+    assert state["in_progress"] == 1
+    assert state["deferred"] == 2
+    assert state["started"] == 2
+    assert not list(path.parent.glob("*.tmp"))
+
+    assert mark_process_exit(path, exit_code=17) is False
+    repaired = read_status(path)
+    assert repaired["status"] == "failed"
+    assert repaired["exit_code"] == 17
+    assert repaired["in_progress"] == repaired["deferred"] == 0
+
+    assert mark_process_exit(path, exit_code=17) is True
+
+
+def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "task.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--gemma",
+        benchmark="locomo",
+        provider="openai",
+        model="gemma",
+    )
+    output = StructuredIngestionOutput(store)
+    output.run_started(benchmark="locomo", total_cases=2, workers=1)
+    output.case_started(case_id="case-1")
+    output.case_started(case_id="case-1")
+    output.worker_status(0, lambda: "Idle")
+    output.case_failed(case_id="case-1", error=RuntimeError("retryable"))
+
+    interim = read_status(path)
+    assert interim["selected"] == 2
+    assert interim["started"] == 1
+    assert interim["in_progress"] == 0
+    assert interim["failed"] == interim["finished"] == 0
+
+    output.case_settled(case_id="case-1", succeeded=False)
+    output.case_started(case_id="case-2")
+    output.case_completed(
+        completed=2,
+        total=2,
+        case_id="case-2",
+        turns=1,
+        tags=1,
+    )
+    assert read_status(path)["succeeded"] == 0
+    output.case_settled(case_id="case-2", succeeded=True)
+    summary = CaseRunSummary(
+        total_cases=2,
+        succeeded_cases=1,
+        failed_cases=1,
+        skipped_interactions=0,
+        processed_interactions=1,
+        failed_case_ids=("case-1",),
+    )
+    output.run_completed(summary)
+    output.run_completed(summary)
+
+    with pytest.raises(RuntimeError, match="Published summary differs"):
+        output.run_completed(
+            CaseRunSummary(
+                total_cases=2,
+                succeeded_cases=2,
+                failed_cases=0,
+                skipped_interactions=0,
+                processed_interactions=2,
+            )
+        )
+    output.close()
+
+    final = read_status(path)
+    assert final["status"] == "failed"
+    assert final["succeeded"] == 1
+    assert final["failed"] == 1
+
+
+def test_runtime_reporter_deduplicates_case_start_across_retries(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "task.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--gemma",
+        benchmark="locomo",
+        provider="openai",
+        model="gemma",
+    )
+    output = StructuredIngestionOutput(store)
+    output.run_started(benchmark="locomo", total_cases=1, workers=1)
+    reporter = LongMemEvalProgressReporter(
+        case_idx=1,
+        total_cases=1,
+        worker_id=0,
+        log_fn=lambda _message: None,
+        total_sessions=1,
+        output=output,
+    )
+    case = BenchmarkCase(
+        benchmark="locomo",
+        case_id="case-1",
+        display_name="case-1",
+        interactions=(),
+    )
+
+    reporter.case_started(case)
+    reporter.case_started(case)
+
+    state = read_status(path)
+    assert state["selected"] == 1
+    assert state["started"] == 1
+    output.close()
+
+
+def test_resumed_successes_are_selected_but_not_started_in_this_launch(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "task.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--gemma",
+        benchmark="locomo",
+        provider="openai",
+        model="gemma",
+    )
+    output = StructuredIngestionOutput(store)
+    output.run_started(benchmark="locomo", total_cases=2, workers=1)
+    output.run_completed(
+        CaseRunSummary(
+            total_cases=2,
+            succeeded_cases=2,
+            failed_cases=0,
+            skipped_interactions=2,
+            processed_interactions=0,
+        )
+    )
+    output.close()
+
+    state = read_status(path)
+    assert state["selected"] == 2
+    assert state["started"] == 0
+    assert state["succeeded"] == state["finished"] == 2
+
+
+def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
+    path = tmp_path / "task.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--qwen3-small",
+        benchmark="locomo",
+        provider="openai",
+        model="qwen3-small",
+    )
+    store.run_started(total=10)
+    store.case_settled(case_id="case-1", succeeded=False)
+
+    dashboard = render_dashboard(
+        run_id="run-1",
+        started_at="2026-08-23T10:00:00Z",
+        status_files=[path, tmp_path / "locomo--gemma.json"],
+        dataset_repo="owner/dataset",
+        current_benchmark="locomo",
+        benchmark_position=1,
+        benchmark_count=1,
+        benchmark_status="running",
+        active_provider_workers=0,
+        provider_worker_cap=None,
+        benchmark_results=[],
+    )
+
+    assert "locomo--qwen3-small" in dashboard
+    assert "owner/dataset" in dashboard
+    assert "running" in dashboard
+    assert " 1 " in dashboard
+    assert "locomo--gemma" in dashboard
+    assert "pending" in dashboard
+
+
+def test_run_id_includes_timestamp_and_operational_identity() -> None:
+    value = make_run_id(
+        now=datetime(2026, 8, 23, 10, 11, 12, tzinfo=timezone.utc),
+        pod_name="pod/name",
+    )
+
+    assert value == "20260823T101112Z-pod-name"
+
+
+def test_scheduler_serializes_benchmarks_for_one_model_and_honors_worker_cap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def add_benchmark(payload) -> None:
+        payload["benchmark_catalog"]["locomo-second"] = {
+            "source": {
+                "type": "git",
+                "repository": "https://example.test/locomo-second.git",
+                "revision": "a" * 40,
+                "checkout_path": "benchmark/locomo-second",
+            },
+            "dataset": "data/locomo10.json",
+            "output_name": "locomo/second/tag_graph",
+        }
+        payload["selection"]["benchmarks"].append(
+            {"name": "locomo-second", "limit": 10}
+        )
+
+    config = load_run_config(_mutated_config(tmp_path, add_benchmark))
+    monkeypatch.setenv("INGESTION_RUNS_ROOT", str(tmp_path / "runs"))
+    supervisor = MatrixSupervisor(config, config_path=DEFAULT_CONFIG)
+    first_gpt = next(task for task in config.tasks if task.task_id == "locomo--gpt-oss")
+    second_gpt = next(
+        task for task in config.tasks if task.task_id == "locomo-second--gpt-oss"
+    )
+    gemma = next(task for task in config.tasks if task.task_id == "locomo--gemma")
+    supervisor.active[first_gpt.task_id] = SimpleNamespace(task=first_gpt)
+
+    assert supervisor._can_launch(second_gpt) is False
+    assert supervisor._can_launch(gemma) is True
+
+
+def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
+    deployment = (DEPLOY_ROOT / "deployment.yaml").read_text(encoding="utf-8")
+    entrypoint = (DEPLOY_ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+
+    assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
+    assert "RUN_CONFIG_PATH" in deployment
+    assert "multi-model-runner.sh" not in deployment
+    assert "runner-script.sh" not in deployment
+    assert "LOCOMO_REPOSITORY" not in deployment
+    assert "LOCOMO_REVISION" not in deployment
+    assert "prepare_benchmarks.py" in entrypoint
+    assert "exec python deploy/nautilus/ingestion/run_matrix.py" in entrypoint
+    assert "OPENAI_API_KEY" not in DEFAULT_CONFIG.read_text(encoding="utf-8")
+
+
+def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):
+    source = tmp_path / "source"
+    subprocess.run(
+        ["git", "init", "--initial-branch=main", str(source)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "test"],
+        cwd=source,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=source,
+        check=True,
+    )
+    if with_dataset:
+        dataset = source / "data" / "dataset.json"
+        dataset.parent.mkdir(parents=True)
+        dataset.write_text("[]\n", encoding="utf-8")
+    else:
+        (source / "README.md").write_text("benchmark\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=source, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "fixture"],
+        cwd=source,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    revision = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=source,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return source, revision
+
+
+def _benchmark_preparation_config(
+    tmp_path: Path,
+    *,
+    source: Path,
+    revision: str,
+) -> Path:
+    def mutate(payload) -> None:
+        payload["selection"]["models"] = ["gpt-oss"]
+        payload["benchmark_catalog"]["locomo"] = {
+            "source": {
+                "type": "git",
+                "repository": str(source),
+                "revision": revision,
+                "checkout_path": "benchmark/locomo",
+            },
+            "dataset": "data/dataset.json",
+            "output_name": "locomo/tag_graph",
+        }
+
+    return _mutated_config(tmp_path, mutate)
+
+
+def test_benchmark_preparation_fetches_only_selected_catalog_entries(
+    tmp_path: Path,
+) -> None:
+    source, revision = _initialize_benchmark_source(tmp_path)
+    config_path = _benchmark_preparation_config(
+        tmp_path,
+        source=source,
+        revision=revision,
+    )
+    config = load_run_config(config_path)
+    checkout_root = tmp_path / "checkout-root"
+
+    prepare_selected_benchmarks(config, repository_root=checkout_root)
+    prepare_selected_benchmarks(config, repository_root=checkout_root)
+
+    checkout = checkout_root / "benchmark" / "locomo"
+    assert (checkout / "data" / "dataset.json").is_file()
+    assert subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=checkout,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip() == revision
+    assert not (checkout_root / "benchmark" / "longmemeval").exists()
+
+
+def test_benchmark_preparation_rejects_origin_mismatch_and_missing_dataset(
+    tmp_path: Path,
+) -> None:
+    source, revision = _initialize_benchmark_source(tmp_path)
+    config = load_run_config(
+        _benchmark_preparation_config(
+            tmp_path,
+            source=source,
+            revision=revision,
+        )
+    )
+    checkout_root = tmp_path / "checkout-root"
+    prepare_selected_benchmarks(config, repository_root=checkout_root)
+
+    other_source, other_revision = _initialize_benchmark_source(
+        tmp_path / "other"
+    )
+    mismatched = load_run_config(
+        _benchmark_preparation_config(
+            tmp_path / "mismatch",
+            source=other_source,
+            revision=other_revision,
+        )
+    )
+    with pytest.raises(BenchmarkPreparationError, match="unexpected origin"):
+        prepare_selected_benchmarks(mismatched, repository_root=checkout_root)
+
+    missing_source, missing_revision = _initialize_benchmark_source(
+        tmp_path / "missing",
+        with_dataset=False,
+    )
+    missing = load_run_config(
+        _benchmark_preparation_config(
+            tmp_path / "missing-config",
+            source=missing_source,
+            revision=missing_revision,
+        )
+    )
+    with pytest.raises(BenchmarkPreparationError, match="dataset does not exist"):
+        prepare_selected_benchmarks(
+            missing,
+            repository_root=tmp_path / "missing-checkout-root",
+        )

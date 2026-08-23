@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Atomic operational status for Nautilus ingestion matrix tasks."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
+
+
+STATUS_SCHEMA_VERSION = 1
+FINAL_STATUSES = frozenset({"succeeded", "failed", "terminated", "not_run"})
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def write_status_atomic(path: Path, status: Mapping[str, Any]) -> None:
+    """Replace one status document without exposing a partial JSON write."""
+
+    if not isinstance(path, Path):
+        raise TypeError("status path must be a pathlib.Path")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    payload = json.dumps(status, indent=2, sort_keys=True) + "\n"
+    try:
+        temporary.write_text(payload, encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def read_status(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Status file must contain a JSON object: {path}")
+    if data.get("schema_version") != STATUS_SCHEMA_VERSION:
+        raise ValueError(f"Unsupported status schema in {path}")
+    return data
+
+
+class TaskStatusStore:
+    """Thread-safe state owned by exactly one ingestion worker."""
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        run_id: str,
+        task_id: str,
+        benchmark: str,
+        provider: str,
+        model: str,
+    ) -> None:
+        self.path = path
+        self._lock = threading.RLock()
+        started_at = utc_now()
+        self._state: dict[str, Any] = {
+            "schema_version": STATUS_SCHEMA_VERSION,
+            "run_id": run_id,
+            "task_id": task_id,
+            "benchmark": benchmark,
+            "provider": provider,
+            "model": model,
+            "started_at": started_at,
+            "updated_at": started_at,
+            "status": "starting",
+            "total": 0,
+            "selected": 0,
+            "started": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "in_progress": 0,
+            "deferred": 0,
+            "finished": 0,
+            "failed_case_ids": [],
+            "exit_code": None,
+            "error": None,
+        }
+        self._active_workers: set[int] = set()
+        self._started_case_ids: set[str] = set()
+        self._succeeded_case_ids: set[str] = set()
+        self._failed_case_ids: set[str] = set()
+        self._write_locked()
+
+    def _write_locked(self) -> None:
+        self._state["updated_at"] = utc_now()
+        write_status_atomic(self.path, self._state)
+
+    def _refresh_counts_locked(self) -> None:
+        succeeded = len(self._succeeded_case_ids)
+        failed = len(self._failed_case_ids)
+        finished = succeeded + failed
+        active = len(self._active_workers)
+        deferred = int(self._state["deferred"])
+        self._state.update(
+            {
+                "succeeded": succeeded,
+                "failed": failed,
+                "finished": finished,
+                "in_progress": active,
+                "started": len(self._started_case_ids),
+                "failed_case_ids": sorted(self._failed_case_ids),
+            }
+        )
+
+    def run_started(self, *, total: int) -> None:
+        with self._lock:
+            self._state.update(
+                {
+                    "status": "running",
+                    "total": total,
+                    "selected": total,
+                }
+            )
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def case_started(self, *, case_id: str) -> None:
+        with self._lock:
+            self._started_case_ids.add(case_id)
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def worker_status(self, worker_id: int, *, active: bool) -> None:
+        with self._lock:
+            if active:
+                self._active_workers.add(worker_id)
+            else:
+                self._active_workers.discard(worker_id)
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def deferred_queue_updated(self, deferred: int) -> None:
+        with self._lock:
+            self._state["deferred"] = deferred
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def case_settled(self, *, case_id: str, succeeded: bool) -> None:
+        with self._lock:
+            if succeeded:
+                self._succeeded_case_ids.add(case_id)
+                self._failed_case_ids.discard(case_id)
+            else:
+                self._failed_case_ids.add(case_id)
+                self._succeeded_case_ids.discard(case_id)
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def finish(
+        self,
+        *,
+        status: str,
+        exit_code: int | None,
+        total: int | None = None,
+        succeeded: int | None = None,
+        failed: int | None = None,
+        failed_case_ids: tuple[str, ...] | list[str] | None = None,
+        error: str | None = None,
+    ) -> None:
+        if status not in FINAL_STATUSES:
+            raise ValueError(f"Invalid final task status: {status}")
+        with self._lock:
+            self._active_workers.clear()
+            self._state["deferred"] = 0
+            if failed_case_ids is not None:
+                self._failed_case_ids = set(failed_case_ids)
+            if total is not None:
+                self._state["total"] = total
+                self._state["selected"] = total
+            self._refresh_counts_locked()
+            if succeeded is not None:
+                self._state["succeeded"] = succeeded
+            if failed is not None:
+                self._state["failed"] = failed
+            self._state["finished"] = (
+                int(self._state["succeeded"])
+                + int(self._state["failed"])
+            )
+            self._state.update(
+                {
+                    "status": status,
+                    "exit_code": exit_code,
+                    "error": error,
+                    "failed_case_ids": sorted(self._failed_case_ids),
+                }
+            )
+            self._write_locked()
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return deepcopy(self._state)
+
+
+def mark_process_exit(
+    path: Path,
+    *,
+    exit_code: int,
+    terminated: bool = False,
+) -> bool:
+    """Reconcile process exit with final status and report protocol validity."""
+
+    status = read_status(path)
+    expected = "succeeded" if exit_code == 0 else (
+        "terminated" if terminated else "failed"
+    )
+    if status.get("status") == expected and status.get("exit_code") == exit_code:
+        return True
+    status["status"] = "terminated" if terminated else "failed"
+    status["exit_code"] = exit_code
+    status["in_progress"] = 0
+    status["deferred"] = 0
+    status["updated_at"] = utc_now()
+    status["error"] = (
+        "Worker process exit did not match its published final state "
+        f"({exit_code})"
+    )
+    write_status_atomic(path, status)
+    return False

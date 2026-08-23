@@ -100,6 +100,7 @@ class TestLongMemEvalProductionMigration(unittest.TestCase):
         # Simulate events
         case = BenchmarkCase("longmemeval", "case-1", "case-1", ())
         reporter.case_started(case)
+        output_mock.case_started.assert_called_once_with(case_id="case-1")
         log_fn_mock.assert_called_with("[1/1] Starting case-1...")
         status_fn = output_mock.worker_status.call_args.args[1]
         self.assertEqual(

@@ -93,6 +93,20 @@ def run_helper(
     )
 
 
+def run_repository_command(
+    environment: dict[str, str],
+    *arguments: str,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(REPOSITORY_SYNC), *arguments],
+        cwd=REPOSITORY_SYNC.parents[3],
+        env=environment,
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+
 def test_prepare_migrates_into_git_checkout_and_pushes(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)
@@ -118,10 +132,7 @@ def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -
     new_note = checkout / "locomo/locomo10/tag_graph/openai/gpt-oss/new.md"
     new_note.parent.mkdir(parents=True)
     new_note.write_text("new\n")
-    run_helper(
-        environment,
-        'repository_checkpoint periodic "locomo/gpt-oss"',
-    )
+    run_repository_command(environment, "checkpoint", "periodic", "locomo/gpt-oss")
     run_helper(environment, "prepare_data_repository")
 
     verification = tmp_path / "verification"
