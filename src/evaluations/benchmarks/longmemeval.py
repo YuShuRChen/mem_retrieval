@@ -6,6 +6,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence, Tuple
 
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
@@ -84,7 +85,7 @@ class _NormalizedSession:
     original_index: int
 
 
-class LongMemEvalAdapter:
+class LongMemEvalAdapter(BenchmarkAdapter):
     name = "longmemeval"
 
     def _parse_records(self, records: list[dict]) -> list[BenchmarkCase]:
@@ -197,11 +198,9 @@ class LongMemEvalAdapter:
                 "LongMemEval datasets are supplied as preselected split files"
             )
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         if limit is not None:
@@ -221,11 +220,9 @@ class LongMemEvalAdapter:
                 "LongMemEval datasets are supplied as preselected split files"
             )
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         if limit is not None:

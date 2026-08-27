@@ -1,18 +1,20 @@
+from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
+import re
+from typing import Any, Mapping, Sequence
 
 from .contracts import (
     BenchmarkCase,
     BenchmarkQuery,
     RetrievedNote,
 )
-from .errors import UnsupportedBenchmarkOperation
 
 
-@runtime_checkable
-class BenchmarkAdapter(Protocol):
+class BenchmarkAdapter(ABC):
+    """Abstract base class defining contracts and shared helpers for benchmark adapters."""
     name: str
 
+    @abstractmethod
     def load_cases(
         self,
         dataset_path: Path,
@@ -23,6 +25,7 @@ class BenchmarkAdapter(Protocol):
         """Loads benchmark data into canonical BenchmarkCase objects."""
         ...
 
+    @abstractmethod
     def load_queries(
         self,
         dataset_path: Path,
@@ -33,6 +36,7 @@ class BenchmarkAdapter(Protocol):
         """Loads benchmark questions into canonical BenchmarkQuery objects."""
         ...
 
+    @abstractmethod
     def output_case_name(
         self,
         case: BenchmarkCase,
@@ -40,6 +44,7 @@ class BenchmarkAdapter(Protocol):
         """Returns a deterministic filesystem-safe case name."""
         ...
 
+    @abstractmethod
     def is_relevant(
         self,
         query: BenchmarkQuery,
@@ -48,6 +53,7 @@ class BenchmarkAdapter(Protocol):
         """Performs benchmark-specific relevance judgment for one retrieved note."""
         ...
 
+    @abstractmethod
     def gold_relevance_count(
         self,
         query: BenchmarkQuery,
@@ -55,6 +61,7 @@ class BenchmarkAdapter(Protocol):
         """Returns the number of unique gold relevance units when known."""
         ...
 
+    @abstractmethod
     def result_metadata(
         self,
         query: BenchmarkQuery,
@@ -62,26 +69,13 @@ class BenchmarkAdapter(Protocol):
         """Returns benchmark-specific query metadata for CSV or JSON output."""
         ...
 
+    @staticmethod
+    def _validate_limit(limit: int | None) -> None:
+        """Validates that limit is non-negative when specified."""
+        if limit is not None and limit < 0:
+            raise ValueError("Limit must be non-negative")
 
-def supports_case_loading(adapter: BenchmarkAdapter) -> bool:
-    """Check if the adapter supports loading cases."""
-    try:
-        # Stubs/unimplemented can raise UnsupportedBenchmarkOperation when checked
-        # For a structural check, we check if hasattr
-        if not hasattr(adapter, "load_cases"):
-            return False
-        # Test if it behaves as unsupported
-        # (We can check if it raises UnsupportedBenchmarkOperation on dummy call)
-        return True
-    except UnsupportedBenchmarkOperation:
-        return False
-
-
-def supports_query_loading(adapter: BenchmarkAdapter) -> bool:
-    """Check if the adapter supports loading queries."""
-    try:
-        if not hasattr(adapter, "load_queries"):
-            return False
-        return True
-    except UnsupportedBenchmarkOperation:
-        return False
+    @staticmethod
+    def _sanitize_case_id(case_id: str) -> str:
+        """Sanitizes a case identifier for safe filesystem usage."""
+        return re.sub(r"[^\w-]", "_", case_id)

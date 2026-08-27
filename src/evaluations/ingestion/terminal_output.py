@@ -10,10 +10,24 @@ import sys
 import threading
 import time
 import traceback
-from typing import Callable, TextIO
+from typing import Callable, Sequence, TextIO
 
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.ingestion.output import IngestionWorkPlan
+
+
+def format_failed_case_ids(
+    case_ids: Sequence[str],
+    *,
+    limit: int = 10,
+) -> str:
+    """Format a capped preview of failed case IDs."""
+    visible = list(case_ids[:limit])
+    rendered = ", ".join(visible)
+    remaining = len(case_ids) - len(visible)
+    if remaining > 0:
+        rendered += f", ... and {remaining} more"
+    return rendered
 
 
 class TerminalIngestionOutput:
@@ -991,13 +1005,35 @@ class TerminalIngestionOutput:
                 self._progress_line(self._terminal_columns()),
                 stream=self.stdout,
             )
-            self._persistent_message_locked(
-                "Ingestion successfully completed. "
-                f"Total: {summary.total_cases}, "
-                f"Success: {summary.succeeded_cases}, "
-                f"Failed: {summary.failed_cases}",
-                stream=self.stdout,
-            )
+            if summary.is_complete:
+                self._persistent_message_locked(
+                    "Ingestion completed successfully. "
+                    f"Total: {summary.total_cases}, "
+                    f"Success: {summary.succeeded_cases}, "
+                    f"Failed: {summary.failed_cases}",
+                    stream=self.stdout,
+                )
+            elif summary.has_failures:
+                self._persistent_message_locked(
+                    "Ingestion finished with terminal failures. "
+                    f"Total: {summary.total_cases}, "
+                    f"Success: {summary.succeeded_cases}, "
+                    f"Failed: {summary.failed_cases}",
+                    stream=self.stdout,
+                )
+                if summary.failed_case_ids:
+                    self._persistent_message_locked(
+                        f"Failed cases: {format_failed_case_ids(summary.failed_case_ids)}",
+                        stream=self.stdout,
+                    )
+            else:
+                self._persistent_message_locked(
+                    "Ingestion finished with an incomplete or inconsistent summary. "
+                    f"Total: {summary.total_cases}, "
+                    f"Success: {summary.succeeded_cases}, "
+                    f"Failed: {summary.failed_cases}",
+                    stream=self.stdout,
+                )
 
     def close(self) -> None:
         refresh_thread = None

@@ -12,9 +12,13 @@ class TestAtantAdapter(unittest.TestCase):
     def setUp(self):
         self.temp_dir = Path(tempfile.mkdtemp())
         self.adapter = AtantAdapter()
+        from src.evaluations.benchmarking.registry import clear_registry
+        clear_registry()
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir)
+        from src.evaluations.benchmarking.registry import clear_registry
+        clear_registry()
 
     def test_protocol_and_identity(self):
         # satisfacer BenchmarkAdapter
@@ -22,6 +26,7 @@ class TestAtantAdapter(unittest.TestCase):
         
         # Explicit registration check
         from src.evaluations.benchmarking.registry import register_adapter, get_adapter, clear_registry
+        clear_registry()
         register_adapter(self.adapter)
         self.assertEqual(get_adapter("atant"), self.adapter)
         clear_registry()

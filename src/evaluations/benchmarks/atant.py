@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence, Tuple
 
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
@@ -68,20 +69,16 @@ def _load_records(dataset_path: Path) -> list[Tuple[int, dict]]:
     records = []
     try:
         content = dataset_path.read_text(encoding="utf-8")
-    except Exception as e:
-        raise BenchmarkDataError(f"Failed to read file: {e}") from e
-
-    for line_num, line in enumerate(content.splitlines(), start=1):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
+        for line_num, line in enumerate(content.splitlines(), start=1):
+            line_str = line.strip()
+            if not line_str:
+                continue
+            obj = json.loads(line_str)
             if not isinstance(obj, dict):
                 raise BenchmarkDataError(f"Line {line_num}: expected a JSON object, got {type(obj).__name__}")
             records.append((line_num, obj))
-        except json.JSONDecodeError as e:
-            raise BenchmarkDataError(f"Line {line_num}: invalid JSON: {e}") from e
+    except json.JSONDecodeError as e:
+        raise BenchmarkDataError(f"Line {line_num}: invalid JSON: {e}") from e
     return records
 
 
@@ -94,7 +91,7 @@ def load_stories(dataset_path: Path, split: Optional[str]) -> list[dict]:
     return stories
 
 
-class AtantAdapter:
+class AtantAdapter(BenchmarkAdapter):
     """Benchmark adapter normalizing ATANT dataset records to BenchmarkCase/Query."""
     name = "atant"
 
@@ -108,11 +105,9 @@ class AtantAdapter:
         if split not in (None, "all", "core") and not (isinstance(split, str) and split.startswith("stress")):
             raise ValueError(f"Unsupported split: {split}")
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         if split and split != "all":
@@ -197,11 +192,9 @@ class AtantAdapter:
         if split not in (None, "all", "core") and not (isinstance(split, str) and split.startswith("stress")):
             raise ValueError(f"Unsupported split: {split}")
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         if split and split != "all":

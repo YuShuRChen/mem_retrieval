@@ -406,7 +406,7 @@ def run_ingestion(
     )
 
 
-def main(args_list: Optional[Sequence[str]] = None) -> None:
+def main(args_list: Optional[Sequence[str]] = None) -> int:
     args = parse_ingestion_args(args_list)
     output = TerminalIngestionOutput()
     resolved_environment = dict(os.environ)
@@ -415,131 +415,143 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         environ=resolved_environment,
     )
 
-    # Validation checks
     try:
-        resolved_api_keys = (
-            normalize_api_keys(args.api_keys)
-            if args.api_keys is not None
-            else environment_api_keys(
-                args.provider,
-                environ=resolved_environment,
+        # Validation checks
+        try:
+            resolved_api_keys = (
+                normalize_api_keys(args.api_keys)
+                if args.api_keys is not None
+                else environment_api_keys(
+                    args.provider,
+                    environ=resolved_environment,
+                )
             )
-        )
-        api_keys = select_api_key_range(
-            resolved_api_keys,
-            start=args.api_key_start,
-            end=args.api_key_end,
-        )
-    except (TypeError, ValueError) as error:
-        output.error(f"[Validation Error] {error}")
-        sys.exit(1)
+            api_keys = select_api_key_range(
+                resolved_api_keys,
+                start=args.api_key_start,
+                end=args.api_key_end,
+            )
+        except (TypeError, ValueError) as error:
+            output.error(f"[Validation Error] {error}")
+            return 1
 
-    dataset_path = Path(args.dataset)
-    if not dataset_path.exists():
-        output.error(f"Dataset path not found: {dataset_path}")
-        sys.exit(1)
+        dataset_path = Path(args.dataset)
+        if not dataset_path.exists():
+            output.error(f"Dataset path not found: {dataset_path}")
+            return 1
 
-    if args.workers < 1:
-        output.error(
-            f"Workers count must be >= 1, requested: {args.workers}"
-        )
-        sys.exit(1)
-
-    if args.provider_attempts < 1 or args.validation_attempts < 1 or args.case_attempts < 1:
-        output.error("Retry attempts must be >= 1")
-        sys.exit(1)
-    if (
-        not math.isfinite(args.request_timeout)
-        or args.request_timeout <= 0
-    ):
-        output.error("Request timeout must be a positive finite number")
-        sys.exit(1)
-
-    # Cache mode resolution
-    if args.no_cache:
-        cache_mode = CacheMode.DISABLED
-    elif args.refresh_cache:
-        cache_mode = CacheMode.REFRESH
-    else:
-        cache_mode = CacheMode.DEFAULT
-
-    # Build options contracts
-    selection = CaseSelection(
-        split=args.split,
-        start_index=args.start_index,
-        end_index=args.end_index,
-        limit=args.limit
-    )
-
-    # Resolve model defaults by provider instead of benchmark
-    model = args.model
-    if not model:
-        from src.llm.factory import get_default_model
-        model = get_default_model(args.provider)
-        if not model:
+        if args.workers < 1:
             output.error(
-                f"Provider '{args.provider}' does not have a stable default "
-                "model. Please supply --model."
+                f"Workers count must be >= 1, requested: {args.workers}"
             )
-            sys.exit(1)
+            return 1
 
-    options = IngestionOptions(
-        benchmark=args.benchmark,
-        dataset_path=dataset_path,
-        output_root=Path(args.output_root),
-        split=args.split,
-        selection=selection,
-        provider=args.provider,
-        model=model,
-        workers=args.workers,
-        ingestion_mode=args.ingestion_mode,
-        cache_mode=cache_mode,
-        provider_attempts=args.provider_attempts,
-        validation_attempts=args.validation_attempts,
-        case_attempts=args.case_attempts,
-        rendering_mode=args.rendering_mode,
-        api_keys=api_keys,
-        model_context_limit=args.model_context_limit,
-        model_output_limit=args.model_output_limit,
-        retry_failed_cases_until_complete=(
-            args.retry_failed_cases_until_complete
-        ),
-        deferred_initial_wait_seconds=args.deferred_initial_wait,
-        deferred_backoff_multiplier=(
-            args.deferred_backoff_multiplier
-        ),
-        deferred_max_wait_seconds=args.deferred_max_wait,
-        deferred_max_attempts=args.deferred_max_attempts,
-    )
+        if args.provider_attempts < 1 or args.validation_attempts < 1 or args.case_attempts < 1:
+            output.error("Retry attempts must be >= 1")
+            return 1
+        if (
+            not math.isfinite(args.request_timeout)
+            or args.request_timeout <= 0
+        ):
+            output.error("Request timeout must be a positive finite number")
+            return 1
 
-    runtime_options = {
-        # Retained for ATANT legacy ingestion; four-pass uses api_keys.
-        "api_key": options.api_key,
-        "url": args.url,
-        "no_json_mode": args.no_json_mode,
-        "request_timeout_seconds": args.request_timeout,
-    }
+        # Cache mode resolution
+        if args.no_cache:
+            cache_mode = CacheMode.DISABLED
+        elif args.refresh_cache:
+            cache_mode = CacheMode.REFRESH
+        else:
+            cache_mode = CacheMode.DEFAULT
 
-    try:
+        # Build options contracts
+        selection = CaseSelection(
+            split=args.split,
+            start_index=args.start_index,
+            end_index=args.end_index,
+            limit=args.limit,
+        )
+
+        # Resolve model defaults by provider instead of benchmark
+        model = args.model
+        if not model:
+            from src.llm.factory import get_default_model
+            model = get_default_model(args.provider)
+            if not model:
+                output.error(
+                    f"Provider '{args.provider}' does not have a stable default "
+                    "model. Please supply --model."
+                )
+                return 1
+
+        options = IngestionOptions(
+            benchmark=args.benchmark,
+            dataset_path=dataset_path,
+            output_root=Path(args.output_root),
+            split=args.split,
+            selection=selection,
+            provider=args.provider,
+            model=model,
+            workers=args.workers,
+            ingestion_mode=args.ingestion_mode,
+            cache_mode=cache_mode,
+            provider_attempts=args.provider_attempts,
+            validation_attempts=args.validation_attempts,
+            case_attempts=args.case_attempts,
+            rendering_mode=args.rendering_mode,
+            api_keys=api_keys,
+            model_context_limit=args.model_context_limit,
+            model_output_limit=args.model_output_limit,
+            retry_failed_cases_until_complete=(
+                args.retry_failed_cases_until_complete
+            ),
+            deferred_initial_wait_seconds=args.deferred_initial_wait,
+            deferred_backoff_multiplier=(
+                args.deferred_backoff_multiplier
+            ),
+            deferred_max_wait_seconds=args.deferred_max_wait,
+            deferred_max_attempts=args.deferred_max_attempts,
+        )
+
+        runtime_options = {
+            # Retained for ATANT legacy ingestion; four-pass uses api_keys.
+            "api_key": options.api_key,
+            "url": args.url,
+            "no_json_mode": args.no_json_mode,
+            "request_timeout_seconds": args.request_timeout,
+        }
+
         summary = run_ingestion(
             options,
             runtime_options,
             output=output,
         )
+
+        if summary.total_cases == 0:
+            output.error(
+                "[Validation Error] No benchmark cases were selected for ingestion."
+            )
+            return 1
+
         output.run_completed(summary)
+
+        if summary.is_complete:
+            return 0
+        return 2
+
     except ValueError as e:
         output.error(f"[Validation Error] {e}")
-        sys.exit(1)
+        return 1
     except Exception as e:
         output.error(
             f"[Fatal Error] Ingestion failed: {e}",
             exception=e,
             include_traceback=True,
         )
-        sys.exit(1)
+        return 1
     finally:
         output.close()
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

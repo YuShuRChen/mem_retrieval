@@ -5,8 +5,8 @@ import pytest
 
 from datetime import date, datetime, timezone
 
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
-from src.evaluations.benchmarking.registry import BenchmarkAdapter
 from src.evaluations.cli_contracts import CacheMode, CaseSelection
 from src.evaluations.ingestion.runtime import ingest_benchmark
 from src.evaluations.ingestion import spec_registry
@@ -30,12 +30,24 @@ class FakeAdapter(BenchmarkAdapter):
     def name(self) -> str:
         return self._name
 
-    def load_cases(self, dataset_path: Path, split: str = "default"):
+    def load_cases(self, dataset_path: Path, *, split: str | None = "default", limit: int | None = None):
         self.load_cases_calls.append((dataset_path, split))
         return list(self.cases)
 
-    def evaluate_case(self, case, retrieved_notes, llm=None):
-        pass
+    def load_queries(self, dataset_path: Path, *, split: str | None = None, limit: int | None = None):
+        return []
+
+    def output_case_name(self, case: BenchmarkCase) -> str:
+        return case.case_id
+
+    def is_relevant(self, query, note) -> bool:
+        return False
+
+    def gold_relevance_count(self, query) -> int | None:
+        return 0
+
+    def result_metadata(self, query):
+        return {}
 
 
 def make_fake_case(case_id: str) -> BenchmarkCase:

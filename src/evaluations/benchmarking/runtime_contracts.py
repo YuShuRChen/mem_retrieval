@@ -26,6 +26,30 @@ class CaseRunSummary:
     metrics: Mapping[str, Any] = field(default_factory=dict)
     failed_case_ids: tuple[str, ...] = ()
 
+    @property
+    def is_complete(self) -> bool:
+        return (
+            self.total_cases > 0
+            and self.failed_cases == 0
+            and self.succeeded_cases == self.total_cases
+        )
+
+    @property
+    def has_failures(self) -> bool:
+        return self.failed_cases > 0
+
+    @property
+    def is_partial(self) -> bool:
+        return self.succeeded_cases > 0 and self.failed_cases > 0
+
+    @property
+    def is_total_failure(self) -> bool:
+        return (
+            self.total_cases > 0
+            and self.succeeded_cases == 0
+            and self.failed_cases == self.total_cases
+        )
+
 
 @dataclass(frozen=True)
 class LegacyCaseRunSummary:

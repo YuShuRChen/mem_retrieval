@@ -226,9 +226,15 @@ def run_atant_legacy_ingestion(
     
     stories = load_stories(dataset_path, split)
     if not stories:
-        return CaseRunSummary(0, 0, 0, 0, 0)
+        raise ValueError(
+            "No benchmark cases matched the requested selection for benchmark 'atant'."
+        )
         
     stories_to_run = stories[:limit] if limit is not None else stories
+    if not stories_to_run:
+        raise ValueError(
+            "No benchmark cases matched the requested selection for benchmark 'atant'."
+        )
     total_stories = len(stories_to_run)
     output.run_started(
         benchmark="atant",

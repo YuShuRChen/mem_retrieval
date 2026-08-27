@@ -19,6 +19,19 @@ for supported aliases, internal-import policy, and removal criteria.
 ATANT `legacy` ingestion exists only to reproduce prior single-pass results.
 Use four-pass ingestion for new runs.
 
+## Ingestion CLI exit codes
+
+The `python -m src.evaluations.ingest_benchmark` command returns standard process exit codes to communicate run completeness to container runners (e.g., Kubernetes Jobs) and deployment scripts:
+
+| Exit code | Meaning |
+| :---: | :--- |
+| `0` | **Complete success**: Every selected benchmark case completed successfully (`summary.is_complete`). |
+| `1` | **Validation / fatal error**: Post-parsing validation failure, invalid configuration, non-existent dataset, 0 selected cases, or fatal runtime exception. |
+| `2` | **Terminal case failures / incomplete dataset**: The scheduler finished processing all cases, but one or more terminal case failures remain (`failed_cases > 0`). |
+
+> [!NOTE]
+> Command-line parsing errors and `--help` are handled directly by `argparse`, exiting with status `2` on syntax errors and `0` on `--help`.
+
 ## Multi-key ingestion
 
 `--workers` specifies workers per authentication slot. An authentication slot

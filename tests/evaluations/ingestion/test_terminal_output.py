@@ -181,7 +181,7 @@ def test_redirected_multiworker_output_is_stable_and_ansi_free():
     assert "Processing 2 cases with 2 worker(s)..." in rendered
     assert "[1/2] done  case-1  (3 turns, 4 tags)" in rendered
     assert "running" not in rendered
-    assert "Ingestion successfully completed" in rendered
+    assert "Ingestion completed successfully" in rendered
     assert stderr.getvalue() == "[WARNING] unresolved tag\n"
 
 
@@ -720,3 +720,69 @@ def test_tracebacks_are_routed_to_stderr():
     assert "[Fatal Error] failed" in rendered
     assert "Traceback (most recent call last)" in rendered
     assert "RuntimeError: broken" in rendered
+
+
+def test_run_completed_renders_terminal_failures_distinctly():
+    stdout = io.StringIO()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=10,
+        workers=1,
+    )
+    summary = CaseRunSummary(
+        total_cases=10,
+        succeeded_cases=8,
+        failed_cases=2,
+        skipped_interactions=0,
+        processed_interactions=8,
+        failed_case_ids=("case-3", "case-7"),
+    )
+    output.run_completed(summary)
+
+    rendered = stdout.getvalue()
+    assert "Ingestion finished with terminal failures. Total: 10, Success: 8, Failed: 2" in rendered
+    assert "Failed cases: case-3, case-7" in rendered
+    assert "successfully completed" not in rendered
+
+
+def test_format_failed_case_ids_capped_preview():
+    from src.evaluations.ingestion.terminal_output import format_failed_case_ids
+
+    short_list = ["case-1", "case-2", "case-3"]
+    assert format_failed_case_ids(short_list, limit=10) == "case-1, case-2, case-3"
+
+    long_list = [f"case-{i}" for i in range(1, 16)]
+    formatted = format_failed_case_ids(long_list, limit=10)
+    assert formatted.startswith("case-1, case-2, case-3")
+    assert formatted.endswith("... and 5 more")
+
+
+def test_run_completed_renders_inconsistent_summary_distinctly():
+    stdout = io.StringIO()
+    output = TerminalIngestionOutput(
+        stdout=stdout,
+        stderr=io.StringIO(),
+    )
+    output.run_started(
+        benchmark="longmemeval",
+        total_cases=10,
+        workers=1,
+    )
+    # Inconsistent summary: 9 succeeded, 0 failed, but total is 10
+    summary = CaseRunSummary(
+        total_cases=10,
+        succeeded_cases=9,
+        failed_cases=0,
+        skipped_interactions=0,
+        processed_interactions=9,
+    )
+    output.run_completed(summary)
+
+    rendered = stdout.getvalue()
+    assert "Ingestion finished with an incomplete or inconsistent summary. Total: 10, Success: 9, Failed: 0" in rendered
+    assert "terminal failures" not in rendered
+    assert "successfully completed" not in rendered

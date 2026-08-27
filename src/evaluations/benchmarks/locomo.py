@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
@@ -106,7 +107,7 @@ def _load_records(dataset_path: Path) -> list[dict]:
     return data
 
 
-class LocomoAdapter:
+class LocomoAdapter(BenchmarkAdapter):
     """Benchmark adapter normalizing LoCoMo dataset records to BenchmarkCase/Query."""
     name = "locomo"
 
@@ -120,11 +121,9 @@ class LocomoAdapter:
         if split not in (None, "all"):
             raise ValueError(f"Unsupported split: {split}")
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         if limit is not None:
@@ -165,8 +164,10 @@ class LocomoAdapter:
 
                 try:
                     session_date = parse_locomo_date(date_time_str)
-                except Exception:
-                    session_date = date(2023, 1, 1) + timedelta(days=s_idx)
+                except Exception as e:
+                    raise BenchmarkDataError(
+                        f"Malformed or missing date in session '{s_key}' for sample '{sample_id}': {date_time_str!r}"
+                    ) from e
 
                 for u_idx, turn in enumerate(session_turns, start=1):
                     text = (turn.get("text") or "").strip()
@@ -256,11 +257,9 @@ class LocomoAdapter:
         if split not in (None, "all"):
             raise ValueError(f"Unsupported split: {split}")
 
-        if limit is not None:
-            if limit < 0:
-                raise ValueError("Limit must be non-negative")
-            elif limit == 0:
-                return []
+        self._validate_limit(limit)
+        if limit == 0:
+            return []
 
         records = _load_records(dataset_path)
         queries = []
@@ -335,7 +334,7 @@ class LocomoAdapter:
         self,
         case: BenchmarkCase,
     ) -> str:
-        sanitized = re.sub(r"[^\w-]", "_", case.case_id)
+        sanitized = self._sanitize_case_id(case.case_id)
         source_idx = case.metadata.get("source_index", 0)
         return f"{source_idx:03d}_{sanitized}"
 

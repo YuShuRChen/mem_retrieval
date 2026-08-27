@@ -56,6 +56,31 @@ class TestLocomoAdapter(unittest.TestCase):
         with self.assertRaises(BenchmarkDataError):
             self.adapter.load_cases(bad_root)
 
+        # Malformed session date
+        bad_date = self.temp_dir / "bad_date.json"
+        bad_date.write_text(json.dumps([{
+            "sample_id": "conv-bad-date",
+            "conversation": {
+                "session_1_date_time": "invalid date format",
+                "session_1": [{"speaker": "A", "dia_id": "D1:1", "text": "Hi"}],
+            },
+        }]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_cases(bad_date)
+        self.assertIn("Malformed or missing date in session 'session_1'", str(ctx.exception))
+
+        # Missing session date
+        missing_date = self.temp_dir / "missing_date.json"
+        missing_date.write_text(json.dumps([{
+            "sample_id": "conv-missing-date",
+            "conversation": {
+                "session_1": [{"speaker": "A", "dia_id": "D1:1", "text": "Hi"}],
+            },
+        }]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_cases(missing_date)
+        self.assertIn("Malformed or missing date in session 'session_1'", str(ctx.exception))
+
     def test_load_cases_limits_and_splits(self):
         # Limit 0 returns empty
         self.assertEqual(len(self.adapter.load_cases(self.fixture_path, limit=0)), 0)

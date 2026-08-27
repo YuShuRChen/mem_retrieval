@@ -1,11 +1,11 @@
 from typing import Tuple
 
+from .benchmarking.adapter import BenchmarkAdapter
 from .benchmarking.registry import (
-    register_adapter,
-    has_adapter,
-    get_adapter,
     available_adapters,
-    BenchmarkAdapter,
+    get_adapter,
+    has_adapter,
+    register_adapter,
 )
 
 

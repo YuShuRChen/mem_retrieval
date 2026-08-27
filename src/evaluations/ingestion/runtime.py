@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from src.evaluations.benchmark_bootstrap import register_builtin_benchmarks
-from src.evaluations.benchmarking.registry import BenchmarkAdapter
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.cli_contracts import CacheMode, CaseSelection, select_cases
 from src.evaluations.ingestion.spec_registry import get_ingestion_spec
@@ -46,7 +46,12 @@ def ingest_benchmark(
 
     def load_selected_cases():
         cases = adapter.load_cases(dataset_path, split=selection.split)
-        return select_cases(cases, selection)
+        selected = select_cases(cases, selection)
+        if not selected:
+            raise ValueError(
+                f"No benchmark cases matched the requested selection for benchmark '{adapter.name}'."
+            )
+        return selected
 
     configured_api_keys = resolved_runtime_options.get("api_keys")
     if isinstance(configured_api_keys, str):

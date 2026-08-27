@@ -20,6 +20,18 @@ class FakeConflictingAdapter(BenchmarkAdapter):
     def load_queries(self, *args, **kwargs):
         return []
 
+    def output_case_name(self, case):
+        return "fake"
+
+    def is_relevant(self, query, note):
+        return False
+
+    def gold_relevance_count(self, query):
+        return 0
+
+    def result_metadata(self, query):
+        return {}
+
 
 def test_bootstrap_idempotency_and_conflicts():
     # 1. Clear registry to start fresh

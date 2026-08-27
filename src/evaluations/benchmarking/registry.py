@@ -32,9 +32,9 @@ def register_adapter(
     raw_name = adapter.name
     normalized_name = normalize_adapter_name(raw_name)
 
-    # 9. Incomplete adapter structural check
+    # Adapter inheritance check
     if not isinstance(adapter, BenchmarkAdapter):
-        raise ValueError("Adapter does not satisfy the BenchmarkAdapter protocol structurally")
+        raise TypeError("Adapter must inherit from BenchmarkAdapter")
 
     if normalized_name in _REGISTRY and not replace:
         raise DuplicateBenchmarkAdapterError(

@@ -6,17 +6,15 @@ from typing import Mapping, Sequence, Any
 from src.evaluations.benchmarking.contracts import (
     BenchmarkCase,
     BenchmarkQuery,
+    RelevanceAnnotation,
     RetrievedNote,
 )
-from src.evaluations.benchmarking.adapter import (
-    BenchmarkAdapter,
-    supports_case_loading,
-    supports_query_loading,
-)
+from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.errors import UnsupportedBenchmarkOperation
 
-# Fake adapter implemented without inheritance
-class FakeAdapter:
+
+# Fake adapter inheriting BenchmarkAdapter and implementing all abstract methods
+class FakeAdapter(BenchmarkAdapter):
     name = "fake"
 
     def load_cases(
@@ -26,6 +24,7 @@ class FakeAdapter:
         split: str | None = None,
         limit: int | None = None,
     ) -> Sequence[BenchmarkCase]:
+        self._validate_limit(limit)
         return []
 
     def load_queries(
@@ -35,13 +34,14 @@ class FakeAdapter:
         split: str | None = None,
         limit: int | None = None,
     ) -> Sequence[BenchmarkQuery]:
+        self._validate_limit(limit)
         return []
 
     def output_case_name(
         self,
         case: BenchmarkCase,
     ) -> str:
-        return case.display_name
+        return self._sanitize_case_id(case.case_id)
 
     def is_relevant(
         self,
@@ -63,10 +63,14 @@ class FakeAdapter:
         return {}
 
 
-# Incomplete adapter
+# Incomplete adapter not inheriting from BenchmarkAdapter
 class IncompleteAdapter:
     name = "incomplete"
-    # missing load_cases, load_queries, etc.
+
+
+# Subclass of BenchmarkAdapter missing abstract methods
+class MissingMethodsAdapter(BenchmarkAdapter):
+    name = "missing_methods"
 
 
 # Unsupported operations adapter
@@ -84,13 +88,21 @@ class IncompleteQueryAdapter(FakeAdapter):
 
 
 class TestBenchmarkAdapter(unittest.TestCase):
-    def test_protocol_compatibility(self):
+    def test_abc_instantiation_prevention(self):
+        # BenchmarkAdapter cannot be instantiated directly
+        with self.assertRaises(TypeError):
+            BenchmarkAdapter()  # type: ignore
+
+        # Subclass missing abstract methods cannot be instantiated
+        with self.assertRaises(TypeError):
+            MissingMethodsAdapter()  # type: ignore
+
+    def test_inheritance_and_type_check(self):
         fake = FakeAdapter()
-        
-        # Verify complete fake adapter satisfies BenchmarkAdapter structurally via runtime checkable protocol
+        # Verify fake adapter inherits BenchmarkAdapter
         self.assertTrue(isinstance(fake, BenchmarkAdapter))
-        
-        # Verify incomplete object does not satisfy the protocol
+
+        # Verify uninherited adapter fails isinstance
         incomplete = IncompleteAdapter()
         self.assertFalse(isinstance(incomplete, BenchmarkAdapter))
 
@@ -99,26 +111,37 @@ class TestBenchmarkAdapter(unittest.TestCase):
         self.assertEqual(fake.name, "fake")
         self.assertEqual(fake.load_cases(Path("dataset")), [])
         self.assertEqual(fake.load_queries(Path("dataset")), [])
-        
-        case = BenchmarkCase(benchmark="locomo", case_id="c1", display_name="Conv 1")
-        self.assertEqual(fake.output_case_name(case), "Conv 1")
-        
+
+        case = BenchmarkCase(benchmark="locomo", case_id="c/1:a", display_name="Conv 1")
+        self.assertEqual(fake.output_case_name(case), "c_1_a")
+
         query = BenchmarkQuery(benchmark="locomo", query_id="q1", case_id="c1", question="q", gold_answer="a")
         note = RetrievedNote(filename="1.md", path=Path("1.md"), rank=1, score=0.8, text="text")
-        
+
         self.assertFalse(fake.is_relevant(query, note))
         self.assertEqual(fake.gold_relevance_count(query), 0)
         self.assertEqual(fake.result_metadata(query), {})
-        
-        # Verify capability helper detection
-        self.assertTrue(supports_case_loading(fake))
-        self.assertTrue(supports_query_loading(fake))
+
+    def test_validate_limit_helper(self):
+        # Negative limit raises ValueError
+        with self.assertRaises(ValueError) as ctx:
+            BenchmarkAdapter._validate_limit(-1)
+        self.assertIn("Limit must be non-negative", str(ctx.exception))
+
+        # None, 0, positive limits pass without error
+        BenchmarkAdapter._validate_limit(None)
+        BenchmarkAdapter._validate_limit(0)
+        BenchmarkAdapter._validate_limit(10)
+
+    def test_sanitize_case_id_helper(self):
+        self.assertEqual(BenchmarkAdapter._sanitize_case_id("case-001"), "case-001")
+        self.assertEqual(BenchmarkAdapter._sanitize_case_id("case/001:sub"), "case_001_sub")
+        self.assertEqual(BenchmarkAdapter._sanitize_case_id("case!@#$"), "case____")
 
     def test_unsupported_operations(self):
         unsupported = IncompleteQueryAdapter()
         self.assertTrue(isinstance(unsupported, BenchmarkAdapter))
-        self.assertTrue(supports_case_loading(unsupported))
-        
+
         with self.assertRaises(UnsupportedBenchmarkOperation) as ctx:
             unsupported.load_queries(Path("dataset"))
         self.assertIn("Query loading not supported on this adapter", str(ctx.exception))

@@ -110,7 +110,7 @@ class TestRegistry(unittest.TestCase):
 
     def test_incomplete_adapter_rejection(self):
         incomplete = IncompleteAdapter()
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             register_adapter(incomplete) # type: ignore
 
     def test_registry_dependency_boundaries(self):
