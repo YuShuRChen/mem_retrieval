@@ -369,14 +369,37 @@ def make_longmemeval_store_factory(
 global_metrics_lock = threading.Lock()
 
 
+from src.evaluations.ingestion.four_pass_runtime import (
+    FourPassBenchmarkPolicy,
+    run_four_pass_ingestion,
+)
+from src.evaluations.ingestion.manifest import extraction_prompt_hashes
+
+
+def make_longmemeval_four_pass_policy() -> FourPassBenchmarkPolicy:
+    """Create benchmark policy for LongMemEval four-pass ingestion."""
+    return FourPassBenchmarkPolicy(
+        benchmark="longmemeval",
+        adapter=LongMemEvalAdapter(),
+        progress_reporter_factory=LongMemEvalProgressReporter,
+        input_modality="text",
+        rendering_mode="default",
+        note_identity_version="reserved_slots_v1",
+        pipeline_factory_creator=make_longmemeval_pipeline_factory,
+        store_factory_creator=make_longmemeval_store_factory,
+        prompt_hashes_fn=extraction_prompt_hashes,
+    )
+
+
 def run_longmemeval_ingestion(
     *,
-    cases_to_run: Sequence[BenchmarkCase],
-    base_out_dir: Path,
-    create_llm_for_worker: Callable[[int], Any],
-    provider: str,
-    model: str,
-    workers: int,
+    context: Optional[Any] = None,
+    cases_to_run: Optional[Sequence[BenchmarkCase]] = None,
+    base_out_dir: Optional[Path] = None,
+    create_llm_for_worker: Optional[Callable[[int], Any]] = None,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    workers: Optional[int] = None,
     no_cache: bool = False,
     refresh_cache: bool = False,
     provider_attempts: int = 3,
@@ -385,270 +408,65 @@ def run_longmemeval_ingestion(
     retry_failed_cases_until_complete: bool = False,
     deferred_retry_config: DeferredRetryConfig | None = None,
     output: IngestionOutput | None = None,
-    model_context_limit: int,
-    model_output_limit: int,
+    model_context_limit: Optional[int] = None,
+    model_output_limit: Optional[int] = None,
 ) -> CaseRunSummary:
-    """Orchestrates sequential or concurrent LongMemEval cases ingestion."""
-    output = output or NullIngestionOutput()
-    total_cases_count = len(cases_to_run)
-    metrics: dict = {}
-    adapter = LongMemEvalAdapter()
+    """Orchestrates sequential or concurrent LongMemEval cases ingestion.
 
-    from src.evaluations.ingestion.decision_audit import validate_sidecars_for_resume
-    from src.evaluations.ingestion.manifest import preflight_all_cases_for_resume
+    Delegates execution to shared four_pass_runtime with fail_fast=False and
+    is_fatal_exception=is_fatal_ingestion_exception.
+    """
+    if context is None and (model is None or not str(model).strip()):
+        raise ValueError("model is required")
 
-    preflight_all_cases_for_resume(
-        cases_to_run,
-        base_out_dir,
-        adapter,
+    policy = make_longmemeval_four_pass_policy()
+
+    return run_four_pass_ingestion(
+        context=context,
+        policy=policy,
+        cases_to_run=cases_to_run,
+        base_out_dir=base_out_dir,
+        create_llm_for_worker=create_llm_for_worker,
         provider=provider,
         model=model,
-        rendering_mode="default",
-        input_modality="text",
-        note_identity_version="reserved_slots_v1",
+        workers=workers,
+        no_cache=no_cache,
+        refresh_cache=refresh_cache,
+        provider_attempts=provider_attempts,
+        validation_attempts=validation_attempts,
+        case_attempts=case_attempts,
+        retry_failed_cases_until_complete=retry_failed_cases_until_complete,
+        deferred_retry_config=deferred_retry_config,
+        output=output,
         model_context_limit=model_context_limit,
         model_output_limit=model_output_limit,
-    )
-    validate_sidecars_for_resume(
-        cases_to_run,
-        base_out_dir,
-        adapter,
+        concurrent_runner=run_cases_concurrently,
+        deferred_runner=run_cases_until_complete,
+        structural_tracker_creator=StructuralFailureTracker,
     )
 
-    output.run_started(
-        benchmark="longmemeval",
-        total_cases=total_cases_count,
-        workers=workers,
-        work_plan=build_resumable_work_plan(
-            cases_to_run,
-            case_dir_for=lambda case: (
-                base_out_dir / adapter.output_case_name(case)
-            ),
-        ),
-    )
 
-    structural_failure_tracker = StructuralFailureTracker(
-        failure_limit=8,
-        abort_on_threshold=not retry_failed_cases_until_complete,
-    )
-    def process_one_case_with_retries(case, case_idx, total, worker_id=None):
-        resolved_worker_id = 0 if worker_id is None else worker_id
-        llm = create_llm_for_worker(resolved_worker_id)
-        case_name = adapter.output_case_name(case)
-        case_dir = base_out_dir / case_name
-        log_file_path = case_dir / "ingestion.log"
-        case_dir.mkdir(parents=True, exist_ok=True)
-
-        with open(log_file_path, "a", encoding="utf-8") as log_file:
-            log_file.write(f"\n\n===== INGEST RUN {datetime.now().isoformat()} =====\n")
-            log_file.flush()
-
-            def log_fn(msg: str):
-                log_file.write(msg + "\n")
-                log_file.flush()
-                output.detail(msg)
-
-            def on_retry(num, exc, wait_sec):
-                output.case_retry(
-                    case_id=case.case_id,
-                    attempt=num + 1,
-                    max_attempts=case_attempts,
-                    wait_seconds=wait_sec,
-                    worker_id=worker_id,
-                    case_index=case_idx,
-                    total=total,
-                )
-
-            def operation():
-                total_sessions = len(set(inter.session_id for inter in case.interactions))
-                progress_reporter = LongMemEvalProgressReporter(
-                    case_idx=case_idx,
-                    total_cases=total,
-                    worker_id=worker_id,
-                    log_fn=log_fn,
-                    total_sessions=total_sessions,
-                    output=output,
-                    provider_attempts=provider_attempts,
-                    validation_attempts=validation_attempts,
-                )
-                
-                runner = BenchmarkIngestionRunner(
-                    pipeline_factory=make_longmemeval_pipeline_factory(
-                        llm=llm,
-                        structural_failure_tracker=structural_failure_tracker,
-                        no_cache=no_cache,
-                        refresh_cache=refresh_cache,
-                        provider_attempts=provider_attempts,
-                        validation_attempts=validation_attempts,
-                        provider=provider,
-                        model_context_limit=model_context_limit,
-                        model_output_limit=model_output_limit,
-                    ),
-                    store_factory=make_longmemeval_store_factory(output),
-                    config=BenchmarkIngestionConfig(
-                        resume=True,
-                        candidate_free_tag="system/no_memory_worthy_content"
-                    ),
-                    progress_reporter=progress_reporter,
-                    log_fn=log_fn,
-                    cancel_event=structural_failure_tracker.fatal_event,
-                )
-
-                from src.evaluations.ingestion.manifest import (
-                    extraction_prompt_hashes,
-                )
-
-                prompt_hashes = extraction_prompt_hashes()
-
-                config_data = {
-                    "provider": provider,
-                    "model": model,
-                    "rendering_mode": "default",
-                    "prompt_hashes": prompt_hashes,
-                    "note_identity_version": "reserved_slots_v1",
-                    "model_context_limit": model_context_limit,
-                    "model_output_limit": model_output_limit,
-                }
-                from src.evaluations.ingestion.manifest import (
-                    compute_config_fingerprint,
-                    compatible_extraction_prompt_hashes,
-                    read_ingestion_manifest,
-                    validate_manifest_for_resume,
-                    IngestionManifest,
-                    write_ingestion_manifest,
-                )
-                expected_fingerprint = compute_config_fingerprint(config_data)
-
-                # Resume check: do not infer four-pass merely because a directory lacks a manifest
-                if len([p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]) > 0:
-                    manifest_path = case_dir / "ingestion_manifest.json"
-                    if not manifest_path.exists():
-                        raise ValueError(f"Resume rejected: case {case.case_id} directory has existing notes but lacks a manifest.")
-                    else:
-                        existing = read_ingestion_manifest(manifest_path)
-                        validate_manifest_for_resume(
-                            existing,
-                            expected_benchmark="longmemeval",
-                            expected_mode="four-pass",
-                            expected_case_id=case.case_id,
-                            expected_provider=provider,
-                            expected_model=model,
-                            expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION,
-                            expected_hashes=prompt_hashes,
-                            expected_config_fingerprint=expected_fingerprint,
-                            expected_note_identity_version="reserved_slots_v1",
-                            compatible_prompt_hashes=(
-                                compatible_extraction_prompt_hashes()
-                            ),
-                        )
-                manifest = IngestionManifest(
-                    manifest_version=2,
-                    benchmark="longmemeval",
-                    case_id=case.case_id,
-                    ingestion_mode="four-pass",
-                    rendering_mode="default",
-                    input_modality="text",
-                    pipeline_version=FOUR_PASS_PIPELINE_VERSION,
-                    prompt_hashes=prompt_hashes,
-                    provider=provider,
-                    model=model,
-                    config_fingerprint=expected_fingerprint,
-                    note_identity_version="reserved_slots_v1",
-                )
-                write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
-
-                result = runner.ingest_case(case, output_dir=case_dir)
-                from src.evaluations.ingestion.diagnostics import collect_note_tags
-                tags, _ = collect_note_tags(case_dir)
-                
-                with global_metrics_lock:
-                    add_ingestion_metrics(metrics, result.metrics)
-
-                result.metrics["ontology_size"] = len(tags)
-                return result
-
-            retry_config = CaseRetryConfig(
-                max_attempts=case_attempts,
-            )
-            return run_case_with_retry(
-                operation,
-                case_id=case.case_id,
-                config=retry_config,
-                is_transient_fn=is_transient_exception,
-                on_retry=on_retry
-            )
-
-    def on_case_success(_case, result, completed, concurrent):
-        output.case_completed(
-            completed=completed,
-            total=total_cases_count,
-            case_id=result.case_id,
-            turns=result.processed_count,
-            tags=result.metrics.get("ontology_size", 0),
-        )
-        output.case_settled(case_id=result.case_id, succeeded=True)
-
-    def on_case_failure(case, error, _completed, concurrent):
-        disposition = classify_case_failure(error)
-        if (
-            not retry_failed_cases_until_complete
-            and disposition is FailureDisposition.DEFER_CASE
-        ):
-            disposition = FailureDisposition.TERMINAL_CASE
-        append_case_failure_disposition(
-            base_out_dir / adapter.output_case_name(case),
-            disposition=disposition,
-            error=error,
-        )
-        if disposition is FailureDisposition.DEFER_CASE:
-            return
-        output.case_failed(
-            case_id=case.case_id,
-            error=error,
-            fatal=disposition is FailureDisposition.FATAL_RUN,
-            include_traceback=not concurrent,
-        )
-
-    execution_options = {
-        "run_case": process_one_case_with_retries,
-        "max_workers": workers,
-        "metrics": metrics,
-        "on_case_success": on_case_success,
-        "on_case_failure": on_case_failure,
-        "fail_fast": False,
-        "is_fatal_exception": is_fatal_ingestion_exception,
-        "cancel_event": structural_failure_tracker.fatal_event,
-        "cancellation_state": structural_failure_tracker,
-        "sequential_failure_message": (
-            "Ingestion aborted due to case failure: {error}"
-        ),
+def canonical_case_from_legacy_test_case(test_case, *, source_index: int):
+    """Helper to convert legacy TestCase object to canonical BenchmarkCase."""
+    from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
+    raw_item = {
+        "question_id": test_case.question_id,
+        "question_type": test_case.question_type,
+        "question": test_case.question,
+        "answer": test_case.gold_answer,
+        "haystack_session_ids": [s.session_id for s in test_case.sessions],
+        "haystack_dates": [s.date for s in test_case.sessions],
+        "haystack_sessions": [
+            [{"role": t.role, "content": t.content} for t in s.turns]
+            for s in test_case.sessions
+        ],
+        "answer_session_ids": test_case.answer_session_ids
     }
-    if retry_failed_cases_until_complete:
-        outcome = run_cases_until_complete(
-            cases_to_run,
-            retry_config=deferred_retry_config,
-            retry_state_path=base_out_dir / "_deferred_retry_state.json",
-            output=output,
-            **execution_options,
-        )
-    else:
-        outcome = run_cases_concurrently(
-            cases_to_run,
-            **execution_options,
-        )
-        for failure in outcome.case_failures:
-            output.case_settled(
-                case_id=failure.case_id,
-                succeeded=False,
-            )
-    final_metrics = {
-        **outcome.summary.metrics,
-        "structural_failures_total": structural_failure_tracker.total_failures,
-        "structural_failures_by_stage": (
-            structural_failure_tracker.failures_by_stage
-        ),
-    }
-    return replace(outcome.summary, metrics=final_metrics)
+    adapter = LongMemEvalAdapter()
+    cases = adapter._parse_records([raw_item])
+    case = cases[0]
+    case.metadata["source_index"] = source_index
+    return case
 
 
 def _process_one_case_impl(
@@ -665,7 +483,6 @@ def _process_one_case_impl(
     log_file=None,
 ) -> dict:
     from src.evaluations.benchmarking.contracts import BenchmarkCase
-    from src.evaluations.benchmarks.longmemeval import canonical_case_from_legacy_test_case
     from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
     from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
 

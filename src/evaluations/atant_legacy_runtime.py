@@ -21,7 +21,17 @@ from src.evaluations.ingestion.output import (
 def get_cache_path(prompt: str, cache_dir: Path) -> Path:
     from src.evaluations.ingestion.cache import CasePromptCache
     return CasePromptCache(cache_dir).path_for(prompt)
-from src.evaluations.benchmarks.atant import _BASE, parse_atant_offset, slug, load_stories
+def load_stories(dataset_path: Path, split: Optional[str] = None) -> list[dict]:
+    """Compatibility helper to load raw story dicts from dataset path."""
+    from src.evaluations.benchmarks.atant import _load_records
+    records = _load_records(dataset_path)
+    stories = [rec for _, rec in records]
+    if split:
+        stories = [s for s in stories if s.get("split") == split]
+    return stories
+
+
+from src.evaluations.benchmarks.atant import _BASE, parse_atant_offset, slug
 from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 
 

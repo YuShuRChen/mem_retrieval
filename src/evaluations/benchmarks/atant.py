@@ -82,13 +82,15 @@ def _load_records(dataset_path: Path) -> list[Tuple[int, dict]]:
     return records
 
 
-def load_stories(dataset_path: Path, split: Optional[str]) -> list[dict]:
-    """Compatibility helper to load raw story dicts from dataset path."""
-    records = _load_records(dataset_path)
-    stories = [rec for _, rec in records]
-    if split:
-        stories = [s for s in stories if s.get("split") == split]
-    return stories
+def _ordered_interaction_datetime(
+    base_datetime: datetime,
+    note_ordinal: int,
+) -> datetime:
+    """Synthesizes deterministic timestamps preserving base day time and batch order.
+
+    Adds microseconds based on note_ordinal to maintain strict monotonic ordering.
+    """
+    return base_datetime + timedelta(microseconds=note_ordinal)
 
 
 class AtantAdapter(BenchmarkAdapter):
@@ -118,15 +120,24 @@ class AtantAdapter(BenchmarkAdapter):
 
         cases = []
         for line_num, rec in records:
-            story_id = rec.get("story_id", 0)
+            story_id = rec.get("story_id")
+            if story_id is None or (isinstance(story_id, str) and not story_id.strip()):
+                raise BenchmarkDataError(f"Line {line_num}: missing or empty 'story_id'")
+            story_id_str = str(story_id).strip()
             story_name = rec.get("story_name", "")
-            batches = rec.get("batches", [])
+            batches = rec.get("batches")
+            if batches is None:
+                batches = []
+            elif not isinstance(batches, list):
+                raise BenchmarkDataError(f"Line {line_num}: 'batches' must be a list, got {type(batches).__name__}")
 
             interactions = []
             day_counters = {}
             last_off = 0
 
             for b_idx, b in enumerate(batches):
+                if not isinstance(b, dict):
+                    raise BenchmarkDataError(f"Line {line_num}: batch at index {b_idx} must be a dict, got {type(b).__name__}")
                 user_text = (b.get("user_input") or "").strip()
                 # Empty user turns are skipped
                 if not user_text:
@@ -147,12 +158,15 @@ class AtantAdapter(BenchmarkAdapter):
                 day_counters[date_str] = day_counters.get(date_str, 0) + 1
                 turn_num = day_counters[date_str]
 
-                synthetic_dt = datetime.combine(occurred_date, datetime.min.time())
+                synthetic_dt = _ordered_interaction_datetime(
+                    base_datetime=datetime.combine(occurred_date, datetime.min.time()),
+                    note_ordinal=turn_num,
+                )
 
                 inter = BenchmarkInteraction(
-                    interaction_id=f"{story_id}:batch-{batch_num:03d}",
-                    source_id=f"{story_id}:batch-{batch_num:03d}",
-                    session_id=str(story_id),
+                    interaction_id=f"{story_id_str}:batch-{batch_num:03d}",
+                    source_id=f"{story_id_str}:batch-{batch_num:03d}",
+                    session_id=story_id_str,
                     user_text=user_text,
                     assistant_text="",
                     occurred_at=synthetic_dt,
@@ -161,6 +175,7 @@ class AtantAdapter(BenchmarkAdapter):
                     metadata={
                         "batch_index": b_idx,
                         "raw_time": batch_time,
+                        "session_date_time_raw": batch_time,
                         "source_line": line_num,
                     }
                 )
@@ -168,15 +183,14 @@ class AtantAdapter(BenchmarkAdapter):
 
             cases.append(BenchmarkCase(
                 benchmark="atant",
-                case_id=str(story_id),
-                display_name=str(story_id),
+                case_id=story_id_str,
+                display_name=story_id_str,
                 interactions=tuple(interactions),
                 metadata={
                     "story_name": story_name,
                     "split": rec.get("split", "unknown"),
                     "stress_category": rec.get("category", "unknown"),
                     "source_line": line_num,
-                    "legacy_output_names": (f"story_{story_id}",),
                 }
             ))
 
@@ -205,16 +219,35 @@ class AtantAdapter(BenchmarkAdapter):
 
         queries = []
         for line_num, rec in records:
-            story_id = rec.get("story_id", 0)
-            questions = rec.get("questions") or []
+            story_id = rec.get("story_id")
+            if story_id is None or (isinstance(story_id, str) and not story_id.strip()):
+                raise BenchmarkDataError(f"Line {line_num}: missing or empty 'story_id'")
+            story_id_str = str(story_id).strip()
+            questions = rec.get("questions")
+            if questions is None:
+                questions = []
+            elif not isinstance(questions, list):
+                raise BenchmarkDataError(f"Line {line_num}: 'questions' must be a list, got {type(questions).__name__}")
+
             for q_idx, q in enumerate(questions, start=1):
+                if not isinstance(q, dict):
+                    raise BenchmarkDataError(f"Line {line_num}: question at index {q_idx} must be a dict, got {type(q).__name__}")
                 q_id = q.get("question_id")
                 if not q_id:
-                    q_id = f"{story_id}:question-{q_idx:03d}"
+                    q_id = f"{story_id_str}:question-{q_idx:03d}"
 
-                expected_contains = q.get("expected_contains") or []
+                raw_contains = q.get("expected_contains")
+                if raw_contains is None:
+                    expected_contains = ()
+                elif isinstance(raw_contains, (list, tuple)):
+                    expected_contains = tuple(str(x) for x in raw_contains if str(x).strip())
+                else:
+                    raise BenchmarkDataError(
+                        f"Line {line_num}: 'expected_contains' in question {q_idx} must be a list, got {type(raw_contains).__name__}"
+                    )
+
                 relevance = RelevanceAnnotation(
-                    expected_substrings=tuple(expected_contains)
+                    expected_substrings=expected_contains
                 )
 
                 gold_answer = expected_contains[0] if expected_contains else "N/A"
@@ -222,7 +255,7 @@ class AtantAdapter(BenchmarkAdapter):
                 query = BenchmarkQuery(
                     benchmark="atant",
                     query_id=str(q_id),
-                    case_id=str(story_id),
+                    case_id=story_id_str,
                     question=q.get("question", ""),
                     gold_answer=gold_answer,
                     question_type=rec.get("category", "unknown"),
@@ -239,9 +272,13 @@ class AtantAdapter(BenchmarkAdapter):
         return queries
 
     def output_case_name(self, case: BenchmarkCase) -> str:
-        story_id = int(case.case_id)
+        try:
+            story_id = int(case.case_id)
+            prefix = f"{story_id:03d}"
+        except (ValueError, TypeError):
+            prefix = self._sanitize_case_id(case.case_id)
         story_name = case.metadata.get("story_name", "")
-        return f"{story_id:03d}_{slug(story_name)}"
+        return f"{prefix}_{slug(story_name)}"
 
     def is_relevant(self, query: BenchmarkQuery, note: RetrievedNote) -> bool:
         if not note.text:

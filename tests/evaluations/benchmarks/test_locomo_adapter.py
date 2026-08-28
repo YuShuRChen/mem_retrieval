@@ -12,9 +12,10 @@ from src.evaluations.benchmarking.errors import BenchmarkDataError
 from src.evaluations.benchmarking.registry import register_adapter, has_adapter, clear_registry
 from src.evaluations.benchmarks.locomo import (
     LocomoAdapter,
-    _synthesize_interaction_datetime,
+    _ordered_interaction_datetime,
     normalize_locomo_evidence_ids,
     parse_locomo_date,
+    parse_locomo_datetime,
 )
 
 
@@ -117,26 +118,68 @@ class TestLocomoAdapter(unittest.TestCase):
         self.assertEqual(first_turn.session_id, "session_1")
 
     def test_timestamp_synthesis_and_ordinals(self):
-        dt = _synthesize_interaction_datetime(
-            session_date=date(2023, 1, 20),
-            session_index=1,
-            utterance_index=3
+        dt = _ordered_interaction_datetime(
+            session_datetime=datetime(2023, 1, 20, 16, 4),
+            note_ordinal=3,
         )
-        # 2023-01-20 at 01:03:00
-        self.assertEqual(dt, datetime(2023, 1, 20, 1, 3, 0))
+        self.assertEqual(dt, datetime(2023, 1, 20, 16, 4, 0, 3))
 
         cases = self.adapter.load_cases(self.fixture_path)
         case = cases[0]
 
-        # Verify monotonic non-decreasing synthetics and note date ordering
+        # Verify full datetime parsing on first turn (4:04 pm on 20 January, 2023 -> 16:04:00.000001)
+        self.assertEqual(case.interactions[0].occurred_at, datetime(2023, 1, 20, 16, 4, 0, 1))
         self.assertEqual(case.interactions[0].note_date, date(2023, 1, 20))
         self.assertEqual(case.interactions[0].note_ordinal, 1)
+        self.assertEqual(case.interactions[0].metadata["session_date_time_raw"], "4:04 pm on 20 January, 2023")
 
+        self.assertEqual(case.interactions[1].occurred_at, datetime(2023, 1, 20, 16, 4, 0, 2))
         self.assertEqual(case.interactions[1].note_date, date(2023, 1, 20))
         self.assertEqual(case.interactions[1].note_ordinal, 2)
 
+        # Session 2 turn 1 (2:32 pm on 29 January, 2023 -> 14:32:00.000001)
+        self.assertEqual(case.interactions[5].occurred_at, datetime(2023, 1, 29, 14, 32, 0, 1))
         self.assertEqual(case.interactions[5].note_date, date(2023, 1, 29))
         self.assertEqual(case.interactions[5].note_ordinal, 1)
+        self.assertEqual(case.interactions[5].metadata["session_date_time_raw"], "2:32 pm on 29 January, 2023")
+
+    def test_duplicate_native_evidence_id_raises_benchmark_data_error(self):
+        dup_file = self.temp_dir / "duplicate_dia_id.json"
+        dup_file.write_text(json.dumps([{
+            "sample_id": "conv-dup",
+            "conversation": {
+                "session_1_date_time": "4:04 pm on 20 January, 2023",
+                "session_1": [
+                    {"speaker": "Gina", "dia_id": "D1:1", "text": "Turn 1"},
+                    {"speaker": "Jon", "dia_id": "D1:1", "text": "Turn 2 with duplicate ID"},
+                ],
+            },
+        }]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_cases(dup_file)
+        self.assertIn("Duplicate native evidence ID detected", str(ctx.exception))
+
+    def test_load_queries_sample_id_validation(self):
+        # Missing sample_id
+        missing_sample_file = self.temp_dir / "missing_sample_id_queries.json"
+        missing_sample_file.write_text(json.dumps([{
+            "qa": [{"question": "Q?", "answer": "A", "evidence": ["D1:1"]}],
+            "conversation": {},
+        }]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_queries(missing_sample_file)
+        self.assertIn("sample_id", str(ctx.exception))
+
+        # Non-string sample_id
+        int_sample_file = self.temp_dir / "int_sample_id_queries.json"
+        int_sample_file.write_text(json.dumps([{
+            "sample_id": 12345,
+            "qa": [{"question": "Q?", "answer": "A", "evidence": ["D1:1"]}],
+            "conversation": {},
+        }]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_queries(int_sample_file)
+        self.assertIn("non-empty string 'sample_id'", str(ctx.exception))
 
     def test_multimodal_metadata(self):
         cases = self.adapter.load_cases(self.fixture_path)

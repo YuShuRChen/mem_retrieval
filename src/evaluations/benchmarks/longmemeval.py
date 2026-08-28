@@ -2,7 +2,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Sequence, Tuple
 
@@ -18,6 +18,8 @@ from src.evaluations.benchmarking.errors import (
     BenchmarkDataError,
     UnsupportedBenchmarkOperation,
 )
+
+_LONGMEMEVAL_DATETIME_FORMAT = "%Y/%m/%d (%a) %H:%M"
 
 
 def remove_format_characters(text: str) -> str:
@@ -49,6 +51,13 @@ def _parse_session_date(date_str: str) -> date | None:
 def _parse_session_datetime(date_str: str) -> datetime | None:
     """Parse the full date and time for accurate chronological sorting."""
     s = (date_str or "").strip()
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, _LONGMEMEVAL_DATETIME_FORMAT)
+    except ValueError:
+        pass
+
     try:
         match = re.search(r"(\d{4})/(\d{2})/(\d{2}).*?(\d{2}):(\d{2})", s)
         if match:
@@ -59,6 +68,18 @@ def _parse_session_datetime(date_str: str) -> datetime | None:
 
     d = _parse_session_date(s)
     return datetime.combine(d, datetime.min.time()) if d else None
+
+
+def _ordered_interaction_datetime(
+    session_datetime: datetime,
+    note_ordinal: int,
+) -> datetime:
+    """Synthesizes deterministic timestamps preserving session time and utterance order.
+
+    Adds microseconds based on note_ordinal to maintain strict monotonic ordering
+    without inventing elapsed minutes or colliding with subsequent sessions.
+    """
+    return session_datetime + timedelta(microseconds=note_ordinal)
 
 
 def _load_records(dataset_path: Path) -> list[dict]:
@@ -73,6 +94,9 @@ def _load_records(dataset_path: Path) -> list[dict]:
         
     if not isinstance(raw, list):
         raise BenchmarkDataError("Expected a JSON array of cases")
+    for idx, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise BenchmarkDataError(f"Record at index {idx} must be a dict, got {type(item).__name__}")
     return raw
 
 
@@ -91,9 +115,12 @@ class LongMemEvalAdapter(BenchmarkAdapter):
     def _parse_records(self, records: list[dict]) -> list[BenchmarkCase]:
         cases = []
         for rec_idx, rec in enumerate(records):
-            case_id = rec.get("question_id", "")
-            if not case_id:
-                raise BenchmarkDataError(f"Missing question_id in record index {rec_idx}")
+            if not isinstance(rec, dict):
+                raise BenchmarkDataError(f"LongMemEval record at index {rec_idx} must be a dict, got {type(rec).__name__}")
+            case_id = rec.get("question_id")
+            if not isinstance(case_id, str) or not case_id.strip():
+                raise BenchmarkDataError(f"Missing or invalid question_id in record index {rec_idx}")
+            case_id = case_id.strip()
 
             sids = rec.get("haystack_session_ids") or []
             dates = rec.get("haystack_dates") or [""] * len(sids)
@@ -147,12 +174,17 @@ class LongMemEvalAdapter(BenchmarkAdapter):
             for session in sorted_sessions:
                 s_date_str = session.occurred_at.date().isoformat()
                 for pair_idx, (user_text, assistant_text, orig_t_idx) in enumerate(session.messages):
+                    if not user_text:
+                        # Skip empty user turn before incrementing day counter
+                        continue
+
                     day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
                     turn_num = day_counters[s_date_str]
 
-                    if not user_text:
-                        # 9. Skip empty user turn
-                        continue
+                    occurred_at = _ordered_interaction_datetime(
+                        session_datetime=session.occurred_at,
+                        note_ordinal=turn_num,
+                    )
 
                     inter = BenchmarkInteraction(
                         interaction_id=f"{session.session_id}:turn-{pair_idx + 1:03d}",
@@ -160,7 +192,7 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                         session_id=session.session_id,
                         user_text=user_text,
                         assistant_text=assistant_text,
-                        occurred_at=session.occurred_at,
+                        occurred_at=occurred_at,
                         note_date=session.occurred_at.date(),
                         note_ordinal=turn_num,
                         metadata={
@@ -168,6 +200,7 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                             "turn_num": turn_num,
                             "original_turn_index": orig_t_idx,
                             "raw_session_date": session.raw_date,
+                            "session_date_time_raw": session.raw_date,
                             "original_session_index": session.original_index,
                         }
                     )
@@ -229,10 +262,13 @@ class LongMemEvalAdapter(BenchmarkAdapter):
             records = records[:limit]
 
         queries = []
-        for rec in records:
-            case_id = rec.get("question_id", "")
-            if not case_id:
-                raise BenchmarkDataError("Missing question_id in record")
+        for rec_idx, rec in enumerate(records):
+            if not isinstance(rec, dict):
+                raise BenchmarkDataError(f"LongMemEval record at index {rec_idx} must be a dict, got {type(rec).__name__}")
+            case_id = rec.get("question_id")
+            if not isinstance(case_id, str) or not case_id.strip():
+                raise BenchmarkDataError(f"Missing or invalid question_id in record index {rec_idx}")
+            case_id = case_id.strip()
 
             relevance = RelevanceAnnotation(
                 source_ids=tuple(rec.get("answer_session_ids") or [])
@@ -300,26 +336,3 @@ def map_notes_to_sessions_canonical(case: BenchmarkCase, case_dir: Path) -> dict
                 note_to_session[file_path.name] = session_id
                 
     return note_to_session
-
-
-def canonical_case_from_legacy_test_case(test_case, *, source_index: int) -> BenchmarkCase:
-    """Helper to convert legacy TestCase object to canonical BenchmarkCase."""
-    raw_item = {
-        "question_id": test_case.question_id,
-        "question_type": test_case.question_type,
-        "question": test_case.question,
-        "answer": test_case.gold_answer,
-        "haystack_session_ids": [s.session_id for s in test_case.sessions],
-        "haystack_dates": [s.date for s in test_case.sessions],
-        "haystack_sessions": [
-            [{"role": t.role, "content": t.content} for t in s.turns]
-            for s in test_case.sessions
-        ],
-        "answer_session_ids": test_case.answer_session_ids
-    }
-    adapter = LongMemEvalAdapter()
-    cases = adapter._parse_records([raw_item])
-    # Override source index in metadata if provided
-    case = cases[0]
-    case.metadata["source_index"] = source_index
-    return case

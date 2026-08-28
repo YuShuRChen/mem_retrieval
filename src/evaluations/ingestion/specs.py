@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
 from src.evaluations.benchmarking.contracts import BenchmarkCase
+from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
 from src.evaluations.cli_contracts import CacheMode, CaseSelection
 from src.evaluations.ingestion.output import IngestionOutput
 
@@ -37,7 +38,7 @@ class IngestionRuntimeContext:
     output: IngestionOutput = field(repr=False)
 
 
-IngestionRuntime = Callable[[IngestionRuntimeContext], object]
+IngestionRuntime = Callable[[IngestionRuntimeContext], CaseRunSummary]
 
 
 @dataclass(frozen=True)

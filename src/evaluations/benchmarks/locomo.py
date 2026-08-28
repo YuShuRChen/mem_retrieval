@@ -2,7 +2,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from src.evaluations.benchmarking.adapter import BenchmarkAdapter
 from src.evaluations.benchmarking.contracts import (
@@ -57,38 +57,32 @@ def normalize_locomo_evidence_ids(raw_values: object) -> tuple[str, ...]:
     return tuple(normalized)
 
 
+_SESSION_KEY_PATTERN = re.compile(r"^session_(\d+)$")
+_LOCOMO_DATETIME_FORMAT = "%I:%M %p on %d %B, %Y"
+
+
+def parse_locomo_datetime(date_time_str: str) -> datetime:
+    """Parse LoCoMo session datetime string (e.g. '4:04 pm on 20 January, 2023') using standard datetime.strptime."""
+    if not date_time_str or not isinstance(date_time_str, str):
+        raise ValueError(f"Invalid date string: {date_time_str!r}")
+    return datetime.strptime(date_time_str.strip(), _LOCOMO_DATETIME_FORMAT)
+
+
 def parse_locomo_date(date_str: str) -> date:
-    """Parse LoCoMo date string (e.g. '4:04 pm on 20 January, 2023')."""
-    match = re.search(r"on\s+(\d+)\s+([A-Za-z]+),\s+(\d+)", date_str, re.IGNORECASE)
-    if not match:
-        raise ValueError(f"Unable to parse LoCoMo date string: {date_str}")
-    day = int(match.group(1))
-    month_name = match.group(2).lower()
-    year = int(match.group(3))
-    
-    months = {
-        "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
-        "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12
-    }
-    month = months.get(month_name)
-    if not month:
-        raise ValueError(f"Unknown month name: {month_name}")
-    return date(year, month, day)
+    """Parse LoCoMo date string into date."""
+    return parse_locomo_datetime(date_str).date()
 
 
-def _synthesize_interaction_datetime(
-    *,
-    session_date: date,
-    session_index: int,
-    utterance_index: int,
+def _ordered_interaction_datetime(
+    session_datetime: datetime,
+    note_ordinal: int,
 ) -> datetime:
-    """Synthesizes deterministic timestamps preserving session and utterance order.
+    """Synthesizes deterministic timestamps preserving session time and utterance order.
 
-    occurred_at is a deterministic processing timestamp, not necessarily
-    the original conversational timestamp.
+    Adds microseconds based on note_ordinal to maintain strict monotonic ordering
+    without inventing elapsed minutes or colliding with subsequent sessions.
     """
-    base_dt = datetime.combine(session_date, datetime.min.time())
-    return base_dt + timedelta(hours=session_index, minutes=utterance_index)
+    return session_datetime + timedelta(microseconds=note_ordinal)
 
 
 def _load_records(dataset_path: Path) -> list[dict]:
@@ -131,25 +125,38 @@ class LocomoAdapter(BenchmarkAdapter):
 
         cases = []
         for source_idx, rec in enumerate(records):
+            if not isinstance(rec, dict):
+                raise BenchmarkDataError(f"LoCoMo record at index {source_idx} must be a dict, got {type(rec).__name__}")
             sample_id = rec.get("sample_id")
-            if not sample_id:
-                raise BenchmarkDataError("Missing sample_id in LoCoMo record")
+            if not isinstance(sample_id, str) or not sample_id.strip():
+                raise BenchmarkDataError(f"LoCoMo record at index {source_idx} must have a non-empty string 'sample_id'")
+            sample_id = sample_id.strip()
 
-            conv = rec.get("conversation", {})
-            
-            # Sort keys to ensure deterministic session order: session_1, session_2, etc.
-            session_keys = sorted(
-                [k for k in conv.keys() if k.startswith("session_") and not k.endswith("_date_time")],
-                key=lambda x: int(x.split("_")[1])
-            )
+            conv = rec.get("conversation")
+            if not isinstance(conv, dict):
+                raise BenchmarkDataError(f"LoCoMo record '{sample_id}' must have a dict for 'conversation', got {type(conv).__name__}")
+
+            # Sort keys matching session_<int> to ensure deterministic session order
+            session_items = []
+            for k in conv.keys():
+                m = _SESSION_KEY_PATTERN.match(k)
+                if m:
+                    session_items.append((int(m.group(1)), k))
+            session_items.sort(key=lambda item: item[0])
+            session_keys = [k for _, k in session_items]
 
             # Pre-scan for duplicate dia_id detection within the conversation case
             all_dia_ids = []
             for s_key in session_keys:
-                for turn in conv[s_key]:
-                    if "dia_id" in turn:
+                session_turns = conv[s_key]
+                if not isinstance(session_turns, list):
+                    raise BenchmarkDataError(
+                        f"Session '{s_key}' in sample '{sample_id}' must be a list of turns, got {type(session_turns).__name__}"
+                    )
+                for turn in session_turns:
+                    if isinstance(turn, dict) and "dia_id" in turn:
                         all_dia_ids.append(str(turn["dia_id"]))
-            
+
             from collections import Counter
             dia_counts = Counter(all_dia_ids)
 
@@ -163,13 +170,18 @@ class LocomoAdapter(BenchmarkAdapter):
                 date_time_str = conv.get(date_time_key, "")
 
                 try:
-                    session_date = parse_locomo_date(date_time_str)
+                    session_dt = parse_locomo_datetime(date_time_str)
                 except Exception as e:
                     raise BenchmarkDataError(
                         f"Malformed or missing date in session '{s_key}' for sample '{sample_id}': {date_time_str!r}"
                     ) from e
+                session_date = session_dt.date()
 
                 for u_idx, turn in enumerate(session_turns, start=1):
+                    if not isinstance(turn, dict):
+                        raise BenchmarkDataError(
+                            f"Turn {u_idx} in session '{s_key}' for sample '{sample_id}' must be a dict, got {type(turn).__name__}"
+                        )
                     text = (turn.get("text") or "").strip()
                     blip = (turn.get("blip_caption") or "").strip()
 
@@ -182,27 +194,29 @@ class LocomoAdapter(BenchmarkAdapter):
 
                     # Reject duplicate native evidence IDs
                     if dia_counts[dia_id_str] > 1:
-                        raise ValueError(f"Duplicate native evidence ID detected: '{dia_id_str}' in session '{s_key}'")
+                        raise BenchmarkDataError(
+                            f"Duplicate native evidence ID detected: '{dia_id_str}' in session '{s_key}' for sample '{sample_id}'"
+                        )
                     interaction_id = dia_id_str
                     source_id = dia_id_str
 
                     speaker = turn.get("speaker", "Unknown")
-                    occurred_at = _synthesize_interaction_datetime(
-                        session_date=session_date,
-                        session_index=s_idx,
-                        utterance_index=u_idx
-                    )
-
                     note_date = session_date
                     date_str = note_date.isoformat()
                     date_ordinals[date_str] = date_ordinals.get(date_str, 0) + 1
                     note_ordinal = date_ordinals[date_str]
+
+                    occurred_at = _ordered_interaction_datetime(
+                        session_datetime=session_dt,
+                        note_ordinal=note_ordinal,
+                    )
 
                     meta = {
                         "speaker": speaker,
                         "dia_id": dia_id_str,
                         "session_id": s_key,
                         "unqualified_dia_id": dia_id_str,
+                        "session_date_time_raw": date_time_str,
                     }
                     if blip:
                         meta["blip_caption"] = blip
@@ -211,9 +225,6 @@ class LocomoAdapter(BenchmarkAdapter):
                         meta["multimodal"] = True
                     else:
                         meta["multimodal"] = False
-
-                    if dia_counts[dia_id_str] > 1:
-                        meta["qualified_dia_id"] = f"{s_key}:{dia_id_str}"
 
                     interaction = BenchmarkInteraction(
                         interaction_id=interaction_id,
@@ -265,11 +276,25 @@ class LocomoAdapter(BenchmarkAdapter):
         queries = []
 
         for source_idx, rec in enumerate(records):
-            sample_id = rec.get("sample_id", "")
-            qa_list = rec.get("qa", [])
-            conv = rec.get("conversation", {})
+            if not isinstance(rec, dict):
+                raise BenchmarkDataError(f"LoCoMo record at index {source_idx} must be a dict, got {type(rec).__name__}")
+            sample_id = rec.get("sample_id")
+            if not isinstance(sample_id, str) or not sample_id.strip():
+                raise BenchmarkDataError(f"LoCoMo record at index {source_idx} must have a non-empty string 'sample_id'")
+            sample_id = sample_id.strip()
+
+            qa_list = rec.get("qa")
+            if not isinstance(qa_list, list):
+                raise BenchmarkDataError(f"LoCoMo record '{sample_id}' must have a list for 'qa', got {type(qa_list).__name__}")
+
+            conv = rec.get("conversation")
+            if conv is not None and not isinstance(conv, dict):
+                raise BenchmarkDataError(f"LoCoMo record '{sample_id}' must have a dict for 'conversation', got {type(conv).__name__}")
+            conv = conv or {}
 
             for q_idx, qa in enumerate(qa_list, start=1):
+                if not isinstance(qa, dict):
+                    raise BenchmarkDataError(f"Question {q_idx} in LoCoMo record '{sample_id}' must be a dict, got {type(qa).__name__}")
                 question_text = qa.get("question", "")
                 answer = qa.get("answer", "")
                 raw_evidence_ids = _coerce_evidence_values(

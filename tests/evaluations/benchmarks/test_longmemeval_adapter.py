@@ -176,12 +176,12 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         self.assertEqual(interactions[0].assistant_text, "Hi")
         self.assertEqual(interactions[0].metadata["turn_num"], 1)
         
-        # Empty user turn is index 2, so it skips, but increments day counter!
+        # Empty user turn is index 2, so it is skipped without incrementing the day counter!
         # Turn 3 (index 3 user-assistant pair, original_turn_index = 4)
         self.assertEqual(interactions[1].interaction_id, "s1:turn-003")
         self.assertEqual(interactions[1].user_text, "End")
         self.assertEqual(interactions[1].assistant_text, "")
-        self.assertEqual(interactions[1].metadata["turn_num"], 3) # day counter was incremented to 3!
+        self.assertEqual(interactions[1].metadata["turn_num"], 2) # contiguous counter: 1, 2
 
     def test_queries(self):
         adapter = LongMemEvalAdapter()
@@ -245,3 +245,36 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         adapter = LongMemEvalAdapter()
         case = adapter.load_cases(self.fixture_path)[0]
         self.assertEqual(adapter.output_case_name(case), "case-lme-001")
+
+    def test_microsecond_offset_and_raw_metadata(self):
+        adapter = LongMemEvalAdapter()
+        cases = adapter.load_cases(self.fixture_path)
+        case = cases[0]
+
+        # Session 1: 2026/07/21 (Tue) 10:00 (due to sorting, 10:00 comes before 14:00)
+        # Turn 1
+        i0 = case.interactions[0]
+        self.assertEqual(i0.note_date, date(2026, 7, 21))
+        self.assertEqual(i0.note_ordinal, 1)
+        self.assertEqual(i0.occurred_at, datetime(2026, 7, 21, 10, 0, 0, 1))
+        self.assertEqual(i0.metadata["session_date_time_raw"], "2026/07/21 (Tue) 10:00")
+
+        # Turn 2 was empty and skipped in the fixture, so second interaction gets contiguous ordinal 2
+        i1 = case.interactions[1]
+        self.assertEqual(i1.note_ordinal, 2)
+        self.assertEqual(i1.occurred_at, datetime(2026, 7, 21, 10, 0, 0, 2))
+
+    def test_invalid_question_id_validation(self):
+        adapter = LongMemEvalAdapter()
+
+        # Non-string question_id in load_cases
+        bad_file = self.temp_dir / "bad_qid.json"
+        bad_file.write_text(json.dumps([{"question_id": 12345, "haystack_sessions": []}]), encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            adapter.load_cases(bad_file)
+        self.assertIn("question_id", str(ctx.exception))
+
+        # Missing question_id in load_queries
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            adapter.load_queries(bad_file)
+        self.assertIn("question_id", str(ctx.exception))

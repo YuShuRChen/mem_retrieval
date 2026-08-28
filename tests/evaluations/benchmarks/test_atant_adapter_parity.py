@@ -2,7 +2,8 @@ import unittest
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarks.atant import AtantAdapter, load_stories, parse_atant_offset, slug
+from src.evaluations.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
+from src.evaluations.atant_legacy_runtime import load_stories
 from src.evaluations.benchmarking.contracts import RetrievedNote, BenchmarkQuery, RelevanceAnnotation
 from src.evaluations.benchmarking.registry import register_adapter, get_adapter, clear_registry, available_adapters
 

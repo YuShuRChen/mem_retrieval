@@ -3,7 +3,8 @@ from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter, canonical_case_from_legacy_test_case
+from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
+from src.evaluations.longmemeval_runtime import canonical_case_from_legacy_test_case
 from src.evaluations.longmemeval_to_taggraph import (
     process_one_case_with_retries,
     process_one_case,

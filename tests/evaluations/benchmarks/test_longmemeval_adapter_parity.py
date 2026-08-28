@@ -78,19 +78,19 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
         # Session A: date 2026-07-21, turn 1 (non-empty), turn 2 (empty), turn 3 (non-empty)
         # Session B: date 2026-07-22, turn 1 (non-empty)
         (case_dir / "2026-07-21-001-car.md").write_text("turn 1", encoding="utf-8")
-        # turn 2 is skipped/empty, no file written
-        (case_dir / "2026-07-21-003-tesla.md").write_text("turn 3", encoding="utf-8")
+        # turn 2 is skipped/empty, no file written, so next turn gets contiguous ordinal 002
+        (case_dir / "2026-07-21-002-tesla.md").write_text("turn 3", encoding="utf-8")
         (case_dir / "2026-07-22-001-back.md").write_text("session-b turn 1", encoding="utf-8")
         
-        # Run legacy mapping
-        legacy_map = map_notes_to_sessions(leg_case, case_dir, note_identity_version="reserved_slots_v1")
+        # Run legacy mapping with compact_v0
+        legacy_map = map_notes_to_sessions(leg_case, case_dir, note_identity_version="compact_v0")
         
         # Run canonical mapping
         canonical_map = map_notes_to_sessions_canonical(ad_case, case_dir)
         
         self.assertEqual(legacy_map, canonical_map)
         self.assertEqual(canonical_map.get("2026-07-21-001-car.md"), "session-a")
-        self.assertEqual(canonical_map.get("2026-07-21-003-tesla.md"), "session-a")
+        self.assertEqual(canonical_map.get("2026-07-21-002-tesla.md"), "session-a")
         self.assertEqual(canonical_map.get("2026-07-22-001-back.md"), "session-c")
 
     def test_dependency_boundaries(self):
