@@ -232,7 +232,7 @@ proposed_mapping = {
 
 ## 4. Deferred Ingestion Retry System & Error Handling
 
-The evaluation framework incorporates an opt-in **Deferred Ingestion Retry System** ([`src/evaluations/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/deferred_runtime.py)) to ensure robust execution during large-scale benchmark ingestion.
+The evaluation framework incorporates an opt-in **Deferred Ingestion Retry System** ([`src/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/ingestion/deferred_runtime.py)) to ensure robust execution during large-scale benchmark ingestion.
 
 ```
                          Turn Processing Attempt
@@ -257,7 +257,7 @@ The evaluation framework incorporates an opt-in **Deferred Ingestion Retry Syste
   * `--deferred-retries`: Enable deferred retry queue.
   * `--deferred-retry-rounds N`: Specify max deferred retry rounds (default: 3).
   * `--deferred-retry-batch-size N`: Control concurrent batch size during retry passes.
-* **Terminal Progress Reporting**: Live progress output with failure diagnostics, retry round summaries, and pass rate metrics (`src/evaluations/ingestion/terminal_output.py`).
+* **Terminal Progress Reporting**: Live progress output with failure diagnostics, retry round summaries, and pass rate metrics (`src/ingestion/terminal_output.py`).
 
 ---
 
@@ -267,7 +267,7 @@ Pass 4 includes a focused group-resolution sub-stage (`group_resolution.py`) tha
 
 ### Pipeline version and prompt manifest
 
-The four-pass pipeline runs under version `four_pass_hierarchical_v2`. The manifest records four prompt hashes keyed exactly as `"user"`, `"assistant"`, `"mapping"`, and `"pruning"`. These keys are verified on resume; a v1 manifest or any key mismatch fails pre-mutation before any provider call is made.
+The four-pass pipeline runs under version `four_pass_hierarchical_v3`. The manifest records four prompt hashes keyed exactly as `"user"`, `"assistant"`, `"mapping"`, and `"pruning"`. These keys are verified on resume; a mismatching pipeline version or any key mismatch fails pre-mutation before any provider call is made.
 
 ### Grouping policy
 
@@ -301,7 +301,7 @@ Reason strings are validated by `_REASON_TOKEN_RE` (`[A-Za-z0-9]+`). For `retain
 
 During group construction, `build_tag_resolution_groups` strictly enforces structural bounds: at most 64 candidates (`GROUP_MAX_CANDIDATES`) and at most 32 proposed paths (`GROUP_MAX_PROPOSED_PATHS`), raising `GroupResolutionError` if either bound is exceeded.
 
-Existing alternatives are bounded to 32 (`GROUP_MAX_EXISTING_PATHS`) deterministically rather than by raising: every exact match (score 10,000) and the single best alternative for each proposed tag are always preserved, remaining capacity is filled by descending score with the canonical tag path as a tie-breaker, and the count of dropped alternatives is recorded on `existing_alternatives_omitted`. The group's semantic identity (`group_key`) is computed from exactly the alternatives actually supplied, not the full discovered set. `GroupResolutionError` is still raised if the required exact matches and per-proposal representatives alone exceed 32.
+Existing alternatives are bounded to 32 (`GROUP_MAX_EXISTING_PATHS`) deterministically rather than by raising: every exact match (score 10,000) and the single best alternative for each proposed tag are always preserved, remaining capacity is filled by descending score with the canonical tag path as a tie-breaker, and the count of alternatives dropped by this selection is recorded on `existing_alternatives_omitted`. The group's semantic identity (`group_key`) is computed from exactly the alternatives actually supplied, not the full discovered set. `GroupResolutionError` is still raised if the required exact matches and per-proposal representatives alone exceed 32.
 
 The rendered prompt must not exceed 32,768 UTF-8 bytes (`GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES`). The effective output token ceiling is `min(32_768, model_output_limit)` (`GROUP_MAX_OUTPUT_TOKENS`). The effective context ceiling is `min(65_536, model_context_limit)` (`GROUP_MAX_TOTAL_CONTEXT_TOKEN_UPPER_BOUND`). For each ambiguous group the required output budget is calculated by `calculate_group_output_budget` as `max(GROUP_OUTPUT_TOKEN_FLOOR, encoded_bytes + 512)`, where 4,096 is the floor (`GROUP_OUTPUT_TOKEN_FLOOR`) and the +512 accounts for encoding headroom.
 
@@ -396,17 +396,17 @@ Below is the chronological evolution of the TagGraph Ingestion & Evaluation syst
 | [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag canonicalization and consolidation (retains legacy module name) |
 | [`src/methods/tag_graph/ingestion/tag_grouping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/tag_grouping.py) | Builds disjoint similarity groups; defines `TagResolutionGroup` and structural limits |
 | [`src/methods/tag_graph/ingestion/group_resolution.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/group_resolution.py) | `resolve_tag_groups`, response validation, `GroupResolutionResult`, reason/denylist enforcement |
-| [`src/methods/tag_graph/ingestion/contracts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v2`) |
+| [`src/methods/tag_graph/ingestion/contracts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v3`) |
 | [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py) | Prompt templates for Passes 1-4 including `GROUP_RESOLUTION_PROMPT` |
-| [`src/evaluations/ingestion/metrics.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/metrics.py) | `INGESTION_METRIC_KEYS` and `TURN_TO_CASE_METRIC_KEYS` (pass4_* aggregated metrics) |
-| [`src/evaluations/ingestion/decision_audit.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/decision_audit.py) | Sidecar schema, `decision_audit_path`, `validate_sidecars_for_resume` |
-| [`src/evaluations/ingestion/runner.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/runner.py) | Evaluation run orchestration |
-| [`src/evaluations/ingestion/manifest.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/manifest.py) | `IngestionManifest`, `extraction_prompt_hashes` |
+| [`src/methods/tag_graph/ingestion/metrics.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/metrics.py) | `INGESTION_METRIC_KEYS` and `TURN_TO_CASE_METRIC_KEYS` (pass4_* aggregated metrics) |
+| [`src/methods/tag_graph/ingestion/decision_audit.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/decision_audit.py) | Sidecar schema, `decision_audit_path`, `validate_sidecars_for_resume` |
+| [`src/methods/tag_graph/ingestion/runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/runtime.py) | Evaluation run orchestration |
+| [`src/methods/tag_graph/ingestion/manifest.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/manifest.py) | `IngestionManifest`, `extraction_prompt_hashes` |
 | [`src/evaluations/ingestion_canonical_reuse_quality.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion_canonical_reuse_quality.py) | Canonical reuse quality evaluation (`QUALITY_SCHEMA_VERSION`, `EXPECTED_MEASURE_KEYS`) |
 | [`src/evaluations/ingestion_quality.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion_quality.py) | Overall ingestion quality CLI entrypoint |
 | [`src/methods/tag_graph/ingestion/preference_tags.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/preference_tags.py) | Deterministic preference tag mirroring (`preference/<base_tag>`) |
 | [`src/methods/tag_graph/ingestion/structured_facts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_facts.py) | Deterministic rule-based fact extraction |
 | [`src/methods/tag_graph/ingestion/candidate_dedup.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/candidate_dedup.py) | Deterministic candidate merging & provenance tracking |
 | [`src/methods/tag_graph/ingestion/aliases.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/aliases.py) | Turn concept alias derivation |
-| [`src/evaluations/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion/deferred_runtime.py) | Deferred ingestion retry queue and failure classification |
-| [`src/evaluations/ingest_benchmark.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingest_benchmark.py) | Benchmark ingestion CLI entrypoint |
+| [`src/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/ingestion/deferred_runtime.py) | Deferred ingestion retry queue and failure classification |
+| [`src/commands/ingest_benchmark.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/commands/ingest_benchmark.py) | Benchmark ingestion CLI entrypoint |

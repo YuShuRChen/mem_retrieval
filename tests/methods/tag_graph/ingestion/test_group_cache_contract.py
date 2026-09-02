@@ -171,28 +171,36 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         pipeline_version=FOUR_PASS_PIPELINE_VERSION,
         rendering_mode="speaker_caption",
     )
+
     proposed = [
         _make_proposed_candidate("u1", "pottery is calming", tag="activity/pottery_calming"),
         _make_proposed_candidate("u2", "pottery is relaxing", tag="activity/pottery_relaxing"),
     ]
 
+    # Invented tag that is neither a supplied existing alternative nor a
+    # proposed tag from this group -> rejected by the group validator.
     invalid_llm_response = json.dumps({
-        "resolutions": [{
-            "candidate_ids": ["u1", "u2"],
-            "decision": "reuse_existing",
-            "reason": "matches a broader craft category",
-            "tag": "activity/pottery_studio",
-        }]
+        "resolutions": [
+            {
+                "candidate_ids": ["u1", "u2"],
+                "decision": "reuse_existing",
+                "reason": "matches a broader craft category",
+                "tag": "activity/pottery_studio",
+            }
+        ]
     })
     valid_llm_response = json.dumps({
-        "resolutions": [{
-            "candidate_ids": ["u1", "u2"],
-            "decision": "reuse_existing",
-            "reason": "both candidates describe pottery as calming or relaxing",
-            "tag": "activity/pottery_relaxing",
-        }]
+        "resolutions": [
+            {
+                "candidate_ids": ["u1", "u2"],
+                "decision": "reuse_existing",
+                "reason": "both candidates describe pottery as calming or relaxing",
+                "tag": "activity/pottery_relaxing",
+            }
+        ]
     })
     client = ScriptedLLMClient([invalid_llm_response, valid_llm_response])
+
     stage_runner = IngestionStageRunner(
         llm=client,
         cache=prompt_cache,
@@ -200,8 +208,10 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         structural_failure_tracker=MagicMock(),
         sleep_fn=lambda _: None,
     )
+
     groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=["activity/pottery_relaxing"])
     assert len(groups) == 1
+
     result = resolve_tag_groups(
         groups=groups,
         proposed_mappings=proposed,
@@ -211,11 +221,16 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         model_output_limit=32768,
     )
 
+    # 1 invalid response + 1 valid response.
     assert client.call_count == 2
     base_prompt = client.calls[0]["prompt"]
     repair_prompt = client.calls[1]["prompt"]
+
+    # The first attempt uses the unmodified base prompt.
     assert repair_prompt != base_prompt
     assert base_prompt in repair_prompt
+
+    # The retry carries the exact validation error and the allowed paths.
     assert "reuse_existing selected tag" in repair_prompt
     assert "'activity/pottery_studio'" in repair_prompt
     assert "not in group existing alternatives" in repair_prompt
@@ -224,13 +239,19 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
     assert "Allowed proposed paths:" in repair_prompt
     assert "- activity/pottery_calming" in repair_prompt
     assert "- activity/pottery_relaxing" in repair_prompt
+
+    # Only the valid resolution reaches the finalized mappings.
     assert len(result.mappings) == 1
     assert result.mappings[0]["tag"] == "activity/pottery_relaxing"
+
+    # The successful result is cached under the ORIGINAL base prompt (the
+    # group's semantic identity), not the repair prompt.
     cache_path = prompt_cache.path_for(base_prompt, stage="pruning_group")
     assert cache_path.exists()
     cached_text = json.loads(cache_path.read_text(encoding="utf-8"))["text"]
     assert json.loads(cached_text) == json.loads(valid_llm_response)
 
+    # A cache replay with a dead client confirms the cache key is the base prompt.
     dead_client = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called on cache hit!")])
     stage_runner2 = IngestionStageRunner(
         llm=dead_client,
@@ -578,7 +599,7 @@ def test_phase7b_provider_model_version_rendering_stage_matrix(tmp_path: Path):
         cache_dir,
         provider="openai",
         model="gpt-4o",
-        pipeline_version="four_pass_hierarchical_v3",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION + "_other",
         rendering_mode="speaker_caption",
     )
     assert c_version.path_for(prompt, stage="pruning_group") != base_path

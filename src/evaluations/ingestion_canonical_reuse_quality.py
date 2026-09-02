@@ -11,10 +11,10 @@ from collections import Counter, defaultdict
 import copy
 import json
 from pathlib import Path
-import re
 from typing import Any, Mapping, Sequence
 
 from src.benchmarks.note_identity import format_note_prefix
+from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 from src.methods.tag_graph.ingestion.decision_audit import (
     AUDIT_SCHEMA_VERSION,
     DecisionAuditError,
@@ -196,12 +196,42 @@ def analyze_canonical_reuse_quality(
     strict: bool = True,
 ) -> dict[str, object]:
     """Pure structural analyzer measuring canonical reuse and group resolution quality."""
+    return _analyze_canonical_reuse_quality_impl(
+        case_records,
+        sample_limit=sample_limit,
+        strict=strict,
+        pipeline_version_by_case=None,
+    )
+
+
+def _analyze_canonical_reuse_quality_impl(
+    case_records: Sequence[Mapping[str, object]],
+    *,
+    sample_limit: int = 20,
+    strict: bool = True,
+    pipeline_version_by_case: Mapping[tuple[str, str, str], str] | None = None,
+) -> dict[str, object]:
+    """Private core shared by the frozen public analyzer and historical evaluation.
+
+    When pipeline_version_by_case is None (the public analyze_canonical_reuse_quality
+    path), every audit is validated against the live production
+    FOUR_PASS_PIPELINE_VERSION constant, unchanged from the frozen contract.
+
+    When given, each audit's direct _validate_audit_dict re-check uses the
+    MANIFEST-derived expected version for that audit's (benchmark, model, case_id)
+    -- never the audit's own self-declared pipeline_version -- so an untrusted
+    audit can never authorize its own version absent independent manifest
+    evidence. Callers (the filesystem historical route) are responsible for
+    building this map from each case's own manifest during the scan.
+    """
     if type(sample_limit) is not int:
         raise TypeError(f"sample_limit must be an integer, got {type(sample_limit)}")
     if sample_limit < 0:
         raise CanonicalReuseQualityError(f"sample_limit must be non-negative, got {sample_limit}")
     if type(strict) is not bool:
         raise TypeError(f"strict must be an exact boolean, got {type(strict)}")
+    if pipeline_version_by_case is not None and not isinstance(pipeline_version_by_case, Mapping):
+        raise TypeError(f"pipeline_version_by_case must be a Mapping or None, got {type(pipeline_version_by_case)}")
     if not isinstance(case_records, Sequence):
         raise CanonicalReuseQualityError("case_records must be a sequence")
 
@@ -278,13 +308,16 @@ def analyze_canonical_reuse_quality(
             # excluded from assignment/near-duplicate analysis below.
             non_memory_worthy_interactions: set[str] = set()
 
-            # Process audits
             if not audits:
                 model_v2_available = False
             else:
                 for audit in audits:
                     try:
-                        _validate_audit_dict(audit)
+                        if pipeline_version_by_case is not None:
+                            expected_version = pipeline_version_by_case[(benchmark, model, case_id)]
+                            _validate_audit_dict(audit, expected_pipeline_version=expected_version)
+                        else:
+                            _validate_audit_dict(audit)
                     except DecisionAuditError as err:
                         model_v2_available = False
                         if strict:
@@ -302,10 +335,10 @@ def analyze_canonical_reuse_quality(
                         error_count += 1
                         continue
 
-                    # A valid audit with memory_worthy=False records that
+                    # A valid V2 audit with memory_worthy=False records that
                     # nothing was worth remembering. It carries no pruning
-                    # counters and contributes no decision metrics, outcomes,
-                    # or samples.
+                    # counters (metrics.pruning is intentionally empty), so it
+                    # contributes no decision metrics, outcomes, or samples.
                     if not audit["memory_worthy"]:
                         non_memory_worthy_interactions.add(str(audit["interaction_id"]))
                         continue
@@ -321,9 +354,12 @@ def analyze_canonical_reuse_quality(
 
                     decisions = pruning["resolution_decisions"]
                     interaction_id = str(audit["interaction_id"])
+
+                    # Group decisions by group_key
                     decisions_by_group_key: dict[str, list[Mapping[str, object]]] = defaultdict(list)
                     for dec in decisions:
-                        decisions_by_group_key[str(dec["group_key"])].append(dec)
+                        gk = str(dec["group_key"])
+                        decisions_by_group_key[gk].append(dec)
 
                     group_number_by_key: dict[str, int] = {}
                     current_group_num = 1
@@ -336,33 +372,41 @@ def analyze_canonical_reuse_quality(
                     for dec in decisions:
                         outcome = str(dec["outcome"])
                         model_outcomes[outcome] += 1
+
                         gk = str(dec["group_key"])
+                        g_num = group_number_by_key[gk]
                         cand_ids = list(dec.get("candidate_ids", []))
                         prop_tags = list(dec.get("proposed_tags", []))
+                        final_tag = str(dec.get("final_tag", ""))
+                        reason = str(dec.get("reason", ""))
+
                         sample_item = {
                             "benchmark": benchmark,
                             "model": model,
                             "case_id": case_id,
                             "interaction_id": interaction_id,
-                            "group_number": group_number_by_key[gk],
+                            "group_number": g_num,
                             "candidate_ids": cand_ids,
                             "proposed_tags": prop_tags,
                             "outcome": outcome,
-                            "final_tag": str(dec.get("final_tag", "")),
-                            "reason": str(dec.get("reason", "")),
+                            "final_tag": final_tag,
+                            "reason": reason,
                         }
+
                         if outcome == "retain_proposed":
                             model_retained.append(sample_item)
+
                             if len(cand_ids) > 1:
                                 model_merges.append(sample_item)
+
                             group_decs = decisions_by_group_key[gk]
                             if len(group_decs) > 1 or len({d.get("final_tag") for d in group_decs}) > 1:
                                 model_splits.append(sample_item)
+
                                 if _is_negation_distinction_preserved(prop_tags) or _is_numeric_distinction_preserved(prop_tags):
                                     model_protected.append(sample_item)
 
-            # Process assignments, skipping interactions explicitly marked
-            # memory_worthy=false by their audit.
+            # Process assignments (skip interactions whose audit is memory_worthy=false)
             case_semantic_tags: list[str] = []
             for assn in assignments:
                 assn_valid, assn_err = _validate_assignment_schema(assn)
@@ -424,7 +468,6 @@ def analyze_canonical_reuse_quality(
                     if match is not None and match.score >= 6000:
                         min_p, max_p = (t1, t2) if t1 < t2 else (t2, t1)
                         model_near_duplicate_pairs.add((min_p, max_p, match.score, tuple(match.reasons)))
-
 
         # Build model statistics dictionary
         singleton_rate = (model_singleton_tags / model_unique_final_tags) if model_unique_final_tags > 0 else None
@@ -604,22 +647,30 @@ def analyze_canonical_reuse_quality(
     }
 
 
-def _extract_prefix(text: str) -> str:
-    """Extract standard YYYY-MM-DD-NNN prefix from filename or string."""
-    m = re.match(r"^(\d{4}-\d{2}-\d{2}-\d{3})", text)
-    if m:
-        return m.group(1)
-    return text.rstrip("-")
-
-
 def _scan_filesystem_cases(
     data_root: Path,
     *,
     models: Sequence[str] | None = None,
     case_ids: Sequence[str] | None = None,
     strict: bool = True,
-) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    """Shared single-pass filesystem scanner returning (case_records, integrity_issues)."""
+    supported_pipeline_versions: frozenset[str] | None = None,
+) -> tuple[list[dict[str, object]], list[dict[str, object]], dict[tuple[str, str, str], str]]:
+    """Shared single-pass filesystem scanner returning (case_records, integrity_issues,
+    manifest_pipeline_versions).
+
+    A case's own manifest pipeline_version is ALWAYS validated against an
+    allowed set -- {FOUR_PASS_PIPELINE_VERSION} by default (current-only,
+    unchanged from prior behavior), or supported_pipeline_versions when given
+    -- and every sidecar in that case is then validated against THAT case's
+    exact manifest pipeline_version, so a sidecar declaring a different
+    (even independently supported) version is rejected. This closes the gap
+    where only the sidecar, never the manifest itself, was checked.
+
+    manifest_pipeline_versions maps (benchmark, model, case_id) -> the
+    manifest-derived expected pipeline_version for every case included in
+    case_records, for use by historical-mode re-validation that must never
+    trust an audit's own self-declared version.
+    """
     if not isinstance(data_root, Path):
         raise TypeError(f"data_root must be a Path, got {type(data_root)}")
     if type(strict) is not bool:
@@ -628,6 +679,8 @@ def _scan_filesystem_cases(
         raise TypeError(f"models must be a Sequence, got {type(models)}")
     if case_ids is not None and not isinstance(case_ids, Sequence):
         raise TypeError(f"case_ids must be a Sequence, got {type(case_ids)}")
+    if supported_pipeline_versions is not None and not isinstance(supported_pipeline_versions, frozenset):
+        raise TypeError(f"supported_pipeline_versions must be a frozenset or None, got {type(supported_pipeline_versions)}")
 
     if not data_root.exists():
         raise FileNotFoundError(f"Data root not found: {data_root}")
@@ -638,6 +691,7 @@ def _scan_filesystem_cases(
     manifest_paths = sorted(data_root.glob("**/ingestion_manifest.json"))
     case_records: list[dict[str, object]] = []
     fs_issues: list[dict[str, object]] = []
+    manifest_pipeline_versions: dict[tuple[str, str, str], str] = {}
 
     for manifest_path in manifest_paths:
         if not manifest_path.is_file():
@@ -719,6 +773,35 @@ def _scan_filesystem_cases(
         if case_ids_set is not None and case_id not in case_ids_set and case_dir.name not in case_ids_set:
             continue
 
+        # Section 39/40: a case's own manifest pipeline_version must always be
+        # a member of the allowed set -- {FOUR_PASS_PIPELINE_VERSION} in the
+        # default current-only route, or the explicit supported set in the
+        # historical route -- and every sidecar in this case is then checked
+        # against THAT case's exact manifest version (below).
+        allowed_pipeline_versions = (
+            supported_pipeline_versions
+            if supported_pipeline_versions is not None
+            else frozenset({FOUR_PASS_PIPELINE_VERSION})
+        )
+        manifest_pipeline_version = manifest.method_identity.get("pipeline_version")
+        if manifest_pipeline_version not in allowed_pipeline_versions:
+            if strict:
+                raise CanonicalReuseQualityError(
+                    f"Manifest pipeline_version '{manifest_pipeline_version}' in {case_dir} "
+                    f"is not in the supported set {sorted(allowed_pipeline_versions)}"
+                )
+            fs_issues.append({
+                "severity": "error",
+                "benchmark": benchmark,
+                "model": model,
+                "case_id": case_id,
+                "interaction_id": "manifest",
+                "code": "unsupported_pipeline_version",
+            })
+            continue
+        expected_sidecar_pipeline_version: str = manifest_pipeline_version
+        manifest_pipeline_versions[(benchmark, model, case_id)] = manifest_pipeline_version
+
         # 1. Collect and parse notes
         note_files = sorted(
             p for p in case_dir.glob("*.md")
@@ -794,8 +877,6 @@ def _scan_filesystem_cases(
                     })
                     continue
 
-                # Sidecars bind to the exact canonical prefix stored in the
-                # audit. Do not reduce it to a date/ordinal substring.
                 sidecars_by_prefix[raw_prefix].append((sidecar_p, raw_sidecar))
             except Exception as err:
                 if strict and not isinstance(err, CanonicalReuseQualityError):
@@ -889,23 +970,6 @@ def _scan_filesystem_cases(
             if has_sidecar and has_note:
                 sidecar_p, raw_sidecar = sidecars_by_prefix[prefix][0]
                 inter_id = str(raw_sidecar.get("interaction_id", ""))
-                sidecar_note_prefix = str(raw_sidecar.get("note_prefix", ""))
-
-                # Enforce exact note_prefix binding
-                if sidecar_note_prefix != prefix:
-                    if strict:
-                        raise CanonicalReuseQualityError(
-                            f"Sidecar note_prefix '{sidecar_note_prefix}' in {sidecar_p.name} does not match exact note prefix '{prefix}' in {case_dir}"
-                        )
-                    fs_issues.append({
-                        "severity": "error",
-                        "benchmark": benchmark,
-                        "model": model,
-                        "case_id": case_id,
-                        "interaction_id": inter_id,
-                        "code": "sidecar_invalid",
-                    })
-                    continue
 
                 try:
                     loaded_audit = load_decision_audit(
@@ -914,6 +978,7 @@ def _scan_filesystem_cases(
                         expected_case_id=case_id,
                         expected_interaction_id=inter_id,
                         expected_note_prefix=prefix,
+                        expected_pipeline_version=expected_sidecar_pipeline_version,
                     )
                     audits.append(loaded_audit)
                 except DecisionAuditError as err:
@@ -930,7 +995,7 @@ def _scan_filesystem_cases(
 
             if has_note:
                 note_p, parsed_note = notes_by_prefix[prefix][0]
-                if has_sidecar and (sidecars_by_prefix[prefix][0][1].get("note_prefix") == prefix):
+                if has_sidecar:
                     interaction_id = str(sidecars_by_prefix[prefix][0][1].get("interaction_id", f"turn_{parsed_note.turn}"))
                 else:
                     interaction_id = f"turn_{parsed_note.turn}"
@@ -952,7 +1017,7 @@ def _scan_filesystem_cases(
             "audits": audits,
         })
 
-    return case_records, fs_issues
+    return case_records, fs_issues, manifest_pipeline_versions
 
 
 def _analyze_canonical_reuse_quality_from_filesystem_scoped(
@@ -962,6 +1027,7 @@ def _analyze_canonical_reuse_quality_from_filesystem_scoped(
     case_ids: Sequence[str] | None = None,
     sample_limit: int = 20,
     strict: bool = True,
+    supported_pipeline_versions: frozenset[str] | None = None,
 ) -> dict[str, object]:
     """Scoped internal filesystem analyzer supporting model and case filtering."""
     if not isinstance(data_root, Path):
@@ -973,13 +1039,26 @@ def _analyze_canonical_reuse_quality_from_filesystem_scoped(
     if sample_limit < 0:
         raise CanonicalReuseQualityError(f"sample_limit must be non-negative, got {sample_limit}")
 
-    records, fs_issues = _scan_filesystem_cases(
+    records, fs_issues, manifest_pipeline_versions = _scan_filesystem_cases(
         data_root=data_root,
         models=models,
         case_ids=case_ids,
         strict=strict,
+        supported_pipeline_versions=supported_pipeline_versions,
     )
-    report = analyze_canonical_reuse_quality(records, sample_limit=sample_limit, strict=strict)
+    if supported_pipeline_versions is not None:
+        report = _analyze_canonical_reuse_quality_impl(
+            records,
+            sample_limit=sample_limit,
+            strict=strict,
+            pipeline_version_by_case=manifest_pipeline_versions,
+        )
+    else:
+        report = analyze_canonical_reuse_quality(
+            records,
+            sample_limit=sample_limit,
+            strict=strict,
+        )
 
     if fs_issues:
         for issue in fs_issues:
@@ -1037,7 +1116,7 @@ def join_case_records_from_filesystem(
         raise TypeError(f"data_root must be a Path, got {type(data_root)}")
     if type(strict) is not bool:
         raise TypeError(f"strict must be an exact bool, got {type(strict)}")
-    records, _ = _scan_filesystem_cases(
+    records, _, _ = _scan_filesystem_cases(
         data_root=data_root,
         strict=strict,
     )
@@ -1055,6 +1134,62 @@ def analyze_canonical_reuse_quality_from_filesystem(
         data_root=data_root,
         sample_limit=sample_limit,
         strict=strict,
+    )
+
+
+def analyze_historical_canonical_reuse_quality_from_filesystem(
+    data_root: Path,
+    *,
+    supported_pipeline_versions: Sequence[str] | set[str] | frozenset[str],
+    sample_limit: int = 20,
+    strict: bool = True,
+) -> dict[str, object]:
+    """Historical-evaluation entry point (methodology Part VIII, Section 40).
+
+    Unlike analyze_canonical_reuse_quality_from_filesystem (current-only,
+    validates every sidecar against the live production
+    FOUR_PASS_PIPELINE_VERSION), this entry point:
+
+    1. Reads each case manifest's own pipeline_version.
+    2. Rejects a case whose manifest pipeline_version is not a member of
+       supported_pipeline_versions.
+    3. Loads every sidecar in that case using THAT case's exact manifest
+       pipeline_version as the expected value.
+    4. Rejects a sidecar whose own declared pipeline_version differs from
+       its case manifest's, even when both versions are independently
+       members of supported_pipeline_versions.
+    5. Re-validates each loaded audit using its own (already-confirmed)
+       declared pipeline_version, never silently falling back to the live
+       production constant.
+
+    This is a separate, explicit route rather than a parameter on the
+    frozen join_case_records_from_filesystem / analyze_canonical_reuse_
+    quality_from_filesystem signatures, which remain current-only.
+    """
+    if not isinstance(data_root, Path):
+        raise TypeError(f"data_root must be a Path, got {type(data_root)}")
+    if type(strict) is not bool:
+        raise TypeError(f"strict must be an exact bool, got {type(strict)}")
+    if type(sample_limit) is not int:
+        raise TypeError(f"sample_limit must be an integer, got {type(sample_limit)}")
+    if sample_limit < 0:
+        raise CanonicalReuseQualityError(f"sample_limit must be non-negative, got {sample_limit}")
+    if not isinstance(supported_pipeline_versions, (set, frozenset, Sequence)) or isinstance(supported_pipeline_versions, str):
+        raise TypeError(
+            f"supported_pipeline_versions must be a set or sequence of strings, got {type(supported_pipeline_versions)}"
+        )
+
+    supported_set = frozenset(supported_pipeline_versions)
+    if len(supported_set) == 0 or not all(isinstance(v, str) and len(v) > 0 for v in supported_set):
+        raise CanonicalReuseQualityError(
+            "supported_pipeline_versions must be a non-empty set of non-empty strings"
+        )
+
+    return _analyze_canonical_reuse_quality_from_filesystem_scoped(
+        data_root=data_root,
+        sample_limit=sample_limit,
+        strict=strict,
+        supported_pipeline_versions=supported_set,
     )
 
 

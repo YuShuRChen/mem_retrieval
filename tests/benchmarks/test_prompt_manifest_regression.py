@@ -180,7 +180,7 @@ def test_phase7a_single_pipeline_version_owner_and_import_boundary():
     The generic manifest contract must require its caller to provide a pipeline
     version; it must not import or default to the four-pass version.
     """
-    assert FOUR_PASS_PIPELINE_VERSION == "four_pass_hierarchical_v2"
+    assert FOUR_PASS_PIPELINE_VERSION == "four_pass_hierarchical_v3"
 
     src_root = Path(__file__).resolve().parents[2] / "src"
     contracts_file = src_root / "methods" / "tag_graph" / "ingestion" / "contracts.py"
@@ -250,7 +250,7 @@ def test_phase7a_single_pipeline_version_owner_and_import_boundary():
 
             def visit_Constant(self, node):
                 if isinstance(node.value, str):
-                    if node.value in ("four_pass_hierarchical_v1", "four_pass_hierarchical_v2"):
+                    if node.value in ("four_pass_hierarchical_v1", "four_pass_hierarchical_v2", "four_pass_hierarchical_v3"):
                         pytest.fail(
                             f"Active owner {owner_file.name} in function '{self.current_func}' "
                             f"hardcodes version string literal '{node.value}' (must import FOUR_PASS_PIPELINE_VERSION)"

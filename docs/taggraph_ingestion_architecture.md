@@ -121,11 +121,12 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 * **`stage_runner.py`**: Coordinates cache lookup, live run, response parsing, and validation-driven regeneration.
 * **`pipeline.py`**: Orchestrates single-turn ingestion execution.
 
-### Evaluations Layer (`src/evaluations/`)
-* **`evaluations/ingestion/cache.py`**: Manages case-specific disk lookup for caching prompt responses (`CasePromptCache`).
-* **`evaluations/ingestion/artifacts.py`**: Records raw LLM output on validation failures.
-* **`evaluations/ingestion/pipeline_factory.py`**: Connects evaluation-owned resources with the ingestion pipeline.
-* **`longmemeval_to_taggraph.py`**: Orchestrates parallel worker threads, dataset traversal, and writes notes to TagGraph.
+### TagGraph Ingestion Framework (`src/methods/tag_graph/ingestion/`)
+* **`cache.py`**: Manages case-specific disk lookup for caching prompt responses (`CasePromptCache`).
+* **`artifacts.py`**: Records raw LLM output on validation failures.
+* **`pipeline_factory.py`**: Connects case-level resources with the ingestion pipeline.
+* **`runtime.py`**: Executes four-pass ingestion for one canonical case (`FourPassCaseRunner`).
+* **`method.py`**: Implements `FourPassIngestionMethod`, orchestrating run preflight, manifests, and metrics.
 
 ## Policy Boundaries
 * **Authority Ownership**:
@@ -141,7 +142,7 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 
 ## Pass 4 Group Resolution
 
-Pass 4 includes a focused group-resolution sub-stage implemented in `group_resolution.py`, activated when similarity groups require a model decision. The pipeline version is `four_pass_hierarchical_v2`.
+Pass 4 includes a focused group-resolution sub-stage implemented in `group_resolution.py`, activated when similarity groups require a model decision. The pipeline version is `four_pass_hierarchical_v3`.
 
 **Grouping policy**: Similarity groups are built using `compare_canonical_tag_pair` as the scorer. A proposed-to-proposed or existing-to-proposed edge requires a score at or above the threshold of 6,000. Each existing-tag edge requires a matched proposed tag at that threshold; an existing tag cannot join a group through connectivity alone. Candidate content is model evidence, not graph connectivity: high similarity is a signal for the model to evaluate, not authorization to merge automatically. Similarity evidence is discovery-only and cannot itself authorize an automatic merge.
 

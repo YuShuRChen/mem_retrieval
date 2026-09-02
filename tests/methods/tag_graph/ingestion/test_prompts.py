@@ -17,6 +17,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     OntologyPromptSelection,
     USER_CONCEPT_PROMPT,
     ASSISTANT_CONCEPT_PROMPT,
+    CONCEPT_MAPPING_PROMPT,
     MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
     MAPPING_CHILDREN_PER_PARENT,
 )
@@ -96,6 +97,74 @@ class TestPrompts(unittest.TestCase):
         self.assertIn('"content": "running"', p1)
         self.assertNotIn('"evidence":', p1)
         self.assertEqual(candidates, original_candidates)
+
+    def test_pass3_normalization_contrast_examples_present(self):
+        """Gate 3 / R2 (recommendation-6): Pass 3's mapping prompt must teach
+        the normalized/faithful distinction with contrastive examples, per
+        docs/recommendation_6_tag_fragmentation_methodology.txt Section 33.
+
+        Gate 2 found Cohort A (long, case-first-singleton) proposed tags were
+        overly_literal in 100%/45%/52% of cases across gpt-oss/gemma/
+        qwen3-small, vs 0% in the ordinary-control cohort in all three. All
+        sampled Cohort A tags identified as overly literal remained overly
+        literal after Pass 4. This is a provider-free structural test: it
+        can only confirm the prompt contains the required guidance, never
+        that a live model will follow it (Section 41/42) -- live conformance
+        is a Gate 5 pilot question.
+
+        This test is expected to FAIL until the approved prompt addition is
+        implemented (Gate 4). It intentionally does not hard-code the exact
+        wording of that addition -- only the structural/semantic properties
+        Section 33 requires -- so design wording stays a review decision,
+        not something baked into the test unreviewed.
+        """
+        prompt = CONCEPT_MAPPING_PROMPT
+
+        # A dedicated section teaching the normalized/literal distinction,
+        # distinct from the pre-existing "Tag Construction" / "Retrieval
+        # Distinguishability" guidance. Sliced to end at the NEXT heading, so
+        # later sections (which already mention some of these terms) cannot
+        # satisfy these assertions in the section's place.
+        self.assertIn("### Normalization", prompt)
+        start = prompt.index("### Normalization")
+        next_heading = prompt.find("\n### ", start + len("### Normalization"))
+        normalization_section = prompt[start:] if next_heading == -1 else prompt[start:next_heading]
+        lowered = normalization_section.lower()
+
+        # Contrastive structure, not just keyword presence: each of the four
+        # Section-33 categories must appear as its own labeled contrast, and
+        # there must be multiple worked example mappings (not just prose).
+        self.assertIn("normalized and faithful", lowered)
+        self.assertIn("literal but faithful", lowered)
+        self.assertIn("normalized but lossy", lowered)
+        self.assertTrue(
+            "invented" in lowered or "unsupported abstraction" in lowered,
+            "must warn against invented/unsupported abstraction, not just literalness",
+        )
+        self.assertGreaterEqual(
+            normalization_section.count("->"), 4,
+            "must show multiple worked example mappings, not describe the rule only in prose",
+        )
+        self.assertTrue(
+            "retrieval-relevant meaning" in lowered and "surface wording" in lowered,
+            "must state the central rule: preserve retrieval-relevant meaning, not surface wording",
+        )
+
+        # The section must tie normalization explicitly back to the
+        # safety-relevant categories Gate 2 found being dropped (participant,
+        # direction, relationship, condition, quantity, temporal), not leave
+        # that link only to the older "Meaning Preservation" section.
+        for term in ("participant", "direction", "relationship", "condition", "quantity", "temporal"):
+            self.assertIn(
+                term, lowered,
+                f"Normalization section must explicitly protect {term!r} "
+                "when shortening a candidate into a tag",
+            )
+
+        # Pass 3 remains strictly one-to-one -- the frozen architectural
+        # invariant (methodology Section 3 / Part VI R2) that this
+        # remediation must not touch.
+        self.assertIn("exactly one retrieval-oriented ontology", prompt)
 
     def test_group_resolution_repair_prompt_surfaces_error_and_sorted_allowed_paths(self):
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError

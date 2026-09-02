@@ -146,7 +146,11 @@ def _validate_compact_decision(decision: Any) -> None:
         raise DecisionAuditError(f"reason must be a non-empty string, got {reason!r}")
 
 
-def _validate_audit_dict(audit: Mapping[str, Any]) -> None:
+def _validate_audit_dict(
+    audit: Mapping[str, Any],
+    *,
+    expected_pipeline_version: str = FOUR_PASS_PIPELINE_VERSION,
+) -> None:
     if not isinstance(audit, Mapping):
         raise DecisionAuditError("audit must be a mapping")
 
@@ -173,9 +177,9 @@ def _validate_audit_dict(audit: Mapping[str, Any]) -> None:
         raise DecisionAuditError(
             f"schema_version must be {AUDIT_SCHEMA_VERSION!r}, got {audit['schema_version']!r}"
         )
-    if audit["pipeline_version"] != FOUR_PASS_PIPELINE_VERSION:
+    if audit["pipeline_version"] != expected_pipeline_version:
         raise DecisionAuditError(
-            f"pipeline_version must be {FOUR_PASS_PIPELINE_VERSION!r}, got {audit['pipeline_version']!r}"
+            f"pipeline_version must be {expected_pipeline_version!r}, got {audit['pipeline_version']!r}"
         )
 
     for field_name in ("benchmark", "case_id", "interaction_id", "note_prefix"):
@@ -623,6 +627,7 @@ def load_decision_audit(
     expected_case_id: str,
     expected_interaction_id: str,
     expected_note_prefix: str,
+    expected_pipeline_version: str = FOUR_PASS_PIPELINE_VERSION,
 ) -> dict[str, object]:
     """Load and validate an audit file from disk, checking exact identity expectations."""
     if not isinstance(expected_benchmark, str) or len(expected_benchmark) == 0:
@@ -649,7 +654,7 @@ def load_decision_audit(
     if not isinstance(audit_data, Mapping):
         raise DecisionAuditError("Loaded audit is not a JSON object")
 
-    _validate_audit_dict(audit_data)
+    _validate_audit_dict(audit_data, expected_pipeline_version=expected_pipeline_version)
 
     if audit_data["benchmark"] != expected_benchmark:
         raise DecisionAuditError(

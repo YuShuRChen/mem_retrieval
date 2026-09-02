@@ -868,6 +868,56 @@ Incorrect mapping entry:
 The incorrect mapping loses the prohibition and relationship expressed by the
 candidate.
 
+### Normalization
+
+A tag is a concise ontology path, not a compressed sentence. Preserve
+retrieval-relevant meaning, not surface wording.
+
+"Complete" means semantically complete, not lexically copied. Do not
+preserve sentence grammar merely because it appears in the candidate.
+
+Normalized and faithful (target -- concise, reusable, nothing lost):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> activity/dog_walk/daily_morning_one_hour/favorite_part_of_day
+
+- "the new manager's decision to switch suppliers frustrated the whole
+  team"
+  -> reaction/team_frustration/manager_supplier_switch
+
+Literal but faithful (avoid -- accurate, but not normalized):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> fact/spending_an_hour_each_morning_walking_the_dog_has_become_a_favorite_part_of_the_day
+  Nothing is lost, but this restates the whole sentence as a path. It will
+  almost never recur, fragmenting the ontology instead of building a
+  reusable one.
+
+Normalized but lossy (avoid -- shortened at the cost of meaning):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> activity/dog_walk/enjoyable
+  This drops "each morning" (temporal) and "an hour" (quantity), and
+  flattens the comparative "favorite part of the day" into a generic
+  "enjoyable."
+
+Invented or unsupported abstraction (avoid -- adds meaning not in the candidate):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> therapy/stress_management
+  Nothing about therapy or stress management is stated or implied; this
+  invents a domain the candidate does not support.
+
+When shortening a candidate into a tag, remove sentence grammar (articles,
+auxiliary verbs, connective phrasing) but keep every retrieval-relevant
+participant, direction, relationship, condition, quantity, negation, and
+temporal detail. If removing a retrieval-relevant detail would collapse
+candidates whose retrievable meanings differ, keep it.
+
 ### Retrieval Distinguishability
 
 The mapped tag must preserve the most specific retrieval-relevant meaning
