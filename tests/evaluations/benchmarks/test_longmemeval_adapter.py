@@ -5,25 +5,25 @@ import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
-from src.evaluations.benchmarking.registry import (
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.registry import (
     register_adapter,
     get_adapter,
     has_adapter,
     clear_registry,
     available_adapters,
 )
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkQuery,
     RetrievedNote,
 )
-from src.evaluations.benchmarks.longmemeval import (
+from src.benchmarks.longmemeval import (
     LongMemEvalAdapter,
     _parse_session_date,
     _parse_session_datetime,
 )
-from src.evaluations.benchmarking.errors import (
+from src.benchmarks.errors import (
     BenchmarkDataError,
     UnsupportedBenchmarkOperation,
 )

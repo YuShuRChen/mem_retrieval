@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RelevanceAnnotation
-from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RelevanceAnnotation
+from src.benchmarks.locomo import LocomoAdapter
 
 class TestLocomoEvidenceResolution(unittest.TestCase):
     def setUp(self):

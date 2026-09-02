@@ -163,12 +163,12 @@ The relevant execution path is:
 3. After `--validation-attempts 3` is exhausted, the stage raises
    `StructuralResponseError`.
 4. `StructuralResponseError` is an alias of `IngestionResponseError`, which is
-   a `ValueError`. `src/evaluations/ingestion/retry.py` therefore correctly
+   a `ValueError`. `src/ingestion/retry.py` therefore correctly
    treats it as non-transient for the immediate whole-case retry governed by
    `--case-attempts`.
-5. Independently, `src/evaluations/ingestion/failure_policy.py` maps every
+5. Independently, `src/methods/tag_graph/ingestion/failure_policy.py` maps every
    `StructuralResponseError` to `DEFER_CASE`.
-6. `src/evaluations/ingestion/deferred_runtime.py` requeues deferred cases after
+6. `src/ingestion/deferred_runtime.py` requeues deferred cases after
    120, 240, 480, then at most 600 seconds. There is no maximum attempt count,
    identical-error threshold, or no-progress deadline.
 7. The case runner starts the case again. Existing notes and cache entries are
@@ -325,7 +325,7 @@ the ingestion fix.
 
 ### P0: make deferred structural failures finite
 
-Change `src/evaluations/ingestion/deferred_runtime.py` and its CLI/config wiring
+Change `src/ingestion/deferred_runtime.py` and its CLI/config wiring
 to support at least:
 
 - `deferred_max_attempts_per_case`;
@@ -341,7 +341,7 @@ first. Transient provider failures can have a different, larger policy.
 Do not classify every `StructuralResponseError` identically. Parse truncation,
 temporary malformed JSON, and a repeated semantic-policy rejection have
 different recovery probabilities. At minimum, change
-`src/evaluations/ingestion/failure_policy.py` so a repeated structural
+`src/methods/tag_graph/ingestion/failure_policy.py` so a repeated structural
 fingerprint becomes `TERMINAL_CASE` after the configured cap.
 
 Persist the deferred counter and last fingerprint in the case output. Otherwise
@@ -410,7 +410,7 @@ worth resuming at scale.
 
 The current cache avoids repeating successful API calls, but the case runner
 still walks and logs every cached interaction on each deferred replay. Improve
-`src/evaluations/ingestion/runner.py` and the resume-progress/work-plan layer so
+`src/methods/tag_graph/ingestion/runtime.py` and the resume-progress/work-plan layer so
 a deferred case can seek directly to its first unresolved interaction.
 
 At minimum, suppress one-line-per-cached-turn logging during a deferred replay
@@ -419,7 +419,7 @@ at D29:12`. This would make logs smaller and make the poison turn visible.
 
 ### P1: bound and deduplicate diagnostic artifacts
 
-Change `src/evaluations/ingestion/artifacts.py` to key failures by a content
+Change `src/methods/tag_graph/ingestion/artifacts.py` to key failures by a content
 hash plus stage/error fingerprint instead of always by `time_ns()`. Retain, for
 example:
 

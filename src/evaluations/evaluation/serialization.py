@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from src.evaluations.benchmarking.contracts import EvaluationCaseResult, QueryEvaluationResult
+from src.benchmarks.contracts import EvaluationCaseResult, QueryEvaluationResult
 
 
 def query_result_to_row(

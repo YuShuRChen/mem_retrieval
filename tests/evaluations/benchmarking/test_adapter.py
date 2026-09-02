@@ -3,14 +3,14 @@ import ast
 from pathlib import Path
 from typing import Mapping, Sequence, Any
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkQuery,
     RelevanceAnnotation,
     RetrievedNote,
 )
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
-from src.evaluations.benchmarking.errors import UnsupportedBenchmarkOperation
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.errors import UnsupportedBenchmarkOperation
 
 
 # Fake adapter inheriting BenchmarkAdapter and implementing all abstract methods
@@ -147,7 +147,7 @@ class TestBenchmarkAdapter(unittest.TestCase):
         self.assertIn("Query loading not supported on this adapter", str(ctx.exception))
 
     def test_adapter_dependency_boundaries(self):
-        adapter_file = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking/adapter.py"
+        adapter_file = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/adapter.py"
         self.assertTrue(adapter_file.exists())
         
         with open(adapter_file, "r", encoding="utf-8") as f:

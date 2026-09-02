@@ -4,7 +4,7 @@ import tempfile
 import shutil
 from pathlib import Path
 from unittest.mock import patch
-from src.evaluations.ingestion.artifacts import IngestionArtifactWriter
+from src.methods.tag_graph.ingestion.artifacts import IngestionArtifactWriter
 
 class TestIngestionArtifacts(unittest.TestCase):
     def setUp(self):

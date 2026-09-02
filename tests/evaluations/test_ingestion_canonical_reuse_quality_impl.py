@@ -13,13 +13,13 @@ import json
 from pathlib import Path
 import pytest
 
-from src.evaluations.benchmarking.note_identity import format_note_prefix
-from src.evaluations.benchmarks.locomo import LocomoAdapter
-from src.evaluations.ingestion.decision_audit import (
+from src.benchmarks.note_identity import format_note_prefix
+from src.benchmarks.locomo import LocomoAdapter
+from src.methods.tag_graph.ingestion.decision_audit import (
     AUDIT_SCHEMA_VERSION,
     decision_audit_path,
 )
-from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest
+from src.methods.tag_graph.ingestion.manifest import IngestionManifest, write_ingestion_manifest
 from src.evaluations.ingestion_canonical_reuse_quality import (
     CanonicalReuseQualityError,
     _analyze_canonical_reuse_quality_from_filesystem_scoped,

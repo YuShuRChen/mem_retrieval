@@ -27,7 +27,7 @@ dev = [
 
 [project.scripts]
 memory-backend = "src.main:main"
-memory-ingest = "src.evaluations.ingest_benchmark:main"
+memory-ingest = "src.commands.ingest_benchmark:main"
 memory-evaluate = "src.evaluations.evaluate_benchmark:main"
 
 [tool.setuptools.packages.find]

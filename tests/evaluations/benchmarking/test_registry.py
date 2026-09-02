@@ -2,7 +2,7 @@ import unittest
 import ast
 from pathlib import Path
 
-from src.evaluations.benchmarking.registry import (
+from src.benchmarks.registry import (
     register_adapter,
     get_adapter,
     has_adapter,
@@ -10,7 +10,7 @@ from src.evaluations.benchmarking.registry import (
     clear_registry,
     normalize_adapter_name,
 )
-from src.evaluations.benchmarking.errors import (
+from src.benchmarks.errors import (
     DuplicateBenchmarkAdapterError,
     UnknownBenchmarkAdapterError,
 )
@@ -91,7 +91,9 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(available_adapters(), ("a_adapter", "b_adapter", "c_adapter"))
 
     def test_explicit_registration_of_all_adapters(self):
-        from src.evaluations.benchmarks import LongMemEvalAdapter, AtantAdapter, LocomoAdapter
+        from src.benchmarks.atant import AtantAdapter
+        from src.benchmarks.locomo import LocomoAdapter
+        from src.benchmarks.longmemeval import LongMemEvalAdapter
         
         register_adapter(LongMemEvalAdapter())
         register_adapter(AtantAdapter())
@@ -114,7 +116,7 @@ class TestRegistry(unittest.TestCase):
             register_adapter(incomplete) # type: ignore
 
     def test_registry_dependency_boundaries(self):
-        registry_file = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking/registry.py"
+        registry_file = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/registry.py"
         self.assertTrue(registry_file.exists())
         
         with open(registry_file, "r", encoding="utf-8") as f:

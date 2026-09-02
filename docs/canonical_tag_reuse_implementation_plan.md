@@ -247,7 +247,7 @@ behavior; do not scatter duplicate helpers across convenient call sites.
 | 3 | `ingestion/validation.py` | Pass-3/4 root normalization and cache-stable provenance |
 | 4 | `ingestion/prompts.py`, `ingestion/validation.py`, `ingestion/pruning.py` | Strict Pass-4 decision schema, validation, token sizing, orchestration |
 | 5 | `ingestion/collision_guard.py`, `ingestion/prompts.py`, `ingestion/pruning.py`, `ingestion/pipeline.py` | Focused guard prompt/validation/application and final post-guard consumers |
-| 6 | `evaluations/ingestion/metrics.py`, `evaluations/ingestion/runner.py`, `evaluations/ingestion/decision_audit.py` | Numeric aggregation, durable audit, and resume reconstruction |
+| 6 | `methods/tag_graph/ingestion/metrics.py`, `methods/tag_graph/ingestion/runtime.py`, `methods/tag_graph/ingestion/decision_audit.py` | Numeric aggregation, durable audit, and resume reconstruction |
 | 7 | `ingestion/contracts.py`, `evaluations/ingestion/manifest.py`, `evaluations/ingestion/pipeline_factory.py`, the three benchmark runtime modules | One v2 version, five prompt hashes, preflight, cache/resume rejection |
 | 9 | `evaluations/ingestion_canonical_reuse_quality.py`, `evaluations/ingestion_quality.py` | Pure canonical-reuse analysis plus existing-CLI integration |
 | 10 | The four named documentation locations below | Exact implemented schemas, metrics, lifecycle, and migration notes |
@@ -1499,8 +1499,8 @@ derive from post-guard paths.
 
 Update:
 
-- `src/evaluations/ingestion/runner.py`;
-- `src/evaluations/ingestion/metrics.py`;
+- `src/methods/tag_graph/ingestion/runtime.py`;
+- `src/methods/tag_graph/ingestion/metrics.py`;
 - any runtime/dashboard summaries that enumerate metric keys.
 
 Add case/run aggregate keys:
@@ -1628,7 +1628,7 @@ rendered prompt context, so they are not a sufficient or unambiguous source for
 post-collision audit metrics. Persist one deterministic audit sidecar per v2
 interaction. Implement all sidecar path construction, validation, atomic
 writing, and loading in the new module
-`src/evaluations/ingestion/decision_audit.py`; do not duplicate its JSON
+`src/methods/tag_graph/ingestion/decision_audit.py`; do not duplicate its JSON
 contract in benchmark-specific runtimes or the quality-analysis module.
 
 Export this exact API:
@@ -1717,7 +1717,7 @@ Centralize that tuple next to the audit validator or add a parity test against
 pipeline construction; do not accept case variants or invent a sidecar-only
 status.
 
-In `BenchmarkIngestionRunner.ingest_case`, compute `note_prefix` with the
+In `FourPassCaseRunner.ingest_case`, compute `note_prefix` with the
 existing `format_note_prefix`, call `build_decision_audit`, and atomically write
 the sidecar after the pipeline and candidate-free storage policy return
 successfully but before `store.remember_turn` mutates the note and ontology. If
@@ -1740,7 +1740,7 @@ resume-integrity error rather than an instruction to fabricate zero metrics.
 Populate the skipped interaction's stage status and metrics from the validated
 sidecar so resumed case/run metrics equal a clean uninterrupted run.
 
-`BenchmarkIngestionRunner` is the four-pass runner and always writes/requires
+`FourPassCaseRunner` is the four-pass runner and always writes/requires
 this v2 audit; it imports `FOUR_PASS_PIPELINE_VERSION` rather than accepting a
 runtime bypass flag. Production manifest preflight rejects v1 before this
 runner is constructed. The historical-v1 exemption applies only to offline
@@ -1780,7 +1780,7 @@ Use it in:
 - `src/evaluations/atant_runtime.py`;
 - `src/evaluations/longmemeval_runtime.py`;
 - `src/evaluations/ingestion/pipeline_factory.py`;
-- `src/evaluations/ingestion/manifest.py` defaults;
+- `src/methods/tag_graph/ingestion/manifest.py` defaults;
 - tests and fixtures that assert the version.
 
 Replace semantic hardcoded literals rather than introducing another duplicate.
@@ -2427,10 +2427,10 @@ python -m py_compile \
   src/methods/tag_graph/ingestion/mapping.py \
   src/methods/tag_graph/ingestion/pruning.py \
   src/methods/tag_graph/ingestion/pipeline.py \
-  src/evaluations/ingestion/metrics.py \
-  src/evaluations/ingestion/decision_audit.py \
-  src/evaluations/ingestion/runner.py \
-  src/evaluations/ingestion/manifest.py \
+  src/methods/tag_graph/ingestion/metrics.py \
+  src/methods/tag_graph/ingestion/decision_audit.py \
+  src/methods/tag_graph/ingestion/runtime.py \
+  src/methods/tag_graph/ingestion/manifest.py \
   src/evaluations/ingestion_canonical_reuse_quality.py \
   src/evaluations/ingestion_quality.py
 

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.evaluations.ingestion.cache import CasePromptCache
+from src.methods.tag_graph.ingestion.cache import CasePromptCache
 from src.llm.errors import LLMTimeoutError
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.methods.tag_graph.ingestion.extraction import run_grounded_extraction
@@ -365,6 +365,33 @@ def test_bare_empty_is_retried_and_recovers_source_specific_memory(tmp_path):
 
 def test_bare_empty_cannot_pass_without_retry_budget(tmp_path):
     runner, client = _runner(tmp_path, [_response()], attempts=1)
+
+    with pytest.raises(ExtractionFailure) as error:
+        _run(runner)
+
+    assert client.call_count == 1
+    assert error.value.reason == "received_unusable_output"
+
+
+def test_key_absent_empty_response_is_rejected_not_silently_accepted(tmp_path):
+    """Regression test for an unapproved compatibility bypass in
+    _concepts_response_validator: `has_non_memory = "non_memory_tags" in data`
+    is computed BEFORE the field is normalized in, so a response that omits
+    the key entirely (as opposed to test_bare_empty_cannot_pass_without_
+    retry_budget's `_response()`-built {"concepts": [], "non_memory_tags": []},
+    which has the key present-and-empty) makes `has_non_memory` False, which
+    short-circuits the emptiness check and lets the response through as
+    SUCCESS_EMPTY. That contradicts the current contract (both arrays cannot
+    be empty) and reintroduces a previously-fixed false-empty-ingestion
+    problem. This uses a raw JSON string with the key genuinely absent --
+    not the _response() helper, which always includes the key.
+
+    Desired behavior (asserted here, currently RED): this response is
+    invalid, must be retried, and must fail permanently -- never silently
+    resolve to SUCCESS_EMPTY.
+    """
+    key_absent_empty_response = json.dumps({"concepts": []})
+    runner, client = _runner(tmp_path, [key_absent_empty_response], attempts=1)
 
     with pytest.raises(ExtractionFailure) as error:
         _run(runner)

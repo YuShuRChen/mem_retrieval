@@ -1,12 +1,6 @@
 import json
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
 
-from src.evaluations.longmemeval_to_taggraph import (
-    prune_and_canonicalize_tags,
-)
 from src.methods.tag_graph.ingestion.pruning import (
     prune_mappings,
 )
@@ -112,31 +106,6 @@ class TestPruning(unittest.TestCase):
         self.assertTrue(result.cached)
         self.assertEqual(result.metrics, {})
         self.assertEqual(len(runner.calls), 0)
-
-    def test_compatibility_wrapper(self):
-        from tests.methods.tag_graph.ingestion.test_helpers import (
-            ScriptedLLMClient,
-        )
-
-        temp_dir = tempfile.mkdtemp()
-        try:
-            proposed = [proposed_mapping()]
-            client = ScriptedLLMClient([])
-
-            tags, cached = prune_and_canonicalize_tags(
-                llm=client,
-                proposed_mappings=proposed,
-                current_tags=["activity/swimming"],
-                case_dir=Path(temp_dir),
-                no_cache=True,
-                provider_errors=[],
-            )
-
-            self.assertEqual(tags["what"], ["activity/swimming"])
-            self.assertTrue(cached)
-        finally:
-            shutil.rmtree(temp_dir)
-
 
 if __name__ == "__main__":
     unittest.main()

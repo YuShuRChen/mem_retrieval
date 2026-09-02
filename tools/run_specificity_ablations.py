@@ -12,7 +12,7 @@ _ROOT = _HERE.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.evaluations.benchmark_bootstrap import register_builtin_adapters, get_builtin_adapter
+from src.benchmarks.bootstrap import register_builtin_adapters, get_builtin_adapter
 from src.evaluations.benchmarking.contracts import RetrievedNote, QueryEvaluationResult
 from src.evaluations.evaluation.retriever_factory import create_retriever_factory
 from src.evaluations.evaluation.runner import (

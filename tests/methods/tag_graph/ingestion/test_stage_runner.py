@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker, FatalRunError
+from src.ingestion.errors import CooperativeCancellationError
 from src.methods.tag_graph.ingestion.errors import (
     IngestionResponseError,
     StructuralResponseError,
@@ -30,7 +31,7 @@ class FakeCache:
         return self.store.get(prompt)
 
     def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
-        from src.evaluations.ingestion.cache import CachedLLMResponse
+        from src.methods.tag_graph.ingestion.cache import CachedLLMResponse
         resp = CachedLLMResponse(
             text=text,
             date=date,
@@ -283,7 +284,7 @@ class TestStageRunner(unittest.TestCase):
 
     def test_invalid_cache_json_triggers_regeneration(self):
         # Cache text is invalid json
-        from src.evaluations.ingestion.cache import CachedLLMResponse
+        from src.methods.tag_graph.ingestion.cache import CachedLLMResponse
         self.cache.store["test"] = CachedLLMResponse("invalid json", "d", 1, 2)
         client = ScriptedLLMClient(['{"concepts": []}'])
         runner = IngestionStageRunner(
@@ -679,7 +680,7 @@ class TestStageRunner(unittest.TestCase):
             log_fn=self.log_fn
         )
         
-        with self.assertRaises(FatalRunError):
+        with self.assertRaises(CooperativeCancellationError):
             runner.run(
                 stage="concepts",
                 prompt="test",

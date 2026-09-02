@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from src.evaluations.benchmarking.contracts import BenchmarkQuery, RetrievedNote
+from src.benchmarks.contracts import BenchmarkQuery, RetrievedNote
 from src.evaluations.evaluation.answer_generation import build_answer_prompt, PromptedAnswerGenerator
 
 

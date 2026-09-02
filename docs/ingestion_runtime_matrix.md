@@ -1,7 +1,8 @@
 # Benchmark ingestion runtime matrix
 
-Case-level concurrency is centralized while benchmark behavior remains in the
-benchmark-specific runtime modules.
+Case-level concurrency is centralized in one generic runtime. Benchmark
+presentation policy comes from ingestion profiles, while extraction behavior
+and run-scoped state come from the selected ingestion method.
 
 | Concern | LongMemEval | ATANT four-pass | LoCoMo |
 | --- | --- | --- | --- |
@@ -16,10 +17,10 @@ benchmark-specific runtime modules.
 | Final summary | Shared case and interaction counts plus extraction metrics | Same | Same |
 | Diagnostics | Note tags and extraction metrics | Note tags and extraction metrics | Note tags and extraction metrics |
 
-The shared runtime owns executor lifecycle, worker IDs, completion collection,
-failure policy, deterministic result ordering, and summary construction. It
-does not import benchmark adapters, renderers, manifests, or extraction
-pipelines. Benchmark runtimes provide a case callback and progress callbacks.
+The shared runtime owns executor lifecycle, worker IDs, manifest coordination,
+completion collection, failure policy, deterministic result ordering, and
+summary construction. Benchmark profiles provide rendering and note-identity
+policy. `FourPassIngestionRun` owns the pipeline, structural-failure state,
+decision-audit preflight, prompt identities, and pass-specific metrics.
 
-ATANT legacy ingestion remains separate because it preserves the historical
-single-pass extraction path for result reproducibility.
+The former ATANT single-pass ingestion path is absent from this branch.

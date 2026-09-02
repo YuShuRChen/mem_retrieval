@@ -2,7 +2,7 @@ import pytest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from src.evaluations.ingest_benchmark import (
+from src.commands.ingest_benchmark import (
     environment_api_keys,
     load_environment_file,
     main,
@@ -11,7 +11,9 @@ from src.evaluations.ingest_benchmark import (
     run_ingestion,
     select_api_key_range,
 )
-from src.evaluations.cli_contracts import IngestionOptions, CaseSelection, CacheMode
+from src.benchmarks.selection import CaseSelection
+from src.commands.ingestion_options import IngestionOptions
+from src.ingestion.contracts import CacheMode
 
 
 def test_ingest_cli_parsing():
@@ -158,7 +160,7 @@ def test_environment_api_key_range_is_applied_after_numeric_order(
     tmp_path,
 ):
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.REPOSITORY_ROOT",
+        "src.commands.ingest_benchmark.REPOSITORY_ROOT",
         tmp_path,
     )
     for index, value in enumerate(
@@ -178,7 +180,7 @@ def test_environment_api_key_range_is_applied_after_numeric_order(
         return summary
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         fake_run_ingestion,
     )
 
@@ -213,7 +215,7 @@ def test_explicit_cli_api_keys_override_environment(
         return summary
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         fake_run_ingestion,
     )
 
@@ -245,7 +247,7 @@ def test_ingest_cli_normalizes_ordered_api_key_tuple(
     expected,
 ):
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.REPOSITORY_ROOT",
+        "src.commands.ingest_benchmark.REPOSITORY_ROOT",
         tmp_path,
     )
     captured = {}
@@ -258,7 +260,7 @@ def test_ingest_cli_normalizes_ordered_api_key_tuple(
         return summary
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         fake_run_ingestion,
     )
     dataset = tmp_path / "dataset.json"
@@ -314,11 +316,11 @@ def test_ingest_cli_help_has_no_runtime_side_effects(monkeypatch, capsys):
     ingest = MagicMock()
     get_default_model = MagicMock()
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.get_builtin_adapter",
+        "src.commands.ingest_benchmark.get_builtin_adapter",
         get_adapter,
     )
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.ingest_benchmark",
+        "src.commands.ingest_benchmark.ingest_benchmark",
         ingest,
     )
     monkeypatch.setattr(
@@ -443,7 +445,7 @@ def test_ingest_cli_invalid_workers(tmp_path):
 
 
 def test_case_run_summary_status_properties():
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     # Complete run
     complete = CaseRunSummary(
@@ -501,7 +503,7 @@ def test_case_run_summary_status_properties():
 
 
 def test_ingest_cli_exits_zero_on_all_cases_succeeded(monkeypatch, tmp_path):
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
@@ -514,7 +516,7 @@ def test_ingest_cli_exits_zero_on_all_cases_succeeded(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: summary,
     )
 
@@ -530,7 +532,7 @@ def test_ingest_cli_exits_zero_on_all_cases_succeeded(monkeypatch, tmp_path):
 
 
 def test_ingest_cli_exits_two_on_terminal_failures(monkeypatch, tmp_path):
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
@@ -544,7 +546,7 @@ def test_ingest_cli_exits_two_on_terminal_failures(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: summary,
     )
 
@@ -579,7 +581,7 @@ def test_ingest_cli_exits_one_on_zero_selected_cases(monkeypatch, tmp_path):
         raise ValueError("No benchmark cases matched the requested selection for benchmark 'longmemeval'.")
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         mock_run_ingestion,
     )
 
@@ -595,13 +597,13 @@ def test_ingest_cli_exits_one_on_zero_selected_cases(monkeypatch, tmp_path):
 
 
 def test_ingest_cli_output_close_called_on_all_paths(monkeypatch, tmp_path):
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
     closed_calls = 0
 
-    from src.evaluations.ingestion.terminal_output import TerminalIngestionOutput
+    from src.ingestion.terminal_output import TerminalIngestionOutput
     original_close = TerminalIngestionOutput.close
 
     def tracking_close(self):
@@ -610,13 +612,13 @@ def test_ingest_cli_output_close_called_on_all_paths(monkeypatch, tmp_path):
         return original_close(self)
 
     monkeypatch.setattr(
-        "src.evaluations.ingestion.terminal_output.TerminalIngestionOutput.close",
+        "src.ingestion.terminal_output.TerminalIngestionOutput.close",
         tracking_close,
     )
 
     # Path 1: Success (exit 0)
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: CaseRunSummary(
             total_cases=1, succeeded_cases=1, failed_cases=0,
             skipped_interactions=0, processed_interactions=1,
@@ -634,7 +636,7 @@ def test_ingest_cli_output_close_called_on_all_paths(monkeypatch, tmp_path):
 
     # Path 2: Terminal failure (exit 2)
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: CaseRunSummary(
             total_cases=1, succeeded_cases=0, failed_cases=1,
             skipped_interactions=0, processed_interactions=0,
@@ -653,7 +655,7 @@ def test_ingest_cli_output_close_called_on_all_paths(monkeypatch, tmp_path):
 
     # Path 3: Exception (exit 1)
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         MagicMock(side_effect=RuntimeError("unexpected crash")),
     )
     assert main([
@@ -668,7 +670,7 @@ def test_ingest_cli_output_close_called_on_all_paths(monkeypatch, tmp_path):
 
 
 def test_ingest_cli_exits_two_on_total_failure(monkeypatch, tmp_path):
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
@@ -682,7 +684,7 @@ def test_ingest_cli_exits_two_on_total_failure(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: summary,
     )
 
@@ -700,7 +702,7 @@ def test_ingest_cli_exits_two_on_total_failure(monkeypatch, tmp_path):
 
 
 def test_ingest_cli_exits_one_on_zero_total_cases_summary(monkeypatch, tmp_path):
-    from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
+    from src.ingestion.results import CaseRunSummary
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
@@ -713,7 +715,7 @@ def test_ingest_cli_exits_one_on_zero_total_cases_summary(monkeypatch, tmp_path)
     )
 
     monkeypatch.setattr(
-        "src.evaluations.ingest_benchmark.run_ingestion",
+        "src.commands.ingest_benchmark.run_ingestion",
         lambda options, runtime_options, *, output: summary,
     )
 
@@ -728,26 +730,13 @@ def test_ingest_cli_exits_one_on_zero_total_cases_summary(monkeypatch, tmp_path)
     assert exit_code == 1
 
 
-def test_ingest_cli_exits_one_on_zero_selected_cases_atant_legacy(monkeypatch, tmp_path):
-    from src.evaluations.atant_legacy_runtime import run_atant_legacy_ingestion
-
+def test_ingest_cli_exits_one_on_zero_selected_cases_atant(tmp_path):
     dataset = tmp_path / "dataset.jsonl"
     dataset.write_text("", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="No benchmark cases matched"):
-        run_atant_legacy_ingestion(
-            dataset_path=dataset,
-            base_out_dir=tmp_path / "out",
-            split=None,
-            limit=None,
-            provider="dummy",
-            model="dummy-model",
-        )
-
-    # Also test via main() CLI dispatch
     exit_code = main([
         "--benchmark", "atant",
-        "--ingestion-mode", "legacy",
+        "--ingestion-mode", "four-pass",
         "--dataset", str(dataset),
         "--output-root", str(tmp_path / "out"),
         "--provider", "openai",

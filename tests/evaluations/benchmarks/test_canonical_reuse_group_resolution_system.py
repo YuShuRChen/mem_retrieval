@@ -15,17 +15,18 @@ from typing import Any, Mapping, Sequence
 from unittest.mock import MagicMock, patch
 
 import pytest
+from tests.ingestion_helpers import normalize_benchmark_case
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
-    IngestionCaseResult,
 )
-from src.evaluations.benchmarking.note_identity import (
+from src.ingestion.contracts import IngestionCaseResult
+from src.benchmarks.note_identity import (
     format_note_prefix,
 )
-from src.evaluations.ingestion.cache import CasePromptCache
-from src.evaluations.ingestion.decision_audit import (
+from src.methods.tag_graph.ingestion.cache import CasePromptCache
+from src.methods.tag_graph.ingestion.decision_audit import (
     AUDIT_SCHEMA_VERSION,
     DecisionAuditError,
     build_decision_audit,
@@ -34,11 +35,11 @@ from src.evaluations.ingestion.decision_audit import (
     validate_sidecars_for_resume,
     write_decision_audit_atomic,
 )
-from src.evaluations.ingestion.runner import (
-    BenchmarkIngestionConfig,
-    BenchmarkIngestionRunner,
+from src.methods.tag_graph.ingestion.runtime import (
+    FourPassIngestionConfig,
+    FourPassCaseRunner,
 )
-from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
+from src.methods.tag_graph.ingestion.store import FileTagGraphStore
 from src.methods.tag_graph.ingestion.canonical_reuse import (
     CANONICAL_ROOT_ALIASES,
 )
@@ -283,10 +284,10 @@ def test_sequential_group_resolution_artifacts(tmp_path: Path):
     )
 
     pipeline_factory, store_factory = _make_pipeline_and_store_factories(client, prompt_cache, tracking_runner)
-    runner = BenchmarkIngestionRunner(
+    runner = FourPassCaseRunner(
         pipeline_factory=pipeline_factory,
         store_factory=store_factory,
-        config=BenchmarkIngestionConfig(resume=True),
+        config=FourPassIngestionConfig(resume=True),
     )
 
     captured_turn_results: list[TurnIngestionResult] = []
@@ -332,7 +333,7 @@ def test_sequential_group_resolution_artifacts(tmp_path: Path):
     runner.store_factory = wrapping_sf
 
     with patch.object(pruning_module, "resolve_tag_groups", side_effect=wrapped_resolve_tag_groups):
-        result = runner.ingest_case(case, output_dir=case_dir)
+        result = runner.ingest_case(normalize_benchmark_case(case), output_dir=case_dir)
 
     assert result.processed_count == 7
     assert result.skipped_count == 0
@@ -809,13 +810,13 @@ def test_sequential_group_resolution_final_state(tmp_path: Path):
     client = ScriptedLLMClient(responses)
 
     pipeline_factory, store_factory = _make_pipeline_and_store_factories(client, prompt_cache)
-    runner = BenchmarkIngestionRunner(
+    runner = FourPassCaseRunner(
         pipeline_factory=pipeline_factory,
         store_factory=store_factory,
-        config=BenchmarkIngestionConfig(resume=True),
+        config=FourPassIngestionConfig(resume=True),
     )
 
-    res = runner.ingest_case(case, output_dir=case_dir)
+    res = runner.ingest_case(normalize_benchmark_case(case), output_dir=case_dir)
     assert res.processed_count == 7
 
     # 1. Reload store from disk and verify exact final ontology state
@@ -927,8 +928,10 @@ def test_later_group_exhaustion_leaks_no_semantic_state(tmp_path: Path):
         json.dumps({"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/pottery_relaxing"}]}),
     ])
     p_fac1, s_fac1 = _make_pipeline_and_store_factories(init_client, prompt_cache)
-    runner1 = BenchmarkIngestionRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=BenchmarkIngestionConfig(resume=True))
-    res1 = runner1.ingest_case(init_case, output_dir=case_dir)
+    runner1 = FourPassCaseRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=FourPassIngestionConfig(resume=True))
+    res1 = runner1.ingest_case(
+        normalize_benchmark_case(init_case), output_dir=case_dir
+    )
     assert res1.processed_count == 1
 
     # Snapshot entire case_dir filesystem state after Turn 1
@@ -975,10 +978,12 @@ def test_later_group_exhaustion_leaks_no_semantic_state(tmp_path: Path):
     # Client for turn 2: Group 1 succeeds; Group 2 exhausts 3 retries
     fail_client = ScriptedLLMClient([resp_p1, resp_p3, resp_g1_valid, resp_g2_invalid, resp_g2_invalid, resp_g2_invalid])
     p_fac2, s_fac2 = _make_pipeline_and_store_factories(fail_client, prompt_cache)
-    runner2 = BenchmarkIngestionRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=BenchmarkIngestionConfig(resume=True))
+    runner2 = FourPassCaseRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=FourPassIngestionConfig(resume=True))
 
     with pytest.raises((StructuralResponseError, GroupResolutionError, ExtractionFailure)):
-        runner2.ingest_case(fail_case, output_dir=case_dir)
+        runner2.ingest_case(
+            normalize_benchmark_case(fail_case), output_dir=case_dir
+        )
 
     # Prove case_dir filesystem state after failure is 100% byte-identical to pre-turn snapshot
     snapshot_after_failure = _snapshot_dir(case_dir)
@@ -1036,8 +1041,18 @@ def test_failed_turn_retry_commits_semantics_once(tmp_path: Path):
         json.dumps({"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/pottery_relaxing"}]}),
     ])
     p_fac1, s_fac1 = _make_pipeline_and_store_factories(t1_client, prompt_cache)
-    runner1 = BenchmarkIngestionRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=BenchmarkIngestionConfig(resume=True))
-    res1 = runner1.ingest_case(BenchmarkCase(benchmark=case.benchmark, case_id=case.case_id, display_name=case.display_name, interactions=(case.interactions[0],)), output_dir=case_dir)
+    runner1 = FourPassCaseRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=FourPassIngestionConfig(resume=True))
+    res1 = runner1.ingest_case(
+        normalize_benchmark_case(
+            BenchmarkCase(
+                benchmark=case.benchmark,
+                case_id=case.case_id,
+                display_name=case.display_name,
+                interactions=(case.interactions[0],),
+            )
+        ),
+        output_dir=case_dir,
+    )
     assert res1.processed_count == 1
 
     # Step 2: Attempt Turn 2 where Group 1 succeeds and Group 2 exhausts retries
@@ -1056,10 +1071,10 @@ def test_failed_turn_retry_commits_semantics_once(tmp_path: Path):
 
     fail_client = ScriptedLLMClient([resp_p1, resp_p3, resp_g1_valid, resp_g2_invalid, resp_g2_invalid, resp_g2_invalid])
     p_fac2, s_fac2 = _make_pipeline_and_store_factories(fail_client, prompt_cache)
-    runner2 = BenchmarkIngestionRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=BenchmarkIngestionConfig(resume=True))
+    runner2 = FourPassCaseRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=FourPassIngestionConfig(resume=True))
 
     with pytest.raises((StructuralResponseError, GroupResolutionError, ExtractionFailure)):
-        runner2.ingest_case(case, output_dir=case_dir)
+        runner2.ingest_case(normalize_benchmark_case(case), output_dir=case_dir)
 
     # Verify zero Turn 2 state leaked
     assert len([f for f in case_dir.glob("*.md") if f.name != "ontology.md"]) == 1
@@ -1071,9 +1086,9 @@ def test_failed_turn_retry_commits_semantics_once(tmp_path: Path):
     resp_g2_valid = json.dumps({"resolutions": [{"candidate_ids": ["u2", "u3"], "decision": "retain_proposed", "reason": "merge forest and forests", "tag": "activity/exploring_forest"}]})
     retry_client = ScriptedLLMClient([resp_p1, resp_p3, resp_g2_valid])
     p_fac3, s_fac3 = _make_pipeline_and_store_factories(retry_client, prompt_cache)
-    runner3 = BenchmarkIngestionRunner(pipeline_factory=p_fac3, store_factory=s_fac3, config=BenchmarkIngestionConfig(resume=True))
+    runner3 = FourPassCaseRunner(pipeline_factory=p_fac3, store_factory=s_fac3, config=FourPassIngestionConfig(resume=True))
 
-    res3 = runner3.ingest_case(case, output_dir=case_dir)
+    res3 = runner3.ingest_case(normalize_benchmark_case(case), output_dir=case_dir)
 
     # Complete exact once-only semantic accounting
     assert res3.processed_count == 2
@@ -1158,14 +1173,14 @@ def test_full_replay_is_byte_equivalent_and_provider_free(tmp_path: Path):
         live_pruning_mappings.append(list(prop_mappings))
         return orig_resolve_tag_groups(*args, **kwargs)
 
-    runner1 = BenchmarkIngestionRunner(
+    runner1 = FourPassCaseRunner(
         pipeline_factory=make_capturing_pipeline_factory(client1, live_turn_mappings, live_constructed_groups),
         store_factory=store_factory1,
-        config=BenchmarkIngestionConfig(resume=True),
+        config=FourPassIngestionConfig(resume=True),
     )
 
     with patch.object(pruning_module, "resolve_tag_groups", side_effect=wrapped_resolve_tag_groups_live):
-        res1 = runner1.ingest_case(case, output_dir=case_dir1)
+        res1 = runner1.ingest_case(normalize_benchmark_case(case), output_dir=case_dir1)
     assert res1.processed_count == 7
 
     # 1. Assert deterministic groups produced ZERO pruning cache artifacts using production outputs
@@ -1184,12 +1199,12 @@ def test_full_replay_is_byte_equivalent_and_provider_free(tmp_path: Path):
     # Mode A: Replay with resume=True on case_dir1 with a DEAD client (verifying reuse of committed sidecars)
     dead_client_resume = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called on resume replay!")])
     pipeline_factory_res, store_factory_res = _make_pipeline_and_store_factories(dead_client_resume, prompt_cache)
-    runner_resume = BenchmarkIngestionRunner(
+    runner_resume = FourPassCaseRunner(
         pipeline_factory=pipeline_factory_res,
         store_factory=store_factory_res,
-        config=BenchmarkIngestionConfig(resume=True),
+        config=FourPassIngestionConfig(resume=True),
     )
-    res_resume = runner_resume.ingest_case(case, output_dir=case_dir1)
+    res_resume = runner_resume.ingest_case(normalize_benchmark_case(case), output_dir=case_dir1)
 
     assert dead_client_resume.call_count == 0
     assert res_resume.processed_count == 7
@@ -1207,14 +1222,14 @@ def test_full_replay_is_byte_equivalent_and_provider_free(tmp_path: Path):
         replay_constructed_groups.append(list(groups))
         return orig_resolve_tag_groups(*args, **kwargs)
 
-    runner2 = BenchmarkIngestionRunner(
+    runner2 = FourPassCaseRunner(
         pipeline_factory=make_capturing_pipeline_factory(dead_client, replay_turn_mappings, replay_constructed_groups),
         store_factory=store_factory1,
-        config=BenchmarkIngestionConfig(resume=False),
+        config=FourPassIngestionConfig(resume=False),
     )
 
     with patch.object(pruning_module, "resolve_tag_groups", side_effect=wrapped_resolve_tag_groups_replay):
-        res2 = runner2.ingest_case(case, output_dir=case_dir2)
+        res2 = runner2.ingest_case(normalize_benchmark_case(case), output_dir=case_dir2)
 
     assert dead_client.call_count == 0, "Zero provider calls MUST be made on cache replay"
     assert res2.processed_count == 7
@@ -1663,11 +1678,11 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     prompt_cache1 = CasePromptCache(dir_sub1 / "cache", provider="openai", model="gpt-4o", pipeline_version=FOUR_PASS_PIPELINE_VERSION, rendering_mode="speaker_caption")
     client1 = ScriptedLLMClient(list(resp_valid))
     p_fac1, s_fac1 = _make_pipeline_and_store_factories(client1, prompt_cache1)
-    runner1 = BenchmarkIngestionRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=BenchmarkIngestionConfig(resume=True))
+    runner1 = FourPassCaseRunner(pipeline_factory=p_fac1, store_factory=s_fac1, config=FourPassIngestionConfig(resume=True))
 
-    with patch("src.evaluations.ingestion.runner.write_decision_audit_atomic", side_effect=IOError("Disk write error")):
+    with patch("src.methods.tag_graph.ingestion.runtime.write_decision_audit_atomic", side_effect=IOError("Disk write error")):
         with pytest.raises(IOError, match="Disk write error"):
-            runner1.ingest_case(case, output_dir=dir_sub1 / "case")
+            runner1.ingest_case(normalize_benchmark_case(case), output_dir=dir_sub1 / "case")
 
     assert len([f for f in (dir_sub1 / "case").glob("*.md") if f.name != "ontology.md"]) == 0, "Zero notes written on sidecar failure"
     assert len(FileTagGraphStore(dir_sub1 / "case").current_tags()) == 0, "Ontology must remain empty on sidecar write failure"
@@ -1679,11 +1694,11 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     prompt_cache2 = CasePromptCache(dir_sub2 / "cache", provider="openai", model="gpt-4o", pipeline_version=FOUR_PASS_PIPELINE_VERSION, rendering_mode="speaker_caption")
     client2 = ScriptedLLMClient(list(resp_valid))
     p_fac2, s_fac2 = _make_pipeline_and_store_factories(client2, prompt_cache2)
-    runner2 = BenchmarkIngestionRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=BenchmarkIngestionConfig(resume=True))
+    runner2 = FourPassCaseRunner(pipeline_factory=p_fac2, store_factory=s_fac2, config=FourPassIngestionConfig(resume=True))
 
     with patch.object(FileTagGraphStore, "remember_turn", side_effect=RuntimeError("Note write crashed")):
         with pytest.raises(RuntimeError, match="Note write crashed"):
-            runner2.ingest_case(case, output_dir=case_dir2)
+            runner2.ingest_case(normalize_benchmark_case(case), output_dir=case_dir2)
 
     assert len([f for f in case_dir2.glob("*.md") if f.name != "ontology.md"]) == 0
     orphan_audits = list((case_dir2 / ".ingestion_audit").glob("*.json"))
@@ -1701,9 +1716,9 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     # Subtest 3: Retry on that same directory replaces orphan sidecar with valid committed audit
     client3 = ScriptedLLMClient(list(resp_valid))
     p_fac3, s_fac3 = _make_pipeline_and_store_factories(client3, prompt_cache2)
-    runner3 = BenchmarkIngestionRunner(pipeline_factory=p_fac3, store_factory=s_fac3, config=BenchmarkIngestionConfig(resume=True))
+    runner3 = FourPassCaseRunner(pipeline_factory=p_fac3, store_factory=s_fac3, config=FourPassIngestionConfig(resume=True))
 
-    res3 = runner3.ingest_case(case, output_dir=case_dir2)
+    res3 = runner3.ingest_case(normalize_benchmark_case(case), output_dir=case_dir2)
     assert res3.processed_count == 1
     assert len([f for f in case_dir2.glob("*.md") if f.name != "ontology.md"]) == 1
     assert len(list((case_dir2 / ".ingestion_audit").glob("*.json"))) == 1
@@ -1723,16 +1738,16 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     prompt_cache4 = CasePromptCache(dir_sub4 / "cache", provider="openai", model="gpt-4o", pipeline_version=FOUR_PASS_PIPELINE_VERSION, rendering_mode="speaker_caption")
     client4 = ScriptedLLMClient(list(resp_valid))
     p_fac4, s_fac4 = _make_pipeline_and_store_factories(client4, prompt_cache4)
-    runner4 = BenchmarkIngestionRunner(pipeline_factory=p_fac4, store_factory=s_fac4, config=BenchmarkIngestionConfig(resume=True))
-    runner4.ingest_case(case, output_dir=case_dir4)
+    runner4 = FourPassCaseRunner(pipeline_factory=p_fac4, store_factory=s_fac4, config=FourPassIngestionConfig(resume=True))
+    runner4.ingest_case(normalize_benchmark_case(case), output_dir=case_dir4)
 
     # Delete sidecars
     for f in (case_dir4 / ".ingestion_audit").glob("*.json"):
         f.unlink()
 
-    adapter4 = MagicMock(output_case_name=lambda c: "case")
+    normalized_case = normalize_benchmark_case(case, artifact_name="case")
     with pytest.raises(DecisionAuditError, match=r"(?i)does not exist|missing"):
-        validate_sidecars_for_resume(cases=[case], base_out_dir=dir_sub4, adapter=adapter4)
+        validate_sidecars_for_resume(cases=[normalized_case], base_out_dir=dir_sub4)
 
     # Subtest 5: Committed note with mismatched sidecar fails validate_sidecars_for_resume with exact DecisionAuditError
     dir_sub5 = tmp_path / "subtest_5"
@@ -1741,8 +1756,8 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     prompt_cache5 = CasePromptCache(dir_sub5 / "cache", provider="openai", model="gpt-4o", pipeline_version=FOUR_PASS_PIPELINE_VERSION, rendering_mode="speaker_caption")
     client5 = ScriptedLLMClient(list(resp_valid))
     p_fac5, s_fac5 = _make_pipeline_and_store_factories(client5, prompt_cache5)
-    runner5 = BenchmarkIngestionRunner(pipeline_factory=p_fac5, store_factory=s_fac5, config=BenchmarkIngestionConfig(resume=True))
-    runner5.ingest_case(case, output_dir=case_dir5)
+    runner5 = FourPassCaseRunner(pipeline_factory=p_fac5, store_factory=s_fac5, config=FourPassIngestionConfig(resume=True))
+    runner5.ingest_case(normalize_benchmark_case(case), output_dir=case_dir5)
 
     # Overwrite sidecar with mismatched case_id
     mismatched_audit = build_decision_audit(
@@ -1782,9 +1797,8 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     sidecar_target = decision_audit_path(case_dir5, case.interactions[0].interaction_id)
     sidecar_target.write_text(json.dumps(mismatched_audit), encoding="utf-8")
 
-    adapter5 = MagicMock(output_case_name=lambda c: "case")
     with pytest.raises(DecisionAuditError, match=r"(?i)case.*mismatch"):
-        validate_sidecars_for_resume(cases=[case], base_out_dir=dir_sub5, adapter=adapter5)
+        validate_sidecars_for_resume(cases=[normalized_case], base_out_dir=dir_sub5)
 
     # Subtest 6: Duplicate matching note fails validate_sidecars_for_resume with exact DecisionAuditError
     dir_sub6 = tmp_path / "subtest_6"
@@ -1793,17 +1807,16 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     prompt_cache6 = CasePromptCache(dir_sub6 / "cache", provider="openai", model="gpt-4o", pipeline_version=FOUR_PASS_PIPELINE_VERSION, rendering_mode="speaker_caption")
     client6 = ScriptedLLMClient(list(resp_valid))
     p_fac6, s_fac6 = _make_pipeline_and_store_factories(client6, prompt_cache6)
-    runner6 = BenchmarkIngestionRunner(pipeline_factory=p_fac6, store_factory=s_fac6, config=BenchmarkIngestionConfig(resume=True))
-    runner6.ingest_case(case, output_dir=case_dir6)
+    runner6 = FourPassCaseRunner(pipeline_factory=p_fac6, store_factory=s_fac6, config=FourPassIngestionConfig(resume=True))
+    runner6.ingest_case(normalize_benchmark_case(case), output_dir=case_dir6)
 
     # Create a duplicate note matching the same prefix
     note_p = [f for f in case_dir6.glob("*.md") if f.name != "ontology.md"][0]
     dup_note = case_dir6 / f"{note_p.stem}_dup.md"
     dup_note.write_text(note_p.read_text(encoding="utf-8"), encoding="utf-8")
 
-    adapter6 = MagicMock(output_case_name=lambda c: "case")
     with pytest.raises(RuntimeError, match=r"(?i)Multiple notes found"):
-        validate_sidecars_for_resume(cases=[case], base_out_dir=dir_sub6, adapter=adapter6)
+        validate_sidecars_for_resume(cases=[normalized_case], base_out_dir=dir_sub6)
 
 
 def test_system_fixture_emits_no_source_text_or_internal_fingerprint_publicly(tmp_path: Path):
@@ -1833,13 +1846,13 @@ def test_system_fixture_emits_no_source_text_or_internal_fingerprint_publicly(tm
     client = ScriptedLLMClient(responses)
 
     pipeline_factory, store_factory = _make_pipeline_and_store_factories(client, prompt_cache)
-    runner = BenchmarkIngestionRunner(
+    runner = FourPassCaseRunner(
         pipeline_factory=pipeline_factory,
         store_factory=store_factory,
-        config=BenchmarkIngestionConfig(resume=True),
+        config=FourPassIngestionConfig(resume=True),
     )
 
-    runner.ingest_case(case, output_dir=case_dir)
+    runner.ingest_case(normalize_benchmark_case(case), output_dir=case_dir)
 
     # 1. Inspect all sidecar files against ALL interactions' text and candidate content
     sidecar_files = list((case_dir / ".ingestion_audit").glob("*.json"))

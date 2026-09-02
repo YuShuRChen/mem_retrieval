@@ -8,19 +8,11 @@ EVALUATIONS_DIR = SRC_DIR / "evaluations"
 
 EXPECTED_ROOT_MODULES = {
     "__init__.py",
-    "atant_legacy_runtime.py",
-    "atant_runtime.py",
-    "atant_to_taggraph.py",
-    "benchmark_bootstrap.py",
     "cli_contracts.py",
     "evaluate_benchmark.py",
-    "ingest_benchmark.py",
     "ingestion_canonical_reuse_quality.py",
     "ingestion_quality.py",
     "ingestion_retrieval_attribution.py",
-    "locomo_runtime.py",
-    "longmemeval_runtime.py",
-    "longmemeval_to_taggraph.py",
     "offline_eval.py",
 }
 
@@ -74,3 +66,4 @@ def test_llm_and_methods_do_not_import_evaluation_orchestration():
             )
             for imported in _imports(path)
         )
+    assert not list((EVALUATIONS_DIR / "ingestion").rglob("*.py"))

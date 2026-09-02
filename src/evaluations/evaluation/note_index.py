@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Mapping, Optional
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase
-from src.evaluations.benchmarking.note_identity import format_note_prefix, resolve_note_ordinal
+from src.benchmarks.contracts import BenchmarkCase
+from src.benchmarks.note_identity import format_note_prefix, resolve_note_ordinal
 
 
 @dataclass(frozen=True)

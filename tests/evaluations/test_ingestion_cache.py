@@ -4,7 +4,7 @@ import shutil
 import json
 import hashlib
 from pathlib import Path
-from src.evaluations.ingestion.cache import CasePromptCache, CachedLLMResponse
+from src.methods.tag_graph.ingestion.cache import CasePromptCache, CachedLLMResponse
 
 class TestIngestionCache(unittest.TestCase):
     def setUp(self):

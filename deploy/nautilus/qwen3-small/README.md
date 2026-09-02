@@ -71,7 +71,7 @@ After the tunnel reports `Forwarding from 127.0.0.1:18000`, run ingestion in a
 second terminal from the repository root:
 
 ```bash
-python -m src.evaluations.ingest_benchmark \
+python -m src.commands.ingest_benchmark \
   --benchmark longmemeval \
   --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
   --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \

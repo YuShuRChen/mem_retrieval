@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.locomo import LocomoAdapter
 from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,

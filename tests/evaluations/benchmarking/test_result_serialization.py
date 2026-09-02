@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import csv
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     QueryEvaluationResult,
     RetrievedNote,
 )

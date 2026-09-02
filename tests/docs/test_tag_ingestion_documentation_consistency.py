@@ -13,7 +13,7 @@ import inspect
 from pathlib import Path
 import re
 
-from src.evaluations.ingestion.decision_audit import (
+from src.methods.tag_graph.ingestion.decision_audit import (
     ALLOWED_OUTCOMES,
     ALLOWED_STAGE_KEYS,
     ALLOWED_STAGE_STATUSES,
@@ -24,11 +24,11 @@ from src.evaluations.ingestion.decision_audit import (
     validate_sidecars_for_resume,
     write_decision_audit_atomic,
 )
-from src.evaluations.ingestion.manifest import (
-    IngestionManifest,
+from src.ingestion.manifest import IngestionManifest
+from src.methods.tag_graph.ingestion.identity import (
     extraction_prompt_hashes,
 )
-from src.evaluations.ingestion.metrics import (
+from src.methods.tag_graph.ingestion.metrics import (
     INGESTION_METRIC_KEYS,
     TURN_TO_CASE_METRIC_KEYS,
 )
@@ -224,9 +224,11 @@ def test_docs_group_input_output_api_and_reason_contract():
     # 3b. TagResolutionGroup dataclass fields: production binding via __dataclass_fields__
     group_dc_fields = set(TagResolutionGroup.__dataclass_fields__.keys())
     assert group_dc_fields == {
-        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome"
+        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome",
     }
-    for f in ("group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome"):
+    for f in (
+        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome",
+    ):
         assert f in process_doc or f in arch_doc, (
             f"Documentation must document TagResolutionGroup field '{f}'"
         )
@@ -717,10 +719,10 @@ def test_docs_final_verification_manifest_names_existing_targets():
         "src/methods/tag_graph/ingestion/mapping.py",
         "src/methods/tag_graph/ingestion/pruning.py",
         "src/methods/tag_graph/ingestion/pipeline.py",
-        "src/evaluations/ingestion/metrics.py",
-        "src/evaluations/ingestion/decision_audit.py",
-        "src/evaluations/ingestion/runner.py",
-        "src/evaluations/ingestion/manifest.py",
+        "src/methods/tag_graph/ingestion/metrics.py",
+        "src/methods/tag_graph/ingestion/decision_audit.py",
+        "src/methods/tag_graph/ingestion/runtime.py",
+        "src/methods/tag_graph/ingestion/manifest.py",
         "src/evaluations/ingestion_canonical_reuse_quality.py",
         "src/evaluations/ingestion_quality.py",
     ]

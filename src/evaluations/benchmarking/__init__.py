@@ -2,23 +2,22 @@
 
 from typing import TYPE_CHECKING, Any
 
-from .adapter import BenchmarkAdapter
-from .contracts import (
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
     BenchmarkQuery,
     RelevanceAnnotation,
     RetrievedNote,
 )
-from .runtime_contracts import CaseRunSummary
+from src.ingestion.results import CaseRunSummary
 
 if TYPE_CHECKING:
     from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
-    from src.evaluations.ingestion.rendering import (
+    from src.benchmarks.ingestion_rendering import (
         DefaultInteractionRenderer,
         InteractionRenderer,
     )
-    from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
 
 __all__ = (
     "BenchmarkAdapter",
@@ -27,7 +26,6 @@ __all__ = (
     "BenchmarkQuery",
     "RelevanceAnnotation",
     "RetrievedNote",
-    "BenchmarkIngestionRunner",
     "BenchmarkEvaluationRunner",
     "InteractionRenderer",
     "DefaultInteractionRenderer",
@@ -44,16 +42,10 @@ def __getattr__(name: str) -> Any:
         from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 
         return BenchmarkEvaluationRunner
-    if name == "BenchmarkIngestionRunner":
-        # Deprecated compatibility export.
-        # Canonical: src.evaluations.ingestion.runner.BenchmarkIngestionRunner
-        from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
-
-        return BenchmarkIngestionRunner
     if name in {"InteractionRenderer", "DefaultInteractionRenderer"}:
         # Deprecated compatibility exports.
-        # Canonical: src.evaluations.ingestion.rendering
-        from src.evaluations.ingestion.rendering import (
+        # Canonical: src.benchmarks.ingestion_rendering
+        from src.benchmarks.ingestion_rendering import (
             DefaultInteractionRenderer,
             InteractionRenderer,
         )

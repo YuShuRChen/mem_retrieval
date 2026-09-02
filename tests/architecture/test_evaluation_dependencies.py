@@ -51,7 +51,7 @@ class TestEvaluationDependencies(unittest.TestCase):
             # Rule 1: benchmark adapters (src/evaluations/benchmarks/*) must not import runners
             if len(parts) >= 2 and parts[0] == "evaluations" and parts[1] == "benchmarks":
                 for imp in imports:
-                    if "evaluations.ingestion.runner" in imp or "evaluations.evaluation.runner" in imp:
+                    if "evaluations.ingestion.methods" in imp or "evaluations.evaluation.runner" in imp:
                         self.fail(f"Dependency violation in {rel_path}: Benchmark adapters must not import runners (found '{imp}')")
 
             # Rule 2: benchmark-neutral runners (src/evaluations/benchmarking/*) must not import concrete benchmarks
@@ -78,7 +78,6 @@ class TestEvaluationDependencies(unittest.TestCase):
             Path("evaluations/ingestion/retry.py"),
             Path("evaluations/ingestion/deferred_runtime.py"),
             Path("evaluations/atant_legacy_runtime.py"),
-            Path("evaluations/longmemeval_to_taggraph.py"),
         }
         for p in self.src_dir.glob("evaluations/**/*.py"):
             if p.relative_to(self.src_dir) in allowed_sleep_paths or p.name.startswith("__"):

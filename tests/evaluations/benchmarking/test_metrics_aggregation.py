@@ -5,12 +5,12 @@ from typing import Any
 import json
 import copy
 
-from src.evaluations.benchmarking.contracts import (
+from src.ingestion.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
 )
-import src.evaluations.ingestion.metrics as metrics_mod
-from src.evaluations.ingestion.metrics import (
+import src.methods.tag_graph.ingestion.metrics as metrics_mod
+from src.methods.tag_graph.ingestion.metrics import (
     empty_ingestion_metrics,
     add_ingestion_metrics,
     aggregate_case_metrics,
@@ -73,12 +73,12 @@ class TestMetricsAggregation(unittest.TestCase):
     def test_aggregate_case_metrics_and_mutation(self):
         # Two case results
         res1 = IngestionCaseResult(
-            benchmark="b1", case_id="c1", output_dir=Path("."),
+            source="b1", case_id="c1", output_dir=Path("."),
             interactions=(), processed_count=0, skipped_count=0, failed_count=0,
             metrics={"pass3_proposed": 2, "pass4_retained": 1}
         )
         res2 = IngestionCaseResult(
-            benchmark="b1", case_id="c2", output_dir=Path("."),
+            source="b1", case_id="c2", output_dir=Path("."),
             interactions=(), processed_count=0, skipped_count=0, failed_count=0,
             metrics={"pass3_proposed": 3, "pass4_retained": 4}
         )
@@ -114,7 +114,7 @@ class TestMetricsAggregation(unittest.TestCase):
         )
         
         res1 = IngestionCaseResult(
-            benchmark="b1", case_id="c1", output_dir=Path("."),
+            source="b1", case_id="c1", output_dir=Path("."),
             interactions=(inter1, inter2), processed_count=2, skipped_count=1, failed_count=0,
             metrics={"pass3_proposed": 2}
         )
@@ -593,12 +593,12 @@ def test_phase6_derived_rates_parameterized(case_id, metrics_input, expected_rat
     # Case B: 0 reuse / 9 final tags (0%)
     # Aggregate through aggregate_case_metrics -> 1 reuse / 10 final tags = 10.0% (0.1000), NOT average (50.0%)
     resA = IngestionCaseResult(
-        benchmark="b1", case_id="cA", output_dir=Path("."), interactions=(),
+        source="b1", case_id="cA", output_dir=Path("."), interactions=(),
         processed_count=1, skipped_count=0, failed_count=0,
         metrics={"pass4_reused_existing": 1, "pass4_created_new": 0, "pass4_final_tags": 1, "pass4_retained": 1, "pass4_model_resolved_groups": 1, "pass4_resolution_groups": 1},
     )
     resB = IngestionCaseResult(
-        benchmark="b1", case_id="cB", output_dir=Path("."), interactions=(),
+        source="b1", case_id="cB", output_dir=Path("."), interactions=(),
         processed_count=1, skipped_count=0, failed_count=0,
         metrics={"pass4_reused_existing": 0, "pass4_created_new": 9, "pass4_final_tags": 9, "pass4_retained": 9, "pass4_model_resolved_groups": 0, "pass4_resolution_groups": 9},
     )
@@ -678,7 +678,7 @@ def test_phase6_public_summary_contains_only_aggregate_values():
         metrics=injected_raw_metrics,
     )
     case_res = IngestionCaseResult(
-        benchmark="b1",
+        source="b1",
         case_id="c1",
         output_dir=Path("."),
         interactions=(inter,),

@@ -1,0 +1,31 @@
+"""Classify TagGraph ingestion failures for generic scheduling."""
+
+from __future__ import annotations
+
+from src.ingestion.contracts import FailureDisposition
+from src.ingestion.errors import (
+    DeferredRetryLimitError,
+    is_fatal_ingestion_exception,
+)
+from src.ingestion.retry import is_transient_exception
+from src.methods.tag_graph.ingestion.errors import (
+    StructuralResponseError,
+)
+from src.methods.tag_graph.ingestion.extraction_contracts import ExtractionFailure
+from src.methods.tag_graph.ingestion.circuit_breaker import FatalRunError
+
+
+def classify_case_failure(error: Exception) -> FailureDisposition:
+    """Classify a failed case after immediate retries are exhausted."""
+
+    if is_fatal_ingestion_exception(error) or isinstance(error, FatalRunError):
+        return FailureDisposition.FATAL_RUN
+    if isinstance(error, DeferredRetryLimitError):
+        return FailureDisposition.TERMINAL_CASE
+    if isinstance(error, ExtractionFailure):
+        return FailureDisposition.TERMINAL_CASE
+    if isinstance(error, StructuralResponseError):
+        return FailureDisposition.DEFER_CASE
+    if is_transient_exception(error):
+        return FailureDisposition.DEFER_CASE
+    return FailureDisposition.TERMINAL_CASE

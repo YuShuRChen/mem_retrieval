@@ -4,8 +4,8 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
     BenchmarkQuery,
@@ -342,9 +342,9 @@ class TestEvaluationRunner(unittest.TestCase):
         ]
         
         forbidden = {
-            "src.evaluations.benchmarks.longmemeval",
-            "src.evaluations.benchmarks.atant",
-            "src.evaluations.benchmarks.locomo",
+            "src.benchmarks.longmemeval",
+            "src.benchmarks.atant",
+            "src.benchmarks.locomo",
             "src.evaluations.offline_eval",
             "src.methods.tag_graph.graph",
             "src.methods.adaptive_graph.graph",

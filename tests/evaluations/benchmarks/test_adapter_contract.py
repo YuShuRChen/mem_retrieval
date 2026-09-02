@@ -1,11 +1,11 @@
 from pathlib import Path
 import pytest
 
-from src.evaluations.benchmark_bootstrap import (
+from src.benchmarks.bootstrap import (
     available_builtin_benchmarks,
     get_builtin_adapter,
 )
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
+from src.benchmarks.adapter import BenchmarkAdapter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 FIXTURES = {

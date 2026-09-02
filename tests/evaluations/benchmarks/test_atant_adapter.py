@@ -4,20 +4,20 @@ import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote, RelevanceAnnotation
-from src.evaluations.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
-from src.evaluations.benchmarking.errors import BenchmarkDataError
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote, RelevanceAnnotation
+from src.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
+from src.benchmarks.errors import BenchmarkDataError
 
 class TestAtantAdapter(unittest.TestCase):
     def setUp(self):
         self.temp_dir = Path(tempfile.mkdtemp())
         self.adapter = AtantAdapter()
-        from src.evaluations.benchmarking.registry import clear_registry
+        from src.benchmarks.registry import clear_registry
         clear_registry()
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir)
-        from src.evaluations.benchmarking.registry import clear_registry
+        from src.benchmarks.registry import clear_registry
         clear_registry()
 
     def test_protocol_and_identity(self):
@@ -25,7 +25,7 @@ class TestAtantAdapter(unittest.TestCase):
         self.assertEqual(self.adapter.name, "atant")
         
         # Explicit registration check
-        from src.evaluations.benchmarking.registry import register_adapter, get_adapter, clear_registry
+        from src.benchmarks.registry import register_adapter, get_adapter, clear_registry
         clear_registry()
         register_adapter(self.adapter)
         self.assertEqual(get_adapter("atant"), self.adapter)
@@ -222,7 +222,7 @@ class TestAtantAdapter(unittest.TestCase):
     def test_dependency_boundaries(self):
         # 37. AST verification that atant.py does not import forbidden modules
         import ast
-        target = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarks/atant.py"
+        target = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/atant.py"
         self.assertTrue(target.exists())
 
         with open(target, "r", encoding="utf-8") as f:
@@ -230,13 +230,13 @@ class TestAtantAdapter(unittest.TestCase):
             tree = ast.parse(code)
 
         forbidden_prefixes = (
-            "src.evaluations.benchmarks.longmemeval",
+            "src.benchmarks.longmemeval",
             "src.evaluations.longmemeval_to_taggraph",
             "src.methods.tag_graph.graph",
             "src.methods.tag_graph.ingestion.pipeline",
             "src.llm",
-            "src.evaluations.ingestion.cache",
-            "src.evaluations.ingestion.artifacts",
+            "src.methods.tag_graph.ingestion.cache",
+            "src.methods.tag_graph.ingestion.artifacts",
         )
 
         for node in ast.walk(tree):

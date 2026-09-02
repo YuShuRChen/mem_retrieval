@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 
 from src.llm.errors import LLMRateLimitError, LLMTimeoutError, LLMConnectionError
-from src.evaluations.ingestion.retry import is_transient_exception
-from src.evaluations.benchmarking.errors import (
+from src.ingestion.retry import is_transient_exception
+from src.benchmarks.errors import (
     UnknownBenchmarkAdapterError,
     BenchmarkDataError,
     UnsupportedBenchmarkOperation,
 )
-from src.evaluations.benchmarking.registry import get_adapter
-from src.evaluations.atant_runtime import validate_and_write_manifest
+from src.benchmarks.registry import get_adapter
+from src.methods.tag_graph.ingestion.manifest import validate_and_write_ingestion_manifest
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker, FatalRunError
 
 
@@ -50,11 +50,18 @@ class TestExceptionBoundaries(unittest.TestCase):
 
         # Calling validation with "four-pass" and resume=True must raise ValueError immediately
         with self.assertRaises(ValueError) as ctx:
-            validate_and_write_manifest(
+            validate_and_write_ingestion_manifest(
                 case_dir=case_dir,
                 case_id="case-123",
+                benchmark="atant",
                 ingestion_mode="four-pass",
+                pipeline_version="4.0.0",
                 prompt_hashes={"mapping": "h1"},
+                rendering_mode="default",
+                input_modality="text",
+                note_identity_version="compact_v0",
+                provider="mock",
+                model="mock",
                 resume=True,
                 model_context_limit=65536,
                 model_output_limit=32768,
@@ -63,7 +70,7 @@ class TestExceptionBoundaries(unittest.TestCase):
 
     def test_unknown_benchmark_lists_available(self):
         # Trigger bootstrap adapter registration
-        from src.evaluations.benchmark_bootstrap import register_builtin_adapters
+        from src.benchmarks.bootstrap import register_builtin_adapters
         register_builtin_adapters()
         with self.assertRaises(UnknownBenchmarkAdapterError) as ctx:
             get_adapter("non_existent_benchmark")

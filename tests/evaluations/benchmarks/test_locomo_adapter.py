@@ -6,11 +6,11 @@ import unittest
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
-from src.evaluations.benchmarking.errors import BenchmarkDataError
-from src.evaluations.benchmarking.registry import register_adapter, has_adapter, clear_registry
-from src.evaluations.benchmarks.locomo import (
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
+from src.benchmarks.errors import BenchmarkDataError
+from src.benchmarks.registry import register_adapter, has_adapter, clear_registry
+from src.benchmarks.locomo import (
     LocomoAdapter,
     _ordered_interaction_datetime,
     normalize_locomo_evidence_ids,
@@ -337,20 +337,20 @@ class TestLocomoAdapter(unittest.TestCase):
 
     def test_dependency_boundaries(self):
         # 33. LoCoMo adapter does not import any concrete ingestion/LLM/benchmark siblings
-        target_file = self.repo_root / "src/evaluations/benchmarks/locomo.py"
+        target_file = self.repo_root / "src/benchmarks/locomo.py"
         with open(target_file, "r", encoding="utf-8") as f:
             tree = ast.parse(f.read())
 
         forbidden = (
-            "src.evaluations.benchmarks.longmemeval",
-            "src.evaluations.benchmarks.atant",
+            "src.benchmarks.longmemeval",
+            "src.benchmarks.atant",
             "src.evaluations.longmemeval_to_taggraph",
             "src.evaluations.atant_to_taggraph",
             "src.methods.tag_graph.graph",
             "src.evaluations.ingestion.runner",
             "src.methods.tag_graph.ingestion.pipeline",
             "src.llm",
-            "src.evaluations.ingestion.cache",
+            "src.methods.tag_graph.ingestion.cache",
         )
 
         for node in ast.walk(tree):

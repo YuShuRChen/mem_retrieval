@@ -13,7 +13,7 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
     CandidateDisposition,
     ExtractionStatus,
 )
-from src.evaluations.ingestion.cache import CasePromptCache
+from src.methods.tag_graph.ingestion.cache import CasePromptCache
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient

@@ -1,6 +1,6 @@
 from typing import Any, Iterable, Mapping
 
-from src.evaluations.benchmarking.contracts import QueryEvaluationResult
+from src.benchmarks.contracts import QueryEvaluationResult
 
 
 def aggregate_query_results(

@@ -13,9 +13,11 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from src.evaluations.benchmarks.locomo import LocomoAdapter
-from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
+from src.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.locomo_rendering import LocomoInteractionRenderer
+from src.benchmarks.ingestion_profiles import render_interaction_messages
 from src.evaluations.ingestion_quality import GENERIC_TAG_TOKENS
+from src.methods.tag_graph.ingestion.formatting import build_stored_note_text
 from src.methods.tag_graph.retrieval.corpus_stats import tokenize_tag
 from src.methods.tag_graph.util import query_tokens
 
@@ -125,9 +127,14 @@ def attribute_model(
         for case_id, case in cases.items()
     }
     renderer = LocomoInteractionRenderer(mode="speaker_caption")
+
+    def _stored_note_text(interaction):
+        messages, metadata = render_interaction_messages(interaction, renderer)
+        return build_stored_note_text(messages, metadata)
+
     source_body_tokens = {
         (case_id, interaction.source_id): query_tokens(
-            renderer.render(interaction).conversation_text
+            _stored_note_text(interaction)
         )
         for case_id, case in cases.items()
         for interaction in case.interactions

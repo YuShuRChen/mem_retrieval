@@ -13,12 +13,14 @@ from pathlib import Path
 from statistics import mean
 from typing import Any, Iterable, Mapping, Sequence
 
-from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.ingestion_profiles import render_interaction_messages
 from src.evaluations.evaluation.note_index import build_note_source_index
-from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
+from src.benchmarks.locomo_rendering import LocomoInteractionRenderer
 from src.methods.tag_graph.canonical import NA
 from src.methods.tag_graph.ingestion.evidence import match_evidence
 from src.methods.tag_graph.ingestion.extraction_contracts import EvidenceStatus
+from src.methods.tag_graph.ingestion.formatting import build_stored_note_text
 from src.methods.tag_graph.ingestion.validation import validate_final_tag_path
 from src.methods.tag_graph.notes import parse_note
 from src.methods.tag_graph.ontology import parse_ontology
@@ -267,7 +269,8 @@ def _load_case_notes(
             continue
 
         interaction = interaction_by_source[entry.source_id]
-        expected_body = renderer.render(interaction).conversation_text.strip()
+        messages, metadata = render_interaction_messages(interaction, renderer)
+        expected_body = build_stored_note_text(messages, metadata).strip()
         if note.content != expected_body:
             body_mismatches.append(entry.source_id)
 

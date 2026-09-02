@@ -3,14 +3,11 @@ import re
 
 import pytest
 
-from src.evaluations.cli_contracts import (
-    CacheMode,
-    CaseSelection,
-    IngestionOptions,
-    select_cases,
-)
-from src.evaluations.benchmarking.contracts import BenchmarkCase
-from src.evaluations.ingestion.deferred_runtime import (
+from src.benchmarks.selection import CaseSelection, select_cases
+from src.commands.ingestion_options import IngestionOptions
+from src.ingestion.contracts import CacheMode
+from src.benchmarks.contracts import BenchmarkCase
+from src.ingestion.deferred_runtime import (
     DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
     DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
     DEFAULT_DEFERRED_MAX_ATTEMPTS,
@@ -264,7 +261,7 @@ def test_ingestion_options_preserve_duplicate_keys_as_slots():
 
 
 def test_worker_multiplication_is_owned_by_contract_and_client_provider():
-    evaluations_root = Path(__file__).parents[2] / "src" / "evaluations"
+    evaluations_root = Path(__file__).parents[2] / "src"
     multiplication = re.compile(
         r"(?:workers[^\n]*len\([^\n]*api_keys|"
         r"len\([^\n]*api_keys[^\n]*workers|"
@@ -275,7 +272,7 @@ def test_worker_multiplication_is_owned_by_contract_and_client_provider():
         if multiplication.search(path.read_text(encoding="utf-8")):
             matches.append(path.relative_to(evaluations_root).as_posix())
 
-    assert matches == [
-        "cli_contracts.py",
+    assert sorted(matches) == [
+        "commands/ingestion_options.py",
         "ingestion/llm_clients.py",
     ]

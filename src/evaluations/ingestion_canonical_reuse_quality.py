@@ -14,15 +14,15 @@ from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
-from src.evaluations.benchmarking.note_identity import format_note_prefix
-from src.evaluations.ingestion.decision_audit import (
+from src.benchmarks.note_identity import format_note_prefix
+from src.methods.tag_graph.ingestion.decision_audit import (
     AUDIT_SCHEMA_VERSION,
     DecisionAuditError,
     _validate_audit_dict,
     decision_audit_path,
     load_decision_audit,
 )
-from src.evaluations.ingestion.manifest import (
+from src.ingestion.manifest import (
     IngestionManifest,
     upgrade_legacy_manifest,
 )
@@ -703,7 +703,7 @@ def _scan_filesystem_cases(
             })
             continue
 
-        benchmark = manifest.benchmark
+        benchmark = manifest.source
         case_id = manifest.case_id
         model = manifest.model or "default"
         manifest_version = manifest.manifest_version

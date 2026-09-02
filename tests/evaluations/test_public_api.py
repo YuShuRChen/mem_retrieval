@@ -14,7 +14,6 @@ class TestPublicAPI(unittest.TestCase):
             "BenchmarkQuery",
             "RelevanceAnnotation",
             "RetrievedNote",
-            "BenchmarkIngestionRunner",
             "BenchmarkEvaluationRunner",
             "InteractionRenderer",
             "DefaultInteractionRenderer",
@@ -22,8 +21,8 @@ class TestPublicAPI(unittest.TestCase):
         }
         self.assertEqual(set(benchmarking.__all__), expected)
 
-    def test_evaluations_benchmarks_exports(self):
-        from src.evaluations import benchmarks
+    def test_benchmarks_exports(self):
+        from src import benchmarks
         expected = {
             "LongMemEvalAdapter",
             "AtantAdapter",
@@ -46,7 +45,7 @@ class TestPublicAPI(unittest.TestCase):
         cmd = [
             sys.executable,
             "-c",
-            "import src.evaluations.benchmarking; import src.evaluations.benchmarks; import src.evaluations.evaluation.retrievers; print('OK')"
+            "import src.evaluations.benchmarking; import src.benchmarks; import src.evaluations.evaluation.retrievers; print('OK')"
         ]
         
         repo_root = Path(__file__).resolve().parent.parent.parent

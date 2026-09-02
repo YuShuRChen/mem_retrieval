@@ -18,13 +18,13 @@ from typing import Any, Mapping, Sequence
 from unittest.mock import patch
 import pytest
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
 )
-from src.evaluations.benchmarking.note_identity import format_note_prefix
-from src.evaluations.benchmarks.locomo import LocomoAdapter
-from src.evaluations.ingestion.decision_audit import (
+from src.benchmarks.note_identity import format_note_prefix
+from src.benchmarks.locomo import LocomoAdapter
+from src.methods.tag_graph.ingestion.decision_audit import (
     AUDIT_SCHEMA_VERSION,
     DecisionAuditError,
     build_decision_audit,
@@ -32,8 +32,10 @@ from src.evaluations.ingestion.decision_audit import (
     load_decision_audit,
     write_decision_audit_atomic,
 )
-from src.evaluations.ingestion.locomo_rendering import LocomoInteractionRenderer
-from src.evaluations.ingestion.manifest import IngestionManifest
+from src.benchmarks.locomo_rendering import LocomoInteractionRenderer
+from src.benchmarks.ingestion_profiles import render_interaction_messages
+from src.methods.tag_graph.ingestion.formatting import build_stored_note_text
+from src.ingestion.manifest import IngestionManifest
 from src.methods.tag_graph.canonical import NA
 from src.methods.tag_graph.ingestion.canonical_reuse import (
     CANONICAL_ROOT_ALIASES,
@@ -1524,7 +1526,8 @@ def test_phase9_ingestion_quality_cli_invocation(tmp_path: Path):
     )
 
     note_prefix = "2026-08-20-001"
-    rendered_body = renderer.render(case.interactions[0]).conversation_text.strip()
+    messages, metadata = render_interaction_messages(case.interactions[0], renderer)
+    rendered_body = build_stored_note_text(messages, metadata).strip()
     (case_dir / f"{note_prefix}-pottery.md").write_text(
         f"#who:NA #what:activity/pottery_relaxing #when:temporal/yesterday #where:NA #why:NA\n\n{rendered_body}",
         encoding="utf-8",

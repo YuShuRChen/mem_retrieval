@@ -1,6 +1,6 @@
 from typing import Any, Mapping, Optional, Sequence
 
-from src.evaluations.benchmarking.contracts import RetrievedNote
+from src.benchmarks.contracts import RetrievedNote
 
 
 def reciprocal_rank(

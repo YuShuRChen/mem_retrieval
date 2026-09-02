@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
+from src.benchmarks.longmemeval import LongMemEvalAdapter
 from src.evaluations.benchmarking.evaluation_profiles import get_profile
 
 

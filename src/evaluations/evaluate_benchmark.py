@@ -11,11 +11,12 @@ if __name__ == "__main__" and __package__ is None:
         sys.path.insert(0, repo_root)
     __package__ = "src.evaluations"
 
-from .benchmark_bootstrap import get_builtin_adapter, register_builtin_adapters
-from .benchmarking.capabilities import get_benchmark_capabilities
+from src.benchmarks.bootstrap import get_builtin_adapter, register_builtin_adapters
+from src.benchmarks.capabilities import get_benchmark_capabilities
 from .benchmarking.evaluation_profiles import get_evaluation_profile
 from .evaluation.runner import EvaluationConfig
-from .cli_contracts import CaseSelection, EvaluationOptions, select_cases
+from src.benchmarks.selection import CaseSelection, select_cases
+from .cli_contracts import EvaluationOptions
 from .evaluation.provenance import resolve_corpus_provenance
 from .evaluation.runtime import resolve_case_directory, group_queries_by_case
 
@@ -136,7 +137,11 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     # Print startup evaluation summary (section 38)
     print(f"\nEvaluating benchmark: {options.benchmark}")
     print(f"  Pre-extracted root: {options.preextracted_root}")
-    print(f"  Corpus provenance:  mode={provenance.ingestion_mode}, rendering_mode={provenance.rendering_mode}, source={provenance.source}, note_identity={provenance.note_identity_version}")
+    print(
+        f"  Corpus provenance:  method={provenance.method}, "
+        f"source_identity={dict(provenance.source_identity)}, "
+        f"provenance_source={provenance.provenance_source}"
+    )
     print(f"  Retrieval method:   {options.method} (mode={options.retrieval_mode})")
     print(f"  Selected case list: {len(valid_cases)} valid case dirs found ({len(cases_to_run)} selected)")
     print(f"  Retrieval-only:     {retrieval_only_flag}")
@@ -280,16 +285,13 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         # Write sidecar provenance JSON metadata (section 52)
         provenance_path = options.output_csv.parent / f"{options.output_csv.name}.metadata.json"
         provenance_data = {
-            "benchmark": provenance.benchmark,
-            "ingestion_mode": provenance.ingestion_mode,
-            "rendering_mode": provenance.rendering_mode,
-            "input_modality": provenance.input_modality,
-            "pipeline_version": provenance.pipeline_version,
+            "source": provenance.source,
+            "method": provenance.method,
             "provider": provenance.provider,
             "model": provenance.model,
-            "source": provenance.source,
-            "prompt_hashes": provenance.prompt_hashes,
-            "note_identity_version": provenance.note_identity_version,
+            "provenance_source": provenance.provenance_source,
+            "source_identity": dict(provenance.source_identity),
+            "method_identity": dict(provenance.method_identity),
         }
         temp_prov_path = provenance_path.with_suffix(".tmp")
         temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")

@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Iterator, List, Optional
 import re
 
-from src.evaluations.benchmarks.longmemeval import (
+from src.benchmarks.longmemeval import (
     _load_records,
     _parse_session_date,
     _parse_session_datetime,

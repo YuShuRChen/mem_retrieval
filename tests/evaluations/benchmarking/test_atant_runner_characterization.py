@@ -1,20 +1,23 @@
+from tests.ingestion_helpers import normalize_benchmark_case
 import unittest
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
+)
+from src.ingestion.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
 )
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
-from src.evaluations.ingestion.runner import (
-    BenchmarkIngestionRunner,
-    BenchmarkIngestionConfig,
+from src.methods.tag_graph.ingestion.runtime import (
+    FourPassCaseRunner,
+    FourPassIngestionConfig,
 )
-from src.evaluations.ingestion.protocols import IngestionProgressReporter
-from src.evaluations.benchmarks.atant import AtantAdapter
+from src.ingestion.contracts import IngestionProgressSink as IngestionProgressReporter
+from src.benchmarks.atant import AtantAdapter
 
 class FakePipeline:
     def __init__(self):
@@ -60,16 +63,16 @@ class TestAtantRunnerCharacterization(unittest.TestCase):
         pipeline = FakePipeline()
         store = FakeStore()
 
-        runner = BenchmarkIngestionRunner(
+        runner = FourPassCaseRunner(
             pipeline_factory=lambda case_dir, log_fn: pipeline,
             store_factory=lambda case_dir: store,
-            config=BenchmarkIngestionConfig(
+            config=FourPassIngestionConfig(
                 resume=True,
                 candidate_free_tag="system/no_memory_worthy_content"
             )
         )
 
-        result = runner.ingest_case(case, output_dir=Path("/tmp/atant_runner_test"))
+        result = runner.ingest_case(normalize_benchmark_case(case), output_dir=Path("/tmp/atant_runner_test"))
 
         # Verify correct number of interactions (filtered empty user turns)
         self.assertEqual(len(result.interactions), 6)

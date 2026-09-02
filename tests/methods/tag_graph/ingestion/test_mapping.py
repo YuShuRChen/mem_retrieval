@@ -13,7 +13,6 @@ from src.methods.tag_graph.ingestion.mapping import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner, StageRunResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
-from src.evaluations.longmemeval_to_taggraph import map_concepts_to_proposed_tags
 
 class FakeRunner:
     def __init__(self, text: str, cached: bool = False, is_fatal: bool = False):
@@ -240,34 +239,6 @@ class TestMapping(unittest.TestCase):
         self.assertNotIn('"id": "u17"', runner.calls[1]["prompt"])
         self.assertIn('"id": "u17"', runner.calls[2]["prompt"])
 
-    def test_compatibility_wrapper(self):
-        from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
-        import tempfile
-        import shutil
-
-        temp_dir = tempfile.mkdtemp()
-        try:
-            candidates = [{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}]
-            client = ScriptedLLMClient(['{"mappings": [{"candidate_id": "u1", "tag": "activity/swimming"}]}'])
-
-
-            res_mappings, cached = map_concepts_to_proposed_tags(
-                llm=client,
-                candidates=candidates,
-                current_tags=["activity/swimming"],
-                user_text="I like swimming",
-                assistant_text="",
-                case_dir=Path(temp_dir),
-                no_cache=True,
-                provider_errors=[]
-            )
-
-            self.assertEqual(len(res_mappings), 1)
-            self.assertEqual(res_mappings[0]["candidate_id"], "u1")
-            self.assertFalse(cached)
-        finally:
-            shutil.rmtree(temp_dir)
-
     def test_phase3_root_normalization_metric_aggregation_across_batches(self):
         class ValidatorFakeRunner:
             def __init__(self, responses, cached):
@@ -461,7 +432,7 @@ class TestMapping(unittest.TestCase):
 
     def test_phase3_live_output_stored_json_and_cache_replay_byte_equivalent(self):
         from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
-        from src.evaluations.ingestion.cache import CasePromptCache
+        from src.methods.tag_graph.ingestion.cache import CasePromptCache
         from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
         import tempfile
         import shutil

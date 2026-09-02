@@ -8,7 +8,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SRC_DIR = REPO_ROOT / "src"
 EVALUATIONS_DIR = SRC_DIR / "evaluations"
-INGESTION_DIR = EVALUATIONS_DIR / "ingestion"
+INGESTION_DIR = SRC_DIR / "ingestion"
 
 
 def _tree(path: Path) -> ast.AST:
@@ -65,7 +65,7 @@ def test_generic_runtime_does_not_import_benchmark_adapters_or_four_pass_pipelin
     """Assert generic ingestion runtime.py is benchmark and four-pass agnostic."""
     runtime_path = INGESTION_DIR / "runtime.py"
     if not runtime_path.exists():
-        pytest.fail("src/evaluations/ingestion/runtime.py does not exist")
+        pytest.fail("src/ingestion/runtime.py does not exist")
 
     tree = _tree(runtime_path)
     imported_names = set()
@@ -94,7 +94,7 @@ def test_generic_progress_contains_no_benchmark_names():
     """Assert generic progress.py is completely benchmark-neutral."""
     progress_path = INGESTION_DIR / "progress.py"
     if not progress_path.exists():
-        pytest.fail("src/evaluations/ingestion/progress.py does not exist")
+        pytest.fail("src/ingestion/progress.py does not exist")
 
     content = progress_path.read_text(encoding="utf-8").lower()
     for benchmark in ("locomo", "atant", "longmemeval"):
@@ -105,7 +105,7 @@ def test_generic_progress_contains_no_benchmark_names():
 
 def test_builtin_specs_does_not_construct_adapters():
     """Assert builtin_specs.py does not instantiate or construct BenchmarkAdapter classes."""
-    specs_path = INGESTION_DIR / "builtin_specs.py"
+    specs_path = SRC_DIR / "benchmarks" / "ingestion_builtins.py"
     if not specs_path.exists():
         return
 
@@ -123,8 +123,8 @@ def test_builtin_specs_does_not_construct_adapters():
 
 def test_only_adapter_registry_owns_adapter_instances():
     """Assert only the benchmark adapter registry owns adapter instances."""
-    from src.evaluations.benchmark_bootstrap import register_builtin_benchmarks
-    from src.evaluations.benchmarking.registry import (
+    from src.benchmarks.bootstrap import register_builtin_benchmarks
+    from src.benchmarks.registry import (
         get_adapter,
         has_adapter,
     )
@@ -138,16 +138,13 @@ def test_only_adapter_registry_owns_adapter_instances():
 
 def test_legacy_ingestion_mode_is_no_longer_supported():
     """Assert legacy mode is completely removed from capabilities and specs."""
-    from src.evaluations.benchmark_bootstrap import (
+    from src.benchmarks.bootstrap import (
         register_builtin_benchmarks,
     )
-    from src.evaluations.benchmarking.capabilities import (
-        get_benchmark_capabilities,
-    )
+    from src.commands.ingest_benchmark import get_supported_ingestion_methods
 
     register_builtin_benchmarks()
     for b in ("locomo", "atant", "longmemeval"):
-        cap = get_benchmark_capabilities(b)
-        assert "legacy" not in cap.ingestion_modes, (
+        assert "legacy" not in get_supported_ingestion_methods(b), (
             f"Benchmark {b} still advertises legacy ingestion mode"
         )

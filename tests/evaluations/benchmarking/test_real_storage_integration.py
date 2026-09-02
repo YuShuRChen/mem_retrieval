@@ -1,12 +1,13 @@
 import unittest
+from tests.ingestion_helpers import normalize_benchmark_case
 import tempfile
 import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
-from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
-from src.evaluations.ingestion.runner import BenchmarkIngestionRunner, BenchmarkIngestionConfig
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkInteraction
+from src.methods.tag_graph.ingestion.store import FileTagGraphStore
+from src.methods.tag_graph.ingestion.runtime import FourPassCaseRunner, FourPassIngestionConfig
 from tests.evaluations.benchmarking.test_ingestion_runner import FakePipeline
 
 class TestRealStorageIntegration(unittest.TestCase):
@@ -46,13 +47,13 @@ class TestRealStorageIntegration(unittest.TestCase):
             interactions=(inter1, inter2)
         )
         
-        runner = BenchmarkIngestionRunner(
+        runner = FourPassCaseRunner(
             pipeline_factory=self.p_factory,
             store_factory=self.s_factory,
-            config=BenchmarkIngestionConfig(resume=False)
+            config=FourPassIngestionConfig(resume=False)
         )
         
-        res = runner.ingest_case(case, output_dir=self.output_dir)
+        res = runner.ingest_case(normalize_benchmark_case(case), output_dir=self.output_dir)
         
         # Verify note creation on disk
         note_paths = [inter_res.note_path for inter_res in res.interactions]
@@ -70,16 +71,16 @@ class TestRealStorageIntegration(unittest.TestCase):
         self.assertEqual(self.pipeline.calls[1]["current_tags"], ["topic", "topic/hobby"])
         
         # Verify resume skip works
-        runner_resume = BenchmarkIngestionRunner(
+        runner_resume = FourPassCaseRunner(
             pipeline_factory=self.p_factory,
             store_factory=self.s_factory,
-            config=BenchmarkIngestionConfig(resume=True)
+            config=FourPassIngestionConfig(resume=True)
         )
         
         # Wipe pipeline calls
         self.pipeline.calls.clear()
         
-        res_resume = runner_resume.ingest_case(case, output_dir=self.output_dir)
+        res_resume = runner_resume.ingest_case(normalize_benchmark_case(case), output_dir=self.output_dir)
         self.assertEqual(res_resume.skipped_count, 2)
         # Pipeline not called
         self.assertEqual(len(self.pipeline.calls), 0)

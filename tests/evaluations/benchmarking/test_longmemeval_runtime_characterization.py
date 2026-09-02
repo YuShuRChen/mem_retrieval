@@ -4,23 +4,23 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarking.contracts import IngestionCaseResult, InteractionIngestionResult
-from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
-from src.evaluations.ingestion.metrics import (
+from src.ingestion.contracts import IngestionCaseResult, InteractionIngestionResult
+from src.ingestion.results import CaseRunSummary
+from src.methods.tag_graph.ingestion.metrics import (
     aggregate_case_metrics,
     add_ingestion_metrics,
     summarize_case_results,
     INGESTION_METRIC_KEYS,
 )
-from src.evaluations.ingestion.retry import is_transient_exception, CaseRetryConfig, run_case_with_retry
-from src.evaluations.ingestion.diagnostics import analyze_tags, TagDiagnostics
+from src.ingestion.retry import is_transient_exception, CaseRetryConfig, run_case_with_retry
+from src.methods.tag_graph.ingestion.diagnostics import analyze_tags, TagDiagnostics
 
 class TestLongMemEvalRuntimeCharacterization(unittest.TestCase):
     def test_metrics_aggregation_parity(self):
         # 26. Metric aggregation parity comparison
         # Dummy case results representing turn outcomes
         res1 = IngestionCaseResult(
-            benchmark="longmemeval", case_id="c1", output_dir=Path("."),
+            source="longmemeval", case_id="c1", output_dir=Path("."),
             interactions=(), processed_count=2, skipped_count=0, failed_count=0,
             metrics={
                 "pass3_proposed": 4, "pass3_retained": 3, "pass3_discarded": 1,
@@ -29,7 +29,7 @@ class TestLongMemEvalRuntimeCharacterization(unittest.TestCase):
             }
         )
         res2 = IngestionCaseResult(
-            benchmark="longmemeval", case_id="c2", output_dir=Path("."),
+            source="longmemeval", case_id="c2", output_dir=Path("."),
             interactions=(), processed_count=1, skipped_count=1, failed_count=0,
             metrics={
                 "pass3_proposed": 2, "pass3_retained": 2, "pass3_discarded": 0,

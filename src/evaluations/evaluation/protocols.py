@@ -34,7 +34,7 @@ class NoteRetrieverFactory(Protocol):
         ...
 
 
-from src.evaluations.benchmarking.contracts import BenchmarkQuery, RetrievedNote
+from src.benchmarks.contracts import BenchmarkQuery, RetrievedNote
 
 
 class AnswerGenerator(Protocol):

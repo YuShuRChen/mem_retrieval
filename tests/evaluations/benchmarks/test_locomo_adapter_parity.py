@@ -1,7 +1,7 @@
 import unittest
 import json
 from pathlib import Path
-from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.locomo import LocomoAdapter
 
 class TestLocomoAdapterParity(unittest.TestCase):
     def setUp(self):

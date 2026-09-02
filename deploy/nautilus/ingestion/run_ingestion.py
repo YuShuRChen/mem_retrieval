@@ -9,10 +9,12 @@ import sys
 from pathlib import Path
 from typing import Callable, Sequence
 
-from src.evaluations import ingest_benchmark as ingestion_api
-from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
-from src.evaluations.cli_contracts import CacheMode, CaseSelection, IngestionOptions
-from src.evaluations.ingestion.terminal_output import TerminalIngestionOutput
+from src.commands import ingest_benchmark as ingestion_api
+from src.ingestion.results import CaseRunSummary
+from src.benchmarks.selection import CaseSelection
+from src.commands.ingestion_options import IngestionOptions
+from src.ingestion.contracts import CacheMode
+from src.ingestion.terminal_output import TerminalIngestionOutput
 
 try:
     from .progress_state import TaskStatusStore
@@ -30,12 +32,21 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
         self.store = store
         self.summary: CaseRunSummary | None = None
 
-    def run_started(self, *, benchmark, total_cases, workers, work_plan=None) -> None:
+    def run_started(
+        self,
+        *,
+        source,
+        total_cases,
+        workers,
+        work_plan=None,
+        method_identity=None,
+    ) -> None:
         super().run_started(
-            benchmark=benchmark,
+            source=source,
             total_cases=total_cases,
             workers=workers,
             work_plan=work_plan,
+            method_identity=method_identity or {},
         )
         self.store.run_started(total=total_cases)
 
@@ -64,14 +75,14 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
         total: int,
         case_id: str,
         turns: int,
-        tags: int,
+        display_metrics,
     ) -> None:
         super().case_completed(
             completed=completed,
             total=total,
             case_id=case_id,
             turns=turns,
-            tags=tags,
+            display_metrics=display_metrics,
         )
 
     def case_failed(

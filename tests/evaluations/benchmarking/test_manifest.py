@@ -4,7 +4,7 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.ingestion.manifest import (
+from src.methods.tag_graph.ingestion.manifest import (
     compute_config_fingerprint,
     IngestionManifest,
     read_ingestion_manifest,
@@ -162,6 +162,7 @@ class TestManifest(unittest.TestCase):
                 expected_mode="four-pass",
                 expected_provider="openai",
                 expected_model="model-b",
+                expected_pipeline_version="four-pass-v1",
             )
         with self.assertRaisesRegex(ValueError, "prompt hashes"):
             validate_manifest_for_resume(

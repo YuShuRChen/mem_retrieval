@@ -2,10 +2,20 @@ import unittest
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
-from src.evaluations.atant_legacy_runtime import load_stories
-from src.evaluations.benchmarking.contracts import RetrievedNote, BenchmarkQuery, RelevanceAnnotation
-from src.evaluations.benchmarking.registry import register_adapter, get_adapter, clear_registry, available_adapters
+import json
+from src.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
+from src.benchmarks.contracts import RetrievedNote, BenchmarkQuery, RelevanceAnnotation
+from src.benchmarks.registry import register_adapter, get_adapter, clear_registry, available_adapters
+
+def _load_raw_stories(path: Path, split: str | None = None):
+    stories = []
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                item = json.loads(line)
+                if split is None or item.get("split") == split:
+                    stories.append(item)
+    return stories
 
 class TestAtantAdapterParity(unittest.TestCase):
     def setUp(self):
@@ -15,7 +25,7 @@ class TestAtantAdapterParity(unittest.TestCase):
 
     def test_adapter_to_legacy_parity(self):
         # 33. Parity comparison of case parsing
-        legacy_stories = load_stories(self.fixture_path, split=None)
+        legacy_stories = _load_raw_stories(self.fixture_path, split=None)
         canonical_cases = self.adapter.load_cases(self.fixture_path, split=None)
 
         self.assertEqual(len(canonical_cases), len(legacy_stories))
@@ -45,7 +55,7 @@ class TestAtantAdapterParity(unittest.TestCase):
         self.assertEqual(len(canonical_cases), 1)
         case = canonical_cases[0]
 
-        from src.evaluations.benchmarking.note_identity import format_note_prefix
+        from src.benchmarks.note_identity import format_note_prefix
         
         # Turn 1: Monday 9:00 AM -> date 2026-01-05, ordinal 1 -> prefix 2026-01-05-001-
         inter1 = case.interactions[0]
@@ -63,7 +73,7 @@ class TestAtantAdapterParity(unittest.TestCase):
 
     def test_relevance_parity(self):
         # 35. Relevance matching parity check
-        legacy_stories = load_stories(self.fixture_path, split="core")
+        legacy_stories = _load_raw_stories(self.fixture_path, split="core")
         story = legacy_stories[0]
         question = story["questions"][0] # expect contains 'chess'
 
@@ -92,7 +102,7 @@ class TestAtantAdapterParity(unittest.TestCase):
         # 36. Registry integration checks
         clear_registry()
         
-        from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
+        from src.benchmarks.longmemeval import LongMemEvalAdapter
         
         register_adapter(self.adapter)
         register_adapter(LongMemEvalAdapter())

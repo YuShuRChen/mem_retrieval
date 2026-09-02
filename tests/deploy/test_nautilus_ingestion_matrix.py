@@ -30,9 +30,9 @@ from deploy.nautilus.ingestion.run_matrix import (
     validate_provider_environment,
     write_resolved_config,
 )
-from src.evaluations.benchmarking.contracts import BenchmarkCase
-from src.evaluations.benchmarking.runtime_contracts import CaseRunSummary
-from src.evaluations.longmemeval_runtime import LongMemEvalProgressReporter
+from src.benchmarks.contracts import BenchmarkCase
+from src.ingestion.results import CaseRunSummary
+from src.ingestion.progress import StandardIngestionProgressReporter
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -287,7 +287,7 @@ def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(
         model="gemma",
     )
     output = StructuredIngestionOutput(store)
-    output.run_started(benchmark="locomo", total_cases=2, workers=1)
+    output.run_started(source="locomo", total_cases=2, workers=1)
     output.case_started(case_id="case-1")
     output.case_started(case_id="case-1")
     output.worker_status(0, lambda: "Idle")
@@ -306,7 +306,7 @@ def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(
         total=2,
         case_id="case-2",
         turns=1,
-        tags=1,
+        display_metrics={"tags": 1},
     )
     assert read_status(path)["succeeded"] == 0
     output.case_settled(case_id="case-2", succeeded=True)
@@ -352,24 +352,26 @@ def test_runtime_reporter_deduplicates_case_start_across_retries(
         model="gemma",
     )
     output = StructuredIngestionOutput(store)
-    output.run_started(benchmark="locomo", total_cases=1, workers=1)
-    reporter = LongMemEvalProgressReporter(
-        case_idx=1,
-        total_cases=1,
-        worker_id=0,
-        log_fn=lambda _message: None,
-        total_sessions=1,
-        output=output,
-    )
+    output.run_started(source="locomo", total_cases=1, workers=1)
     case = BenchmarkCase(
         benchmark="locomo",
         case_id="case-1",
         display_name="case-1",
         interactions=(),
     )
+    from tests.ingestion_helpers import normalize_benchmark_case
+    ingestion_case = normalize_benchmark_case(case)
+    reporter = StandardIngestionProgressReporter(
+        case_idx=1,
+        total_cases=1,
+        worker_id=0,
+        log_fn=lambda _message: None,
+        output=output,
+        case=ingestion_case,
+    )
 
-    reporter.case_started(case)
-    reporter.case_started(case)
+    reporter.case_started(ingestion_case)
+    reporter.case_started(ingestion_case)
 
     state = read_status(path)
     assert state["selected"] == 1
@@ -390,7 +392,7 @@ def test_resumed_successes_are_selected_but_not_started_in_this_launch(
         model="gemma",
     )
     output = StructuredIngestionOutput(store)
-    output.run_started(benchmark="locomo", total_cases=2, workers=1)
+    output.run_started(source="locomo", total_cases=2, workers=1)
     output.run_completed(
         CaseRunSummary(
             total_cases=2,

@@ -1,6 +1,6 @@
 import unittest
 
-from src.evaluations.benchmarking.contracts import QueryEvaluationResult
+from src.benchmarks.contracts import QueryEvaluationResult
 from src.evaluations.evaluation.aggregation import (
     aggregate_query_results,
     aggregate_by_question_type,

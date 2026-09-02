@@ -1,19 +1,22 @@
 import unittest
+from tests.ingestion_helpers import normalize_benchmark_case
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
+)
+from src.ingestion.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
 )
 from src.methods.tag_graph.ingestion.contracts import StageStatus, TurnIngestionResult
-from src.evaluations.ingestion.runner import (
-    BenchmarkIngestionRunner,
-    BenchmarkIngestionConfig,
+from src.methods.tag_graph.ingestion.runtime import (
+    FourPassCaseRunner,
+    FourPassIngestionConfig,
 )
-from src.evaluations.benchmarks.locomo import LocomoAdapter
+from src.benchmarks.locomo import LocomoAdapter
 
 class FakePipeline:
     def __init__(self):
@@ -58,16 +61,16 @@ class TestLocomoRunnerCharacterization(unittest.TestCase):
         pipeline = FakePipeline()
         store = FakeStore()
 
-        runner = BenchmarkIngestionRunner(
+        runner = FourPassCaseRunner(
             pipeline_factory=lambda case_dir, log_fn: pipeline,
             store_factory=lambda case_dir: store,
-            config=BenchmarkIngestionConfig(
+            config=FourPassIngestionConfig(
                 resume=True,
                 candidate_free_tag="system/no_memory_worthy_content"
             )
         )
 
-        result = runner.ingest_case(case, output_dir=Path("/tmp/locomo_runner_test"))
+        result = runner.ingest_case(normalize_benchmark_case(case), output_dir=Path("/tmp/locomo_runner_test"))
 
         # Verify correct number of interactions
         self.assertEqual(len(result.interactions), 7)
