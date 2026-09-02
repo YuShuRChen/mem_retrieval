@@ -1232,8 +1232,8 @@ def test_phase9_sidecar_note_identity_join_matrix(tmp_path: Path):
     manifest_file.write_text(json.dumps(manifest_data), encoding="utf-8")
 
     # Write a valid note matching production five-category header format
-    note_prefix = "2026-08-20-001"
-    note_file = case_dir / f"{note_prefix}-pottery.md"
+    note_prefix = format_note_prefix(date(2026, 8, 20), 1)
+    note_file = case_dir / f"{note_prefix}pottery.md"
     note_file.write_text(
         "#who:NA #what:activity/pottery_relaxing #when:temporal/yesterday #where:NA #why:NA\n\nBody content of note",
         encoding="utf-8",
@@ -1260,7 +1260,7 @@ def test_phase9_sidecar_note_identity_join_matrix(tmp_path: Path):
     assert len(rec["audits"]) == 1
 
     # 2. Duplicate note with matching prefix raises CanonicalReuseQualityError in strict mode
-    dup_note = case_dir / f"{note_prefix}-pottery_duplicate.md"
+    dup_note = case_dir / f"{note_prefix}pottery_duplicate.md"
     dup_note.write_text(note_file.read_text(encoding="utf-8"), encoding="utf-8")
 
     with pytest.raises(CanonicalReuseQualityError, match=r"(?i)multiple|duplicate"):
@@ -1525,10 +1525,10 @@ def test_phase9_ingestion_quality_cli_invocation(tmp_path: Path):
         encoding="utf-8",
     )
 
-    note_prefix = "2026-08-20-001"
+    note_prefix = format_note_prefix(date(2026, 8, 20), 1)
     messages, metadata = render_interaction_messages(case.interactions[0], renderer)
     rendered_body = build_stored_note_text(messages, metadata).strip()
-    (case_dir / f"{note_prefix}-pottery.md").write_text(
+    (case_dir / f"{note_prefix}pottery.md").write_text(
         f"#who:NA #what:activity/pottery_relaxing #when:temporal/yesterday #where:NA #why:NA\n\n{rendered_body}",
         encoding="utf-8",
     )

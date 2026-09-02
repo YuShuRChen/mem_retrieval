@@ -55,6 +55,57 @@ class TagResolutionGroup:
     proposed_tags: tuple[str, ...]
     existing_alternatives: tuple[ExistingGroupAlternative, ...]
     deterministic_outcome: str | None
+    existing_alternatives_omitted: int = 0
+
+
+def _select_bounded_existing_alternatives(
+    discovered: tuple[ExistingGroupAlternative, ...],
+    *,
+    comp_proposed_tags: Sequence[str],
+) -> tuple[tuple[ExistingGroupAlternative, ...], int]:
+    """Deterministically bound existing alternatives to GROUP_MAX_EXISTING_PATHS.
+
+    `discovered` must already be sorted by (-best_score, tag). Every exact
+    match (score 10_000) and the single best alternative for each proposed
+    tag are always preserved; remaining capacity is filled in that same
+    (-score, tag) order. Returns (selected_alternatives, omitted_count).
+    """
+    if len(discovered) <= GROUP_MAX_EXISTING_PATHS:
+        return discovered, 0
+
+    def _rank_key(alt: ExistingGroupAlternative) -> tuple[int, str]:
+        return (-max(m.score for m in alt.matches), alt.tag)
+
+    protected_tags: set[str] = set()
+
+    for alt in discovered:
+        if any(m.score == 10_000 for m in alt.matches):
+            protected_tags.add(alt.tag)
+
+    for p_tag in comp_proposed_tags:
+        # Rank by that proposed tag's own match score, not the alt's overall
+        # best score, so a tag's strength against one proposal can't crowd
+        # out another proposal's genuine best alternative.
+        candidates_for_tag = [
+            (alt, m.score) for alt in discovered for m in alt.matches if m.proposed_tag == p_tag
+        ]
+        if candidates_for_tag:
+            best_alt, _ = min(candidates_for_tag, key=lambda pair: (-pair[1], pair[0].tag))
+            protected_tags.add(best_alt.tag)
+
+    if len(protected_tags) > GROUP_MAX_EXISTING_PATHS:
+        raise GroupResolutionError(
+            f"Group requires {len(protected_tags)} existing alternatives to cover every "
+            f"exact match and proposed tag, exceeding limit {GROUP_MAX_EXISTING_PATHS}"
+        )
+
+    protected_alts = [alt for alt in discovered if alt.tag in protected_tags]
+    remaining_alts = [alt for alt in discovered if alt.tag not in protected_tags]
+    fill_slots = GROUP_MAX_EXISTING_PATHS - len(protected_alts)
+
+    selected = protected_alts + remaining_alts[:fill_slots]
+    selected.sort(key=_rank_key)
+    return tuple(selected), len(discovered) - len(selected)
 
 
 def build_tag_resolution_groups(
@@ -231,18 +282,18 @@ def build_tag_resolution_groups(
             )
 
         existing_alts.sort(key=lambda alt: (-max(m.score for m in alt.matches), alt.tag))
-        comp_existing_alts = tuple(existing_alts)
+        comp_existing_alts_all = tuple(existing_alts)
 
         deterministic_outcome: str | None = None
 
-        if len(comp_proposed_tags) == 1 and len(comp_existing_alts) == 0:
+        if len(comp_proposed_tags) == 1 and len(comp_existing_alts_all) == 0:
             if len(comp_candidate_ids) == 1:
                 deterministic_outcome = "isolated_new"
             else:
                 deterministic_outcome = "exact_proposed"
-        elif len(comp_proposed_tags) == 1 and len(comp_existing_alts) == 1:
+        elif len(comp_proposed_tags) == 1 and len(comp_existing_alts_all) == 1:
             p_single = comp_proposed_tags[0]
-            e_single_alt = comp_existing_alts[0]
+            e_single_alt = comp_existing_alts_all[0]
             if (
                 e_single_alt.tag == p_single
                 and len(e_single_alt.matches) == 1
@@ -258,10 +309,11 @@ def build_tag_resolution_groups(
             raise GroupResolutionError(
                 f"Group proposed tags count {len(comp_proposed_tags)} exceeds limit {GROUP_MAX_PROPOSED_PATHS}"
             )
-        if len(comp_existing_alts) > GROUP_MAX_EXISTING_PATHS:
-            raise GroupResolutionError(
-                f"Group existing alternatives count {len(comp_existing_alts)} exceeds limit {GROUP_MAX_EXISTING_PATHS}"
-            )
+
+        comp_existing_alts, omitted_count = _select_bounded_existing_alternatives(
+            comp_existing_alts_all,
+            comp_proposed_tags=comp_proposed_tags,
+        )
 
         temp_group = TagResolutionGroup(
             group_key="",
@@ -279,6 +331,7 @@ def build_tag_resolution_groups(
                 proposed_tags=tuple(comp_proposed_tags),
                 existing_alternatives=comp_existing_alts,
                 deterministic_outcome=deterministic_outcome,
+                existing_alternatives_omitted=omitted_count,
             )
         )
 

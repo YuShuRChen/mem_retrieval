@@ -9,6 +9,7 @@ CLI scoping, frozen signature argument validation, prompt-hash key set validatio
 from __future__ import annotations
 
 import copy
+from datetime import date
 import json
 from pathlib import Path
 import pytest
@@ -39,7 +40,7 @@ def _sha256_hex(text: str) -> str:
 def _make_valid_audit(
     case_id: str = "case_01",
     interaction_id: str = "native-D1:1",
-    note_prefix: str = "2026-08-20-001",
+    note_prefix: str = format_note_prefix(date(2026, 8, 20), 1),
 ) -> dict[str, object]:
     group_key = _sha256_hex(f"gk_{case_id}_{interaction_id}")
     return {
@@ -94,6 +95,24 @@ def _make_valid_audit(
     }
 
 
+def _make_non_memory_worthy_audit(
+    case_id: str = "case_01",
+    interaction_id: str = "native-D1:2",
+    note_prefix: str = format_note_prefix(date(2026, 8, 20), 2),
+) -> dict[str, object]:
+    return {
+        "schema_version": AUDIT_SCHEMA_VERSION,
+        "pipeline_version": FOUR_PASS_PIPELINE_VERSION,
+        "benchmark": "locomo",
+        "case_id": case_id,
+        "interaction_id": interaction_id,
+        "note_prefix": note_prefix,
+        "memory_worthy": False,
+        "stage_status": {"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "skip", "pruning": "skip"},
+        "metrics": {"mapping": {}, "pruning": {}},
+    }
+
+
 def test_cli_strict_integrity_fails_closed_on_malformed_v2(tmp_path: Path):
     """Contract 1: CLI integrity must fail strictly on malformed V2 data and propagate error."""
     adapter = LocomoAdapter()
@@ -133,8 +152,8 @@ def test_cli_strict_integrity_fails_closed_on_malformed_v2(tmp_path: Path):
     )
     write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
-    note_prefix = "2026-08-20-001"
-    (case_dir / f"{note_prefix}-pottery.md").write_text(
+    note_prefix = format_note_prefix(date(2026, 8, 20), 1)
+    (case_dir / f"{note_prefix}pottery.md").write_text(
         "#who:NA #what:activity/pottery_relaxing #when:NA #where:NA #why:NA\n\nContent",
         encoding="utf-8",
     )
@@ -178,8 +197,8 @@ def test_filesystem_exact_one_to_one_prefix_join(tmp_path: Path):
     write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
     # Note 1 with matching sidecar having native interaction ID
-    prefix_1 = "2026-08-20-001"
-    (case_dir / f"{prefix_1}-note1.md").write_text(
+    prefix_1 = format_note_prefix(date(2026, 8, 20), 1)
+    (case_dir / f"{prefix_1}note1.md").write_text(
         "#who:NA #what:activity/pottery_relaxing #when:NA #where:NA #why:NA\n\nNote 1",
         encoding="utf-8",
     )
@@ -195,8 +214,8 @@ def test_filesystem_exact_one_to_one_prefix_join(tmp_path: Path):
     assert records[0]["assignments"][0]["interaction_id"] == "native-D1:1"
 
     # 2. Add second note without sidecar -> strict join fails with missing-sidecar error
-    prefix_2 = "2026-08-20-002"
-    (case_dir / f"{prefix_2}-note2.md").write_text(
+    prefix_2 = format_note_prefix(date(2026, 8, 20), 2)
+    (case_dir / f"{prefix_2}note2.md").write_text(
         "#who:NA #what:activity/swimming #when:NA #where:NA #why:NA\n\nNote 2",
         encoding="utf-8",
     )
@@ -275,6 +294,33 @@ def test_partial_v2_sample_isolation_no_leakage():
     assert res["models"]["gpt-4o"]["reuse_rate"] is None
 
 
+def test_memory_worthy_false_audit_excluded_from_decision_metrics():
+    audit_worthy = _make_valid_audit(case_id="case_01", interaction_id="native-D1:1")
+    audit_not_worthy = _make_non_memory_worthy_audit(case_id="case_01", interaction_id="native-D1:2")
+    record = {
+        "benchmark": "locomo", "model": "gpt-4o", "case_id": "case_01",
+        "assignments": [{
+            "interaction_id": "native-D1:1",
+            "note_prefix": format_note_prefix(date(2026, 8, 20), 1),
+            "category": "what", "tag": "activity/pottery_relaxing",
+        }],
+        "audits": [audit_worthy, audit_not_worthy],
+    }
+    result = analyze_canonical_reuse_quality([record], strict=True)
+    assert result["integrity"]["errors"] == 0
+    assert result["models"]["gpt-4o"]["v2_decision_metrics_available"] is True
+    assert result["models"]["gpt-4o"]["resolution_groups"] == 1
+    assert result["models"]["gpt-4o"]["outcomes"]["retain_proposed"] == 1
+
+    # The non-memory interaction contributes no samples.
+    samples = result["samples"]
+    assert samples is not None
+    sampled_interactions = {
+        s["interaction_id"] for group in samples.values() for s in group
+    }
+    assert "native-D1:2" not in sampled_interactions
+
+
 @pytest.mark.parametrize(
     "defect_type,expected_code",
     [
@@ -291,7 +337,7 @@ def test_non_strict_filesystem_integrity_transport_matrix(
     """Contract 5: Non-strict filesystem integrity transport records observable content-free error issues across all defect conditions."""
     case_dir = tmp_path / "data_root" / "locomo" / "gpt-4o" / f"case_{defect_type}"
     case_dir.mkdir(parents=True, exist_ok=True)
-    prefix = "2026-08-20-001"
+    prefix = format_note_prefix(date(2026, 8, 20), 1)
 
     if defect_type == "malformed_manifest":
         (case_dir / "ingestion_manifest.json").write_text("{bad json", encoding="utf-8")
@@ -313,17 +359,17 @@ def test_non_strict_filesystem_integrity_transport_matrix(
         write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
     if defect_type == "missing_sidecar":
-        (case_dir / f"{prefix}-note.md").write_text(
+        (case_dir / f"{prefix}note.md").write_text(
             "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent",
             encoding="utf-8",
         )
 
     elif defect_type == "duplicate_note":
-        (case_dir / f"{prefix}-note1.md").write_text(
+        (case_dir / f"{prefix}note1.md").write_text(
             "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent 1",
             encoding="utf-8",
         )
-        (case_dir / f"{prefix}-note2.md").write_text(
+        (case_dir / f"{prefix}note2.md").write_text(
             "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent 2",
             encoding="utf-8",
         )
@@ -333,7 +379,7 @@ def test_non_strict_filesystem_integrity_transport_matrix(
         sp.write_text(json.dumps(audit), encoding="utf-8")
 
     elif defect_type == "duplicate_sidecar":
-        (case_dir / f"{prefix}-note.md").write_text(
+        (case_dir / f"{prefix}note.md").write_text(
             "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent",
             encoding="utf-8",
         )
@@ -346,7 +392,7 @@ def test_non_strict_filesystem_integrity_transport_matrix(
         sp2.write_text(json.dumps(audit_2), encoding="utf-8")
 
     elif defect_type == "case_id_mismatch":
-        (case_dir / f"{prefix}-note.md").write_text(
+        (case_dir / f"{prefix}note.md").write_text(
             "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent",
             encoding="utf-8",
         )
@@ -410,7 +456,7 @@ def test_exact_note_prefix_binding_rejection(tmp_path: Path):
     """Gap 2: Exact note-prefix binding rejects sidecar containing suffix mismatch."""
     case_dir = tmp_path / "data_root" / "locomo" / "gpt-4o" / "case_01"
     case_dir.mkdir(parents=True, exist_ok=True)
-    prefix = "2026-08-20-001"
+    prefix = format_note_prefix(date(2026, 8, 20), 1)
 
     manifest = IngestionManifest(
         manifest_version=2,
@@ -429,7 +475,7 @@ def test_exact_note_prefix_binding_rejection(tmp_path: Path):
     write_ingestion_manifest(manifest, case_dir / "ingestion_manifest.json")
 
     # Note with exact prefix
-    (case_dir / f"{prefix}-pottery.md").write_text(
+    (case_dir / f"{prefix}pottery.md").write_text(
         "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent",
         encoding="utf-8",
     )
@@ -438,13 +484,13 @@ def test_exact_note_prefix_binding_rejection(tmp_path: Path):
     audit_mismatch = _make_valid_audit(
         case_id="case_01",
         interaction_id="native-D1:1",
-        note_prefix=f"{prefix}-wrong-suffix",
+        note_prefix=f"{prefix}wrong-suffix",
     )
     sp = decision_audit_path(case_dir, "native-D1:1")
     sp.parent.mkdir(parents=True, exist_ok=True)
     sp.write_text(json.dumps(audit_mismatch), encoding="utf-8")
 
-    with pytest.raises(CanonicalReuseQualityError, match="does not match exact note prefix"):
+    with pytest.raises(CanonicalReuseQualityError, match="Orphan sidecar"):
         join_case_records_from_filesystem(tmp_path / "data_root", strict=True)
 
 
@@ -507,11 +553,12 @@ def test_cli_model_and_case_scoping(tmp_path: Path):
         note_identity_version="compact_v0",
     )
     write_ingestion_manifest(manifest_sel, case_dir_selected / "ingestion_manifest.json")
-    (case_dir_selected / "2026-08-20-001-p.md").write_text(
+    sel_prefix = format_note_prefix(date(2026, 8, 20), 1)
+    (case_dir_selected / f"{sel_prefix}p.md").write_text(
         "#who:NA #what:activity/pottery #when:NA #where:NA #why:NA\n\nContent",
         encoding="utf-8",
     )
-    audit_sel = _make_valid_audit(case_id="case_01", interaction_id="native-D1:1", note_prefix="2026-08-20-001")
+    audit_sel = _make_valid_audit(case_id="case_01", interaction_id="native-D1:1", note_prefix=sel_prefix)
     sp_sel = decision_audit_path(case_dir_selected, "native-D1:1")
     sp_sel.parent.mkdir(parents=True, exist_ok=True)
     sp_sel.write_text(json.dumps(audit_sel), encoding="utf-8")

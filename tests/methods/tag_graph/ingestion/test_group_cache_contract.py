@@ -158,6 +158,99 @@ def test_phase7b_group_cache_invocation_contract(tmp_path: Path):
         assert mock_run2.call_count == 1
 
 
+def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result_is_cached(tmp_path: Path):
+    """An invalid first response triggers a repair retry carrying the exact
+    validation error and the allowed paths; only the valid second response is
+    cached, and it is cached under the original group's semantic identity."""
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    prompt_cache = CasePromptCache(
+        cache_dir,
+        provider="openai",
+        model="gpt-4o",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION,
+        rendering_mode="speaker_caption",
+    )
+    proposed = [
+        _make_proposed_candidate("u1", "pottery is calming", tag="activity/pottery_calming"),
+        _make_proposed_candidate("u2", "pottery is relaxing", tag="activity/pottery_relaxing"),
+    ]
+
+    invalid_llm_response = json.dumps({
+        "resolutions": [{
+            "candidate_ids": ["u1", "u2"],
+            "decision": "reuse_existing",
+            "reason": "matches a broader craft category",
+            "tag": "activity/pottery_studio",
+        }]
+    })
+    valid_llm_response = json.dumps({
+        "resolutions": [{
+            "candidate_ids": ["u1", "u2"],
+            "decision": "reuse_existing",
+            "reason": "both candidates describe pottery as calming or relaxing",
+            "tag": "activity/pottery_relaxing",
+        }]
+    })
+    client = ScriptedLLMClient([invalid_llm_response, valid_llm_response])
+    stage_runner = IngestionStageRunner(
+        llm=client,
+        cache=prompt_cache,
+        artifact_writer=MagicMock(),
+        structural_failure_tracker=MagicMock(),
+        sleep_fn=lambda _: None,
+    )
+    groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=["activity/pottery_relaxing"])
+    assert len(groups) == 1
+    result = resolve_tag_groups(
+        groups=groups,
+        proposed_mappings=proposed,
+        current_tags=["activity/pottery_relaxing"],
+        stage_runner=stage_runner,
+        model_context_limit=65536,
+        model_output_limit=32768,
+    )
+
+    assert client.call_count == 2
+    base_prompt = client.calls[0]["prompt"]
+    repair_prompt = client.calls[1]["prompt"]
+    assert repair_prompt != base_prompt
+    assert base_prompt in repair_prompt
+    assert "reuse_existing selected tag" in repair_prompt
+    assert "'activity/pottery_studio'" in repair_prompt
+    assert "not in group existing alternatives" in repair_prompt
+    assert "Allowed existing paths:" in repair_prompt
+    assert "- activity/pottery_relaxing" in repair_prompt
+    assert "Allowed proposed paths:" in repair_prompt
+    assert "- activity/pottery_calming" in repair_prompt
+    assert "- activity/pottery_relaxing" in repair_prompt
+    assert len(result.mappings) == 1
+    assert result.mappings[0]["tag"] == "activity/pottery_relaxing"
+    cache_path = prompt_cache.path_for(base_prompt, stage="pruning_group")
+    assert cache_path.exists()
+    cached_text = json.loads(cache_path.read_text(encoding="utf-8"))["text"]
+    assert json.loads(cached_text) == json.loads(valid_llm_response)
+
+    dead_client = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called on cache hit!")])
+    stage_runner2 = IngestionStageRunner(
+        llm=dead_client,
+        cache=prompt_cache,
+        artifact_writer=MagicMock(),
+        structural_failure_tracker=MagicMock(),
+        sleep_fn=lambda _: None,
+    )
+    result2 = resolve_tag_groups(
+        groups=groups,
+        proposed_mappings=proposed,
+        current_tags=["activity/pottery_relaxing"],
+        stage_runner=stage_runner2,
+        model_context_limit=65536,
+        model_output_limit=32768,
+    )
+    assert result2.cached is True
+    assert dead_client.call_count == 0
+
+
 def test_phase7b_each_semantic_field_changes_cache_path(tmp_path: Path):
     """Contract 2: Semantic change matrix — every listed semantic field independently changes prompt text / group key / cache path."""
     cache_dir = tmp_path / "cache"

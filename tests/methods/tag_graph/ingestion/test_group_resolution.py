@@ -666,12 +666,16 @@ class TestGroupResolution(unittest.TestCase):
         with self.assertRaises(GroupResolutionError):
             build_tag_resolution_groups(proposed_mappings=p_33_proposed, current_tags=[])
 
+        # 33 qualifying existing alternatives are deterministically bounded to 32
+        # (with the overflow recorded), rather than raising.
         p_33_existing = [
             {"candidate_id": "u0", "candidate_content": "c0", "candidate_type": "fact", "category": "what", "tag": "activity/pottery_style_0"}
         ]
         current_33 = [f"activity/pottery_style_0_alt_{i}" for i in range(33)]
-        with self.assertRaises(GroupResolutionError):
-            build_tag_resolution_groups(proposed_mappings=p_33_existing, current_tags=current_33)
+        groups_33 = build_tag_resolution_groups(proposed_mappings=p_33_existing, current_tags=current_33)
+        self.assertEqual(len(groups_33), 1)
+        self.assertEqual(len(groups_33[0].existing_alternatives), 32)
+        self.assertEqual(groups_33[0].existing_alternatives_omitted, 1)
 
         runner = MagicMock(spec=IngestionStageRunner)
         runner.run.side_effect = lambda **kwargs: StageRunResult(
@@ -1774,4 +1778,3 @@ class TestGroupResolution(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

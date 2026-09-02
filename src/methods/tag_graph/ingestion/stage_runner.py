@@ -153,6 +153,7 @@ class IngestionStageRunner:
             expected_keys,
             validator,
             initial_temperature: float = 0.0,
+            validation_retry_temperature_step: float = 0.3,
             max_tokens: int = 4096,
             use_cache: bool = True,
             context_log: str = "",
@@ -161,6 +162,7 @@ class IngestionStageRunner:
             validation_attempts_override: int | None = None,
             cache_stage: str | None = None,
             record_structural_failure: bool = True,
+            repair_prompt_builder: Callable[[str, Exception], str] | None = None,
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
@@ -213,6 +215,10 @@ class IngestionStageRunner:
         temp = initial_temperature
         gen_max_tokens = max_tokens
         validation_failures = 0
+        # `prompt` stays fixed as the cache identity; `request_prompt` is what
+        # is actually sent to the provider and may be replaced with a repair
+        # prompt after a validation failure.
+        request_prompt = prompt
         max_validation_retries = (
             validation_attempts_override
             if validation_attempts_override is not None
@@ -245,7 +251,7 @@ class IngestionStageRunner:
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
-                        f"prompt_chars={len(prompt)} "
+                        f"prompt_chars={len(request_prompt)} "
                         f"max_output_tokens={gen_max_tokens} "
                         f"temperature={temp:.2f}"
                     )
@@ -326,7 +332,7 @@ class IngestionStageRunner:
 
                 response = generate_with_provider_retry(
                     self.llm,
-                    prompt,
+                    request_prompt,
                     temperature=temp,
                     max_tokens=gen_max_tokens,
                     max_attempts=self.provider_attempts,
@@ -440,9 +446,12 @@ class IngestionStageRunner:
                     max_validation_retries,
                 )
 
+                if repair_prompt_builder is not None:
+                    request_prompt = repair_prompt_builder(prompt, error)
+
                 temp = min(
                     1.0,
-                    initial_temperature + 0.3 * validation_failures,
+                    initial_temperature + validation_retry_temperature_step * validation_failures,
                 )
                 if isinstance(
                     error,

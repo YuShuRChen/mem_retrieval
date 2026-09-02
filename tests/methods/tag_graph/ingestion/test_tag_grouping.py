@@ -310,6 +310,59 @@ class TestTagGrouping(unittest.TestCase):
         with self.assertRaises(GroupResolutionError):
             build_tag_resolution_groups(proposed_mappings=p_33, current_tags=[])
 
+    def test_15_oversized_single_proposal_existing_alternatives_bounded(self):
+        # 40 equally-scored existing alternatives for a single proposed tag:
+        # the group must be bounded to 32, with the overflow recorded and the
+        # tie-broken (score desc, tag asc) selection order preserved.
+        p = [{"candidate_id": "u1", "candidate_content": "c1", "candidate_type": "fact", "category": "what", "tag": "activity/pottery_calming"}]
+        current_40 = [f"activity/pottery_relaxing_{i:02d}" for i in range(40)]
+        groups = build_tag_resolution_groups(proposed_mappings=p, current_tags=current_40)
+        self.assertEqual(len(groups), 1)
+        g = groups[0]
+        self.assertEqual(len(g.existing_alternatives), 32)
+        self.assertEqual(g.existing_alternatives_omitted, 8)
+        kept_tags = [alt.tag for alt in g.existing_alternatives]
+        self.assertEqual(
+            kept_tags,
+            sorted(f"activity/pottery_relaxing_{i:02d}" for i in range(32)),
+        )
+
+    def test_16_exact_match_and_per_proposal_representatives_survive_bounding(self):
+        # Two proposed tags share a connecting existing alternative that is an
+        # exact match for P1; 40 more existing tags only strengthen P2's side,
+        # forcing the group past the 32-alternative cap.
+        p1, p2 = "activity/pottery_relaxing", "activity/pottery_calming"
+        connector = "activity/pottery_relaxing"  # exact match for p1
+        p2_variants = [f"activity/pottery_calming_variant_{i:02d}" for i in range(40)]
+        proposed = [
+            {"candidate_id": "u1", "candidate_content": "c1", "candidate_type": "fact", "category": "what", "tag": p1},
+            {"candidate_id": "u2", "candidate_content": "c2", "candidate_type": "fact", "category": "what", "tag": p2},
+        ]
+        current_tags = [connector] + p2_variants
+
+        groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=current_tags)
+        self.assertEqual(len(groups), 1)
+        g = groups[0]
+        self.assertLessEqual(len(g.existing_alternatives), 32)
+        self.assertEqual(len(g.existing_alternatives), 32)
+        self.assertEqual(g.existing_alternatives_omitted, 41 - 32)
+        kept_tags = {alt.tag for alt in g.existing_alternatives}
+        self.assertIn(connector, kept_tags)
+        self.assertTrue(any(any(m.proposed_tag == p1 for m in alt.matches) for alt in g.existing_alternatives))
+        self.assertTrue(any(any(m.proposed_tag == p2 for m in alt.matches) for alt in g.existing_alternatives))
+        self.assertEqual(g.candidate_ids, ("u1", "u2"))
+
+        import random
+        shuffled = list(current_tags)
+        random.Random(7).shuffle(shuffled)
+        groups_shuffled = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=shuffled)
+        g_shuffled = groups_shuffled[0]
+        self.assertEqual(g_shuffled.group_key, g.group_key)
+        self.assertEqual(
+            [alt.tag for alt in g_shuffled.existing_alternatives],
+            [alt.tag for alt in g.existing_alternatives],
+        )
+
     def test_12_malformed_preference_alias_na_exclusions_and_immutability(self):
         p = [{"candidate_id": "u1", "candidate_content": "c", "candidate_type": "fact", "category": "what", "tag": "activity/swimming"}]
         import copy

@@ -285,7 +285,7 @@ All other groups are ambiguous and require one focused LLM request.
 
 Each entry in `proposed_mappings` must contain exactly five fields: `"candidate_id"`, `"candidate_content"`, `"candidate_type"`, `"category"`, and `"tag"`. The group-resolution stage validates this five-field schema before building any groups.
 
-`TagResolutionGroup` carries: `group_key`, `candidate_ids`, `proposed_tags`, `existing_alternatives`, `deterministic_outcome`.
+`TagResolutionGroup` carries: `group_key`, `candidate_ids`, `proposed_tags`, `existing_alternatives`, `deterministic_outcome`, `existing_alternatives_omitted`.
 
 `GroupResolutionResult` carries: `mappings`, `metrics`, `cached`.
 
@@ -299,7 +299,9 @@ Reason strings are validated by `_REASON_TOKEN_RE` (`[A-Za-z0-9]+`). For `retain
 
 ### Capacity limits and preflight validation
 
-During group construction, `build_tag_resolution_groups` strictly enforces structural bounds: at most 64 candidates (`GROUP_MAX_CANDIDATES`), at most 32 proposed paths (`GROUP_MAX_PROPOSED_PATHS`), and at most 32 existing alternative paths (`GROUP_MAX_EXISTING_PATHS`), raising `GroupResolutionError` if any bound is exceeded.
+During group construction, `build_tag_resolution_groups` strictly enforces structural bounds: at most 64 candidates (`GROUP_MAX_CANDIDATES`) and at most 32 proposed paths (`GROUP_MAX_PROPOSED_PATHS`), raising `GroupResolutionError` if either bound is exceeded.
+
+Existing alternatives are bounded to 32 (`GROUP_MAX_EXISTING_PATHS`) deterministically rather than by raising: every exact match (score 10,000) and the single best alternative for each proposed tag are always preserved, remaining capacity is filled by descending score with the canonical tag path as a tie-breaker, and the count of dropped alternatives is recorded on `existing_alternatives_omitted`. The group's semantic identity (`group_key`) is computed from exactly the alternatives actually supplied, not the full discovered set. `GroupResolutionError` is still raised if the required exact matches and per-proposal representatives alone exceed 32.
 
 The rendered prompt must not exceed 32,768 UTF-8 bytes (`GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES`). The effective output token ceiling is `min(32_768, model_output_limit)` (`GROUP_MAX_OUTPUT_TOKENS`). The effective context ceiling is `min(65_536, model_context_limit)` (`GROUP_MAX_TOTAL_CONTEXT_TOKEN_UPPER_BOUND`). For each ambiguous group the required output budget is calculated by `calculate_group_output_budget` as `max(GROUP_OUTPUT_TOKEN_FLOOR, encoded_bytes + 512)`, where 4,096 is the floor (`GROUP_OUTPUT_TOKEN_FLOOR`) and the +512 accounts for encoding headroom.
 

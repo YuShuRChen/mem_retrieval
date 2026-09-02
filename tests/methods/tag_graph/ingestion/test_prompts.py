@@ -11,6 +11,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     format_assistant_concept_prompt,
     format_concept_mapping_prompt,
     format_group_resolution_prompt,
+    format_group_resolution_repair_prompt,
     filter_ontology_for_ingestion,
     select_mapping_ontology,
     OntologyPromptSelection,
@@ -95,6 +96,47 @@ class TestPrompts(unittest.TestCase):
         self.assertIn('"content": "running"', p1)
         self.assertNotIn('"evidence":', p1)
         self.assertEqual(candidates, original_candidates)
+
+    def test_group_resolution_repair_prompt_surfaces_error_and_sorted_allowed_paths(self):
+        from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+        from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
+
+        proposed = [
+            {"candidate_id": "u1", "candidate_content": "pottery is calming", "candidate_type": "fact", "category": "what", "tag": "activity/pottery_calming"},
+            {"candidate_id": "u2", "candidate_content": "pottery is relaxing", "candidate_type": "fact", "category": "what", "tag": "activity/pottery_relaxing"},
+        ]
+        current_tags = ["activity/pottery_relaxing", "activity/pottery_soothing"]
+        groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=current_tags)
+        self.assertEqual(len(groups), 1)
+        group = groups[0]
+
+        base_prompt = format_group_resolution_prompt(group=group, proposed_mappings=proposed)
+        error = StructuralResponseError(
+            "reuse_existing selected tag 'activity/pottery_studio' not in group existing alternatives "
+            "{'activity/pottery_relaxing', 'activity/pottery_soothing'}"
+        )
+
+        repaired = format_group_resolution_repair_prompt(base_prompt=base_prompt, group=group, error=error)
+
+        # The original prompt is preserved verbatim, with repair feedback appended.
+        self.assertTrue(repaired.startswith(base_prompt))
+        self.assertIn(str(error), repaired)
+
+        # Allowed paths are listed in sorted order, not response order.
+        existing_idx = repaired.index("Allowed existing paths:")
+        proposed_idx = repaired.index("Allowed proposed paths:")
+        existing_block = repaired[existing_idx:proposed_idx]
+        expected_existing = sorted(alt.tag for alt in group.existing_alternatives)
+        self.assertEqual(
+            [line.removeprefix("- ") for line in existing_block.splitlines() if line.startswith("- ")],
+            expected_existing,
+        )
+        proposed_block = repaired[proposed_idx:]
+        expected_proposed = sorted(group.proposed_tags)
+        self.assertEqual(
+            [line.removeprefix("- ") for line in proposed_block.splitlines() if line.startswith("- ")],
+            expected_proposed,
+        )
 
     def test_pass3_intermediary_match_includes_bounded_children(self):
         tags = [

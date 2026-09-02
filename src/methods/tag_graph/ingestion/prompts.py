@@ -1358,3 +1358,37 @@ def format_group_resolution_prompt(
         )
 
     return rendered
+
+
+def format_group_resolution_repair_prompt(
+    *,
+    base_prompt: str,
+    group: TagResolutionGroup,
+    error: Exception,
+) -> str:
+    """Append focused repair feedback to a rejected group-resolution prompt.
+
+    Surfaces the exact validation error plus the authoritative, sorted list
+    of allowed paths so a retry can copy one exactly rather than re-guessing
+    against a prompt that looks almost the same as the one that just failed.
+    """
+    lines = [
+        base_prompt,
+        "",
+        "### Repair",
+        "The previous response was rejected.",
+        "",
+        f"Error: {error}",
+        "",
+        "Allowed existing paths:",
+    ]
+    lines.extend(f"- {tag}" for tag in sorted(alt.tag for alt in group.existing_alternatives))
+    lines.append("")
+    lines.append("Allowed proposed paths:")
+    lines.extend(f"- {tag}" for tag in sorted(group.proposed_tags))
+    lines.append("")
+    lines.append(
+        "Copy one exact path from the lists above for each candidate partition. "
+        "Do not invent, broaden, narrow, or otherwise alter any path."
+    )
+    return "\n".join(lines)

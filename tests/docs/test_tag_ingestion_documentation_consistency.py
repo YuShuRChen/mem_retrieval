@@ -224,10 +224,10 @@ def test_docs_group_input_output_api_and_reason_contract():
     # 3b. TagResolutionGroup dataclass fields: production binding via __dataclass_fields__
     group_dc_fields = set(TagResolutionGroup.__dataclass_fields__.keys())
     assert group_dc_fields == {
-        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome",
+        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome", "existing_alternatives_omitted",
     }
     for f in (
-        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome",
+        "group_key", "candidate_ids", "proposed_tags", "existing_alternatives", "deterministic_outcome", "existing_alternatives_omitted",
     ):
         assert f in process_doc or f in arch_doc, (
             f"Documentation must document TagResolutionGroup field '{f}'"

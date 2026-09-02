@@ -274,7 +274,95 @@ def analyze_canonical_reuse_quality(
             assignments = rec["assignments"]
             audits = rec["audits"]
 
-            # Process assignments
+            # Process audits first so memory_worthy:false interactions can be
+            # excluded from assignment/near-duplicate analysis below.
+            non_memory_worthy_interactions: set[str] = set()
+
+            # Process audits
+            if not audits:
+                model_v2_available = False
+            else:
+                for audit in audits:
+                    try:
+                        _validate_audit_dict(audit)
+                    except DecisionAuditError as err:
+                        model_v2_available = False
+                        if strict:
+                            raise CanonicalReuseQualityError(f"Audit invalid in {case_id}: {err}") from err
+                        err_msg = str(err).lower()
+                        err_code = "audit_count_mismatch" if any(w in err_msg for w in ("count", "coverage", "decision", "length")) else "audit_metric_mismatch"
+                        integrity_issues.append({
+                            "severity": "error",
+                            "benchmark": benchmark,
+                            "model": model,
+                            "case_id": case_id,
+                            "interaction_id": str(audit.get("interaction_id", "turn_1")),
+                            "code": err_code,
+                        })
+                        error_count += 1
+                        continue
+
+                    # A valid audit with memory_worthy=False records that
+                    # nothing was worth remembering. It carries no pruning
+                    # counters and contributes no decision metrics, outcomes,
+                    # or samples.
+                    if not audit["memory_worthy"]:
+                        non_memory_worthy_interactions.add(str(audit["interaction_id"]))
+                        continue
+
+                    pruning = audit["metrics"]["pruning"]
+                    model_retained_candidates += pruning["retained"]
+                    model_created_new += pruning["created_new"]
+                    model_reused_existing += pruning["reused_existing"]
+                    model_final_tags_sum += pruning["final_tags"]
+                    model_resolution_groups += pruning["resolution_groups"]
+                    model_deterministic_groups += pruning["deterministic_groups"]
+                    model_resolved_groups += pruning["model_resolved_groups"]
+
+                    decisions = pruning["resolution_decisions"]
+                    interaction_id = str(audit["interaction_id"])
+                    decisions_by_group_key: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+                    for dec in decisions:
+                        decisions_by_group_key[str(dec["group_key"])].append(dec)
+
+                    group_number_by_key: dict[str, int] = {}
+                    current_group_num = 1
+                    for dec in decisions:
+                        gk = str(dec["group_key"])
+                        if gk not in group_number_by_key:
+                            group_number_by_key[gk] = current_group_num
+                            current_group_num += 1
+
+                    for dec in decisions:
+                        outcome = str(dec["outcome"])
+                        model_outcomes[outcome] += 1
+                        gk = str(dec["group_key"])
+                        cand_ids = list(dec.get("candidate_ids", []))
+                        prop_tags = list(dec.get("proposed_tags", []))
+                        sample_item = {
+                            "benchmark": benchmark,
+                            "model": model,
+                            "case_id": case_id,
+                            "interaction_id": interaction_id,
+                            "group_number": group_number_by_key[gk],
+                            "candidate_ids": cand_ids,
+                            "proposed_tags": prop_tags,
+                            "outcome": outcome,
+                            "final_tag": str(dec.get("final_tag", "")),
+                            "reason": str(dec.get("reason", "")),
+                        }
+                        if outcome == "retain_proposed":
+                            model_retained.append(sample_item)
+                            if len(cand_ids) > 1:
+                                model_merges.append(sample_item)
+                            group_decs = decisions_by_group_key[gk]
+                            if len(group_decs) > 1 or len({d.get("final_tag") for d in group_decs}) > 1:
+                                model_splits.append(sample_item)
+                                if _is_negation_distinction_preserved(prop_tags) or _is_numeric_distinction_preserved(prop_tags):
+                                    model_protected.append(sample_item)
+
+            # Process assignments, skipping interactions explicitly marked
+            # memory_worthy=false by their audit.
             case_semantic_tags: list[str] = []
             for assn in assignments:
                 assn_valid, assn_err = _validate_assignment_schema(assn)
@@ -290,6 +378,9 @@ def analyze_canonical_reuse_quality(
                         "code": "assignment_schema_invalid",
                     })
                     error_count += 1
+                    continue
+
+                if str(assn["interaction_id"]) in non_memory_worthy_interactions:
                     continue
 
                 category = str(assn["category"])
@@ -334,92 +425,6 @@ def analyze_canonical_reuse_quality(
                         min_p, max_p = (t1, t2) if t1 < t2 else (t2, t1)
                         model_near_duplicate_pairs.add((min_p, max_p, match.score, tuple(match.reasons)))
 
-            # Process audits
-            if not audits:
-                model_v2_available = False
-            else:
-                for audit in audits:
-                    try:
-                        _validate_audit_dict(audit)
-                    except DecisionAuditError as err:
-                        model_v2_available = False
-                        if strict:
-                            raise CanonicalReuseQualityError(f"Audit invalid in {case_id}: {err}") from err
-                        err_msg = str(err).lower()
-                        err_code = "audit_count_mismatch" if any(w in err_msg for w in ("count", "coverage", "decision", "length")) else "audit_metric_mismatch"
-                        integrity_issues.append({
-                            "severity": "error",
-                            "benchmark": benchmark,
-                            "model": model,
-                            "case_id": case_id,
-                            "interaction_id": str(audit.get("interaction_id", "turn_1")),
-                            "code": err_code,
-                        })
-                        error_count += 1
-                        continue
-
-                    pruning = audit["metrics"]["pruning"]
-                    model_retained_candidates += pruning["retained"]
-                    model_created_new += pruning["created_new"]
-                    model_reused_existing += pruning["reused_existing"]
-                    model_final_tags_sum += pruning["final_tags"]
-                    model_resolution_groups += pruning["resolution_groups"]
-                    model_deterministic_groups += pruning["deterministic_groups"]
-                    model_resolved_groups += pruning["model_resolved_groups"]
-
-                    decisions = pruning["resolution_decisions"]
-                    interaction_id = str(audit["interaction_id"])
-
-                    # Group decisions by group_key
-                    decisions_by_group_key: dict[str, list[Mapping[str, object]]] = defaultdict(list)
-                    for dec in decisions:
-                        gk = str(dec["group_key"])
-                        decisions_by_group_key[gk].append(dec)
-
-                    group_number_by_key: dict[str, int] = {}
-                    current_group_num = 1
-                    for dec in decisions:
-                        gk = str(dec["group_key"])
-                        if gk not in group_number_by_key:
-                            group_number_by_key[gk] = current_group_num
-                            current_group_num += 1
-
-                    for dec in decisions:
-                        outcome = str(dec["outcome"])
-                        model_outcomes[outcome] += 1
-
-                        gk = str(dec["group_key"])
-                        g_num = group_number_by_key[gk]
-                        cand_ids = list(dec.get("candidate_ids", []))
-                        prop_tags = list(dec.get("proposed_tags", []))
-                        final_tag = str(dec.get("final_tag", ""))
-                        reason = str(dec.get("reason", ""))
-
-                        sample_item = {
-                            "benchmark": benchmark,
-                            "model": model,
-                            "case_id": case_id,
-                            "interaction_id": interaction_id,
-                            "group_number": g_num,
-                            "candidate_ids": cand_ids,
-                            "proposed_tags": prop_tags,
-                            "outcome": outcome,
-                            "final_tag": final_tag,
-                            "reason": reason,
-                        }
-
-                        if outcome == "retain_proposed":
-                            model_retained.append(sample_item)
-
-                            if len(cand_ids) > 1:
-                                model_merges.append(sample_item)
-
-                            group_decs = decisions_by_group_key[gk]
-                            if len(group_decs) > 1 or len({d.get("final_tag") for d in group_decs}) > 1:
-                                model_splits.append(sample_item)
-
-                                if _is_negation_distinction_preserved(prop_tags) or _is_numeric_distinction_preserved(prop_tags):
-                                    model_protected.append(sample_item)
 
         # Build model statistics dictionary
         singleton_rate = (model_singleton_tags / model_unique_final_tags) if model_unique_final_tags > 0 else None
@@ -724,7 +729,7 @@ def _scan_filesystem_cases(
             try:
                 raw_note = p.read_text(encoding="utf-8")
                 parsed_note = parse_note({"path": str(p), "content": raw_note})
-                prefix = _extract_prefix(p.name)
+                prefix = format_note_prefix(parsed_note.date, parsed_note.turn)
                 notes_by_prefix[prefix].append((p, parsed_note))
             except Exception as err:
                 if strict:
@@ -789,8 +794,9 @@ def _scan_filesystem_cases(
                     })
                     continue
 
-                sidecar_prefix = _extract_prefix(raw_prefix)
-                sidecars_by_prefix[sidecar_prefix].append((sidecar_p, raw_sidecar))
+                # Sidecars bind to the exact canonical prefix stored in the
+                # audit. Do not reduce it to a date/ordinal substring.
+                sidecars_by_prefix[raw_prefix].append((sidecar_p, raw_sidecar))
             except Exception as err:
                 if strict and not isinstance(err, CanonicalReuseQualityError):
                     raise CanonicalReuseQualityError(f"Error reading sidecar {sidecar_p.name} in {case_dir}: {err}") from err

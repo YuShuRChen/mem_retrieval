@@ -385,6 +385,79 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(len(self.artifact_writer.failures), 1)
         self.assertEqual(self.tracker.count("concepts"), 0)
 
+    def test_validation_retry_temperature_step_can_be_disabled(self):
+        client = ScriptedLLMClient([
+            '{"wrong_key": []}',
+            '{"wrong_key": []}',
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            validation_attempts=3,
+        )
+
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None,
+            initial_temperature=0.0,
+            validation_retry_temperature_step=0.0,
+        )
+
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(client.call_count, 3)
+        # A zero retry step must keep every attempt at the initial temperature,
+        # unlike the default escalating policy exercised above.
+        for call in client.calls:
+            self.assertEqual(call["kwargs"].get("temperature"), 0.0)
+
+    def test_repair_prompt_builder_feeds_validation_error_without_changing_cache_identity(self):
+        def flaky_validator(parsed, soft=False):
+            if parsed.get("concepts") != ["ok"]:
+                raise StructuralResponseError("invented value 'bad' is not an allowed concept")
+
+        client = ScriptedLLMClient([
+            '{"concepts": ["bad"]}',
+            '{"concepts": ["ok"]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+        )
+
+        def repair_prompt_builder(base_prompt, error):
+            return f"{base_prompt}\n\nThe previous response was rejected.\nError: {error}\nTry again."
+
+        result = runner.run(
+            stage="concepts",
+            prompt="base-prompt",
+            expected_keys="concepts",
+            validator=flaky_validator,
+            repair_prompt_builder=repair_prompt_builder,
+        )
+
+        self.assertEqual(result.text, '{"concepts": ["ok"]}')
+        self.assertEqual(client.call_count, 2)
+
+        # The first attempt uses the unmodified base prompt.
+        self.assertEqual(client.calls[0]["prompt"], "base-prompt")
+        # The retry carries the exact validation error as repair feedback.
+        self.assertIn("invented value 'bad' is not an allowed concept", client.calls[1]["prompt"])
+        self.assertNotEqual(client.calls[1]["prompt"], "base-prompt")
+
+        # The successful result is cached under the original base prompt, not the repair prompt.
+        self.assertIn("base-prompt", self.cache.store)
+        self.assertEqual(self.cache.store["base-prompt"].text, '{"concepts": ["ok"]}')
+        self.assertNotIn(client.calls[1]["prompt"], self.cache.store)
+
     def test_truncated_json_retry_doubles_small_output_allowance(self):
         client = ScriptedLLMClient([
             '{"mappings": [',

@@ -18,6 +18,7 @@ from src.methods.tag_graph.ingestion.errors import (
 )
 from src.methods.tag_graph.ingestion.prompts import (
     format_group_resolution_prompt,
+    format_group_resolution_repair_prompt,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from src.methods.tag_graph.ingestion.tag_grouping import (
@@ -500,6 +501,15 @@ def resolve_tag_groups(
                     )
                 return _val
 
+            def make_repair_prompt_builder(target_group: TagResolutionGroup):
+                def _repair(base_prompt: str, error: Exception) -> str:
+                    return format_group_resolution_repair_prompt(
+                        base_prompt=base_prompt,
+                        group=target_group,
+                        error=error,
+                    )
+                return _repair
+
             res = stage_runner.run(
                 stage="pruning",
                 cache_stage="pruning_group",
@@ -508,9 +518,11 @@ def resolve_tag_groups(
                 validator=make_validator(g),
                 expected_keys="resolutions",
                 initial_temperature=0.0,
+                validation_retry_temperature_step=0.0,
                 max_tokens=req_output_tokens,
                 use_cache=True,
                 soft_final_validation=False,
+                repair_prompt_builder=make_repair_prompt_builder(g),
             )
 
             cached_flags.append(res.cached)
