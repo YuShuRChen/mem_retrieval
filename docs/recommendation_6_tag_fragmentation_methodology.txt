@@ -1,0 +1,1301 @@
+RECOMMENDATION 6: FINAL DIAGNOSTIC AND REMEDIATION METHODOLOGY
+================================================================
+
+1. PURPOSE
+----------
+
+Determine why the ingestion process creates sentence-shaped, case-first
+singleton ontology tags, then implement only the changes supported by
+cross-model evidence.
+
+The working hypothesis is deliberately plural:
+
+  Sentence-like tags may result from compound extraction, overly literal
+  mapping of atomic concepts, or incomplete ontology visibility. The audit
+  also measures semantic loss as an independent safety risk.
+
+The methodology must determine the relative contribution of each cause before
+modifying behavior.
+
+
+2. EXISTING EVIDENCE AND ITS LIMITS
+-----------------------------------
+
+The current conclusion is narrowly scoped:
+
+  In the 15 inspected long-tag examples from one gpt-oss case, Pass 4 and
+  ignored equivalent paths were usually not responsible.
+
+This does not establish prevalence across:
+
+* other gpt-oss cases;
+* gemma;
+* qwen3-small;
+* ordinary-length mappings;
+* long Pass 3 proposals repaired by Pass 4;
+* deterministic structured candidates.
+
+No project-wide claim should be made until the cross-model audit is complete.
+
+
+3. FROZEN ARCHITECTURAL CONSTRAINTS
+-----------------------------------
+
+The following remain unchanged during diagnosis:
+
+* Pass 1 and Pass 2 extract semantic candidates.
+* Pass 3 maps every candidate to exactly one tag.
+* Pass 4 resolves similarity groups and preserves candidate conservation.
+* Pass 3 does not emit multiple tags for one candidate.
+* Pass 4 does not decompose candidate meaning.
+* The 6,000 Pass 4 threshold remains unchanged.
+* Evidence must be copied from the correct current speaker.
+* Evidence must be an exact contiguous source span.
+* Distinct candidates may reuse or overlap evidence.
+* Negation, quantities, relationships, conditions, ordering, direction, and
+  participants must be preserved.
+* Historical ingestion data remains read-only.
+* Changed semantic behavior always uses a new output root.
+
+
+4. WORK OUTSIDE RECOMMENDATION 6
+--------------------------------
+
+The recommendation-6 pause applies only to selecting changes involving:
+
+* Pass 1/2 atomicity;
+* Pass 3 normalization;
+* ontology snapshot selection;
+* Pass 3 reuse guidance.
+
+It does not block these independently confirmed correctness fixes:
+
+1. Evaluator note-prefix identity.
+2. Correct memory_worthy: false handling.
+3. Bounded Pass 4 alternatives.
+4. Validation-specific repair feedback.
+5. Deterministic group-resolution retry temperature.
+
+However, fixes 3-5 may change generated output. Therefore, all
+recommendation-6 experiments must use a corrected baseline containing fixes
+1-5.
+
+Separate commits are useful for provenance, but they do not provide
+experimental isolation by themselves.
+
+
+PART I: READ-ONLY POPULATION RECONSTRUCTION
+===========================================
+
+5. DATA SOURCES
+---------------
+
+Analyze the latest local ingestion data for:
+
+* gpt-oss;
+* gemma;
+* qwen3-small.
+
+Use all valid committed interactions, including interactions from cases that
+later failed. This is necessary because some models did not complete every
+case.
+
+Sources of truth:
+
+* ingestion manifests;
+* extraction caches;
+* Pass 3 mapping caches;
+* decision-audit sidecars;
+* note files;
+* reconstructed pre-turn ontologies.
+
+Do not derive status or semantic records from historical stdout logs.
+
+
+6. RELATIONAL TRACE MODEL
+-------------------------
+
+The trace must be relational because Pass 4 relationships are many-to-many:
+
+* one original group can produce multiple decision partitions;
+* one group can produce multiple final tags;
+* identical final tags can collect decisions from different groups;
+* one case-level final tag can occur in several interactions;
+* one decision partition can contain multiple candidate mappings.
+
+Stable internal identities
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Original Pass 4 group:
+
+  (model, case_id, interaction_id, group_key)
+
+Decision partition:
+
+  (
+    model,
+    case_id,
+    interaction_id,
+    group_key,
+    tuple(candidate_ids),
+  )
+
+The ordered candidate-ID tuple is persisted and deterministic. Do not invent a
+persistent partition_index. A sequential partition number may be derived for
+display.
+
+Candidate mapping:
+
+  (model, case_id, interaction_id, candidate_id)
+
+Semantic note assignment:
+
+  (model, case_id, note_prefix, category, final_tag)
+
+Case-level final-tag bundle:
+
+  (model, case_id, final_tag)
+
+Relations
+~~~~~~~~~
+
+  Original group
+      `-- one or more decision partitions
+              `-- one or more candidate mappings
+
+  Decision partitions
+      `-- converge on case-level final-tag bundles
+
+  Semantic note assignments
+      `-- reference case-level final-tag bundles
+
+Internal group keys must remain local. Any publishable report uses content-free
+sequential identifiers.
+
+
+7. CANDIDATE SOURCES
+--------------------
+
+Every candidate is assigned one source:
+
+* pass_1_user;
+* pass_2_assistant;
+* deterministic_structured.
+
+Do not force deterministic candidates into Pass 1 or Pass 2 accounting.
+
+
+8. REQUIRED TRACE FIELDS
+------------------------
+
+Each candidate trace should retain:
+
+* model;
+* case ID;
+* interaction ID;
+* note prefix;
+* candidate ID;
+* candidate source;
+* candidate type;
+* category;
+* normalized content;
+* exact evidence;
+* extraction cache identity;
+* Pass 3 batch identity;
+* Pass 3 cache identity;
+* Pass 3 proposed tag;
+* ontology paths shown to Pass 3;
+* Pass 3 likely-match diagnostics;
+* parent Pass 4 group;
+* decision partition;
+* all partition candidate IDs;
+* all partition proposed tags;
+* Pass 4 existing alternatives;
+* Pass 4 outcome;
+* Pass 4 reason;
+* final tag;
+* semantic note assignments;
+* whether the final tag existed before the turn;
+* whether the case later completed;
+* provider and validation retry information;
+* capacity or alternatives-boundary information.
+
+Raw conversation text, evidence, prompts, and group keys remain in a local
+ignored analysis area and are not committed.
+
+
+9. EXACT PROVENANCE RECONSTRUCTION
+----------------------------------
+
+For every sampled trace, verify:
+
+  source interaction
+  -> extraction response
+  -> candidate
+  -> exact Pass 3 prompt
+  -> visible ontology snapshot
+  -> proposed tag
+  -> Pass 4 group
+  -> decision partition
+  -> final tag
+  -> semantic note assignment
+
+Required checks:
+
+* reconstruct the prompt using the production formatter;
+* verify its cache identity;
+* verify manifest prompt hashes;
+* verify candidate-ID conservation;
+* reconstruct the ontology as it existed before that interaction;
+* distinguish paths that existed from paths that appeared later;
+* confirm whether an equivalent path was actually visible to Pass 3;
+* confirm whether it was shown to Pass 4;
+* confirm what Pass 4 changed.
+
+
+PART II: AUTOMATED POPULATION MEASUREMENTS
+==========================================
+
+10. FULL-POPULATION MEASUREMENTS
+--------------------------------
+
+Before manual annotation, calculate per model:
+
+* committed interactions;
+* candidate mappings;
+* candidate sources;
+* proposed-tag leaf-token counts;
+* proposed-tag non-root-token counts;
+* proposed-tag character lengths;
+* final-tag equivalents;
+* semantic note assignments;
+* unique final tags case-first;
+* case-first singleton tags;
+* Pass 4 changed-tag counts;
+* Pass 4 consolidation counts;
+* reuse and creation outcomes;
+* mapping and group-resolution retry counts;
+* visible ontology snapshot sizes;
+* mappings per batch;
+* candidate representation within each snapshot;
+* capacity and alternatives-boundary events.
+
+These are full-population descriptive statistics.
+
+Manual annotation percentages must not be presented as full-population
+estimates.
+
+
+11. PROPOSED AND FINAL LONGNESS THRESHOLDS
+------------------------------------------
+
+Calculate thresholds separately for proposed and final tags because Pass 4
+changes their distributions.
+
+Proposed population:
+
+  One proposed-tag occurrence per candidate mapping.
+
+Final population:
+
+  One final-tag occurrence per semantic note assignment.
+
+Primary measure:
+
+  Leaf lexical-token count.
+
+Tokenize by splitting the leaf component on:
+
+* underscores;
+* hyphens;
+* punctuation.
+
+For each model and stage:
+
+  long threshold = max(6, model/stage leaf-token p90)
+
+Use a nearest-rank discrete quantile:
+
+  sorted_values[ceil(0.90 * n) - 1]
+
+Rules:
+
+* calculate proposed and final p90 independently;
+* include all values tied at the threshold;
+* freeze thresholds before manual annotation;
+* if n == 0, record no threshold and no eligible cohort;
+* never manufacture a percentile for an empty population.
+
+Also record:
+
+* non-root lexical tokens;
+* total path tokens;
+* total character length.
+
+Use non-root counts as a sensitivity analysis for sentence-like information
+distributed across multiple path components.
+
+
+PART III: FOUR DISJOINT COHORTS
+===============================
+
+12. COHORT A: LONG FINAL CASE-FIRST SINGLETONS
+----------------------------------------------
+
+Anchor:
+
+  (model, case_id, final_tag)
+
+Eligibility:
+
+* final tag meets the model's final longness threshold;
+* final tag occurs in exactly one semantic note assignment in the case.
+
+Singleton frequency follows the current evaluator. It is based on note
+assignments, not candidate IDs.
+
+If three candidates merge into one final tag written once, that final tag is
+still a case-first singleton. Retain and annotate all three candidate traces.
+
+Target:
+
+  20 anchors/model
+
+
+13. COHORT B: LONG PROPOSALS CHANGED OR CONSOLIDATED BY PASS 4
+--------------------------------------------------------------
+
+Anchor:
+
+  Decision partition.
+
+Eligibility:
+
+* at least one associated Pass 3 proposed tag meets the proposed threshold;
+* Pass 4 changed the proposal or consolidated multiple candidate/proposed
+  paths;
+* the associated final-tag bundle is not already in Cohort A.
+
+"Changed or consolidated" includes:
+
+* final tag differs from a proposed tag;
+* several proposed paths converge on one final tag;
+* several candidates converge on a retained proposed or existing path.
+
+Target:
+
+  10 anchors/model
+
+
+14. COHORT C: LONG FINAL NON-SINGLETONS
+---------------------------------------
+
+Anchor:
+
+  (model, case_id, final_tag)
+
+Eligibility:
+
+* final tag meets the final threshold;
+* tag occurs in more than one semantic note assignment in the case;
+* bundle is not associated with Cohort A;
+* bundle is not associated with any Cohort B partition.
+
+Target:
+
+  5 anchors/model
+
+This cohort distinguishes long but reusable tags from long singleton
+fragmentation.
+
+
+15. COHORT D: ORDINARY CONTROLS
+-------------------------------
+
+Anchor:
+
+  Decision partition.
+
+Eligibility:
+
+* every associated proposed tag is below the proposed threshold;
+* final tag is below the final threshold;
+* partition and bundle are untouched by A, B, or C.
+
+Target:
+
+  5 anchors/model
+
+
+16. COHORT PRECEDENCE
+---------------------
+
+Apply precedence at the bundle boundary:
+
+1. Assign qualifying final-tag bundles to A.
+2. Identify B-qualified decision partitions not attached to A.
+3. Mark every final-tag bundle connected to a B partition as B-associated.
+4. Exclude all B-associated bundles from C.
+5. Construct C from the remaining long non-singleton bundles.
+6. Construct D only from partitions untouched by A, B, or C.
+
+This prevents one B partition and its enclosing non-singleton bundle from
+entering different cohorts.
+
+
+17. SAMPLING AND EXPANSION
+--------------------------
+
+The nominal target is:
+
+  40 sample anchors/model
+  120 anchors total
+
+This is not a candidate-record ceiling.
+
+For every sampled anchor:
+
+* include every candidate in the selected decision partition;
+* for A and C, include all note assignments, decisions, partitions, and
+  candidates connected to the selected case-level final-tag bundle;
+* retain complete parent-group context;
+* distinguish in-scope candidates from context-only companion partitions where
+  necessary.
+
+The expanded candidate count may exceed 120.
+
+Sampling should:
+
+* spread anchors across cases;
+* cap dominance by one case;
+* include multiple candidate sources;
+* include several types, categories, and outcomes;
+* use deterministic selection;
+* avoid manual cherry-picking.
+
+A stable hash of model, case, interaction, group, and candidate identifiers can
+select records deterministically.
+
+
+PART IV: ANNOTATION METHODOLOGY
+===============================
+
+18. ANNOTATION LEVELS
+---------------------
+
+Different judgments belong at different relational levels:
+
+  Extraction atomicity          Candidate
+  Proposed-tag form             Distinct proposed tag
+  Final-tag form                Final tag
+  Proposed semantic fidelity    Candidate x proposed tag
+  Final semantic fidelity       Candidate x final tag
+  Singleton status              Case x final tag
+  Reuse trace                   Decision/final-tag bundle
+  Pass 4 recovery               Decision partition
+
+
+19. EXTRACTION ATOMICITY
+------------------------
+
+Values:
+
+* atomic;
+* compound;
+* uncertain.
+
+Definition:
+
+  An atomic candidate represents one independently retrievable semantic unit.
+  For propositions, this normally means one predicate-argument relationship.
+
+This includes non-propositional atomic candidates such as:
+
+* people;
+* places;
+* dates;
+* durations;
+* products;
+* works;
+* references.
+
+Do not classify something as compound merely because it contains:
+
+* coordinated objects;
+* coordinated attributes;
+* several modifiers;
+* multiple participants required by one relationship;
+* a negation;
+* a quantity;
+* a condition;
+* a comparison.
+
+Likely atomic:
+
+* conversations about gender identity and inclusion are necessary;
+* vulnerable moments foster bonding and mutual understanding;
+* cultivate a loving and accepting environment for our kids;
+* fox cannot be left alone with the chicken;
+* prefers Python over JavaScript;
+* takes two pills every eight hours.
+
+Likely compound:
+
+  flowers represent growth and beauty and remind people to appreciate small
+  moments
+
+Appropriate decomposition:
+
+1. Flowers represent growth and beauty.
+2. Flowers remind people to appreciate small moments.
+
+Do not split coordinated "growth and beauty" merely because both terms are
+independently meaningful nouns.
+
+
+20. PROPOSED-TAG FORM
+---------------------
+
+Values:
+
+* normalized;
+* overly_literal;
+* uncertain.
+
+This asks whether Pass 3 created a concise reusable ontology path or compressed
+sentence wording into a path.
+
+It does not judge whether the meaning is correct.
+
+
+21. FINAL-TAG FORM
+------------------
+
+Values:
+
+* normalized;
+* overly_literal;
+* uncertain.
+
+This determines whether Pass 4:
+
+* improved normalization;
+* preserved literalness;
+* introduced a sentence-shaped final tag.
+
+
+22. PROPOSED SEMANTIC FIDELITY
+------------------------------
+
+Values:
+
+* faithful;
+* lossy;
+* invented_or_incorrect;
+* uncertain.
+
+Judge every candidate against its Pass 3 proposed tag.
+
+
+23. FINAL SEMANTIC FIDELITY
+---------------------------
+
+Use the same values:
+
+* faithful;
+* lossy;
+* invented_or_incorrect;
+* uncertain.
+
+Judge every candidate independently against its Pass 4 final tag.
+
+For a merged partition, one final tag may be:
+
+* faithful for one candidate;
+* lossy for another;
+* uncertain for a third.
+
+Do not assign one group-level fidelity label.
+
+
+24. REUSE TRACE
+---------------
+
+Record separate fields:
+
+* equivalent pre-existing path existed;
+* equivalent path was shown to Pass 3;
+* Pass 3 selected it;
+* equivalent path was shown as a Pass 4 alternative;
+* Pass 4 recovered it;
+* final result remained new.
+
+If a visible path was not equivalent, classify its relationship:
+
+* related;
+* broader;
+* narrower;
+* missing a condition;
+* differently negated;
+* differently quantified;
+* different participant or direction.
+
+Semantic equivalence cannot be inferred from token overlap alone.
+
+
+25. PASS 4 RECOVERY
+-------------------
+
+Record whether Pass 4 changed:
+
+* form only;
+* fidelity only;
+* both;
+* neither.
+
+For example:
+
+  overly literal + faithful
+  -> normalized + faithful
+
+is a successful form repair.
+
+By contrast:
+
+  overly literal + faithful
+  -> normalized + lossy
+
+is not an acceptable repair.
+
+
+26. ANNOTATION PROCEDURE
+------------------------
+
+For each record:
+
+1. Judge extraction atomicity before examining the mapped path where
+   practical.
+2. Judge proposed form and proposed fidelity.
+3. Reveal Pass 4 and judge final form and fidelity.
+4. Inspect the pre-turn ontology.
+5. Complete the reuse trace.
+6. Record a concise rationale.
+7. Use uncertain rather than forcing a label.
+8. Revisit uncertain and safety-relevant cases in a second pass.
+
+The same rubric must later be applied to corrected-baseline and variant output.
+
+
+PART V: REPORTING AND DECISION CRITERIA
+=======================================
+
+27. REQUIRED DENOMINATORS
+-------------------------
+
+Report separately:
+
+* sample anchors;
+* final-tag bundles;
+* decision partitions;
+* distinct proposed tags;
+* candidate mappings;
+* semantic note assignments.
+
+Do not mix tag-level and candidate-level rates.
+
+
+28. VALID INTERPRETATION
+------------------------
+
+Valid:
+
+  Among 17 sampled gpt-oss Cohort A bundles, 8 contained at least one atomic
+  candidate with an overly literal proposed tag.
+
+  Among 26 candidate mappings expanded from those bundles, 4 final mappings
+  were lossy.
+
+Invalid:
+
+  Thirty-one percent of all gpt-oss mappings are overly literal.
+
+The stratified sample is not proportionally representative of the whole
+benchmark.
+
+
+29. DECISION CRITERIA TIMING
+----------------------------
+
+Before manual annotation:
+
+1. Compute the automated population.
+2. Freeze proposed/final thresholds.
+3. Freeze cohort membership.
+4. Freeze sample anchors.
+5. Set numerical remediation criteria.
+6. Freeze the annotation rubric.
+7. Begin annotation.
+
+Until numerical criteria are fixed, refer to them as decision criteria, not
+strict predeclared gates.
+
+
+30. CONDITIONAL INTERPRETATION
+------------------------------
+
+Atomicity evidence
+~~~~~~~~~~~~~~~~~~
+
+Prioritize extraction changes when compound candidates:
+
+* recur across cases;
+* are materially more common in A than D;
+* explain a meaningful share of long singleton bundles.
+
+Analyze Pass 1, Pass 2, and deterministic candidates separately.
+
+Normalization evidence
+~~~~~~~~~~~~~~~~~~~~~~
+
+Prioritize Pass 3 normalization when:
+
+* atomic candidates frequently receive overly literal proposed tags;
+* the pattern recurs across cases;
+* Cohort D shows a materially lower rate;
+* Pass 4 usually leaves the literal form unchanged.
+
+Visibility evidence
+~~~~~~~~~~~~~~~~~~~
+
+Prioritize ontology selection when:
+
+* equivalent paths existed before the turn;
+* those paths were absent from Pass 3;
+* the failure recurs across candidates and batches.
+
+Reuse-guidance evidence
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Prioritize reuse guidance when:
+
+* equivalent paths were visible to Pass 3;
+* Pass 3 rejected them;
+* Pass 4 did not consistently recover them.
+
+Semantic-safety evidence
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Lossy or invented mappings receive stricter treatment than stylistic
+literalness. A small recurring number may block rollout if they lose or invent:
+
+* negation;
+* quantities;
+* conditions;
+* relationships;
+* participants;
+* direction;
+* temporal constraints.
+
+
+31. DIAGNOSTIC CHECKPOINT
+-------------------------
+
+Deliver:
+
+* population distributions;
+* frozen thresholds;
+* cohort membership counts;
+* sampled anchor inventory;
+* annotation ledger;
+* tag-, partition-, and candidate-level results;
+* model- and case-specific results;
+* representative anonymized examples;
+* proceed/do-not-proceed recommendation for each remediation.
+
+Stop for review before recommendation-6 production changes.
+
+
+PART VI: CONDITIONAL REMEDIATION
+================================
+
+32. R1: PASS 1/2 ATOMICITY
+--------------------------
+
+Trigger:
+
+  High compound-candidate contribution.
+
+Likely file:
+
+  src/methods/tag_graph/ingestion/prompts.py
+
+Pass 1 already states that concepts should be atomic and may share evidence.
+The change must therefore add operational examples rather than repeat the same
+abstract rule.
+
+Examples must cover:
+
+* coordinated predicates that should split;
+* coordinated objects that should remain together;
+* complete negated relationships;
+* quantities and frequencies;
+* comparisons;
+* shared conditions;
+* overlapping evidence.
+
+Pass 2 uses the same principle more conservatively because it intentionally
+creates a compact assistant index.
+
+Do not add unsupported candidate types such as meaning or benefit. Use the
+existing types.
+
+
+33. R2: PASS 3 NORMALIZATION
+----------------------------
+
+Trigger:
+
+  High atomic + overly_literal rate.
+
+Likely file:
+
+  src/methods/tag_graph/ingestion/prompts.py
+
+Clarify:
+
+  Preserve all retrieval-relevant meaning, not all surface wording.
+
+Add examples contrasting:
+
+* normalized and faithful;
+* literal but faithful;
+* normalized but lossy;
+* invented or unsupported abstraction.
+
+Pass 3 remains one-to-one.
+
+
+34. R3: ONTOLOGY VISIBILITY
+----------------------------
+
+Trigger:
+
+  High equivalent-path-not-shown rate.
+
+Likely files:
+
+* src/methods/tag_graph/ingestion/mapping.py;
+* src/methods/tag_graph/ingestion/prompts.py;
+* possibly src/methods/tag_graph/ingestion/canonical_reuse.py.
+
+Proposed selector:
+
+1. Rank using each candidate's own content.
+2. Reserve top-ranked leaf paths fairly across candidates.
+3. Deduplicate shared paths.
+4. Return deduplicated capacity to the common budget.
+5. Add useful ancestors under a subordinate budget.
+6. Fill remaining capacity using deterministic global ranking.
+7. Group likely-match hints by candidate ID.
+8. Never exceed 48 total paths.
+
+Candidate text and ontology paths are different representations. Do not invent
+"exact candidate-to-tag matching."
+
+The existing 10,000-point exact-path score is unavailable before Pass 3 because
+selection currently calls ranking with proposed_tag=None. True exact path
+equality is meaningful only after Pass 3 proposes a tag.
+
+Stopword filtering must remain discovery-only.
+
+Audit the broad make/made/making family using actual false-selection examples
+before changing it.
+
+
+35. R4: PASS 3 REUSE GUIDANCE
+-----------------------------
+
+Trigger:
+
+  Equivalent paths shown but rejected.
+
+Add examples distinguishing:
+
+* equivalent;
+* synonymous;
+* related;
+* broader;
+* narrower;
+* differently negated;
+* differently quantified;
+* missing a condition.
+
+Do not force lossy reuse.
+
+Do not alter the Pass 4 threshold.
+
+
+PART VII: CORRECTED BASELINE AND EXPERIMENTAL VARIANTS
+======================================================
+
+36. CORRECTED BASELINE
+----------------------
+
+The experimental baseline is:
+
+  fixes 1-5
+  + no R1/R2/R3/R4 behavior changes
+
+The historical run remains valid for diagnosis.
+
+It may substitute for a corrected-baseline comparison only when the exact
+compared interactions prove:
+
+* no oversized-alternative condition;
+* no validation retry occurred;
+* otherwise compatible configuration and prompt identity.
+
+If that cannot be proved, run a fresh corrected baseline.
+
+
+37. INDEPENDENT VARIANTS
+------------------------
+
+Each supported remediation branches from the corrected baseline:
+
+  corrected baseline
+  |-- R1 atomicity
+  |-- R2 normalization
+  |-- R3 visibility
+  `-- R4 reuse guidance
+
+If diagnosis supports one remediation, run only that variant.
+
+If several qualify, prefer separate variants. If cost requires a combined
+variant:
+
+* keep each behavior independently configurable;
+* record enabled components;
+* do not claim individual causal attribution;
+* preserve the ability to run later ablations.
+
+
+PART VIII: VERSIONING AND HISTORICAL COMPATIBILITY
+==================================================
+
+38. SEMANTIC VERSION IDENTITY
+-----------------------------
+
+Prompt changes alter prompt hashes automatically.
+
+Selector-only changes may alter rendered prompts and cache files without
+changing the constant prompt hashes or manifest identity.
+
+For a semantic implementation:
+
+* define a component version such as
+  MAPPING_ONTOLOGY_SELECTION_VERSION;
+* record it in documentation and diagnostics;
+* bump the complete four-pass pipeline version when deploying changed
+  behavior;
+* use a new output root.
+
+Do not add fields to the strict audit schema without intentionally versioning
+that schema.
+
+
+39. PRODUCTION AUDIT POLICY
+---------------------------
+
+Production creation:
+
+* writes only the current pipeline version;
+* validates against only the current version.
+
+Resume:
+
+* requires the exact current manifest pipeline;
+* requires every sidecar to match that current version;
+* rejects mixed-version cases;
+* rejects historical output.
+
+Current-only validation remains the default API behavior.
+
+
+40. HISTORICAL EVALUATION POLICY
+--------------------------------
+
+Historical evaluation may accept an explicit supported-version set, but must:
+
+1. Load the case manifest.
+2. Verify that its pipeline version is supported.
+3. Pass that exact version when loading every sidecar.
+4. Require each sidecar to match its case manifest.
+5. Pass the same expected version to later direct audit validation.
+
+This prevents accepting a v2 sidecar inside a v3 case merely because both
+versions are independently supported.
+
+Compatibility must cover:
+
+* load_decision_audit();
+* the analyzer's direct _validate_audit_dict() call.
+
+
+PART IX: TESTS VERSUS LIVE CONFORMANCE
+======================================
+
+41. PROVIDER-FREE TESTS
+-----------------------
+
+Tests can verify:
+
+* approved prompt rules and examples exist;
+* prompt identities change intentionally;
+* scripted outputs are handled correctly;
+* evidence grounding remains exact;
+* shared evidence remains allowed;
+* candidate-ID conservation remains exact;
+* unsupported types remain rejected;
+* selector allocation is deterministic;
+* every candidate receives bounded representation;
+* shared paths free capacity;
+* ancestor allocation is bounded;
+* total paths never exceed 48;
+* audit and resume version rules work;
+* privacy and atomic persistence remain intact.
+
+Tests cannot prove that a real model will follow a prompt.
+
+
+42. LIVE-PROVIDER CONFORMANCE
+-----------------------------
+
+The pilot must determine whether actual models:
+
+* split coordinated predicates correctly;
+* avoid splitting complete relationships;
+* avoid keyword fragmentation;
+* produce more normalized paths;
+* preserve semantic fidelity;
+* reuse visible equivalent paths;
+* complete without unacceptable structural errors.
+
+Statements such as "atomic propositions receive reusable tags" are pilot
+hypotheses, not provider-free unit-test guarantees.
+
+
+43. TESTS-FIRST CHECKPOINT
+--------------------------
+
+For approved remediations:
+
+1. Write failing behavior tests.
+2. Report exact test nodes and assertion boundaries.
+3. Confirm expected failures.
+4. Stop for review.
+5. Implement only after approval.
+6. Do not commit automatically.
+
+
+PART X: PILOT AND ACCEPTANCE
+============================
+
+44. PILOT CASE
+--------------
+
+Use one identical LoCoMo case across:
+
+* gpt-oss;
+* gemma;
+* qwen3-small.
+
+Select a case containing the diagnosed failure mode.
+
+For an incomplete historical baseline:
+
+* compare only overlapping committed interactions;
+* report the overlap boundary;
+* do not compare new later interactions against nonexistent old output.
+
+
+45. OUTPUT ISOLATION
+--------------------
+
+Use separate output roots:
+
+  corrected-baseline-v1/
+  atomicity-v1/
+  normalization-v1/
+  visibility-v1/
+  reuse-guidance-v1/
+
+Never resume historical output after changing semantic behavior.
+
+
+46. AUTOMATED PILOT MEASUREMENTS
+--------------------------------
+
+Compare:
+
+* case completion;
+* committed interactions;
+* structural failures;
+* extraction counts;
+* proposed/final tag-length distributions;
+* semantic note assignments;
+* case-first singleton rate;
+* Pass 4 outcomes;
+* reuse and creation rates;
+* retries;
+* ontology snapshot coverage;
+* audit validity;
+* cache and manifest identity.
+
+
+47. MANUAL PILOT MEASUREMENTS
+-----------------------------
+
+Apply the identical frozen annotation rubric to:
+
+* corrected baseline;
+* each variant.
+
+Compare:
+
+* atomicity;
+* proposed form;
+* final form;
+* proposed fidelity;
+* final fidelity;
+* equivalent-path visibility;
+* Pass 3 reuse;
+* Pass 4 recovery.
+
+
+48. ACCEPTANCE CRITERIA
+-----------------------
+
+A variant is acceptable only if it:
+
+* improves the targeted failure mode;
+* does not increase semantic loss;
+* introduces no systematic invented mappings;
+* preserves evidence grounding;
+* preserves candidate conservation;
+* preserves audit validity;
+* preserves persistence atomicity;
+* preserves privacy;
+* does not create unacceptable structural failure rates.
+
+Atomicity acceptance
+~~~~~~~~~~~~~~~~~~~~
+
+Must reduce compound extraction without causing:
+
+* keyword fragmentation;
+* loss of complete relationships;
+* excessive candidate growth;
+* evidence failures.
+
+Normalization acceptance
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Must reduce literal tags without causing:
+
+* broad generic tags;
+* semantic loss;
+* invented ontology conventions.
+
+Visibility acceptance
+~~~~~~~~~~~~~~~~~~~~~
+
+Must improve equivalent-path visibility or reuse without:
+
+* starving other candidates;
+* exceeding 48 paths;
+* creating ordering instability;
+* increasing false reuse.
+
+
+49. FINAL ROLLOUT CHECKPOINT
+----------------------------
+
+After the one-case-per-model pilot, explicitly choose:
+
+* reject;
+* revise and rerun;
+* expand to several cases;
+* approve complete benchmark ingestion.
+
+Do not launch a broader ingestion automatically.
+
+
+50. REQUIRED CHECKPOINTS AND DELIVERABLES
+-----------------------------------------
+
+Diagnosis checkpoint
+~~~~~~~~~~~~~~~~~~~~
+
+Deliver:
+
+* automated population report;
+* exact cohort definitions and membership counts;
+* proposed and final longness thresholds;
+* sampled anchor inventory;
+* annotation ledger;
+* stratum-specific results;
+* model- and case-specific results;
+* representative anonymized examples;
+* recommendation for each remediation track.
+
+Stop for review.
+
+Test checkpoint
+~~~~~~~~~~~~~~~
+
+Deliver:
+
+* files changed;
+* exact test nodes;
+* intended failures;
+* preserved invariants.
+
+Stop for review.
+
+Implementation checkpoint
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Deliver:
+
+* production changes;
+* versioning changes;
+* focused and broader test results;
+* diff hygiene;
+* proposed commit message.
+
+Do not commit without authorization.
+
+Pilot checkpoint
+~~~~~~~~~~~~~~~~
+
+Deliver:
+
+* corrected-baseline results;
+* variant results;
+* overlapping-interaction boundaries;
+* automated comparisons;
+* manual reannotation comparisons;
+* recommendation for broader rollout.
+
+Stop before launching additional ingestion.
+
+
+IMMEDIATE NEXT ACTION
+=====================
+
+Begin the read-only cross-model population inventory and relational trace
+reconstruction.
+
+Recommendation-6 production behavior remains frozen until the resulting
+diagnostic report is reviewed.
