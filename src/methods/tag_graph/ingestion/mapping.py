@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.ingestion.prompts import (
     format_concept_mapping_prompt,
+    format_mapping_repair_prompt,
     select_mapping_ontology,
     MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
 )
@@ -109,6 +110,9 @@ def map_concepts(
                 f"pass_3_mapping_batch_{batch_index}_of_{len(batches)}"
             ),
             soft_final_validation=False,
+            repair_prompt_builder=lambda base_prompt, error: format_mapping_repair_prompt(
+                base_prompt=base_prompt, error=error
+            ),
         )
         all_cached = all_cached and result.cached
 
