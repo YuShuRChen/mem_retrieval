@@ -82,7 +82,16 @@ def test_C_non_preference_gets_preference_prefix_in_pass_3():
     ) == []
 
 
-def test_qwen_poison_preference_prefix_gets_stable_fact_parent():
+def test_qwen_poison_preference_prefix_with_single_component_remainder_is_rejected():
+    # A single-component remainder after stripping the reserved preference/
+    # prefix is ambiguous. The candidate's type ("fact" here) must never be
+    # used to invent a parent -- a generated "fact/joanna_likes_food" would
+    # itself pass final shape validation (it's already 2 components); the
+    # real problem is that the parent is guessed and unsupported by the
+    # candidate. (The original bug's delayed final-validation failure came
+    # from a different case: an actual "preference"-typed candidate reduced
+    # to a bare one-component path, e.g. "trying_new_things_refreshing".)
+    # The fix rejects the ambiguous recovery immediately, in both cases.
     candidates = [
         {
             "id": "u3",
@@ -100,15 +109,8 @@ def test_qwen_poison_preference_prefix_gets_stable_fact_parent():
         ]
     }
 
-    validate_mapping_response_generator(candidates)(response_data)
-
-    assert response_data["mappings"][0]["tag"] == (
-        "fact/joanna_likes_food"
-    )
-    assert retained_preference_tags(
-        [{"candidate_ids": ["u3"], "tag": "fact/joanna_likes_food"}],
-        candidates,
-    ) == []
+    with pytest.raises(StructuralResponseError, match=r"Candidate u3 used the reserved preference/ prefix"):
+        validate_mapping_response_generator(candidates)(response_data)
 
 
 def test_D_enrich_mappings_preserves_original_type():

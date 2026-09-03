@@ -4,7 +4,7 @@ import unicodedata
 from typing import Union, List, Tuple, Callable, Sequence, Iterable
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 from src.methods.tag_graph.canonical import normalize_tag
-from src.methods.tag_graph.preference import strip_preference_tag_prefix
+from src.methods.tag_graph.preference import PREFERENCE_TAG_ROOT, strip_preference_tag_prefix
 from src.methods.tag_graph.ingestion.canonical_reuse import canonicalize_tag_root
 
 ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
@@ -26,41 +26,64 @@ ASSISTANT_CONCEPT_TYPES = frozenset({
 ALL_CONCEPT_TYPES = USER_CONCEPT_TYPES | ASSISTANT_CONCEPT_TYPES
 
 
-def _recover_reserved_preference_tag(
-    tag: str,
-    *,
-    candidate_types: list[str],
-) -> tuple[str, bool]:
-    """Convert a model-invented preference index into an ordinary base tag."""
+def _recover_reserved_preference_tag(tag: str) -> tuple[str, bool]:
+    """Strip a model-invented preference/ prefix, rejecting ambiguous recovery.
+
+    Only a safe rewrite is performed: the reserved preference/ prefix is
+    stripped when the remainder is already a complete ORDINARY semantic path
+    -- 2-4 components, and not itself starting with the reserved preference/
+    prefix (e.g. a doubled "preference/preference/running" must not survive
+    a single strip as "preference/running" and be accepted as safe). A
+    remainder that is empty, too shallow, or still reserved is ambiguous --
+    a candidate's type does not reliably identify the correct ontology
+    parent -- so it is rejected as a structural failure instead of being
+    paired with an invented parent. That lets Pass 3 catch the error
+    immediately and ask the model for a corrected response, rather than
+    silently caching a path that only fails later, at final-tag validation,
+    or that still leaks a model-authored preference/ path past Pass 3.
+    """
 
     base_tag, prefixed = strip_preference_tag_prefix(tag)
     if not prefixed:
         return tag, False
-    if not base_tag:
-        return base_tag, True
 
-    normalized_types = [
-        candidate_type.strip().lower()
-        for candidate_type in candidate_types
-        if candidate_type.strip()
-    ]
-    if (
-        "/" in base_tag
-        or "preference" in normalized_types
-    ):
-        return base_tag, True
-
-    unique_types = set(normalized_types)
-    parent = (
-        next(iter(unique_types))
-        if len(unique_types) == 1
-        else "topic"
+    parts = base_tag.split("/") if base_tag else []
+    is_ordinary_semantic_path = (
+        bool(base_tag)
+        and 2 <= len(parts) <= 4
+        and parts[0] != PREFERENCE_TAG_ROOT
     )
-    if parent == "claim":
-        return f"claim/assistant/{base_tag}", True
-    if parent not in ALL_CONCEPT_TYPES or parent == "preference":
-        parent = "topic"
-    return f"{parent}/{base_tag}", True
+    if not is_ordinary_semantic_path:
+        raise StructuralResponseError(
+            f"used the reserved preference/ prefix. Return an ordinary "
+            f"semantic path with 2-4 components. Do not return preference/... "
+            f"or a one-component path. (tag: {tag!r})"
+        )
+    return base_tag, True
+
+
+def _validate_ordinary_pass3_tag(tag: str) -> None:
+    """Enforce the complete Pass 3 tag-shape contract on every normalized tag.
+
+    Every tag Pass 3 emits -- recovered from a preference/ prefix or not --
+    must pass the general structural rules in validate_tag_path AND already
+    be an ordinary 2-4 component semantic path that never itself begins with
+    the reserved preference/ prefix. Combining both checks in one helper,
+    called unconditionally for every candidate in both the live and cached
+    branches, keeps the complete contract in one place so a future call site
+    cannot apply only part of it (e.g. a doubled "preference/preference/x"
+    surviving a single strip as "preference/x" must still be rejected here).
+    """
+    validate_tag_path(tag)
+    parts = tag.split("/")
+    if not (2 <= len(parts) <= 4):
+        raise StructuralResponseError(
+            f"tag must have 2-4 components, got {len(parts)}: {tag!r}"
+        )
+    if parts[0] == PREFERENCE_TAG_ROOT:
+        raise StructuralResponseError(
+            f"tag must not begin with the reserved preference/ prefix: {tag!r}"
+        )
 
 
 
@@ -497,7 +520,6 @@ def validate_mapping_response_generator(candidates: list):
                 raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
 
             cand = candidate_by_id[c_id]
-            cand_type = str(cand.get("type", "")).strip().lower()
             category = normalize_category_strict(cand.get("category"))
             if category is None:
                 raise StructuralResponseError(
@@ -524,11 +546,12 @@ def validate_mapping_response_generator(candidates: list):
                     )
 
                 tag1 = transliterate_tag(original_tag)
-                tag2, recovered = _recover_reserved_preference_tag(
-                    tag1,
-                    candidate_types=[cand_type],
-                )
-                canon_tag, root_rewritten = canonicalize_tag_root(tag2)
+                try:
+                    tag2, recovered = _recover_reserved_preference_tag(tag1)
+                    canon_tag, root_rewritten = canonicalize_tag_root(tag2)
+                    _validate_ordinary_pass3_tag(canon_tag)
+                except StructuralResponseError as exc:
+                    raise StructuralResponseError(f"Candidate {c_id} {exc}") from exc
 
                 stored_tag = mapping_entry.get("tag")
                 if stored_tag != canon_tag:
@@ -543,8 +566,6 @@ def validate_mapping_response_generator(candidates: list):
                     raise StructuralResponseError(
                         "Inconsistent canonical root rewrite flag"
                     )
-
-                validate_tag_path(canon_tag)
 
                 norm_record = {
                     "original_tag": original_tag,
@@ -565,12 +586,12 @@ def validate_mapping_response_generator(candidates: list):
 
                 original_tag = raw_tag
                 tag1 = transliterate_tag(raw_tag)
-                tag2, recovered = _recover_reserved_preference_tag(
-                    tag1,
-                    candidate_types=[cand_type],
-                )
-                canon_tag, root_rewritten = canonicalize_tag_root(tag2)
-                validate_tag_path(canon_tag)
+                try:
+                    tag2, recovered = _recover_reserved_preference_tag(tag1)
+                    canon_tag, root_rewritten = canonicalize_tag_root(tag2)
+                    _validate_ordinary_pass3_tag(canon_tag)
+                except StructuralResponseError as exc:
+                    raise StructuralResponseError(f"Candidate {c_id} {exc}") from exc
 
                 norm_record = {
                     "original_tag": original_tag,

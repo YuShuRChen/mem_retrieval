@@ -1442,3 +1442,16 @@ def format_group_resolution_repair_prompt(
         "Do not invent, broaden, narrow, or otherwise alter any path."
     )
     return "\n".join(lines)
+
+
+def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
+    """Append focused repair feedback to a rejected Pass 3 mapping prompt."""
+    lines = [
+        base_prompt,
+        "",
+        "### Repair",
+        "The previous response was rejected.",
+        "",
+        f"Error: {error}",
+    ]
+    return "\n".join(lines)

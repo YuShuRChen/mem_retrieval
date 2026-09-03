@@ -13,6 +13,8 @@ from src.methods.tag_graph.ingestion.mapping import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner, StageRunResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
+from tests.methods.tag_graph.ingestion.test_stage_runner import FakeCache, FakeArtifactWriter
 
 class FakeRunner:
     def __init__(self, text: str, cached: bool = False, is_fatal: bool = False):
@@ -491,3 +493,46 @@ class TestMapping(unittest.TestCase):
             self.assertEqual(stored_payload["_metrics"], res_live.metrics)
         finally:
             shutil.rmtree(temp_dir)
+
+    def test_map_concepts_wires_the_production_repair_prompt_builder(self):
+        # This does not supply repair_prompt_builder itself -- it proves
+        # map_concepts()'s OWN call to runner.run() wires the real
+        # format_mapping_repair_prompt, by exercising a real
+        # IngestionStageRunner (not a fake runner) against a candidate whose
+        # first response uses the reserved preference/ prefix ambiguously.
+        candidates = [
+            {"id": "u1", "type": "preference", "category": "what", "content": "likes running", "evidence": "I like running"}
+        ]
+        client = ScriptedLLMClient([
+            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "preference/running"}]}',
+            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/running"}]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=FakeCache(),
+            artifact_writer=FakeArtifactWriter(),
+            structural_failure_tracker=StructuralFailureTracker(failure_limit=3),
+            log_fn=lambda msg: None,
+        )
+
+        result = map_concepts(
+            runner,
+            candidates=candidates,
+            current_tags=[],
+            user_text="I like running",
+            assistant_text="",
+        )
+
+        self.assertEqual(result.mappings[0]["tag"], "activity/running")
+        self.assertEqual(client.call_count, 2)
+        # The retry prompt was built by the real format_mapping_repair_prompt
+        # wired inside map_concepts, not by a test-supplied builder: it must
+        # carry the exact candidate-scoped repair guidance as repair feedback
+        # appended to the original prompt.
+        self.assertNotEqual(client.calls[1]["prompt"], client.calls[0]["prompt"])
+        self.assertIn(client.calls[0]["prompt"], client.calls[1]["prompt"])
+        self.assertIn("### Repair", client.calls[1]["prompt"])
+        self.assertIn(
+            "Candidate u1 used the reserved preference/ prefix",
+            client.calls[1]["prompt"],
+        )

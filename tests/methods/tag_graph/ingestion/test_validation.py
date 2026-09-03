@@ -447,7 +447,50 @@ class TestValidation(unittest.TestCase):
             [("who", "object/talking_tree"), ("where", "vehicle/bus")],
         )
 
-    def test_pass3_recovers_preference_prefix_as_additive_facet(self):
+    def test_pass3_recovers_preference_prefix_when_remainder_is_a_complete_path(self):
+        # "preference/activity/running" is a safe recovery: the remainder
+        # after stripping the reserved prefix is already a complete,
+        # unambiguous 2-component semantic path.
+        candidates = [
+            {
+                "id": "u1",
+                "type": "preference",
+                "category": "what",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "preference/activity/running",
+                }
+            ]
+        }
+        validator(data)
+        self.assertEqual(data["mappings"][0]["tag"], "activity/running")
+        self.assertNotIn("is_preference", data["mappings"][0])
+
+        data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/running",
+                }
+            ]
+        }
+        validator(data)
+
+    def test_pass3_rejects_preference_prefix_with_single_component_remainder(self):
+        # "preference/running" has no safe recovery: stripping the reserved
+        # prefix leaves a single, ambiguous component. Inventing a parent
+        # from the candidate's type is exactly the bug this guards against --
+        # the recovery must fail loudly here, not silently produce "running".
         candidates = [
             {
                 "id": "u1",
@@ -468,22 +511,106 @@ class TestValidation(unittest.TestCase):
                 }
             ]
         }
-        validator(data)
-        self.assertEqual(data["mappings"][0]["tag"], "running")
-        self.assertNotIn("is_preference", data["mappings"][0])
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            r"Candidate u1 used the reserved preference/ prefix",
+        ):
+            validator(data)
 
-
+    def test_pass3_rejects_doubled_preference_prefix(self):
+        # "preference/preference/running": stripping the reserved prefix
+        # ONCE leaves "preference/running" -- which has a "/" and would have
+        # been (wrongly) accepted as "already a complete path" by a check
+        # that only tested for the presence of a slash. It is still not an
+        # ordinary semantic path: its own first component is the reserved
+        # word "preference". This must be rejected, not silently reduced to
+        # "preference/running" and treated as safe.
+        candidates = [
+            {
+                "id": "u1",
+                "type": "preference",
+                "category": "what",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
 
         data = {
             "mappings": [
                 {
                     "candidate_id": "u1",
                     "category": "what",
-                    "tag": "activity/running",
+                    "tag": "preference/preference/running",
                 }
             ]
         }
-        validator(data)
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            r"Candidate u1 used the reserved preference/ prefix",
+        ):
+            validator(data)
+
+    def test_pass3_rejects_bare_preference_prefix_with_trailing_slash(self):
+        # "preference/" with nothing after it must also raise INSIDE
+        # _recover_reserved_preference_tag (candidate-ID-scoped), not fall
+        # through to a generic downstream empty-tag error.
+        candidates = [
+            {
+                "id": "u1",
+                "type": "preference",
+                "category": "what",
+                "content": "likes running",
+                "evidence": "I like running",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "preference/",
+                }
+            ]
+        }
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            r"Candidate u1 used the reserved preference/ prefix",
+        ):
+            validator(data)
+
+    def test_pass3_rejects_ambiguous_preference_recovery_regardless_of_candidate_type(self):
+        # The candidate type must never be used to guess an ontology parent
+        # for a single-component remainder -- confirm this holds even for a
+        # non-"preference" candidate type, where a type-based parent guess
+        # would previously have been attempted.
+        candidates = [
+            {
+                "id": "u1",
+                "type": "fact",
+                "category": "what",
+                "content": "trying new things is refreshing",
+                "evidence": "I find trying new things refreshing",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        data = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "preference/trying_new_things_refreshing",
+                }
+            ]
+        }
+        with self.assertRaisesRegex(
+            StructuralResponseError,
+            r"Candidate u1 used the reserved preference/ prefix",
+        ):
+            validator(data)
 
     def test_phase3_pass3_root_normalization_and_provenance(self):
         candidates = [
@@ -680,6 +807,10 @@ class TestValidation(unittest.TestCase):
                 validator(bad_data)
 
     def test_pass3_rejects_bare_preference_without_a_subject(self):
+        # A bare "preference" tag must now raise INSIDE
+        # _recover_reserved_preference_tag itself (so the error carries the
+        # candidate ID), rather than falling through to the downstream
+        # empty-tag check in validate_tag_path.
         candidates = [
             {
                 "id": "u1",
@@ -692,7 +823,7 @@ class TestValidation(unittest.TestCase):
 
         with self.assertRaisesRegex(
             StructuralResponseError,
-            "Tag cannot be empty",
+            r"Candidate u1 used the reserved preference/ prefix",
         ):
             validate_mapping_response_generator(candidates)(
                 {
