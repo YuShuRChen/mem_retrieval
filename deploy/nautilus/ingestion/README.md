@@ -87,21 +87,22 @@ Review these fields before deploying:
 | Field | Checked-in value | Meaning |
 | --- | --- | --- |
 | `metadata.namespace` | `ecepxie` | Target namespace |
-| `metadata.name`, `JOB_NAME` | `tree-ingestion-locomo-multi` | Job identity |
+| `metadata.name`, `JOB_NAME` | `tree-ingestion-v4` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `main` | Pushed branch, tag, or commit |
+| `SOURCE_REVISION` | `ingestion-v4` | Immutable v4 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
-| `DATA_REPO_BRANCH` | `main` | Branch receiving v2 checkpoints |
-| `DATA_REPO_ROOT` | `/state/four_pass_ingestion` | Stable resumable output checkout |
+| `DATA_REPO_BRANCH` | `four-pass-v4` | Clean branch receiving v4 checkpoints |
+| `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v4` | Separate stable resumable v4 output checkout |
 | `RUN_CONFIG_PATH` | checked-in YAML | Declarative experiment config |
-| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs` | Per-launch operational state |
+| `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v4.lock` | Separate dataset-checkout lock |
+| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v4` | Separate per-launch operational state |
 | `API_URL` | empty | Empty uses the repository default endpoint |
 | `claimName` | `ysc-storage-claim` | Existing PVC |
 
-Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Historical partial v1 LoCoMo output
-belongs on the archival `v1-partial-locomo` dataset branch and must not be
-copied into v2 `main`.
+Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Pre-v4 output is preserved at
+`archive-pre-v4-2026-09-03`; it must not be copied into the clean
+`four-pass-v4` branch.
 
 ### Experiment fields in `run-config.yaml`
 

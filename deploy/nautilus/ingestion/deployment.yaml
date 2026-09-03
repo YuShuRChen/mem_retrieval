@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: tree-ingestion-locomo-multi
+  name: tree-ingestion-v4
   namespace: ecepxie
   labels:
     app.kubernetes.io/name: tree-ingestion-runner
@@ -51,16 +51,20 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "main"
+              value: "ingestion-v4"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
-              value: "/state/four_pass_ingestion"
+              value: "/state/four_pass_ingestion-v4"
             - name: DATA_REPO_URL
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
-              value: "main"
-            # Never merge the old PVC upload roots back into v2 dataset main.
+              value: "four-pass-v4"
+            - name: DATA_REPO_LOCK_FILE
+              value: "/state/.four-pass-ingestion-v4.lock"
+            - name: DATA_REPO_MIGRATION_MARKER
+              value: "/state/.four-pass-ingestion-v4-migrated"
+            # Never merge historical PVC upload roots into the clean v4 branch.
             - name: MIGRATE_LEGACY_UPLOAD_ROOTS
               value: "false"
             # Empty uses the repository's OpenAI-compatible Nautilus endpoint.
@@ -70,9 +74,9 @@ spec:
             - name: RUN_CONFIG_PATH
               value: "deploy/nautilus/ingestion/run-config.yaml"
             - name: INGESTION_RUNS_ROOT
-              value: "/state/ingestion-runs"
+              value: "/state/ingestion-runs-v4"
             - name: JOB_NAME
-              value: "tree-ingestion-locomo-multi"
+              value: "tree-ingestion-v4"
             - name: POD_NAME
               valueFrom:
                 fieldRef:
