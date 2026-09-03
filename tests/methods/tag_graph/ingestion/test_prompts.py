@@ -18,6 +18,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     USER_CONCEPT_PROMPT,
     ASSISTANT_CONCEPT_PROMPT,
     CONCEPT_MAPPING_PROMPT,
+    GROUP_RESOLUTION_PROMPT,
     MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
     MAPPING_CHILDREN_PER_PARENT,
 )
@@ -165,6 +166,163 @@ class TestPrompts(unittest.TestCase):
         # invariant (methodology Section 3 / Part VI R2) that this
         # remediation must not touch.
         self.assertIn("exactly one retrieval-oriented ontology", prompt)
+
+    def test_pass1_splits_independent_predicates_not_coordinated_objects(self):
+        """Prompt-finalization round: Pass 1's atomicity rule must teach the
+        predicate-vs-coordination distinction (multiple independently
+        retrievable relationships get split; coordinated objects/attributes/
+        outcomes/modifiers within ONE relationship do not), with a worked
+        contrast example. Also confirms rule 7 no longer contradicts this --
+        an earlier draft's "do not combine ... attributes into one concept"
+        directly conflicted with keeping coordinated attributes together
+        (e.g. "The car is comfortable and reliable"); rule 7 now carries an
+        explicit carve-out for coordinated values within one relationship.
+        Lock-in, not a red test.
+        """
+        prompt = USER_CONCEPT_PROMPT
+        lowered = " ".join(prompt.lower().split())
+        self.assertIn("predicate-argument relationship", lowered)
+        self.assertIn(
+            "coordinated objects, attributes, outcomes, or modifiers", lowered
+        )
+        # The worked contrast: two independent relationships split, one
+        # relationship with coordinated objects does not.
+        self.assertIn("flowers represent growth and remind", lowered)
+        self.assertIn("flowers represent growth and beauty", lowered)
+        # Rule 7's carve-out resolving the contradiction with rule 3's
+        # coordination guidance.
+        self.assertIn("do not split solely because the wording contains a conjunction", lowered)
+        self.assertIn(
+            "coordinated arguments, values, outcomes, or modifiers may remain together",
+            lowered,
+        )
+
+    def test_pass2_memory_worthiness_requires_specific_proposition(self):
+        """Prompt-finalization round: Pass 2's memory-worthiness boundary
+        must require a specific proposition, not merely an identifiable
+        referent -- a conventional acknowledgement/congratulation/apology/
+        encouragement stays non-memory even when context identifies what it
+        concerns. Also confirms the "Great choice." example is unconditional
+        (no "unless"-style ambiguity left for the model to resolve), that the
+        place-attribute example is a factual, undebatable proposition rather
+        than a subjective evaluation that could itself be argued as
+        conventional, and that an explicit grammatical subject is NOT
+        required -- an imperative/recommendation with an implied,
+        context-resolvable participant still qualifies (this was a real
+        overreach in an earlier draft that required a "subject-predicate"
+        proposition and would have wrongly excluded recommendations like
+        "Charge it overnight."). Lock-in, not a red test.
+        """
+        prompt = ASSISTANT_CONCEPT_PROMPT
+        lowered = " ".join(prompt.lower().split())
+        self.assertIn("memory-worthy only when it contributes a specific", lowered)
+        self.assertIn(
+            "remains non-memory even when previous context identifies what it concerns",
+            lowered,
+        )
+        # Must NOT require an explicit grammatical subject -- that was the
+        # rejected, overly narrow "subject-predicate" wording.
+        self.assertIn("an explicit grammatical subject is not required", lowered)
+        self.assertNotIn("assert an explicit subject-predicate proposition", lowered)
+        # The imperative contrast example must be present and resolve to a
+        # real concept, not non-memory.
+        self.assertIn('"charge it overnight."', lowered)
+        charge_idx = lowered.index('"charge it overnight."')
+        self.assertIn("a real concept", lowered[charge_idx:charge_idx + 120])
+        # "Great choice." must resolve unconditionally to non-memory -- no
+        # "unless it asserts something specific" left for the model to judge.
+        self.assertIn('"great choice."', lowered)
+        self.assertNotIn("unless it asserts something specific", lowered)
+        great_choice_idx = lowered.index('"great choice."')
+        # The very next non-whitespace content after the example must be the
+        # unconditional classification, not a conditional clause.
+        following = lowered[great_choice_idx:great_choice_idx + 200]
+        self.assertIn("politeness_or_acknowledgement", following)
+        # The place example is a factual proposition, not the previous
+        # subjective "Seattle is lovely" (which was in tension with treating
+        # "Great choice." as non-memory).
+        self.assertIn("seattle's light rail reaches the airport", lowered)
+        self.assertNotIn("seattle is lovely", lowered)
+
+    def test_pass3_maps_each_candidate_independently(self):
+        """Prompt-finalization round: Pass 3 must explicitly forbid borrowing
+        a participant, entity, relationship, condition, or detail from a
+        neighboring candidate when normalizing the candidate being mapped --
+        directly targeting the observed cross-candidate contamination
+        (e.g. Tim/John). Also confirms the corrected opinion-holder example
+        (which preserves the opinion holder, unlike an earlier draft that
+        dropped it) and the emotion-with-named-affect example (which names
+        the specific emotion rather than folding it into an unnamed outcome).
+        Lock-in, not a red test.
+        """
+        prompt = CONCEPT_MAPPING_PROMPT
+        lowered = " ".join(prompt.lower().split())
+        self.assertIn("### map each candidate independently", lowered)
+        self.assertIn(
+            "must never supply a participant, entity, relationship, condition, or detail",
+            lowered,
+        )
+        # The corrected book/opinion example preserves the opinion holder as
+        # the CORRECT answer; the earlier draft's participant-losing form
+        # ("book_attribute/...") may still appear, but only as an explicitly
+        # marked incorrect alternative, never as the recommended mapping.
+        self.assertIn("opinion/tim/the_name_of_the_wind/great", lowered)
+        self.assertIn(
+            "not `book/the_name_of_the_wind` or `book_attribute/the_name_of_the_wind/great`",
+            lowered,
+        )
+        # The emotion example names the specific emotion.
+        self.assertIn("emotion/john/pride/teammate_success", lowered)
+        self.assertNotIn("emotion/john/teammate_success/opportunity_creation", lowered)
+        # The final pre-return checklist is present and includes the
+        # ordinary-path/no-preference-prefix rule that mirrors validation.py.
+        self.assertIn("### before returning each mapping", lowered)
+        self.assertIn("does not begin with `preference/`", lowered)
+
+    def test_pass4_prefers_separate_partitions_over_lossy_merge_without_guaranteeing_success(self):
+        """Prompt-finalization round: for the closed-set case where no
+        allowed path faithfully represents multiple candidates, Pass 4 is
+        told to prefer keeping them in separate partitions rather than being
+        told to prefer an unresolvable validation failure -- but this is a
+        preference, not a guaranteed-to-succeed fallback.
+
+        The wording must NOT claim this fallback always succeeds, and must
+        NOT pair it with an unconditional "always return valid output, never
+        fail validation" requirement -- both are false in the rare case
+        where two candidates carry an identical unfaithful Pass 3 proposed
+        tag: separate partitions would then collide under the no-duplicate-
+        tag rule, and no instruction can satisfy every rule simultaneously.
+        The prompt instead states plainly that Pass 4 cannot repair an
+        unresolvable closed set Pass 3 already produced, without also
+        demanding the impossible. Lock-in, not a red test.
+        """
+        prompt = GROUP_RESOLUTION_PROMPT
+        lowered = " ".join(prompt.lower().split())
+        self.assertIn(
+            "a tag that is faithful for only some assigned candidates is not a valid merge",
+            lowered,
+        )
+        self.assertIn(
+            "keep candidates separate whenever distinct supplied paths permit a valid separation",
+            lowered,
+        )
+        self.assertIn("never invent a replacement or perform a lossy merge", lowered)
+        self.assertIn("cannot repair an unresolvable closed set produced by pass 3", lowered)
+        self.assertIn("when uncertain whether two candidates are equivalent, prefer separate partitions", lowered)
+        # Must NOT tell the model to prefer a validation failure -- that was
+        # the earlier rejected design.
+        self.assertNotIn("validation failure is preferable", lowered)
+        # Must NOT overclaim the fallback always produces valid output, and
+        # must NOT pair it with an unconditional never-fail-validation
+        # requirement -- both are contradicted by the identical-proposed-tag
+        # edge case acknowledged above.
+        self.assertNotIn("structurally valid fallback", lowered)
+        self.assertNotIn("must not intentionally fail validation", lowered)
+        self.assertNotIn("must still return valid output", lowered)
+        # Still closed-set and one-candidate-to-one-partition -- unchanged
+        # architectural invariants this round must not touch.
+        self.assertIn("exactly one resolution object", lowered)
+        self.assertIn("must not invent, broaden, alter, or rename any tag path", lowered)
 
     def test_group_resolution_repair_prompt_surfaces_error_and_sorted_allowed_paths(self):
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError

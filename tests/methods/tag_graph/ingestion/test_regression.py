@@ -32,9 +32,9 @@ class TestPromptHashRegression(unittest.TestCase):
         self.assertEqual(len(groups), 2)
         p4 = format_group_resolution_prompt(group=groups[0], proposed_mappings=proposed_mappings)
 
-        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "737192422929aeb61bd8ec5f5bb0bd39007b8846")
-        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "63f023e730c67c15979cc9661174a060ab57143a")
-        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "35ecb6f761e439969afd93579650d28e8e3db3c6")
+        self.assertEqual(hashlib.sha1(p1.encode("utf-8")).hexdigest(), "62471ca4dc20cc4af38fd40192744b4054b99116")
+        self.assertEqual(hashlib.sha1(p2.encode("utf-8")).hexdigest(), "30a10b72cefb0aa7aedad783eedb5f437bbf0eed")
+        self.assertEqual(hashlib.sha1(p3.encode("utf-8")).hexdigest(), "688bb301b1a49a2bc770652b0e07baf74a2c7e16")
         self.assertTrue(len(p4) > 0)
 
 

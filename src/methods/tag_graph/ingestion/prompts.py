@@ -154,9 +154,21 @@ have type `entity` and category `who`.
 
 2. Extract only information explicitly supported by the current user turn.
 
-3. Each concept must represent exactly one retrievable semantic unit.
+3. Each concept must represent exactly one retrievable semantic unit. For a
+   proposition, this normally means one predicate-argument relationship.
+   Split multiple independently retrievable relationships. Do not split
+   merely because one relationship contains coordinated objects, attributes,
+   outcomes, or modifiers.
 
-4. Create separate concepts for each distinct:
+   Example:
+   "Flowers represent growth and remind me to appreciate small moments."
+   -> two concepts: flowers represent growth; flowers remind the speaker to
+   appreciate small moments (two independent relationships).
+
+   But: "Flowers represent growth and beauty." -> one concept (one
+   relationship with two coordinated objects).
+
+4. Create separate concepts for each independently retrievable:
    - person, organization, role, animal, object, product, or named entity;
    - topic or subtopic;
    - fact or explicitly stated relationship;
@@ -173,8 +185,12 @@ have type `entity` and category `who`.
 
 6. The same evidence phrase may support more than one distinct concept.
 
-7. Do not combine several entities, actions, constraints, goals, or attributes
-   into one concept.
+7. Do not combine multiple independently retrievable semantic units into one
+   concept, including distinct entities, actions, constraints, goals, or
+   attributes. Do not split solely because the wording contains a
+   conjunction. Coordinated arguments, values, outcomes, or modifiers may
+   remain together when they express one independently retrievable
+   relationship.
 
 8. Do not output duplicate or paraphrased versions of the same concept.
 
@@ -455,7 +471,7 @@ Possible concepts when both dimensions are important:
 {{
   "type": "recommendation",
   "category": "what",
-  "content": "use NetworkX in Python for graph traversal",
+  "content": "use NetworkX in Python",
   "evidence": "Use NetworkX in Python"
 }}
 
@@ -495,9 +511,9 @@ Assistant statement:
 Prefer one concept such as:
 
 {{
-  "type": "recommendation",
+  "type": "explanation",
   "category": "what",
-  "content": "read Atomic Habits by James Clear for building habits through small changes",
+  "content": "Atomic Habits by James Clear explains how small changes build better habits",
   "evidence": "Atomic Habits by James Clear explains how small changes build better habits"
 }}
 
@@ -597,9 +613,38 @@ Use the same allowed tags defined for the user pass:
 For example, classify "Hello!" as `generic_greeting`, "I hope this helps" as
 `closing_or_filler`, and "Here are the steps" as
 `format_or_navigation_language`. These tags may accompany real concepts from
-the same response. A source-specific sentiment, judgment, advice, support, or
-expectation about an identifiable person, decision, event, work, goal, or
-outcome is a real concept.
+the same response.
+
+Assistant content is memory-worthy only when it contributes a specific
+proposition that may be useful in future retrieval. Acknowledging,
+congratulating, thanking, apologizing, encouraging, or asking a question does
+not become memory-worthy solely because its referent is identifiable. A
+conventional congratulation, approval, apology, or encouragement remains
+non-memory even when previous context identifies what it concerns. An
+identifiable referent may be a person, place, object, work, decision, event,
+goal, or outcome, but naming one is not sufficient by itself. An explicit
+grammatical subject is not required: the response must communicate a
+specific, independently retrievable assertion, recommendation, explanation,
+comparison, instruction, or other semantic relationship. An imperative such
+as a recommendation or instruction may qualify when its implied participant
+or referent can be resolved from context, but a conventional social formula
+is not memory-worthy merely because it refers to a specific event.
+
+Examples:
+- "Charge it overnight." -> a real concept: a specific instruction whose
+  implied subject (the car) is resolved from context;
+- "Congratulations!" -> `politeness_or_acknowledgement` (a reaction, not a
+  proposition, even though the purchase it reacts to is identifiable);
+- "What kind did you get?" -> `request_or_question_only`;
+- "Good luck with tomorrow's interview!" -> `generic_encouragement`;
+- "Great choice." -> `politeness_or_acknowledgement`: a conventional
+  approval formula, even though the choice it concerns is identifiable from
+  context;
+- "A hybrid is a practical choice because it should reduce your commuting
+  costs." -> a real concept: a specific judgment with a stated reason;
+- "Seattle's light rail reaches the airport." -> a real concept: a specific,
+  factual proposition about an identifiable place, not a conventional
+  formula.
 
 Keep the semantic concept list compact and grounded: avoid duplicate or
 paraphrased concepts, facts supplied only by the user, information inferred
@@ -827,7 +872,8 @@ is equivalent, create a concise, stable, and reusable path.
 
 ### Meaning Preservation
 
-Map the complete candidate exactly as stated.
+Map the candidate's complete semantic meaning without copying its surface
+wording.
 
 Do not:
 
@@ -868,9 +914,24 @@ Incorrect mapping entry:
 The incorrect mapping loses the prohibition and relationship expressed by the
 candidate.
 
+### Map Each Candidate Independently
+
+Normalize each candidate independently. Other supplied candidates and the
+existing ontology may help you recognize a matching path, but they must never
+supply a participant, entity, relationship, condition, or detail that is
+absent from the candidate you are currently mapping.
+
+Example: candidate u5 ("Tim read The Alchemist") and candidate u6 ("John
+watched a documentary") are mapped in the same batch. Do not let u6's
+participant "John" leak into u5's tag, and do not let u5's participant "Tim"
+leak into u6's tag, even if they share a topic, category, or nearby existing
+paths.
+
 ### Normalization
 
-A tag is a concise ontology path, not a compressed sentence. Preserve
+The objective is not the shortest possible path. Use the shortest reusable
+path that preserves the candidate's independently retrievable meaning. A tag
+is a concise ontology path, not a compressed sentence. Preserve
 retrieval-relevant meaning, not surface wording.
 
 "Complete" means semantically complete, not lexically copied. Do not
@@ -917,6 +978,38 @@ auxiliary verbs, connective phrasing) but keep every retrieval-relevant
 participant, direction, relationship, condition, quantity, negation, and
 temporal detail. If removing a retrieval-relevant detail would collapse
 candidates whose retrievable meanings differ, keep it.
+
+### Never Collapse a Relation into Its Subject or a Bare Attribute
+
+A candidate that states a relationship, opinion, or event about something must
+not be reduced to a tag for that thing alone, or to a temporal or generic
+fragment that drops the relationship.
+
+- "The Name of the Wind" (the book itself, mentioned with no relationship
+  stated) -> `book/the_name_of_the_wind`.
+- "Tim thinks The Name of the Wind is great" -> `opinion/tim/the_name_of_the_wind/great`,
+  not `book/the_name_of_the_wind` or `book_attribute/the_name_of_the_wind/great`.
+  Both incorrect forms drop Tim as the opinion holder, leaving an objective
+  book fact that was never stated.
+- "Tim read The Alchemist a while back" -> `activity/tim/read_the_alchemist/previously`,
+  not `temporal/while_back`, which drops the participant and the action
+  entirely.
+
+This does not forbid an attribute-shaped tag when the attribute itself is what
+the candidate states and no participant is lost: "Tesla is blue" ->
+`vehicle_attribute/tesla_color_blue` is faithful, because the candidate is
+already just a bare attribute claim with nothing else to preserve. The failure
+mode is dropping a stated participant or relationship, not using an
+`attribute`-shaped parent as such.
+
+When consistent with the ontology, distribute meaning across concise
+components rather than placing an entire clause into one leaf. For example,
+"John is proud when his teammates succeed" -> `emotion/john/pride/teammate_success`,
+naming the specific emotion (pride) rather than folding it into an unnamed
+outcome. Do not force every semantic role into its own component or invent a
+new component order merely to shorten the leaf -- follow what is natural for
+the established ontology convention, not a rigid subject-relation-object
+template.
 
 ### Retrieval Distinguishability
 
@@ -968,6 +1061,23 @@ Likely equivalent or related existing paths:
 
 The reason labels are diagnostic hints for comparison, not proof of equivalence. Related, broader, narrower, negated, quantified, parent/child, or differently modified paths must remain separate unless they express the exact same retrievable concept.
 
+### Before Returning Each Mapping
+
+Verify:
+
+1. It maps exactly one candidate.
+2. It does not borrow meaning from another candidate.
+3. It preserves the relevant participant and direction.
+4. It preserves the relationship and any retrieval-relevant condition,
+   quantity, negation, time, or outcome.
+5. It does not reduce a relation-bearing proposition to a bare entity,
+   temporal fragment, attribute, or broad topic that omits its participant or
+   relationship.
+6. It removes unnecessary sentence grammar without removing semantic content.
+7. It reuses an existing path only when the path is semantically equivalent
+   to the candidate.
+8. Its path has 2 to 4 components and does not begin with `preference/`.
+
 Existing ontology candidates:
 {tags}
 
@@ -995,9 +1105,9 @@ Your task is to partition the candidate IDs into one or more distinct semantic c
 2. For each resolution object, choose the decision:
    - `reuse_existing`: Use when the candidates match a supplied existing alternative path in Existing Ontology Alternatives that preserves their semantic meaning. `tag` MUST be set to one of the exact path strings in Existing Ontology Alternatives.
    - `retain_proposed`: Use when the candidates represent a distinct semantic concept not covered by any supplied existing alternative. `tag` MUST be set to one of the proposed tags originating from a candidate inside THIS resolution object's candidate_ids partition.
-3. You MUST NOT invent, broaden, alter, or rename any tag path. Use ONLY supplied exact tag strings.
+3. You MUST NOT invent, broaden, alter, or rename any tag path. Use ONLY supplied exact tag strings. A merged final tag must faithfully represent every candidate assigned to that resolution; a tag that is faithful for only some assigned candidates is not a valid merge. If no shared path is faithful, keep candidates separate whenever distinct supplied paths permit a valid separation. Never invent a replacement or perform a lossy merge. Pass 4 cannot repair an unresolvable closed set produced by Pass 3. When uncertain whether two candidates are equivalent, prefer separate partitions.
 4. You MUST NOT produce duplicate final `tag` paths across different resolution objects in the response.
-5. PRESERVE essential retrieval-relevant distinctions: negation, numeric quantity, condition/constraint, actor/recipient/relationship, direction/order, subtype/modifier, time/location, reason/purpose/outcome.
+5. PRESERVE essential retrieval-relevant distinctions: negation, numeric quantity, condition/constraint, actor/recipient/relationship, direction/order, subtype/modifier, time/location, reason/purpose/outcome. Sharing the same subject or the same broad topic is not sufficient for equivalence -- e.g. "The Name of the Wind" and "Tim thinks The Name of the Wind is great" are related but not equivalent and must remain in separate partitions. Do not use this stage to repair a proposed tag's stylistic normalization; you can only select among the exact supplied paths, not improve one.
 6. Provide a specific, non-generic `reason` for each decision:
    - `reuse_existing`: at least 4 characters and at least 1 word/token explaining why the existing path is an equivalent match.
    - `retain_proposed`: at least 12 characters and at least 3 words/tokens explaining the specific distinction. Do NOT use generic terms like "different", "more_specific", "new_concept", "no_equivalent", "not_equivalent", or "none".
