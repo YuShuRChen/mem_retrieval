@@ -31,7 +31,7 @@ def _recover_reserved_preference_tag(tag: str) -> tuple[str, bool]:
 
     Only a safe rewrite is performed: the reserved preference/ prefix is
     stripped when the remainder is already a complete ORDINARY semantic path
-    -- 2-4 components, and not itself starting with the reserved preference/
+    -- 2-6 components, and not itself starting with the reserved preference/
     prefix (e.g. a doubled "preference/preference/running" must not survive
     a single strip as "preference/running" and be accepted as safe). A
     remainder that is empty, too shallow, or still reserved is ambiguous --
@@ -50,13 +50,13 @@ def _recover_reserved_preference_tag(tag: str) -> tuple[str, bool]:
     parts = base_tag.split("/") if base_tag else []
     is_ordinary_semantic_path = (
         bool(base_tag)
-        and 2 <= len(parts) <= 4
+        and 2 <= len(parts) <= 6
         and parts[0] != PREFERENCE_TAG_ROOT
     )
     if not is_ordinary_semantic_path:
         raise StructuralResponseError(
             f"used the reserved preference/ prefix. Return an ordinary "
-            f"semantic path with 2-4 components. Do not return preference/... "
+            f"semantic path with 2-6 components. Do not return preference/... "
             f"or a one-component path. (tag: {tag!r})"
         )
     return base_tag, True
@@ -67,7 +67,7 @@ def _validate_ordinary_pass3_tag(tag: str) -> None:
 
     Every tag Pass 3 emits -- recovered from a preference/ prefix or not --
     must pass the general structural rules in validate_tag_path AND already
-    be an ordinary 2-4 component semantic path that never itself begins with
+    be an ordinary 2-6 component semantic path that never itself begins with
     the reserved preference/ prefix. Combining both checks in one helper,
     called unconditionally for every candidate in both the live and cached
     branches, keeps the complete contract in one place so a future call site
@@ -76,9 +76,9 @@ def _validate_ordinary_pass3_tag(tag: str) -> None:
     """
     validate_tag_path(tag)
     parts = tag.split("/")
-    if not (2 <= len(parts) <= 4):
+    if not (2 <= len(parts) <= 6):
         raise StructuralResponseError(
-            f"tag must have 2-4 components, got {len(parts)}: {tag!r}"
+            f"tag must have 2-6 components, got {len(parts)}: {tag!r}"
         )
     if parts[0] == PREFERENCE_TAG_ROOT:
         raise StructuralResponseError(
@@ -244,8 +244,8 @@ def validate_tag_path(tag: str) -> None:
 
     parts = tag.split("/")
 
-    if not 1 <= len(parts) <= 4:
-        raise StructuralResponseError(f"Tag must have depth 1-4: {tag}")
+    if not 1 <= len(parts) <= 6:
+        raise StructuralResponseError(f"Tag must have depth 1-6: {tag}")
 
     if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
         len(parts) >= 2 and parts[-2:] == ["n", "a"]
@@ -272,7 +272,7 @@ def validate_final_tag_path(tag: str) -> None:
     validate_tag_path(target)
     parts = target.split("/")
     if len(parts) < 2:
-        raise StructuralResponseError(f"Final tag path must have 2-4 components, got broad parent: {tag}")
+        raise StructuralResponseError(f"Final tag path must have 2-6 components, got broad parent: {tag}")
 
 
 def coerce_text_field(value, *, allow_scalar=True):

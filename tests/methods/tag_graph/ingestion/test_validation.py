@@ -259,10 +259,12 @@ class TestValidation(unittest.TestCase):
         validate_tag_path("animal/fox")
         validate_tag_path("animal/fox/red")
         validate_tag_path("animal/fox/red/north")
+        validate_tag_path("animal/fox/red/north/extra")
+        validate_tag_path("animal/fox/red/north/extra/detail")
 
         # Invalid depth
         with self.assertRaises(ValueError):
-            validate_tag_path("animal/fox/red/north/extra")
+            validate_tag_path("animal/fox/red/north/extra/detail/overflow")
 
         # Leading / trailing / repeated slash
         with self.assertRaises(ValueError):
@@ -311,13 +313,13 @@ class TestValidation(unittest.TestCase):
                 validate_tag_path(tag)
 
         # Preference indexes are added by Python after Pass 4. Their semantic
-        # base path still obeys the ordinary four-component limit.
+        # base path still obeys the ordinary six-component limit.
         validate_final_tag_path(
-            "preference/media/show/that/character_world_realization"
+            "preference/media/show/that/character/world_realization/season_one"
         )
         with self.assertRaises(ValueError):
             validate_final_tag_path(
-                "preference/media/show/that/character/world_realization"
+                "preference/media/show/that/character/world_realization/season_one/finale"
             )
 
     def test_pass3_mapping_validation(self):

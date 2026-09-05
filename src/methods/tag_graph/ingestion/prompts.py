@@ -797,7 +797,7 @@ or truth/....
 
 ### Tag Construction and Ontology Reuse
 
-Every tag must be a complete semantic path with 2 to 4 slash-separated
+Every tag must be a complete semantic path with 2 to 6 slash-separated
 components.
 
 Requirements:
@@ -1076,7 +1076,7 @@ Verify:
 6. It removes unnecessary sentence grammar without removing semantic content.
 7. It reuses an existing path only when the path is semantically equivalent
    to the candidate.
-8. Its path has 2 to 4 components and does not begin with `preference/`.
+8. Its path has 2 to 6 components and does not begin with `preference/`.
 
 Existing ontology candidates:
 {tags}

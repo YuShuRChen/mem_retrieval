@@ -63,7 +63,7 @@ from src.methods.tag_graph.ingestion.mapping import select_mapping_ontology
 # verify R2's bump to v3 (Gate 4); it now tracks whatever the live constant
 # currently is, since later remediations (e.g. this prompt-finalization
 # round's bump to v4) build on top of R2 rather than replacing it.
-EXPECTED_R2_PIPELINE_VERSION = "four_pass_hierarchical_v4"
+EXPECTED_R2_PIPELINE_VERSION = "four_pass_hierarchical_v5"
 
 # The frozen historical value every already-committed v2 case actually has
 # on disk. Hard-coded deliberately (not read from the live constant) so this
@@ -75,7 +75,7 @@ def test_pipeline_version_matches_live_constant():
     """Section 38: deploying changed pipeline behavior requires bumping the
     complete four-pass pipeline version. Originally written to verify R2's
     own bump to v3; now verifies the live constant matches whatever the most
-    recent remediation bumped it to (v4, from the prompt-finalization
+    recent remediation bumped it to (v5, from the tag-depth policy
     round), since each remediation's version bump must build on the last."""
     assert ingestion_contracts.FOUR_PASS_PIPELINE_VERSION == EXPECTED_R2_PIPELINE_VERSION
 

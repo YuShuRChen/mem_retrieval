@@ -277,6 +277,8 @@ class TestPrompts(unittest.TestCase):
         # The final pre-return checklist is present and includes the
         # ordinary-path/no-preference-prefix rule that mirrors validation.py.
         self.assertIn("### before returning each mapping", lowered)
+        self.assertIn("2 to 6 components", lowered)
+        self.assertNotIn("2 to 4 components", lowered)
         self.assertIn("does not begin with `preference/`", lowered)
 
     def test_pass4_prefers_separate_partitions_over_lossy_merge_without_guaranteeing_success(self):

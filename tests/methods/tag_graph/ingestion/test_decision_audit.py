@@ -27,7 +27,7 @@ except ModuleNotFoundError as e:
 import src.methods.tag_graph.ingestion.contracts as ingestion_contracts
 FOUR_PASS_PIPELINE_VERSION = getattr(ingestion_contracts, "FOUR_PASS_PIPELINE_VERSION", None)
 
-EXPECTED_PIPELINE_VERSION = "four_pass_hierarchical_v4"
+EXPECTED_PIPELINE_VERSION = "four_pass_hierarchical_v5"
 EXPECTED_SCHEMA_VERSION = "canonical_reuse_audit_v1"
 
 
@@ -206,7 +206,7 @@ def _make_valid_audit_dict(
         ("invalid_proposed_tag_noncanonical_root_time", lambda d: d.update({"proposed_tags": ["time/yesterday"]}), lambda m: None, False, r"canonical|tag|alias|root"),
         ("invalid_proposed_tag_forbidden_none", lambda d: d.update({"proposed_tags": ["none/tag"]}), lambda m: None, False, r"canonical|tag|syntax|placeholder"),
         ("invalid_proposed_tag_forbidden_unknown", lambda d: d.update({"proposed_tags": ["topic/unknown"]}), lambda m: None, False, r"canonical|tag|syntax|placeholder"),
-        ("invalid_proposed_tag_over_depth", lambda d: d.update({"proposed_tags": ["a/b/c/d/e"]}), lambda m: None, False, r"canonical|tag|syntax|depth"),
+        ("invalid_proposed_tag_over_depth", lambda d: d.update({"proposed_tags": ["a/b/c/d/e/f/g"]}), lambda m: None, False, r"canonical|tag|syntax|depth"),
         ("invalid_proposed_tag_leading_whitespace", lambda d: d.update({"proposed_tags": [" activity/pottery"]}), lambda m: None, False, r"canonical|tag|syntax"),
         ("invalid_proposed_tag_trailing_whitespace", lambda d: d.update({"proposed_tags": ["activity/pottery "]}), lambda m: None, False, r"canonical|tag|syntax"),
         ("invalid_proposed_tag_malformed_leading_slash", lambda d: d.update({"proposed_tags": ["/activity/pottery"]}), lambda m: None, False, r"canonical|tag|syntax"),
@@ -353,6 +353,40 @@ def test_phase6_compact_decision_outcome_matrix(case_id, decision_mutator, metri
                 stage_status={"user_concepts": "LIVE", "assistant_concepts": "LIVE", "mapping": "LIVE", "pruning": "LIVE"},
                 metrics=metrics,
             )
+
+
+def test_compact_decision_accepts_six_component_paths():
+    """Audit sidecars preserve the same six-component tag contract as runtime."""
+    assert build_decision_audit is not None, "build_decision_audit is absent"
+
+    tag = "activity/john/metal_detecting/found_coins/multiple_times"
+    decision = _make_valid_compact_decision(
+        proposed_tags=[tag],
+        existing_alternatives=[tag],
+        final_tag=tag,
+    )
+    metrics = {
+        "mapping": {
+            "proposed": 2, "retained": 2, "discarded": 0,
+            "expected_candidates": 2, "lost_candidates": 0,
+            "lost_candidate_ids": [],
+        },
+        "pruning": {
+            "proposed": 2, "retained": 2, "discarded": 0,
+            "proposed_tags": 2, "resolution_groups": 1,
+            "deterministic_groups": 0, "model_resolved_groups": 1,
+            "final_tags": 1, "merged": 1, "reused_existing": 1,
+            "created_new": 0, "resolution_decisions": [decision],
+        },
+    }
+
+    audit = build_decision_audit(
+        benchmark="bm", case_id="c1", interaction_id="t1",
+        note_prefix="2026-07-21-001-", memory_worthy=True,
+        stage_status={key: "LIVE" for key in ("user_concepts", "assistant_concepts", "mapping", "pruning")},
+        metrics=metrics,
+    )
+    assert audit["metrics"]["pruning"]["resolution_decisions"][0]["final_tag"] == tag
 
 
 @pytest.mark.parametrize(

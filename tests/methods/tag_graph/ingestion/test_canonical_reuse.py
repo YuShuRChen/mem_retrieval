@@ -97,7 +97,7 @@ def test_canonicalize_tag_root_basic():
     "/time",
     "time//yesterday",
     "time/yesterday.",
-    "time/yesterday/a/b/c/d/e",
+    "time/yesterday/a/b/c/d/e/f",
     "#who",
     "category:who",
     "time/..",
@@ -126,6 +126,7 @@ def test_canonicalize_tag_root_and_validator_parity_malformed(malformed_path: st
     "fact/a.b",
     "topic/x_y",
     "time/range/0800_1200",
+    "activity/john/metal_detecting/found_coins/multiple_times",
     "action/make_plate",
 ])
 def test_validator_syntax_parity_valid(valid_path: str):
@@ -526,4 +527,3 @@ def test_compare_canonical_tag_pair_score_bands_field_parity():
     assert p_3999.left_tag == min(t1_3999, t2_3999) and p_3999.right_tag == max(t1_3999, t2_3999)
     assert len(r_3999) == 1 and r_3999[0].score == 3_999
     assert r_3999[0].reasons == p_3999.reasons
-

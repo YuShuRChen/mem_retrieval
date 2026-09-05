@@ -49,8 +49,8 @@ def _validate_tag_path(tag: Any, field_name: str) -> None:
     if tag.startswith("/") or tag.endswith("/") or "//" in tag or ":" in tag or "#" in tag:
         raise DecisionAuditError(f"{field_name} '{tag}' has malformed tag path syntax")
     parts = tag.split("/")
-    if not (1 <= len(parts) <= 4):
-        raise DecisionAuditError(f"{field_name} '{tag}' has invalid tag depth (must be 1-4 parts, got {len(parts)})")
+    if not (1 <= len(parts) <= 6):
+        raise DecisionAuditError(f"{field_name} '{tag}' has invalid tag depth (must be 1-6 parts, got {len(parts)})")
     if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
         len(parts) >= 2 and parts[-2:] == ["n", "a"]
     ):

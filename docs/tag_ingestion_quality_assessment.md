@@ -49,7 +49,7 @@ important concepts were retained or that Passes 3 and 4 mapped them well.
   category provenance, not counted as a duplicate defect.
 
 One Gemma preference index has five components because Python prepends
-`preference/` to a valid four-component semantic base tag. The graph and tests
+`preference/` to a valid six-component semantic base tag. The graph and tests
 explicitly support this derived preference-index shape, so it is not treated as
 a malformed LLM-generated tag.
 

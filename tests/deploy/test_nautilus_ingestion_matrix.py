@@ -421,6 +421,8 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
         model="qwen3-small",
     )
     store.run_started(total=10)
+    store.worker_status(0, active=True)
+    store.deferred_queue_updated(23)
     store.case_settled(case_id="case-1", succeeded=False)
 
     dashboard = render_dashboard(
@@ -443,6 +445,11 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
     assert " 1 " in dashboard
     assert "locomo--gemma" in dashboard
     assert "pending" in dashboard
+
+    lines = dashboard.splitlines()
+    header = next(line for line in lines if line.startswith("TASK "))
+    task_row = next(line for line in lines if line.startswith("locomo--qwen3-small"))
+    assert task_row.index("23") == header.index("DEFERRED")
 
 
 def test_run_id_includes_timestamp_and_operational_identity() -> None:

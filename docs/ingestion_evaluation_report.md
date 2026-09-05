@@ -122,7 +122,7 @@ integrity defects are localized:
 - One Gemma preference index has five components:
   `preference/media/show/that/character_world_realization` on `conv-43/D17:11`.
   This is a Python-derived `preference/<base-tag>` index over a valid
-  four-component semantic tag. The graph explicitly supports this form, so it
+  six-component semantic tag. The graph explicitly supports this form, so it
   is not counted as a malformed model-generated path.
 - Gemma emitted six tags absent from their case ontology. All have suspicious
   `/none` endings, including `experience/fishing/none`,

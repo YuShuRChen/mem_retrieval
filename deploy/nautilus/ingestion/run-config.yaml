@@ -9,7 +9,7 @@ run:
   benchmark_execution: sequential
   continue_after_benchmark_failure: true
   checkpoint_interval_seconds: 900
-  progress_email_interval_seconds: 3600
+  progress_email_interval_seconds: 900
   email_required: true
 
 selection:

@@ -18,6 +18,11 @@ The supervisor never infers progress from logs or from old output directories.
 Logs are for people; status JSON is for automation; process exit codes determine
 success or failure.
 
+For a compact, job-invariant command reference for launching and monitoring,
+see [`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md). It derives the namespace and
+Job name from `deployment.yaml` and marks every value that must be supplied for
+a particular launch.
+
 Run commands from the source repository root unless a step says otherwise.
 
 ## Files
@@ -25,6 +30,7 @@ Run commands from the source repository root unless a step says otherwise.
 | File | Responsibility | Normally edited? |
 | --- | --- | --- |
 | `README.md` | This operator runbook | No |
+| `OPERATOR_RUNBOOK.md` | Copy-paste, job-invariant launch and monitoring commands | No |
 | `deployment.yaml` | Job, image, source revisions, Secrets, PVC, and resources | Before deployment |
 | `run-config.yaml` | Benchmarks, models, limits, retries, concurrency, output, email/checkpoint intervals | Before a run |
 | `entrypoint.sh` | Container bootstrap only | Rarely |
@@ -87,22 +93,22 @@ Review these fields before deploying:
 | Field | Checked-in value | Meaning |
 | --- | --- | --- |
 | `metadata.namespace` | `ecepxie` | Target namespace |
-| `metadata.name`, `JOB_NAME` | `tree-ingestion-v4` | Job identity |
+| `metadata.name`, `JOB_NAME` | `tree-ingestion-v5` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v4` | Immutable v4 source tag |
+| `SOURCE_REVISION` | `ingestion-v5` | Immutable v5 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
-| `DATA_REPO_BRANCH` | `four-pass-v4` | Clean branch receiving v4 checkpoints |
-| `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v4` | Separate stable resumable v4 output checkout |
+| `DATA_REPO_BRANCH` | `four-pass-v5` | Clean branch receiving v5 checkpoints |
+| `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v5` | Separate stable resumable v5 output checkout |
 | `RUN_CONFIG_PATH` | checked-in YAML | Declarative experiment config |
-| `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v4.lock` | Separate dataset-checkout lock |
-| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v4` | Separate per-launch operational state |
+| `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v5.lock` | Separate dataset-checkout lock |
+| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v5` | Separate per-launch operational state |
 | `API_URL` | empty | Empty uses the repository default endpoint |
 | `claimName` | `ysc-storage-claim` | Existing PVC |
 
-Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Pre-v4 output is preserved at
-`archive-pre-v4-2026-09-03`; it must not be copied into the clean
-`four-pass-v4` branch.
+Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Historical output remains preserved
+on its existing dataset branches; it must not be copied into the clean
+`four-pass-v5` branch.
 
 ### Experiment fields in `run-config.yaml`
 
@@ -449,8 +455,8 @@ kubectl -n ecepxie exec "$POD_NAME" -- \
   -name ingestion_manifest.json -type f -print
 ```
 
-Every 15 minutes the supervisor takes one serialized dataset checkpoint. Every
-hour it emails one matrix dashboard assembled from status JSON. Workers do not
+Every 15 minutes the supervisor takes one serialized dataset checkpoint and
+emails one matrix dashboard assembled from status JSON. Workers do not
 commit, push, or send mail independently. At completion the supervisor performs
 one final checkpoint and sends one aggregate final email.
 

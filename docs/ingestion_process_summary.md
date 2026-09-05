@@ -267,7 +267,7 @@ Pass 4 includes a focused group-resolution sub-stage (`group_resolution.py`) tha
 
 ### Pipeline version and prompt manifest
 
-The four-pass pipeline runs under version `four_pass_hierarchical_v4`. The manifest records four prompt hashes keyed exactly as `"user"`, `"assistant"`, `"mapping"`, and `"pruning"`. These keys are verified on resume; a mismatching pipeline version or any key mismatch fails pre-mutation before any provider call is made.
+The four-pass pipeline runs under version `four_pass_hierarchical_v5`. The manifest records four prompt hashes keyed exactly as `"user"`, `"assistant"`, `"mapping"`, and `"pruning"`. These keys are verified on resume; a mismatching pipeline version or any key mismatch fails pre-mutation before any provider call is made.
 
 ### Grouping policy
 
@@ -396,7 +396,7 @@ Below is the chronological evolution of the TagGraph Ingestion & Evaluation syst
 | [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag canonicalization and consolidation (retains legacy module name) |
 | [`src/methods/tag_graph/ingestion/tag_grouping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/tag_grouping.py) | Builds disjoint similarity groups; defines `TagResolutionGroup` and structural limits |
 | [`src/methods/tag_graph/ingestion/group_resolution.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/group_resolution.py) | `resolve_tag_groups`, response validation, `GroupResolutionResult`, reason/denylist enforcement |
-| [`src/methods/tag_graph/ingestion/contracts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v4`) |
+| [`src/methods/tag_graph/ingestion/contracts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v5`) |
 | [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py) | Prompt templates for Passes 1-4 including `GROUP_RESOLUTION_PROMPT` |
 | [`src/methods/tag_graph/ingestion/metrics.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/metrics.py) | `INGESTION_METRIC_KEYS` and `TURN_TO_CASE_METRIC_KEYS` (pass4_* aggregated metrics) |
 | [`src/methods/tag_graph/ingestion/decision_audit.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/decision_audit.py) | Sidecar schema, `decision_audit_path`, `validate_sidecars_for_resume` |

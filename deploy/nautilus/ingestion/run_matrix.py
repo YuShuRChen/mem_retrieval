@@ -686,7 +686,7 @@ def render_dashboard(
             f"{status['task_id']:<28} {status['status']:<12} "
             f"{status['selected']:<8} {status['started']:<7} "
             f"{status['succeeded']:<9} {status['failed']:<6} "
-            f"{status['in_progress']:<6} {status['deferred']:<8} "
+            f"{status['in_progress']:<11} {status['deferred']:<8} "
             f"{status['finished']:<8}"
         )
         if status.get("error"):

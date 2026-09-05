@@ -56,7 +56,7 @@ def _is_valid_tag_syntax(tag: str) -> bool:
     if tag.startswith("/") or tag.endswith("/") or "//" in tag or ":" in tag or "#" in tag:
         return False
     parts = tag.split("/")
-    if not (1 <= len(parts) <= 4):
+    if not (1 <= len(parts) <= 6):
         return False
     if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
         len(parts) >= 2 and parts[-2:] == ["n", "a"]
@@ -423,4 +423,3 @@ def is_suspicious_new_tag(
         if match.score >= 6_000:
             return True
     return False
-

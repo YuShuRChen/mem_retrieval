@@ -142,7 +142,7 @@ Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything f
 
 ## Pass 4 Group Resolution
 
-Pass 4 includes a focused group-resolution sub-stage implemented in `group_resolution.py`, activated when similarity groups require a model decision. The pipeline version is `four_pass_hierarchical_v4`.
+Pass 4 includes a focused group-resolution sub-stage implemented in `group_resolution.py`, activated when similarity groups require a model decision. The pipeline version is `four_pass_hierarchical_v5`.
 
 **Grouping policy**: Similarity groups are built using `compare_canonical_tag_pair` as the scorer. A proposed-to-proposed or existing-to-proposed edge requires a score at or above the threshold of 6,000. Each existing-tag edge requires a matched proposed tag at that threshold; an existing tag cannot join a group through connectivity alone. Candidate content is model evidence, not graph connectivity: high similarity is a signal for the model to evaluate, not authorization to merge automatically. Similarity evidence is discovery-only and cannot itself authorize an automatic merge.
 
