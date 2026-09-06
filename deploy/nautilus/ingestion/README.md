@@ -93,22 +93,22 @@ Review these fields before deploying:
 | Field | Checked-in value | Meaning |
 | --- | --- | --- |
 | `metadata.namespace` | `ecepxie` | Target namespace |
-| `metadata.name`, `JOB_NAME` | `tree-ingestion-v5` | Job identity |
+| `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v5` | Immutable v5 source tag |
+| `SOURCE_REVISION` | `ingestion-v6` | Immutable v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
-| `DATA_REPO_BRANCH` | `four-pass-v5` | Clean branch receiving v5 checkpoints |
-| `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v5` | Separate stable resumable v5 output checkout |
+| `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
+| `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
 | `RUN_CONFIG_PATH` | checked-in YAML | Declarative experiment config |
-| `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v5.lock` | Separate dataset-checkout lock |
-| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v5` | Separate per-launch operational state |
+| `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v6.lock` | Separate dataset-checkout lock |
+| `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v6` | Separate per-launch operational state |
 | `API_URL` | empty | Empty uses the repository default endpoint |
 | `claimName` | `ysc-storage-claim` | Existing PVC |
 
 Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Historical output remains preserved
 on its existing dataset branches; it must not be copied into the clean
-`four-pass-v5` branch.
+`four-pass-v6` branch.
 
 ### Experiment fields in `run-config.yaml`
 
