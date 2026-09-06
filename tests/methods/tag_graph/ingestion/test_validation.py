@@ -312,6 +312,11 @@ class TestValidation(unittest.TestCase):
             ):
                 validate_tag_path(tag)
 
+        # Explicit absence and uncertainty are meaningful when expressed as
+        # substantive semantic components rather than placeholders.
+        validate_tag_path("membership/rina/no_current_club_membership")
+        validate_tag_path("knowledge/rina/not_known")
+
         # Preference indexes are added by Python after Pass 4. Their semantic
         # base path still obeys the ordinary six-component limit.
         validate_final_tag_path(

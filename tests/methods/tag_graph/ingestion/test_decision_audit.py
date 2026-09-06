@@ -27,7 +27,7 @@ except ModuleNotFoundError as e:
 import src.methods.tag_graph.ingestion.contracts as ingestion_contracts
 FOUR_PASS_PIPELINE_VERSION = getattr(ingestion_contracts, "FOUR_PASS_PIPELINE_VERSION", None)
 
-EXPECTED_PIPELINE_VERSION = "four_pass_hierarchical_v5"
+EXPECTED_PIPELINE_VERSION = "four_pass_hierarchical_v6"
 EXPECTED_SCHEMA_VERSION = "canonical_reuse_audit_v1"
 
 

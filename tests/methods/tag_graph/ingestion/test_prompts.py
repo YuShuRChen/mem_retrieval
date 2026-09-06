@@ -12,6 +12,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     format_concept_mapping_prompt,
     format_group_resolution_prompt,
     format_group_resolution_repair_prompt,
+    format_mapping_repair_prompt,
     filter_ontology_for_ingestion,
     select_mapping_ontology,
     OntologyPromptSelection,
@@ -23,6 +24,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     MAPPING_CHILDREN_PER_PARENT,
 )
 from src.methods.tag_graph.ingestion.canonical_reuse import ExistingTagMatch
+from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
 # Compatibility facade import for testing
 from src.methods.tag_graph.prompts import (
@@ -98,6 +100,41 @@ class TestPrompts(unittest.TestCase):
         self.assertIn('"content": "running"', p1)
         self.assertNotIn('"evidence":', p1)
         self.assertEqual(candidates, original_candidates)
+
+    def test_pass3_reserves_placeholder_components_and_teaches_explicit_absence(self):
+        """A placeholder is not an encoding for a candidate's real negation.
+
+        This is a provider-free contract test: it pins the general Pass 3
+        instruction and synthetic example, while the live Gemma canary tests
+        whether a provider follows it.
+        """
+        prompt = CONCEPT_MAPPING_PROMPT
+        lowered = " ".join(prompt.lower().split())
+
+        self.assertIn("every slash-separated component must be substantive", lowered)
+        self.assertIn("no component may equal `none`, `unknown`, or `n_a`", lowered)
+        self.assertIn("not representations of negation, absence, or uncertainty", lowered)
+        self.assertIn("do not infer absence or uncertainty", lowered)
+        self.assertIn("rina is not currently a member of any clubs", lowered)
+        self.assertIn("membership/rina/no_current_club_membership", lowered)
+
+    def test_mapping_placeholder_repair_is_specific_only_to_placeholder_errors(self):
+        placeholder = format_mapping_repair_prompt(
+            base_prompt="base",
+            error=StructuralResponseError(
+                "Candidate u1 Tag contains an empty placeholder component: "
+                "membership/rina/clubs/none"
+            ),
+        )
+        self.assertIn("reserved placeholder component", placeholder.lower())
+        self.assertIn("do not use `none`, `unknown`, or `n_a` as any component", placeholder.lower())
+        self.assertIn("substantive relationship", placeholder.lower())
+
+        unrelated = format_mapping_repair_prompt(
+            base_prompt="base",
+            error=StructuralResponseError("Candidate u1 Tag must have depth 2-6: role"),
+        )
+        self.assertNotIn("reserved placeholder component", unrelated.lower())
 
     def test_pass3_normalization_contrast_examples_present(self):
         """Gate 3 / R2 (recommendation-6): Pass 3's mapping prompt must teach

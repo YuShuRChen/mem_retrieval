@@ -809,6 +809,9 @@ Requirements:
 - no repeated slash;
 - no leading "#";
 - no 5W category prefix such as what/... or #what:...;
+- every slash-separated component must be substantive. No component may equal
+  `none`, `unknown`, or `n_a`; these are reserved empty placeholders, not
+  representations of negation, absence, or uncertainty;
 - the first component must be a stable semantic parent;
 - the final component must identify the specific concept, not the input
   candidate or its ID.
@@ -827,6 +830,16 @@ Examples of valid paths:
 
 Do not return a single component or only a broad parent such as animal,
 action, constraint, location, or goal.
+
+When a candidate explicitly states a negative relationship, absence, or
+unknown value, encode that stated meaning with a substantive relationship,
+such as `no_current_club_membership`, `not_a_member`, or `not_known`. Do not
+infer absence or uncertainty when the candidate does not state it.
+
+Example: "Rina is not currently a member of any clubs" may map to
+`membership/rina/no_current_club_membership`. This preserves the participant,
+membership relationship, explicit absence, and current temporal state without
+using a placeholder component.
 
 Anticipate semantic ambiguity when choosing the parent, even if the other
 possible meaning does not appear in the current candidates or existing
@@ -1077,6 +1090,9 @@ Verify:
 7. It reuses an existing path only when the path is semantically equivalent
    to the candidate.
 8. Its path has 2 to 6 components and does not begin with `preference/`.
+9. No component is an empty placeholder such as `none`, `unknown`, or `n_a`;
+   explicit absence or uncertainty is represented as a substantive semantic
+   relationship.
 
 Existing ontology candidates:
 {tags}
@@ -1564,4 +1580,16 @@ def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
         "",
         f"Error: {error}",
     ]
+    if "empty placeholder" in str(error).casefold():
+        lines.extend(
+            [
+                "",
+                "The rejected path used a reserved placeholder component. Do not use "
+                "`none`, `unknown`, or `n_a` as any component. Preserve the "
+                "candidate's explicitly stated negative meaning, absence, or "
+                "uncertainty using a substantive relationship, including any "
+                "relevant participant and temporal detail. Do not infer negation "
+                "or uncertainty when the candidate does not state it.",
+            ]
+        )
     return "\n".join(lines)

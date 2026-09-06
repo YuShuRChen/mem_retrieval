@@ -13,6 +13,7 @@ from src.methods.tag_graph.ingestion.mapping import (
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner, StageRunResult
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
+from src.methods.tag_graph.ingestion.errors import IngestionResponseError
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 from tests.methods.tag_graph.ingestion.test_stage_runner import FakeCache, FakeArtifactWriter
 
@@ -536,3 +537,105 @@ class TestMapping(unittest.TestCase):
             "Candidate u1 used the reserved preference/ prefix",
             client.calls[1]["prompt"],
         )
+
+    def test_map_concepts_retries_placeholder_component_with_specific_guidance(self):
+        candidates = [{
+            "id": "u1",
+            "type": "fact",
+            "category": "what",
+            "content": "Rina is not currently a member of any clubs",
+            "evidence": "not currently a member of any clubs",
+        }]
+        client = ScriptedLLMClient([
+            '{"mappings": [{"candidate_id": "u1", "tag": "membership/rina/clubs/none"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "membership/rina/no_current_club_membership"}]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=FakeCache(),
+            artifact_writer=FakeArtifactWriter(),
+            structural_failure_tracker=StructuralFailureTracker(failure_limit=3),
+            log_fn=lambda msg: None,
+        )
+
+        result = map_concepts(
+            runner,
+            candidates=candidates,
+            current_tags=[],
+            user_text="Rina is not currently a member of any clubs",
+            assistant_text="",
+        )
+
+        self.assertEqual(
+            result.mappings[0]["tag"],
+            "membership/rina/no_current_club_membership",
+        )
+        self.assertEqual(client.call_count, 2)
+        self.assertIn("reserved placeholder component", client.calls[1]["prompt"].lower())
+        self.assertIn("substantive relationship", client.calls[1]["prompt"].lower())
+
+    def test_map_concepts_retries_bare_placeholder_with_specific_guidance(self):
+        candidates = [{
+            "id": "u1",
+            "type": "fact",
+            "category": "what",
+            "content": "Rina is not currently a member of any clubs",
+            "evidence": "not currently a member of any clubs",
+        }]
+        client = ScriptedLLMClient([
+            '{"mappings": [{"candidate_id": "u1", "tag": "none"}]}',
+            '{"mappings": [{"candidate_id": "u1", "tag": "membership/rina/no_current_club_membership"}]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=FakeCache(),
+            artifact_writer=FakeArtifactWriter(),
+            structural_failure_tracker=StructuralFailureTracker(failure_limit=3),
+            log_fn=lambda msg: None,
+        )
+
+        result = map_concepts(
+            runner,
+            candidates=candidates,
+            current_tags=[],
+            user_text="Rina is not currently a member of any clubs",
+            assistant_text="",
+        )
+
+        self.assertEqual(
+            result.mappings[0]["tag"],
+            "membership/rina/no_current_club_membership",
+        )
+        self.assertEqual(client.call_count, 2)
+        repair_prompt = client.calls[1]["prompt"].casefold()
+        self.assertIn("reserved placeholder component", repair_prompt)
+        self.assertIn("do not use `none`, `unknown`, or `n_a` as any component", repair_prompt)
+        self.assertIn("substantive relationship", repair_prompt)
+
+    def test_map_concepts_does_not_rewrite_exhausted_placeholder_response(self):
+        candidates = [{
+            "id": "u1",
+            "type": "fact",
+            "category": "what",
+            "content": "Rina is not currently a member of any clubs",
+            "evidence": "not currently a member of any clubs",
+        }]
+        invalid = '{"mappings": [{"candidate_id": "u1", "tag": "membership/rina/clubs/none"}]}'
+        client = ScriptedLLMClient([invalid, invalid, invalid])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=FakeCache(),
+            artifact_writer=FakeArtifactWriter(),
+            structural_failure_tracker=StructuralFailureTracker(failure_limit=3),
+            log_fn=lambda msg: None,
+        )
+
+        with self.assertRaises(IngestionResponseError):
+            map_concepts(
+                runner,
+                candidates=candidates,
+                current_tags=[],
+                user_text="Rina is not currently a member of any clubs",
+                assistant_text="",
+            )
+        self.assertEqual(client.call_count, 3)
