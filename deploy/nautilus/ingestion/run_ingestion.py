@@ -14,6 +14,7 @@ from src.ingestion.results import CaseRunSummary
 from src.benchmarks.selection import CaseSelection
 from src.commands.ingestion_options import IngestionOptions
 from src.ingestion.contracts import CacheMode
+from src.ingestion.request_limiter import RequestLimiterSnapshot
 from src.ingestion.terminal_output import TerminalIngestionOutput
 
 try:
@@ -63,6 +64,15 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
     def deferred_queue_updated(self, deferred: int) -> None:
         super().deferred_queue_updated(deferred)
         self.store.deferred_queue_updated(deferred)
+
+    def request_limiter_status(self, snapshot: RequestLimiterSnapshot) -> None:
+        self.store.request_limiter_status(
+            current_limit=snapshot.current_limit,
+            max_limit=snapshot.max_limit,
+            active_requests=snapshot.active_requests,
+            active_context_tokens=snapshot.active_context_tokens,
+            context_token_budget=snapshot.context_token_budget,
+        )
 
     def case_started(self, *, case_id: str) -> None:
         super().case_started(case_id=case_id)

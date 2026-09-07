@@ -4,6 +4,8 @@ import threading
 import time
 from datetime import datetime
 
+import pytest
+
 from src.ingestion.request_limiter import (
     AdaptiveRequestLimiter,
     LimitedLLMClient,
@@ -26,7 +28,7 @@ class _Client(LLMClient):
 
 
 def test_estimate_includes_prompt_and_reserved_output_tokens() -> None:
-    assert estimate_request_tokens("abcd", 10) == 11
+    assert estimate_request_tokens("abcd", 10) == 12
     assert estimate_request_tokens(
         [{"role": "user", "content": "abcdefgh"}], 10
     ) >= 12
@@ -72,6 +74,30 @@ def test_successes_increase_and_error_decreases_request_limit() -> None:
     assert limiter.snapshot().current_limit == 1
 
 
+def test_sustained_slow_responses_reduce_once_per_cooldown_window() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=4,
+        max_limit=4,
+        context_token_budget=100,
+        slow_responses_before_decrease=3,
+        decrease_cooldown_seconds=60,
+    )
+
+    for _ in range(2):
+        reservation = limiter.acquire(estimated_tokens=1)
+        limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
+    assert limiter.snapshot().current_limit == 4
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
+    assert limiter.snapshot().current_limit == 2
+
+    for _ in range(3):
+        reservation = limiter.acquire(estimated_tokens=1)
+        limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
+    assert limiter.snapshot().current_limit == 2
+
+
 def test_limited_client_shares_limiter_across_worker_clients() -> None:
     limiter = AdaptiveRequestLimiter(
         initial_limit=1,
@@ -88,4 +114,22 @@ def test_limited_client_shares_limiter_across_worker_clients() -> None:
 
     assert first.calls == 1
     assert second.calls == 1
+    assert limiter.snapshot().active_requests == 0
+
+
+def test_limited_client_releases_lease_for_base_exception() -> None:
+    class FatalClient(LLMClient):
+        def generate(self, prompt, **_kwargs) -> LLMResponse:
+            raise KeyboardInterrupt("stop")
+
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=1,
+        max_limit=1,
+        context_token_budget=100,
+    )
+    client = LimitedLLMClient(FatalClient(), limiter)
+
+    with pytest.raises(KeyboardInterrupt, match="stop"):
+        client.generate("prompt", max_tokens=1)
+
     assert limiter.snapshot().active_requests == 0

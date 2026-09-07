@@ -501,6 +501,12 @@ def run_ingestion(
             ),
         )
 
+    publish_limiter_snapshot = getattr(output, "request_limiter_status", None)
+    if not callable(publish_limiter_snapshot):
+        publish_limiter_snapshot = None
+    elif limiter is not None:
+        publish_limiter_snapshot(limiter.snapshot())
+
     def create_client(api_key: str | None):
         try:
             from src.llm.factory import get_llm
@@ -516,7 +522,15 @@ def run_ingestion(
                     DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
                 ),
             )
-            return LimitedLLMClient(client, limiter) if limiter is not None else client
+            return (
+                LimitedLLMClient(
+                    client,
+                    limiter,
+                    on_snapshot=publish_limiter_snapshot,
+                )
+                if limiter is not None
+                else client
+            )
         except Exception:
             raise LLMClientCreationError(
                 "Failed to create an LLM client for an ingestion worker."

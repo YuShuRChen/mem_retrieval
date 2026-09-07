@@ -27,7 +27,7 @@ If the printed namespace or Job name is not the intended one, stop and edit
 
 - `metadata.name` and the `JOB_NAME` environment variable;
 - `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
-  `ingestion-v6-concurrent-2` tag preserves the v6 ingestion identity);
+  `ingestion-v6-concurrent-3` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
 - the selected benchmarks/models and limits in `run-config.yaml`;
@@ -144,12 +144,12 @@ import json, pathlib, os, sys
 root = pathlib.Path(os.environ["INGESTION_RUNS_ROOT"]) / sys.argv[1]
 for path in sorted((root / "status").glob("*.json")):
     state = json.loads(path.read_text())
-    keys = ("status", "selected", "started", "succeeded", "failed", "in_progress", "deferred", "finished", "updated_at")
+    keys = ("status", "selected", "started", "succeeded", "failed", "in_progress", "deferred", "finished", "request_limiter", "updated_at")
     print(path.stem, *(f"{key}={state.get(key)}" for key in keys))
 PY
 ```
 
-For the phase, allocated and busy worker counts, next checkpoint/email times, and
+For the phase, allocated and busy case-worker counts, live provider-request count, next checkpoint/email times, and
 per-benchmark summary, read the supervisor state:
 
 ```bash
@@ -164,6 +164,8 @@ Interpret the case counters as follows:
   not increase it.
 - `succeeded` and `failed`: terminal case outcomes.
 - `in_progress`: worker activity at the instant status was written.
+- `request_limiter.active_requests`: requests currently in flight to the provider;
+  unlike `in_progress`, this excludes case workers waiting for the limiter.
 - `deferred`: cases awaiting a deferred retry.
 - `finished`: `succeeded + failed`.
 

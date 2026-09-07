@@ -69,7 +69,7 @@ model_catalog:
       initial_limit: 6
       max_limit: 16
       context_token_budget: 45875
-      increase_after_successes: 24
+      increase_after_successes: 8
       decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768
@@ -83,7 +83,7 @@ model_catalog:
       initial_limit: 8
       max_limit: 8
       context_token_budget: 91750
-      increase_after_successes: 24
+      increase_after_successes: 8
       decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768
@@ -97,7 +97,7 @@ model_catalog:
       initial_limit: 8
       max_limit: 8
       context_token_budget: 350000
-      increase_after_successes: 24
+      increase_after_successes: 8
       decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768

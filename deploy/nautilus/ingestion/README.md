@@ -95,7 +95,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-2` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-3` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
@@ -204,8 +204,12 @@ benchmark exit before the next benchmark starts.
 GPT's growth does not wait for Gemma or Qwen to finish—the Nautilus limits are
 per model. On the ten-case LoCoMo selection it can use at most ten case workers;
 larger selections can use the full adaptive ceiling when their request contexts
-fit the configured budget. Provider failures or sustained high latency cut the
-current request limit in half before it gradually grows again.
+fit the configured budget. The limiter counts prompt characters at a conservative
+two characters per token and reserves the requested output. Three slow responses
+are required before a latency decrease, and decreases are rate-limited to one per
+minute, so one slow batch cannot collapse the request ceiling. Provider failures
+can still trigger the same bounded decrease. Eight low-latency successes raise
+the ceiling by one.
 
 The checked-in `max_total_provider_workers: null` disables the additional
 weighted cap. The configured peak is 32 case workers (16 + 8 + 8), while the
@@ -427,14 +431,15 @@ kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
 ```
 
 Each status contains `total`, `selected`, `started`, `succeeded`, `failed`,
-`in_progress`, `deferred`, `finished`, failed case IDs, timestamps, and final
-exit information. It represents only its own run ID. Old logs and old manifests
+`in_progress`, `deferred`, `finished`, failed case IDs, timestamps, final exit
+information, and the shared request limiter's live request count and token
+reservation. It represents only its own run ID. Old logs and old manifests
 cannot inflate current email counts.
 
 `supervisor-status.json` and each progress email identify the current benchmark,
-its selection position, phase status, allocated and busy provider-worker counts,
-configured cap, and per-benchmark task summary. Future benchmark tasks appear as pending
-in the dashboard but have no worker process or task status file until their
+its selection position, phase status, allocated case-worker count, busy
+case-worker count, live provider-request count, configured cap, and per-benchmark
+task summary. Future benchmark tasks appear as pending in the dashboard but have no worker process or task status file until their
 phase begins. After a phase completes, the next dashboard identifies the next
 benchmark. Final email includes one concise succeeded/failed task summary per
 benchmark.

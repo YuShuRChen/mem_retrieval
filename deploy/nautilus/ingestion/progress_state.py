@@ -78,6 +78,7 @@ class TaskStatusStore:
             "failed": 0,
             "in_progress": 0,
             "deferred": 0,
+            "request_limiter": None,
             "finished": 0,
             "failed_case_ids": [],
             "exit_code": None,
@@ -143,6 +144,30 @@ class TaskStatusStore:
             self._refresh_counts_locked()
             self._write_locked()
 
+    def request_limiter_status(
+        self,
+        *,
+        current_limit: int,
+        max_limit: int,
+        active_requests: int,
+        active_context_tokens: int,
+        context_token_budget: int,
+    ) -> None:
+        """Publish the shared limiter state, separate from case workers."""
+
+        values = {
+            "current_limit": current_limit,
+            "max_limit": max_limit,
+            "active_requests": active_requests,
+            "active_context_tokens": active_context_tokens,
+            "context_token_budget": context_token_budget,
+        }
+        if any(type(value) is not int or value < 0 for value in values.values()):
+            raise ValueError("request limiter status values must be non-negative integers")
+        with self._lock:
+            self._state["request_limiter"] = values
+            self._write_locked()
+
     def case_settled(self, *, case_id: str, succeeded: bool) -> None:
         with self._lock:
             if succeeded:
@@ -170,6 +195,10 @@ class TaskStatusStore:
         with self._lock:
             self._active_workers.clear()
             self._state["deferred"] = 0
+            limiter = self._state.get("request_limiter")
+            if isinstance(limiter, dict):
+                limiter["active_requests"] = 0
+                limiter["active_context_tokens"] = 0
             if failed_case_ids is not None:
                 self._failed_case_ids = set(failed_case_ids)
             if total is not None:
@@ -217,6 +246,10 @@ def mark_process_exit(
     status["exit_code"] = exit_code
     status["in_progress"] = 0
     status["deferred"] = 0
+    limiter = status.get("request_limiter")
+    if isinstance(limiter, dict):
+        limiter["active_requests"] = 0
+        limiter["active_context_tokens"] = 0
     status["updated_at"] = utc_now()
     status["error"] = (
         "Worker process exit did not match its published final state "

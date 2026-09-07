@@ -413,6 +413,8 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     assert first["active_provider_workers"] == 2
     assert first["allocated_provider_workers"] == 2
     assert first["busy_provider_workers"] == 0
+    assert first["busy_case_workers"] == 0
+    assert first["active_provider_requests"] == 0
     assert first["provider_worker_cap"] is None
 
     record = supervisor.active["locomo--gpt-oss"]
@@ -426,8 +428,18 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     )
     store.run_started(total=10)
     store.worker_status(0, active=True)
+    store.request_limiter_status(
+        current_limit=1,
+        max_limit=2,
+        active_requests=1,
+        active_context_tokens=100,
+        context_token_budget=1000,
+    )
     supervisor._write_supervisor_status()
-    assert read_status(supervisor.supervisor_status_path)["busy_provider_workers"] == 1
+    updated = read_status(supervisor.supervisor_status_path)
+    assert updated["busy_provider_workers"] == 1
+    assert updated["busy_case_workers"] == 1
+    assert updated["active_provider_requests"] == 1
 
     for task_id in ("locomo--gpt-oss", "locomo--gemma", "locomo--qwen3-small"):
         _settle_active_task(supervisor, task_id, exit_code=0)
@@ -654,7 +666,8 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
         benchmark_count=2,
         benchmark_status="running",
         allocated_provider_workers=2,
-        busy_provider_workers=1,
+        busy_case_workers=1,
+        active_provider_requests=1,
         provider_worker_cap=None,
         benchmark_results=[
             {
@@ -678,7 +691,8 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
     assert "Benchmark position: 1/2" in dashboard
     assert "Benchmark status: running" in dashboard
     assert "Allocated provider workers: 2" in dashboard
-    assert "Busy provider workers: 1" in dashboard
+    assert "Busy case workers: 1" in dashboard
+    assert "Active provider requests: 1" in dashboard
     assert "Global provider-worker cap: disabled" in dashboard
     assert "IN_PROGRESS" in dashboard
     assert "locomo: completed, 3 succeeded, 0 failed" in dashboard

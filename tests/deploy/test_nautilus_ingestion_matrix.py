@@ -280,6 +280,13 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     store.case_started(case_id="case-2")
     store.case_settled(case_id="case-1", succeeded=True)
     store.deferred_queue_updated(2)
+    store.request_limiter_status(
+        current_limit=6,
+        max_limit=16,
+        active_requests=4,
+        active_context_tokens=20000,
+        context_token_budget=45875,
+    )
 
     state = read_status(path)
     assert state["status"] == "running"
@@ -289,6 +296,13 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     assert state["in_progress"] == 1
     assert state["deferred"] == 2
     assert state["started"] == 2
+    assert state["request_limiter"] == {
+        "current_limit": 6,
+        "max_limit": 16,
+        "active_requests": 4,
+        "active_context_tokens": 20000,
+        "context_token_budget": 45875,
+    }
     assert not list(path.parent.glob("*.tmp"))
 
     assert mark_process_exit(path, exit_code=17) is False
@@ -296,6 +310,7 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     assert repaired["status"] == "failed"
     assert repaired["exit_code"] == 17
     assert repaired["in_progress"] == repaired["deferred"] == 0
+    assert repaired["request_limiter"]["active_requests"] == 0
 
     assert mark_process_exit(path, exit_code=17) is True
 
@@ -461,7 +476,8 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
         benchmark_count=1,
         benchmark_status="running",
         allocated_provider_workers=0,
-        busy_provider_workers=0,
+        busy_case_workers=0,
+        active_provider_requests=0,
         provider_worker_cap=None,
         benchmark_results=[],
     )

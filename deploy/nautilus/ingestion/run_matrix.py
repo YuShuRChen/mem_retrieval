@@ -766,7 +766,8 @@ def render_dashboard(
         benchmark_count: int,
         benchmark_status: str,
         allocated_provider_workers: int,
-        busy_provider_workers: int,
+        busy_case_workers: int,
+        active_provider_requests: int,
         provider_worker_cap: int | None,
         benchmark_results: Sequence[Mapping[str, Any]],
 ) -> str:
@@ -785,7 +786,8 @@ def render_dashboard(
         f"Benchmark position: {benchmark_position}/{benchmark_count}",
         f"Benchmark status: {benchmark_status}",
         f"Allocated provider workers: {allocated_provider_workers}",
-        f"Busy provider workers: {busy_provider_workers}",
+        f"Busy case workers: {busy_case_workers}",
+        f"Active provider requests: {active_provider_requests}",
         f"Global provider-worker cap: {cap_label}",
         "",
         "TASK                         STATUS       SELECTED STARTED "
@@ -910,7 +912,7 @@ class MatrixSupervisor:
             record.task.provider_workers for record in self.active.values()
         )
 
-    def _busy_provider_workers(self) -> int:
+    def _busy_case_workers(self) -> int:
         """Return workers currently processing a case from task status files."""
 
         busy = 0
@@ -922,6 +924,22 @@ class MatrixSupervisor:
             if type(in_progress) is int:
                 busy += min(max(in_progress, 0), record.task.provider_workers)
         return busy
+
+    def _active_provider_requests(self) -> int:
+        """Return live API requests reported by each task's shared limiter."""
+
+        active = 0
+        for record in self.active.values():
+            try:
+                limiter = read_status(record.status_file).get("request_limiter")
+            except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+                continue
+            if not isinstance(limiter, dict):
+                continue
+            requests = limiter.get("active_requests")
+            if type(requests) is int:
+                active += min(max(requests, 0), record.task.provider_workers)
+        return active
 
     def _benchmark_results(self) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
@@ -986,7 +1004,11 @@ class MatrixSupervisor:
                 # always represented allocated capacity, not live utilization.
                 "active_provider_workers": self._allocated_provider_workers(),
                 "allocated_provider_workers": self._allocated_provider_workers(),
-                "busy_provider_workers": self._busy_provider_workers(),
+                # Compatibility alias for clients that consumed this field
+                # before it was correctly named as case-worker utilization.
+                "busy_provider_workers": self._busy_case_workers(),
+                "busy_case_workers": self._busy_case_workers(),
+                "active_provider_requests": self._active_provider_requests(),
                 "provider_worker_cap": self.config.max_total_provider_workers,
                 "benchmark_results": self._benchmark_results(),
             },
@@ -1187,7 +1209,8 @@ class MatrixSupervisor:
             benchmark_count=count,
             benchmark_status=benchmark_status,
             allocated_provider_workers=self._allocated_provider_workers(),
-            busy_provider_workers=self._busy_provider_workers(),
+            busy_case_workers=self._busy_case_workers(),
+            active_provider_requests=self._active_provider_requests(),
             provider_worker_cap=self.config.max_total_provider_workers,
             benchmark_results=self._benchmark_results(),
         )
