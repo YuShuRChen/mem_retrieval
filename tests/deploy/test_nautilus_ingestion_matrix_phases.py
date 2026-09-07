@@ -741,6 +741,45 @@ def test_checkpoint_timeout_terminates_its_process_group(
     assert supervisor._checkpoint_process is None
 
 
+def test_checkpoint_does_not_block_after_sigkill_reap_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    signals: list[tuple[int, int]] = []
+
+    class UnreapableCheckpoint:
+        pid = 61236
+        wait_count = 0
+
+        def poll(self):
+            return None
+
+        def wait(self, *, timeout=None):
+            self.wait_count += 1
+            raise subprocess.TimeoutExpired("checkpoint", timeout)
+
+    checkpoint = UnreapableCheckpoint()
+    monkeypatch.setattr(
+        matrix_module.subprocess,
+        "Popen",
+        lambda *_args, **_kwargs: checkpoint,
+    )
+    monkeypatch.setattr(
+        matrix_module.os,
+        "killpg",
+        lambda pid, signal_number: signals.append((pid, signal_number)),
+    )
+
+    assert supervisor._checkpoint("periodic") is False
+    assert signals == [
+        (checkpoint.pid, matrix_module.signal.SIGTERM),
+        (checkpoint.pid, matrix_module.signal.SIGKILL),
+    ]
+    assert checkpoint.wait_count == 3
+    assert supervisor._checkpoint_process is None
+
+
 def test_termination_kills_active_checkpoint_and_skips_new_ones(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -43,6 +43,7 @@ TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*--[a-z0-9][a-z0-9_.-]*$")
 WORKER_TERMINATION_TIMEOUT_SECONDS = 240
 CHECKPOINT_TIMEOUT_SECONDS = 180
 CHECKPOINT_TERMINATION_TIMEOUT_SECONDS = 10
+CHECKPOINT_KILL_REAP_TIMEOUT_SECONDS = 10
 
 
 class RunConfigError(ValueError):
@@ -833,8 +834,12 @@ class MatrixSupervisor:
         self.config_path = config_path
         self.started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.run_id = make_run_id()
-        self.data_repo_root = Path(os.environ.get("DATA_REPO_ROOT", "/state/four_pass_ingestion"))
-        runs_root = Path(os.environ.get("INGESTION_RUNS_ROOT", "/state/ingestion-runs"))
+        self.data_repo_root = Path(
+            os.environ.get("DATA_REPO_ROOT", "/state/four_pass_ingestion-v6")
+        )
+        runs_root = Path(
+            os.environ.get("INGESTION_RUNS_ROOT", "/state/ingestion-runs-v6")
+        )
         self.run_dir = runs_root / self.run_id
         self.status_dir = self.run_dir / "status"
         self.log_dir = self.run_dir / "logs"
@@ -1223,7 +1228,13 @@ class MatrixSupervisor:
                 except subprocess.TimeoutExpired:
                     self.log("Checkpoint ignored SIGTERM; killing its process group.")
                     self._terminate_checkpoint_process(signal.SIGKILL)
-                    process.wait()
+                    try:
+                        process.wait(timeout=CHECKPOINT_KILL_REAP_TIMEOUT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        self.log(
+                            "Checkpoint did not exit after SIGKILL; continuing "
+                            "without waiting for its reap."
+                        )
                 return False
         finally:
             if self._checkpoint_process is process:

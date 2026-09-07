@@ -2,7 +2,7 @@
 
 # Shared Git lifecycle for the persistent Hugging Face dataset checkout.
 
-DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion}"
+DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion-v6}"
 DATA_REPO_URL="${DATA_REPO_URL:-https://huggingface.co/datasets/${HF_DATASET_REPO:-TGMR/four_pass_ingestion}}"
 DATA_REPO_BRANCH="${DATA_REPO_BRANCH:-main}"
 DATA_REPO_LOCK_FILE="${DATA_REPO_LOCK_FILE:-/state/.four-pass-ingestion-git.lock}"

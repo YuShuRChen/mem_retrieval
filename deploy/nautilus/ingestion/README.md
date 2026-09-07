@@ -95,7 +95,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-4` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-5` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
@@ -374,24 +374,24 @@ Job Pod templates are immutable. Deleting the old Job object does not delete
 the PVC or Hugging Face data:
 
 ```bash
-kubectl -n ecepxie delete job tree-ingestion-locomo-multi \
+kubectl -n ecepxie delete job tree-ingestion-v6 \
   --ignore-not-found
 
 kubectl apply \
   -f deploy/nautilus/ingestion/secret.yaml \
   -f deploy/nautilus/ingestion/deployment.yaml
 
-kubectl -n ecepxie get job tree-ingestion-locomo-multi
+kubectl -n ecepxie get job tree-ingestion-v6
 kubectl -n ecepxie get pods \
-  -l job-name=tree-ingestion-locomo-multi -o wide
+  -l job-name=tree-ingestion-v6 -o wide
 ```
 
 Wait for the Pod and follow supervisor output:
 
 ```bash
 kubectl -n ecepxie wait --for=condition=Ready pod \
-  -l job-name=tree-ingestion-locomo-multi --timeout=15m
-kubectl -n ecepxie logs -f job/tree-ingestion-locomo-multi
+  -l job-name=tree-ingestion-v6 --timeout=15m
+kubectl -n ecepxie logs -f job/tree-ingestion-v6
 ```
 
 Bootstrap installs the source package and PyYAML, checks Hugging Face auth,
@@ -406,29 +406,29 @@ Get the Pod name:
 
 ```bash
 POD_NAME=$(kubectl -n ecepxie get pod \
-  -l job-name=tree-ingestion-locomo-multi \
+  -l job-name=tree-ingestion-v6 \
   -o jsonpath='{.items[0].metadata.name}')
 ```
 
 Operational state is stored per Kubernetes launch:
 
 ```text
-/state/ingestion-runs/<run-id>/resolved-config.json
-/state/ingestion-runs/<run-id>/supervisor-status.json
-/state/ingestion-runs/<run-id>/status/locomo--gpt-oss.json
-/state/ingestion-runs/<run-id>/status/locomo--gemma.json
-/state/ingestion-runs/<run-id>/status/locomo--qwen3-small.json
-/state/ingestion-runs/<run-id>/logs/<task-id>.log
+/state/ingestion-runs-v6/<run-id>/resolved-config.json
+/state/ingestion-runs-v6/<run-id>/supervisor-status.json
+/state/ingestion-runs-v6/<run-id>/status/locomo--gpt-oss.json
+/state/ingestion-runs-v6/<run-id>/status/locomo--gemma.json
+/state/ingestion-runs-v6/<run-id>/status/locomo--qwen3-small.json
+/state/ingestion-runs-v6/<run-id>/logs/<task-id>.log
 ```
 
 List current run state and read status JSON:
 
 ```bash
 kubectl -n ecepxie exec "$POD_NAME" -- \
-  find /state/ingestion-runs -maxdepth 3 -type f -print
+  find /state/ingestion-runs-v6 -maxdepth 3 -type f -print
 
 kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
-  'for f in /state/ingestion-runs/*/status/*.json; do echo "$f"; cat "$f"; done'
+  'for f in /state/ingestion-runs-v6/*/status/*.json; do echo "$f"; cat "$f"; done'
 ```
 
 Each status contains `total`, `selected`, `started`, `succeeded`, `failed`,
@@ -457,17 +457,17 @@ Human worker logs remain separate:
 
 ```bash
 kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
-  'tail -n 100 /state/ingestion-runs/*/logs/*.log'
+  'tail -n 100 /state/ingestion-runs-v6/*/logs/*.log'
 ```
 
 Inspect persistent output read-only:
 
 ```bash
 kubectl -n ecepxie exec "$POD_NAME" -- \
-  git -C /state/four_pass_ingestion status --short
+  git -C /state/four_pass_ingestion-v6 status --short
 
 kubectl -n ecepxie exec "$POD_NAME" -- \
-  find /state/four_pass_ingestion/locomo/locomo10/tag_graph/openai \
+  find /state/four_pass_ingestion-v6/locomo/locomo10/tag_graph/openai \
   -name ingestion_manifest.json -type f -print
 ```
 
@@ -477,7 +477,8 @@ commit, push, or send mail independently. At completion the supervisor performs
 one final checkpoint and sends one aggregate final email. Checkpoints run in an
 isolated process group, are terminated immediately if the Job receives a stop
 signal, and time out after three minutes so a stalled Git lock or push cannot
-hold the Job indefinitely.
+hold the Job indefinitely. A post-`SIGKILL` reap is also bounded, so even an
+uninterruptible child cannot hold the supervisor indefinitely.
 
 ## Success, retry, and resume
 
@@ -485,9 +486,9 @@ Wait for completion:
 
 ```bash
 kubectl -n ecepxie wait --for=condition=complete \
-  job/tree-ingestion-locomo-multi --timeout=24h
-kubectl -n ecepxie get job tree-ingestion-locomo-multi -o wide
-kubectl -n ecepxie logs job/tree-ingestion-locomo-multi
+  job/tree-ingestion-v6 --timeout=24h
+kubectl -n ecepxie get job tree-ingestion-v6 -o wide
+kubectl -n ecepxie logs job/tree-ingestion-v6
 ```
 
 The Job succeeds only when:
@@ -510,14 +511,14 @@ prompt caches may be reused for incomplete cases.
 ## Stop safely
 
 ```bash
-kubectl -n ecepxie delete job tree-ingestion-locomo-multi
+kubectl -n ecepxie delete job tree-ingestion-v6
 ```
 
-The supervisor sends `SIGTERM` to each worker process group. After four minutes
-it sends `SIGKILL` to any process group still running, reserving roughly one
-minute of the Kubernetes grace period for the final checkpoint and email. Node
-loss or a Kubernetes-level `SIGKILL` cannot guarantee handlers, but the PVC and
-last pushed checkpoint remain.
+The supervisor sends `SIGTERM` to each worker process group and any active
+checkpoint process group. After four minutes it sends `SIGKILL` to worker
+process groups still running. It does not start a final checkpoint during
+termination; the PVC and last pushed checkpoint remain. Node loss or a
+Kubernetes-level `SIGKILL` cannot guarantee handlers.
 Never delete `ysc-storage-claim` as routine Job cleanup.
 
 ## Add benchmarks or models
@@ -558,7 +559,7 @@ datasets. A real supervisor launch also rejects missing numbered provider keys.
 ### Pod is Pending or absent
 
 ```bash
-kubectl -n ecepxie describe job tree-ingestion-locomo-multi
+kubectl -n ecepxie describe job tree-ingestion-v6
 kubectl -n ecepxie get events --sort-by=.metadata.creationTimestamp
 kubectl -n ecepxie get pvc ysc-storage-claim
 ```
