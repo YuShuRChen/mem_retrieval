@@ -67,6 +67,7 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
 
     def request_limiter_status(self, snapshot: RequestLimiterSnapshot) -> None:
         self.store.request_limiter_status(
+            sequence=snapshot.sequence,
             current_limit=snapshot.current_limit,
             max_limit=snapshot.max_limit,
             active_requests=snapshot.active_requests,

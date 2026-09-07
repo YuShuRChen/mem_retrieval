@@ -8,6 +8,7 @@ import pytest
 
 from src.ingestion.request_limiter import (
     AdaptiveRequestLimiter,
+    CHAT_FRAMING_TOKEN_ALLOWANCE,
     LimitedLLMClient,
     estimate_request_tokens,
 )
@@ -28,10 +29,16 @@ class _Client(LLMClient):
 
 
 def test_estimate_includes_prompt_and_reserved_output_tokens() -> None:
-    assert estimate_request_tokens("abcd", 10) == 12
+    assert estimate_request_tokens("abcd", 10) == 14 + CHAT_FRAMING_TOKEN_ALLOWANCE
     assert estimate_request_tokens(
         [{"role": "user", "content": "abcdefgh"}], 10
-    ) >= 12
+    ) >= 18 + CHAT_FRAMING_TOKEN_ALLOWANCE
+
+
+def test_estimate_uses_utf8_byte_length_for_multibyte_characters() -> None:
+    # "é" is one character but two UTF-8 bytes; a character-based estimate
+    # would understate the token ceiling for multilingual prompts.
+    assert estimate_request_tokens("é", 10) == 12 + CHAT_FRAMING_TOKEN_ALLOWANCE
 
 
 def test_context_budget_allows_only_one_oversized_request() -> None:
@@ -133,3 +140,23 @@ def test_limited_client_releases_lease_for_base_exception() -> None:
         client.generate("prompt", max_tokens=1)
 
     assert limiter.snapshot().active_requests == 0
+
+
+def test_limited_client_releases_lease_when_status_publication_interrupts() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=2,
+        max_limit=2,
+        context_token_budget=100,
+    )
+    client = LimitedLLMClient(
+        _Client(),
+        limiter,
+        on_snapshot=lambda _snapshot: (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        client.generate("prompt", max_tokens=1)
+
+    snapshot = limiter.snapshot()
+    assert snapshot.active_requests == 0
+    assert snapshot.current_limit == 2

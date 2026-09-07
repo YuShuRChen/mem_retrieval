@@ -88,6 +88,7 @@ class TaskStatusStore:
         self._started_case_ids: set[str] = set()
         self._succeeded_case_ids: set[str] = set()
         self._failed_case_ids: set[str] = set()
+        self._request_limiter_sequence: int | None = None
         self._write_locked()
 
     def _write_locked(self) -> None:
@@ -147,14 +148,24 @@ class TaskStatusStore:
     def request_limiter_status(
         self,
         *,
+        sequence: int,
         current_limit: int,
         max_limit: int,
         active_requests: int,
         active_context_tokens: int,
         context_token_budget: int,
     ) -> None:
-        """Publish the shared limiter state, separate from case workers."""
+        """Publish the shared limiter state, separate from case workers.
 
+        Snapshots are captured on independent threads and can be written out
+        of order, so an older ``active_requests=1`` write could otherwise
+        overwrite a newer ``active_requests=0`` one. ``sequence`` is a
+        monotonic counter assigned when the snapshot was captured; a write
+        whose sequence is not newer than the last one stored is dropped.
+        """
+
+        if type(sequence) is not int:
+            raise ValueError("sequence must be an integer")
         values = {
             "current_limit": current_limit,
             "max_limit": max_limit,
@@ -165,6 +176,12 @@ class TaskStatusStore:
         if any(type(value) is not int or value < 0 for value in values.values()):
             raise ValueError("request limiter status values must be non-negative integers")
         with self._lock:
+            if (
+                self._request_limiter_sequence is not None
+                and sequence <= self._request_limiter_sequence
+            ):
+                return
+            self._request_limiter_sequence = sequence
             self._state["request_limiter"] = values
             self._write_locked()
 

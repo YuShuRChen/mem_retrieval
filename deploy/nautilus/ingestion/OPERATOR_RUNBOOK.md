@@ -27,7 +27,7 @@ If the printed namespace or Job name is not the intended one, stop and edit
 
 - `metadata.name` and the `JOB_NAME` environment variable;
 - `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
-  `ingestion-v6-concurrent-3` tag preserves the v6 ingestion identity);
+  `ingestion-v6-concurrent-4` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
 - the selected benchmarks/models and limits in `run-config.yaml`;
@@ -216,8 +216,9 @@ To stop the active Job, terminate exactly the derived Job name:
 kubectl -n "$NAMESPACE" delete job "$JOB_NAME" --wait=true
 ```
 
-The supervisor handles `SIGTERM`, allows worker process groups to shut down,
-then performs its final checkpoint/email when time permits. Do not delete the
+The supervisor handles `SIGTERM`, terminates any in-flight checkpoint process
+group, allows worker process groups to shut down, and does not start a new final
+checkpoint during termination. Do not delete the
 PVC as ordinary cleanup.
 
 To resume, retain the same compatible source/configuration/output identity and

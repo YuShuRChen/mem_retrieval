@@ -429,6 +429,7 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     store.run_started(total=10)
     store.worker_status(0, active=True)
     store.request_limiter_status(
+        sequence=1,
         current_limit=1,
         max_limit=2,
         active_requests=1,
@@ -698,6 +699,72 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
     assert "locomo: completed, 3 succeeded, 0 failed" in dashboard
     assert "second: completed, 2 succeeded, 1 failed" in dashboard
     assert "999" not in dashboard
+
+
+def test_checkpoint_timeout_terminates_its_process_group(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    signals: list[tuple[int, int]] = []
+
+    class HangingCheckpoint:
+        pid = 61234
+        terminated = False
+
+        def poll(self):
+            return -15 if self.terminated else None
+
+        def wait(self, *, timeout=None):
+            if not self.terminated:
+                raise subprocess.TimeoutExpired("checkpoint", timeout)
+            return -15
+
+    checkpoint = HangingCheckpoint()
+    launched: list[tuple[list[str], dict]] = []
+
+    def fake_popen(command, **kwargs):
+        launched.append((command, kwargs))
+        return checkpoint
+
+    def fake_killpg(pid: int, signal_number: int) -> None:
+        signals.append((pid, signal_number))
+        checkpoint.terminated = True
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(matrix_module.os, "killpg", fake_killpg)
+
+    assert supervisor._checkpoint("periodic") is False
+    assert launched[0][0][2:4] == ["checkpoint", "periodic"]
+    assert launched[0][1]["start_new_session"] is True
+    assert signals == [(checkpoint.pid, matrix_module.signal.SIGTERM)]
+    assert supervisor._checkpoint_process is None
+
+
+def test_termination_kills_active_checkpoint_and_skips_new_ones(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    signals: list[tuple[int, int]] = []
+
+    class Checkpoint:
+        pid = 61235
+
+        def poll(self):
+            return None
+
+    supervisor._checkpoint_process = Checkpoint()
+    monkeypatch.setattr(
+        matrix_module.os,
+        "killpg",
+        lambda pid, signal_number: signals.append((pid, signal_number)),
+    )
+
+    supervisor.request_termination(matrix_module.signal.SIGTERM, None)
+
+    assert signals == [(61235, matrix_module.signal.SIGTERM)]
+    assert supervisor._checkpoint("final") is False
 
 
 def test_selected_benchmark_revision_must_be_full_commit_and_paths_must_be_safe(

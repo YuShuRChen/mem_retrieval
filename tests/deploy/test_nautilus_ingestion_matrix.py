@@ -281,6 +281,7 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     store.case_settled(case_id="case-1", succeeded=True)
     store.deferred_queue_updated(2)
     store.request_limiter_status(
+        sequence=1,
         current_limit=6,
         max_limit=16,
         active_requests=4,
@@ -313,6 +314,44 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     assert repaired["request_limiter"]["active_requests"] == 0
 
     assert mark_process_exit(path, exit_code=17) is True
+
+
+def test_request_limiter_status_drops_stale_out_of_order_snapshots(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "status" / "locomo--gpt-oss.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="locomo--gpt-oss",
+        benchmark="locomo",
+        provider="openai",
+        model="gpt-oss",
+    )
+
+    # A newer snapshot (sequence 2, request completed) is written first, then
+    # an older in-flight snapshot (sequence 1) arrives late from a different
+    # thread. The stale write must not clobber the newer state.
+    store.request_limiter_status(
+        sequence=2,
+        current_limit=6,
+        max_limit=16,
+        active_requests=0,
+        active_context_tokens=0,
+        context_token_budget=45875,
+    )
+    store.request_limiter_status(
+        sequence=1,
+        current_limit=6,
+        max_limit=16,
+        active_requests=1,
+        active_context_tokens=5000,
+        context_token_budget=45875,
+    )
+
+    state = read_status(path)
+    assert state["request_limiter"]["active_requests"] == 0
+    assert state["request_limiter"]["active_context_tokens"] == 0
 
 
 def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(

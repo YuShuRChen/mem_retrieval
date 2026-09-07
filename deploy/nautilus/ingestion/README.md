@@ -95,7 +95,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-3` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-4` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
@@ -204,8 +204,9 @@ benchmark exit before the next benchmark starts.
 GPT's growth does not wait for Gemma or Qwen to finish—the Nautilus limits are
 per model. On the ten-case LoCoMo selection it can use at most ten case workers;
 larger selections can use the full adaptive ceiling when their request contexts
-fit the configured budget. The limiter counts prompt characters at a conservative
-two characters per token and reserves the requested output. Three slow responses
+fit the configured budget. The limiter estimates prompt tokens from UTF-8 byte
+length, adds a fixed allowance for chat framing/special tokens, and reserves the
+requested output. Three slow responses
 are required before a latency decrease, and decreases are rate-limited to one per
 minute, so one slow batch cannot collapse the request ceiling. Provider failures
 can still trigger the same bounded decrease. Eight low-latency successes raise
@@ -473,7 +474,10 @@ kubectl -n ecepxie exec "$POD_NAME" -- \
 Every 15 minutes the supervisor takes one serialized dataset checkpoint and
 emails one matrix dashboard assembled from status JSON. Workers do not
 commit, push, or send mail independently. At completion the supervisor performs
-one final checkpoint and sends one aggregate final email.
+one final checkpoint and sends one aggregate final email. Checkpoints run in an
+isolated process group, are terminated immediately if the Job receives a stop
+signal, and time out after three minutes so a stalled Git lock or push cannot
+hold the Job indefinitely.
 
 ## Success, retry, and resume
 

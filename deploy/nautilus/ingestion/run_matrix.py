@@ -41,6 +41,8 @@ WORKER = HERE / "run_ingestion.py"
 COMPONENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*--[a-z0-9][a-z0-9_.-]*$")
 WORKER_TERMINATION_TIMEOUT_SECONDS = 240
+CHECKPOINT_TIMEOUT_SECONDS = 180
+CHECKPOINT_TERMINATION_TIMEOUT_SECONDS = 10
 
 
 class RunConfigError(ValueError):
@@ -853,6 +855,7 @@ class MatrixSupervisor:
         self.termination_requested = False
         self.termination_deadline: float | None = None
         self.force_kill_sent = False
+        self._checkpoint_process: subprocess.Popen[Any] | None = None
         self.progress_email_failed = False
         self.periodic_checkpoint_failed = False
 
@@ -867,11 +870,23 @@ class MatrixSupervisor:
                     time.monotonic() + WORKER_TERMINATION_TIMEOUT_SECONDS
             )
         self.log(f"Received signal {signum}; terminating active workers.")
+        self._terminate_checkpoint_process(signal.SIGTERM)
         for record in self.active.values():
             try:
                 os.killpg(record.process.pid, signal.SIGTERM)
             except ProcessLookupError:
                 continue
+
+    def _terminate_checkpoint_process(self, termination_signal: int) -> None:
+        """Terminate the isolated checkpoint process group, if one is live."""
+
+        process = self._checkpoint_process
+        if process is None or process.poll() is not None:
+            return
+        try:
+            os.killpg(process.pid, termination_signal)
+        except ProcessLookupError:
+            return
 
     def _enforce_termination_deadline(self) -> None:
         if (
@@ -1176,8 +1191,11 @@ class MatrixSupervisor:
         self._write_supervisor_status()
 
     def _checkpoint(self, phase: str) -> bool:
+        if self.termination_requested:
+            self.log(f"Skipping {phase} checkpoint during termination.")
+            return False
         try:
-            result = subprocess.run(
+            process = subprocess.Popen(
                 [
                     "bash",
                     str(REPOSITORY_SYNC),
@@ -1185,12 +1203,32 @@ class MatrixSupervisor:
                     phase,
                     f"matrix/{self.run_id}",
                 ],
-                check=False,
+                start_new_session=True,
             )
         except OSError as error:
             self.log(f"Could not execute {phase} checkpoint: {error}")
             return False
-        if result.returncode != 0:
+        self._checkpoint_process = process
+        try:
+            try:
+                return_code = process.wait(timeout=CHECKPOINT_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                self.log(
+                    f"{phase.capitalize()} Hugging Face checkpoint timed out "
+                    f"after {CHECKPOINT_TIMEOUT_SECONDS} seconds; terminating it."
+                )
+                self._terminate_checkpoint_process(signal.SIGTERM)
+                try:
+                    process.wait(timeout=CHECKPOINT_TERMINATION_TIMEOUT_SECONDS)
+                except subprocess.TimeoutExpired:
+                    self.log("Checkpoint ignored SIGTERM; killing its process group.")
+                    self._terminate_checkpoint_process(signal.SIGKILL)
+                    process.wait()
+                return False
+        finally:
+            if self._checkpoint_process is process:
+                self._checkpoint_process = None
+        if return_code != 0:
             self.log(f"{phase.capitalize()} Hugging Face checkpoint failed.")
             return False
         self.log(f"{phase.capitalize()} Hugging Face checkpoint completed.")
@@ -1296,7 +1334,9 @@ class MatrixSupervisor:
             time.sleep(1)
 
         self._advance_benchmark_phase()
-        final_checkpoint_ok = self._checkpoint("final")
+        final_checkpoint_ok = (
+            False if self.termination_requested else self._checkpoint("final")
+        )
         task_failure = self._has_pending_tasks() or any(
             code != 0 for code in self.finished.values()
         )
