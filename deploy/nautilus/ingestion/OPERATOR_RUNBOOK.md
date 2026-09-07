@@ -26,7 +26,8 @@ If the printed namespace or Job name is not the intended one, stop and edit
 `deployment.yaml`. In particular, review all of these together:
 
 - `metadata.name` and the `JOB_NAME` environment variable;
-- `SOURCE_REVISION` (a pushed branch or tag the Pod can clone);
+- `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
+  `ingestion-v6-concurrent-2` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
 - the selected benchmarks/models and limits in `run-config.yaml`;
@@ -148,7 +149,7 @@ for path in sorted((root / "status").glob("*.json")):
 PY
 ```
 
-For the phase, active worker weight, next checkpoint/email times, and
+For the phase, allocated and busy worker counts, next checkpoint/email times, and
 per-benchmark summary, read the supervisor state:
 
 ```bash

@@ -1,9 +1,11 @@
-version: 1
+version: 4
 
 run:
   # Optional prefix inside DATA_REPO_ROOT. Benchmark output_name, provider,
   # and model are appended to this path.
   output_relative_base: ""
+  # Per-model Nautilus limits are independent, so the three model tasks may
+  # run concurrently.
   max_parallel_runs: 3
   max_total_provider_workers: null
   benchmark_execution: sequential
@@ -24,7 +26,6 @@ selection:
 
 ingestion:
   mode: four-pass
-  workers_per_key: 1
   provider_attempts: 3
   validation_attempts: 3
   case_attempts: 3
@@ -51,21 +52,52 @@ benchmark_catalog:
     dataset: "<dataset path inside checkout>"
     output_name: longmemeval/tag_graph
 
+provider_catalog:
+  openai:
+    # Authentication keys, not independent concurrency quotas. The Nautilus
+    # fair-use concurrency limits are per user and model.
+    api_key_slots: [1, 2, 3, 4, 5, 6]
+
 model_catalog:
   gpt-oss:
     provider: openai
+    # Start at six safe requests; the limiter may increase toward the
+    # documented 16-request ceiling when aggregate request context permits.
     api_key_slots: [1, 2]
+    workers_per_key: 8
+    request_limiter:
+      initial_limit: 6
+      max_limit: 16
+      context_token_budget: 45875
+      increase_after_successes: 24
+      decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768
 
   gemma:
     provider: openai
+    # Nautilus documents a per-user, per-model ceiling of eight.
     api_key_slots: [3, 4]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 91750
+      increase_after_successes: 24
+      decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768
 
   qwen3-small:
     provider: openai
+    # Nautilus documents a per-user, per-model ceiling of eight.
     api_key_slots: [5, 6]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 350000
+      increase_after_successes: 24
+      decrease_latency_seconds: 45
     context_limit: 65536
     output_limit: 32768

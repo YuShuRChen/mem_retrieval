@@ -67,6 +67,10 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
         (3, 4),
         (5, 6),
     ]
+    assert [task.workers_per_key for task in config.tasks] == [8, 4, 4]
+    assert [task.provider_workers for task in config.tasks] == [16, 8, 8]
+    assert [task.request_concurrency_initial_limit for task in config.tasks] == [6, 8, 8]
+    assert [task.request_concurrency_max_limit for task in config.tasks] == [16, 8, 8]
     assert [task.limit for task in config.tasks] == [10, 10, 10]
     assert [benchmark.name for benchmark in config.selected_benchmarks] == ["locomo"]
     assert config.max_parallel_runs == 3
@@ -79,10 +83,10 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
     "mutate,match",
     [
         (
-            lambda payload: payload["model_catalog"]["gemma"].update(
-                api_key_slots=[2, 3]
+            lambda payload: payload["provider_catalog"]["openai"].update(
+                api_key_slots=[1, 1]
             ),
-            "Selected models share provider API key slots",
+            "must be unique and ascending",
         ),
         (
             lambda payload: payload["benchmark_catalog"]["locomo"].update(
@@ -99,6 +103,18 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
                 provider="../openai"
             ),
             "must contain only lowercase letters",
+        ),
+        (
+            lambda payload: payload["model_catalog"]["gpt-oss"].update(
+                provider="missing-provider"
+            ),
+            "is not defined in provider_catalog",
+        ),
+        (
+            lambda payload: payload["model_catalog"]["gpt-oss"][
+                "request_limiter"
+            ].update(max_limit=17),
+            "exceeds configured workers",
         ),
         (
             lambda payload: payload["selection"]["models"].append("gpt-oss"),
@@ -166,7 +182,15 @@ def test_inactive_catalog_models_may_reuse_selected_key_slots(
     def add_inactive_model(payload) -> None:
         payload["model_catalog"]["inactive-model"] = {
             "provider": "openai",
-            "api_key_slots": [1, 2],
+            "api_key_slots": [1],
+            "workers_per_key": 1,
+            "request_limiter": {
+                "initial_limit": 1,
+                "max_limit": 1,
+                "context_token_budget": 1,
+                "increase_after_successes": 1,
+                "decrease_latency_seconds": 1,
+            },
             "context_limit": 65536,
             "output_limit": 32768,
         }
@@ -180,7 +204,7 @@ def test_inactive_catalog_models_may_reuse_selected_key_slots(
     ]
 
 
-def test_resolved_worker_options_use_only_the_assigned_key_slots(
+def test_resolved_worker_options_use_model_specific_key_slots_and_workers(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -219,14 +243,16 @@ def test_resolved_worker_options_use_only_the_assigned_key_slots(
     ]
     assert len(payload["tasks"]) == 3
     task = config.tasks[1]
-    monkeypatch.setenv("OPENAI_API_KEY_3", "gemma-key-3")
-    monkeypatch.setenv("OPENAI_API_KEY_4", "gemma-key-4")
-    monkeypatch.setenv("OPENAI_API_KEY_1", "unrelated")
+    for slot in range(1, 7):
+        monkeypatch.setenv(f"OPENAI_API_KEY_{slot}", f"shared-key-{slot}")
 
     options, runtime_options = build_options(payload=payload, task=task)
 
-    assert options.api_keys == ("gemma-key-3", "gemma-key-4")
-    assert options.workers == 1
+    assert options.api_keys == ("shared-key-3", "shared-key-4")
+    assert options.workers == 4
+    assert options.request_concurrency_initial_limit == 8
+    assert options.request_concurrency_max_limit == 8
+    assert options.request_context_token_budget == 91750
     assert options.model_context_limit == 65536
     assert options.model_output_limit == 32768
     assert options.output_root == (
@@ -434,7 +460,8 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
         benchmark_position=1,
         benchmark_count=1,
         benchmark_status="running",
-        active_provider_workers=0,
+        allocated_provider_workers=0,
+        busy_provider_workers=0,
         provider_worker_cap=None,
         benchmark_results=[],
     )

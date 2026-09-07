@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import signal
@@ -56,6 +57,12 @@ class TaskConfig:
     provider: str
     model: str
     api_key_slots: tuple[int, ...]
+    workers_per_key: int
+    request_concurrency_initial_limit: int
+    request_concurrency_max_limit: int
+    request_context_token_budget: int
+    request_concurrency_increase_after_successes: int
+    request_concurrency_decrease_latency_seconds: float
     context_limit: int
     output_limit: int
     output_relative_root: str
@@ -141,6 +148,17 @@ def _optional_positive_int(value: object, name: str) -> int | None:
     return _positive_int(value, name)
 
 
+def _positive_float(value: object, name: str) -> float:
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or not math.isfinite(float(value))
+        or value <= 0
+    ):
+        raise RunConfigError(f"{name} must be a positive number")
+    return float(value)
+
+
 def _boolean(value: object, name: str) -> bool:
     if type(value) is not bool:
         raise RunConfigError(f"{name} must be a boolean")
@@ -201,11 +219,12 @@ def load_run_config(path: Path) -> MatrixConfig:
             "selection",
             "ingestion",
             "benchmark_catalog",
+            "provider_catalog",
             "model_catalog",
         },
     )
-    if root["version"] != 1:
-        raise RunConfigError("config.version must be exactly 1")
+    if root["version"] != 4:
+        raise RunConfigError("config.version must be exactly 4")
 
     run = _mapping(root["run"], "run")
     _exact_keys(
@@ -259,7 +278,6 @@ def load_run_config(path: Path) -> MatrixConfig:
         "ingestion",
         {
             "mode",
-            "workers_per_key",
             "provider_attempts",
             "validation_attempts",
             "case_attempts",
@@ -270,9 +288,6 @@ def load_run_config(path: Path) -> MatrixConfig:
     )
     resolved_ingestion: dict[str, Any] = {
         "mode": _string(ingestion["mode"], "ingestion.mode"),
-        "workers_per_key": _positive_int(
-            ingestion["workers_per_key"], "ingestion.workers_per_key"
-        ),
         "provider_attempts": _positive_int(
             ingestion["provider_attempts"], "ingestion.provider_attempts"
         ),
@@ -409,6 +424,33 @@ def load_run_config(path: Path) -> MatrixConfig:
             )
         )
 
+    provider_catalog_raw = _mapping(root["provider_catalog"], "provider_catalog")
+    if not provider_catalog_raw:
+        raise RunConfigError("provider_catalog must not be empty")
+    provider_catalog: dict[str, tuple[int, ...]] = {}
+    for raw_name, item in provider_catalog_raw.items():
+        provider = _component_id(raw_name, "provider_catalog name")
+        provider_config = _mapping(item, f"provider_catalog.{provider}")
+        _exact_keys(
+            provider_config,
+            f"provider_catalog.{provider}",
+            {"api_key_slots"},
+        )
+        slots_raw = provider_config["api_key_slots"]
+        if not isinstance(slots_raw, list) or not slots_raw:
+            raise RunConfigError(
+                f"provider_catalog.{provider}.api_key_slots must be a non-empty list"
+            )
+        slots = tuple(
+            _positive_int(slot, f"provider_catalog.{provider}.api_key_slots")
+            for slot in slots_raw
+        )
+        if len(set(slots)) != len(slots) or tuple(sorted(slots)) != slots:
+            raise RunConfigError(
+                f"provider_catalog.{provider}.api_key_slots must be unique and ascending"
+            )
+        provider_catalog[provider] = slots
+
     model_catalog_raw = _mapping(root["model_catalog"], "model_catalog")
     if not model_catalog_raw:
         raise RunConfigError("model_catalog must not be empty")
@@ -419,12 +461,23 @@ def load_run_config(path: Path) -> MatrixConfig:
         _exact_keys(
             model,
             f"model_catalog.{name}",
-            {"provider", "api_key_slots", "context_limit", "output_limit"},
+            {
+                "provider",
+                "api_key_slots",
+                "workers_per_key",
+                "request_limiter",
+                "context_limit",
+                "output_limit",
+            },
         )
         provider = _component_id(
             model["provider"],
             f"model_catalog.{name}.provider",
         )
+        if provider not in provider_catalog:
+            raise RunConfigError(
+                f"model_catalog.{name}.provider is not defined in provider_catalog: {provider}"
+            )
         slots_raw = model["api_key_slots"]
         if not isinstance(slots_raw, list) or not slots_raw:
             raise RunConfigError(
@@ -438,11 +491,69 @@ def load_run_config(path: Path) -> MatrixConfig:
             raise RunConfigError(
                 f"model_catalog.{name}.api_key_slots must be unique and ascending"
             )
-        provider_workers = len(slots) * resolved_ingestion["workers_per_key"]
+        unknown_slots = sorted(set(slots) - set(provider_catalog[provider]))
+        if unknown_slots:
+            raise RunConfigError(
+                f"model_catalog.{name}.api_key_slots are not configured for "
+                f"provider {provider}: {unknown_slots}"
+            )
+        workers_per_key = _positive_int(
+            model["workers_per_key"],
+            f"model_catalog.{name}.workers_per_key",
+        )
+        provider_workers = len(slots) * workers_per_key
+        limiter = _mapping(
+            model["request_limiter"],
+            f"model_catalog.{name}.request_limiter",
+        )
+        _exact_keys(
+            limiter,
+            f"model_catalog.{name}.request_limiter",
+            {
+                "initial_limit",
+                "max_limit",
+                "context_token_budget",
+                "increase_after_successes",
+                "decrease_latency_seconds",
+            },
+        )
+        initial_limit = _positive_int(
+            limiter["initial_limit"],
+            f"model_catalog.{name}.request_limiter.initial_limit",
+        )
+        max_limit = _positive_int(
+            limiter["max_limit"],
+            f"model_catalog.{name}.request_limiter.max_limit",
+        )
+        if initial_limit > max_limit:
+            raise RunConfigError(
+                f"model_catalog.{name}.request_limiter.initial_limit must not "
+                "exceed max_limit"
+            )
+        if max_limit > provider_workers:
+            raise RunConfigError(
+                f"model_catalog.{name}.request_limiter.max_limit {max_limit} "
+                f"exceeds configured workers {provider_workers}"
+            )
         model_catalog[name] = {
             "name": name,
             "provider": provider,
             "api_key_slots": slots,
+            "workers_per_key": workers_per_key,
+            "request_concurrency_initial_limit": initial_limit,
+            "request_concurrency_max_limit": max_limit,
+            "request_context_token_budget": _positive_int(
+                limiter["context_token_budget"],
+                f"model_catalog.{name}.request_limiter.context_token_budget",
+            ),
+            "request_concurrency_increase_after_successes": _positive_int(
+                limiter["increase_after_successes"],
+                f"model_catalog.{name}.request_limiter.increase_after_successes",
+            ),
+            "request_concurrency_decrease_latency_seconds": _positive_float(
+                limiter["decrease_latency_seconds"],
+                f"model_catalog.{name}.request_limiter.decrease_latency_seconds",
+            ),
             "context_limit": _positive_int(
                 model["context_limit"],
                 f"model_catalog.{name}.context_limit",
@@ -456,7 +567,6 @@ def load_run_config(path: Path) -> MatrixConfig:
 
     selected_models: list[dict[str, Any]] = []
     selected_model_names: set[str] = set()
-    selected_provider_slots: dict[str, set[int]] = {}
     for index, raw_name in enumerate(selected_models_raw):
         name = _component_id(raw_name, f"selection.models[{index}]")
         if name in selected_model_names:
@@ -466,14 +576,6 @@ def load_run_config(path: Path) -> MatrixConfig:
         selected_model_names.add(name)
         selected_model = model_catalog[name]
         provider = selected_model["provider"]
-        slots = selected_model["api_key_slots"]
-        overlap = selected_provider_slots.setdefault(provider, set()).intersection(slots)
-        if overlap:
-            raise RunConfigError(
-                "Selected models share provider API key slots: "
-                f"{sorted(overlap)}"
-            )
-        selected_provider_slots[provider].update(slots)
         if (
             max_total_workers is not None
             and selected_model["provider_workers"] > max_total_workers
@@ -511,6 +613,22 @@ def load_run_config(path: Path) -> MatrixConfig:
                     provider=model["provider"],
                     model=model["name"],
                     api_key_slots=model["api_key_slots"],
+                    workers_per_key=model["workers_per_key"],
+                    request_concurrency_initial_limit=(
+                        model["request_concurrency_initial_limit"]
+                    ),
+                    request_concurrency_max_limit=(
+                        model["request_concurrency_max_limit"]
+                    ),
+                    request_context_token_budget=(
+                        model["request_context_token_budget"]
+                    ),
+                    request_concurrency_increase_after_successes=(
+                        model["request_concurrency_increase_after_successes"]
+                    ),
+                    request_concurrency_decrease_latency_seconds=(
+                        model["request_concurrency_decrease_latency_seconds"]
+                    ),
                     context_limit=model["context_limit"],
                     output_limit=model["output_limit"],
                     output_relative_root=output_relative_root,
@@ -548,7 +666,7 @@ def estimated_peak_provider_workers(config: MatrixConfig) -> int:
     if not config.selected_benchmarks:
         return 0
     first_benchmark = config.selected_benchmarks[0].name
-    weights = sorted(
+    workers = sorted(
         (
             task.provider_workers
             for task in config.tasks
@@ -556,7 +674,7 @@ def estimated_peak_provider_workers(config: MatrixConfig) -> int:
         ),
         reverse=True,
     )
-    return sum(weights[: config.max_parallel_runs])
+    return sum(workers[: config.max_parallel_runs])
 
 
 def render_validation_summary(config: MatrixConfig) -> str:
@@ -647,7 +765,8 @@ def render_dashboard(
         benchmark_position: int,
         benchmark_count: int,
         benchmark_status: str,
-        active_provider_workers: int,
+        allocated_provider_workers: int,
+        busy_provider_workers: int,
         provider_worker_cap: int | None,
         benchmark_results: Sequence[Mapping[str, Any]],
 ) -> str:
@@ -665,7 +784,8 @@ def render_dashboard(
         f"Current benchmark: {current_benchmark or 'none'}",
         f"Benchmark position: {benchmark_position}/{benchmark_count}",
         f"Benchmark status: {benchmark_status}",
-        f"Active provider workers: {active_provider_workers}",
+        f"Allocated provider workers: {allocated_provider_workers}",
+        f"Busy provider workers: {busy_provider_workers}",
         f"Global provider-worker cap: {cap_label}",
         "",
         "TASK                         STATUS       SELECTED STARTED "
@@ -785,10 +905,23 @@ class MatrixSupervisor:
     def _has_pending_tasks(self) -> bool:
         return any(self.pending_by_benchmark.values())
 
-    def _active_provider_workers(self) -> int:
+    def _allocated_provider_workers(self) -> int:
         return sum(
             record.task.provider_workers for record in self.active.values()
         )
+
+    def _busy_provider_workers(self) -> int:
+        """Return workers currently processing a case from task status files."""
+
+        busy = 0
+        for record in self.active.values():
+            try:
+                in_progress = read_status(record.status_file).get("in_progress", 0)
+            except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError):
+                continue
+            if type(in_progress) is int:
+                busy += min(max(in_progress, 0), record.task.provider_workers)
+        return busy
 
     def _benchmark_results(self) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
@@ -849,7 +982,11 @@ class MatrixSupervisor:
                 "benchmark_position": position,
                 "benchmark_count": count,
                 "benchmark_status": status,
-                "active_provider_workers": self._active_provider_workers(),
+                # Retain the former field as a compatibility alias. It has
+                # always represented allocated capacity, not live utilization.
+                "active_provider_workers": self._allocated_provider_workers(),
+                "allocated_provider_workers": self._allocated_provider_workers(),
+                "busy_provider_workers": self._busy_provider_workers(),
                 "provider_worker_cap": self.config.max_total_provider_workers,
                 "benchmark_results": self._benchmark_results(),
             },
@@ -908,7 +1045,7 @@ class MatrixSupervisor:
         if self.config.max_total_provider_workers is None:
             return True
         return (
-            self._active_provider_workers() + task.provider_workers
+            self._allocated_provider_workers() + task.provider_workers
             <= self.config.max_total_provider_workers
         )
 
@@ -1049,7 +1186,8 @@ class MatrixSupervisor:
             benchmark_position=position,
             benchmark_count=count,
             benchmark_status=benchmark_status,
-            active_provider_workers=self._active_provider_workers(),
+            allocated_provider_workers=self._allocated_provider_workers(),
+            busy_provider_workers=self._busy_provider_workers(),
             provider_worker_cap=self.config.max_total_provider_workers,
             benchmark_results=self._benchmark_results(),
         )

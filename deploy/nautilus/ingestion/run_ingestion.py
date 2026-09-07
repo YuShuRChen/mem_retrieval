@@ -153,7 +153,18 @@ def build_options(
         selection=CaseSelection(limit=task.limit),
         provider=task.provider,
         model=task.model,
-        workers=ingestion["workers_per_key"],
+        workers=task.workers_per_key,
+        request_concurrency_initial_limit=(
+            task.request_concurrency_initial_limit
+        ),
+        request_concurrency_max_limit=task.request_concurrency_max_limit,
+        request_context_token_budget=task.request_context_token_budget,
+        request_concurrency_increase_after_successes=(
+            task.request_concurrency_increase_after_successes
+        ),
+        request_concurrency_decrease_latency_seconds=(
+            task.request_concurrency_decrease_latency_seconds
+        ),
         ingestion_mode=ingestion["mode"],
         cache_mode=CacheMode.DEFAULT,
         provider_attempts=ingestion["provider_attempts"],

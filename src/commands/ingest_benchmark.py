@@ -33,6 +33,7 @@ from src.ingestion.deferred_runtime import (
 )
 from src.ingestion.errors import LLMClientCreationError
 from src.ingestion.llm_clients import WorkerLLMClients
+from src.ingestion.request_limiter import AdaptiveRequestLimiter, LimitedLLMClient
 from src.ingestion.registry import IngestionMethodRegistry
 from src.ingestion.results import CaseRunSummary
 from src.ingestion.runtime import run_ingestion as run_normalized_ingestion
@@ -486,11 +487,25 @@ def run_ingestion(
     )
     method = method_registry.get(mode)
 
+    limiter = None
+    if options.request_concurrency_initial_limit is not None:
+        limiter = AdaptiveRequestLimiter(
+            initial_limit=options.request_concurrency_initial_limit,
+            max_limit=options.request_concurrency_max_limit,
+            context_token_budget=options.request_context_token_budget,
+            increase_after_successes=(
+                options.request_concurrency_increase_after_successes
+            ),
+            decrease_latency_seconds=(
+                options.request_concurrency_decrease_latency_seconds
+            ),
+        )
+
     def create_client(api_key: str | None):
         try:
             from src.llm.factory import get_llm
 
-            return get_llm(
+            client = get_llm(
                 options.provider,
                 options.model,
                 api_key=api_key,
@@ -501,6 +516,7 @@ def run_ingestion(
                     DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
                 ),
             )
+            return LimitedLLMClient(client, limiter) if limiter is not None else client
         except Exception:
             raise LLMClientCreationError(
                 "Failed to create an LLM client for an ingestion worker."

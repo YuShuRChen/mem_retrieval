@@ -1,6 +1,7 @@
 """Validated user intent for the benchmark ingestion command."""
 
 from dataclasses import dataclass, field
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -39,6 +40,11 @@ class IngestionOptions:
     deferred_max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
     model_context_limit: Optional[int] = None
     model_output_limit: Optional[int] = None
+    request_concurrency_initial_limit: Optional[int] = None
+    request_concurrency_max_limit: Optional[int] = None
+    request_context_token_budget: Optional[int] = None
+    request_concurrency_increase_after_successes: int = 24
+    request_concurrency_decrease_latency_seconds: float = 45.0
 
     def __post_init__(self) -> None:
         for field_name, value in (
@@ -55,6 +61,52 @@ class IngestionOptions:
                     raise ValueError(
                         f"{field_name} must be a positive integer, got {value}"
                     )
+        limiter_values = (
+            self.request_concurrency_initial_limit,
+            self.request_concurrency_max_limit,
+            self.request_context_token_budget,
+        )
+        if any(value is not None for value in limiter_values):
+            if any(value is None for value in limiter_values):
+                raise ValueError(
+                    "Request limiter initial limit, maximum limit, and "
+                    "context token budget must be configured together."
+                )
+            for field_name, value in zip(
+                (
+                    "request_concurrency_initial_limit",
+                    "request_concurrency_max_limit",
+                    "request_context_token_budget",
+                ),
+                limiter_values,
+            ):
+                if type(value) is not int or value < 1:
+                    raise ValueError(
+                        f"{field_name} must be a positive integer, got {value!r}"
+                    )
+            if self.request_concurrency_initial_limit > self.request_concurrency_max_limit:
+                raise ValueError(
+                    "request_concurrency_initial_limit must not exceed "
+                    "request_concurrency_max_limit."
+                )
+        if (
+            type(self.request_concurrency_increase_after_successes) is not int
+            or self.request_concurrency_increase_after_successes < 1
+        ):
+            raise ValueError(
+                "request_concurrency_increase_after_successes must be a "
+                "positive integer."
+            )
+        if (
+            not isinstance(self.request_concurrency_decrease_latency_seconds, (int, float))
+            or isinstance(self.request_concurrency_decrease_latency_seconds, bool)
+            or not math.isfinite(float(self.request_concurrency_decrease_latency_seconds))
+            or self.request_concurrency_decrease_latency_seconds <= 0
+        ):
+            raise ValueError(
+                "request_concurrency_decrease_latency_seconds must be a "
+                "positive number."
+            )
         if self.workers < 1:
             raise ValueError("workers must be at least 1.")
         if not isinstance(self.retry_failed_cases_until_complete, bool):

@@ -95,7 +95,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6` | Immutable v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-2` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
@@ -117,7 +117,7 @@ on its existing dataset branches; it must not be copied into the clean
 | Field | Meaning |
 | --- | --- |
 | `output_relative_base` | Optional safe prefix inside `DATA_REPO_ROOT` |
-| `max_parallel_runs` | Maximum model-task processes within the current benchmark |
+| `max_parallel_runs` | Global maximum model-task processes; the checked-in configuration uses `3` so the selected models run together |
 | `max_total_provider_workers` | Optional weighted cap; `null` disables this additional cap |
 | `benchmark_execution` | Must be `sequential`; benchmarks run in selection order |
 | `continue_after_benchmark_failure` | Whether later benchmarks run after a failed benchmark phase |
@@ -157,11 +157,16 @@ must contain deployable repository/revision values and are fetched.
 configured commit, checks out that exact revision, and confirms the selected
 dataset exists. The task receives the combined checkout-plus-dataset path.
 
-Every `model_catalog` entry defines:
+Every `provider_catalog` entry defines the nonempty, ascending API-key slot pool
+available to that provider. Every `model_catalog` entry defines:
 
 - a catalog key used as its endpoint model name;
 - the `provider` adapter;
-- nonempty, ascending `api_key_slots`;
+- a nonempty, ascending subset of that provider's `api_key_slots`;
+- `workers_per_key`, the number of ingestion workers assigned to each selected
+  authentication key;
+- a `request_limiter` with initial/max request counts and an aggregate-context
+  token budget; and
 - a positive `context_limit`; and
 - a positive `output_limit`.
 
@@ -170,7 +175,6 @@ Every `model_catalog` entry defines:
 | Field | Checked-in value | Meaning |
 | --- | ---: | --- |
 | `mode` | `four-pass` | Required ingestion mode |
-| `workers_per_key` | 1 | Provider workers allocated per selected key |
 | `provider_attempts` | 3 | Provider/transport attempts |
 | `validation_attempts` | 3 | Structured-response regeneration attempts |
 | `case_attempts` | 3 | Immediate whole-case attempts |
@@ -187,22 +191,29 @@ locomo × gemma       -> locomo/locomo10/tag_graph/openai/gemma
 locomo × qwen3-small -> locomo/locomo10/tag_graph/openai/qwen3-small
 ```
 
-Different models may run concurrently. Multiple benchmarks for the same model
-do not overlap: all selected model tasks for one benchmark must exit before any
-task for the next selected benchmark starts. Within that phase,
-`max_parallel_runs` limits model-task processes. Each model's selected key slots
-and `workers_per_key` determine that task's provider-worker weight.
+The checked-in configuration runs all three selected model tasks concurrently.
+GPT-OSS has 16 potential case workers and begins with a six-request limit; its
+shared request limiter can raise that toward its documented 16-request ceiling
+after successful low-latency traffic, while the aggregate-context budget remains
+hard. Gemma and Qwen3-small each have eight workers and a fixed eight-request
+limit. These are model-specific fair-use limits, not key-specific limits: the
+two assigned keys per model are authentication/rate-limit distribution only.
+Multiple benchmarks remain sequential: all selected model tasks for one
+benchmark exit before the next benchmark starts.
+
+GPT's growth does not wait for Gemma or Qwen to finish—the Nautilus limits are
+per model. On the ten-case LoCoMo selection it can use at most ten case workers;
+larger selections can use the full adaptive ceiling when their request contexts
+fit the configured budget. Provider failures or sustained high latency cut the
+current request limit in half before it gradually grows again.
 
 The checked-in `max_total_provider_workers: null` disables the additional
-weighted cap. Concurrency remains finite because only the selected models for
-one benchmark can run, each model has a finite key list and worker count, and
-`max_parallel_runs` still applies. To enable a cap later, replace `null` with a
-positive integer. Validation reports the uncapped estimated peak by sorting the
-selected model weights and summing the largest `max_parallel_runs` weights.
-Benchmark count never multiplies this instantaneous estimate because benchmark
-phases are sequential. A run succeeding above eight provider workers only
-demonstrates accepted concurrency for that run; it does not establish that
-higher concurrency improves throughput.
+weighted cap. The configured peak is 32 case workers (16 + 8 + 8), while the
+initial request ceiling is 22 (6 + 8 + 8). To enable a cap later, replace
+`null` with a positive integer no lower than 32 when all three tasks must launch
+together. Validation reports the uncapped worker peak for the current benchmark
+phase; benchmark count never multiplies this estimate because benchmark phases
+are sequential.
 
 With `continue_after_benchmark_failure: true`, sibling model tasks finish and
 later benchmark phases still run, but any task failure makes the final Job
@@ -210,11 +221,11 @@ nonzero. With `false`, already launched siblings still finish, later benchmark
 tasks receive explicit `not_run` status, and the Job fails.
 
 Paths must be relative and cannot contain `.` or `..`. Task output paths must
-be unique. The YAML contains key slot numbers only, never credentials. Key-slot
-overlap is rejected among models selected together; inactive catalog models may
-reuse a pool because they launch no workers. The redacted resolved configuration
-records selected benchmark definitions, including source revisions, and fully
-resolved tasks, but not inactive catalog entries.
+be unique. The YAML contains key slot numbers only, never credentials. Models
+using the same provider may overlap; their per-model worker counts are the
+concurrency boundary. The redacted resolved configuration records selected
+benchmark definitions, including source revisions, and fully resolved tasks,
+but not inactive catalog entries.
 
 ## Secrets to create
 
@@ -251,12 +262,11 @@ cp deploy/nautilus/ingestion/secret.example.yaml \
 git check-ignore -v deploy/nautilus/ingestion/secret.yaml
 ```
 
-Fill all six configured provider slots:
+Fill the six shared OpenAI provider slots. Each must be authorized for every
+selected model:
 
 ```text
-OPENAI_API_KEY_1, OPENAI_API_KEY_2  -> gpt-oss
-OPENAI_API_KEY_3, OPENAI_API_KEY_4  -> gemma
-OPENAI_API_KEY_5, OPENAI_API_KEY_6  -> qwen3-small
+OPENAI_API_KEY_1 through OPENAI_API_KEY_6 -> shared openai pool
 ```
 
 Also fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`,
@@ -422,8 +432,8 @@ exit information. It represents only its own run ID. Old logs and old manifests
 cannot inflate current email counts.
 
 `supervisor-status.json` and each progress email identify the current benchmark,
-its selection position, phase status, active provider-worker weight, configured
-cap, and per-benchmark task summary. Future benchmark tasks appear as pending
+its selection position, phase status, allocated and busy provider-worker counts,
+configured cap, and per-benchmark task summary. Future benchmark tasks appear as pending
 in the dashboard but have no worker process or task status file until their
 phase begins. After a phase completes, the next dashboard identifies the next
 benchmark. Final email includes one concise succeeded/failed task summary per
@@ -506,13 +516,17 @@ Never delete `ysc-storage-claim` as routine Job cleanup.
 Edit only `run-config.yaml` unless Kubernetes infrastructure also changes.
 
 - Adding three benchmarks to the three checked-in models yields nine tasks.
-- Add reusable definitions under `benchmark_catalog` and `model_catalog`.
+- Add reusable definitions under `benchmark_catalog`, `provider_catalog`, and
+  `model_catalog`.
 - Give every benchmark a unique checkout path and output subtree.
-- Give models selected together non-overlapping key slots for their provider.
+- Keep the provider's complete API-key inventory in `provider_catalog`, then
+  give each model an explicit allowed slot subset and `workers_per_key`.
 - Select the desired names together in the consolidated `selection` block.
-- Raise concurrency only after verifying endpoint quota and Pod resources.
-- Benchmarks run sequentially in selection order; models may overlap only within
-  the current benchmark.
+- Raise per-model concurrency only after verifying endpoint fair-use limits,
+  aggregate context use, and Pod resources. Models sharing a provider may run
+  concurrently when their model-specific limits permit it.
+- Benchmarks run sequentially in selection order; selected models within a
+  benchmark phase may run concurrently.
 - Set `max_total_provider_workers` to a positive integer to add a weighted cap,
   or leave it `null` to rely on the other finite concurrency controls.
 - Do not add benchmark-specific checkout code to `entrypoint.sh`.
@@ -575,7 +589,8 @@ be silently accepted.
 - [ ] Source/config changes are committed and pushed.
 - [ ] Selected benchmark repositories, pinned commits, checkout paths, and dataset paths are correct.
 - [ ] GitHub and Hugging Face Secrets exist and work.
-- [ ] All six numbered API keys match the configured model slots.
+- [ ] All six numbered API keys match the configured provider pool and can use
+      every selected model.
 - [ ] Sequential benchmark order, continuation policy, estimated peak, and any
       optional provider-worker cap are intentional.
 - [ ] SMTP settings and recipients are correct.

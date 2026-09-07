@@ -31,7 +31,7 @@ def _write_policy_config(
     tmp_path: Path,
     *,
     cap: object = None,
-    max_parallel_runs: int = 3,
+    max_parallel_runs: int = 1,
     continue_after_failure: bool = True,
     benchmark_count: int = 1,
     workers_per_key: int = 1,
@@ -47,7 +47,15 @@ def _write_policy_config(
             "continue_after_benchmark_failure": continue_after_failure,
         }
     )
-    payload["ingestion"]["workers_per_key"] = workers_per_key
+    for model in payload["model_catalog"].values():
+        model["workers_per_key"] = workers_per_key
+        capacity = len(model["api_key_slots"]) * workers_per_key
+        model["request_limiter"]["initial_limit"] = min(
+            model["request_limiter"]["initial_limit"], capacity
+        )
+        model["request_limiter"]["max_limit"] = min(
+            model["request_limiter"]["max_limit"], capacity
+        )
     if selected_models is not None:
         payload["selection"]["models"] = selected_models
     if benchmark_count == 2:
@@ -135,9 +143,20 @@ def test_inactive_oversized_model_is_not_constrained_by_run_cap(
     tmp_path: Path,
 ) -> None:
     def add_inactive(payload) -> None:
-        payload["model_catalog"]["inactive-huge"] = {
-            "provider": "openai",
+        payload["provider_catalog"]["alternate"] = {
             "api_key_slots": list(range(20, 40)),
+        }
+        payload["model_catalog"]["inactive-huge"] = {
+            "provider": "alternate",
+            "api_key_slots": [20],
+            "workers_per_key": 100,
+            "request_limiter": {
+                "initial_limit": 1,
+                "max_limit": 1,
+                "context_token_budget": 1,
+                "increase_after_successes": 1,
+                "decrease_latency_seconds": 1,
+            },
             "context_limit": 65536,
             "output_limit": 32768,
         }
@@ -178,13 +197,21 @@ def test_selected_model_larger_than_disabled_cap_is_accepted(
     assert config.tasks[0].provider_workers == 20
 
 
-def test_inactive_key_slot_overlap_is_allowed_but_selected_overlap_is_rejected(
+def test_selected_models_may_share_authentication_key_slots(
     tmp_path: Path,
 ) -> None:
     def add_overlap(payload) -> None:
         payload["model_catalog"]["inactive-overlap"] = {
             "provider": "openai",
             "api_key_slots": [1, 2],
+            "workers_per_key": 1,
+            "request_limiter": {
+                "initial_limit": 1,
+                "max_limit": 1,
+                "context_token_budget": 1,
+                "increase_after_successes": 1,
+                "decrease_latency_seconds": 1,
+            },
             "context_limit": 65536,
             "output_limit": 32768,
         }
@@ -197,8 +224,11 @@ def test_inactive_key_slot_overlap_is_allowed_but_selected_overlap_is_rejected(
         payload["selection"]["models"] = ["gpt-oss", "inactive-overlap"]
 
     selected_path = _write_policy_config(tmp_path / "selected", mutate=select_overlap)
-    with pytest.raises(RunConfigError, match="share provider API key slots"):
-        load_run_config(selected_path)
+    config = load_run_config(selected_path)
+    assert [task.api_key_slots for task in config.tasks] == [
+        (1, 2),
+        (1, 2),
+    ]
 
 
 def test_resolved_config_records_nullable_cap_and_benchmark_policies(
@@ -243,6 +273,7 @@ def test_validation_reports_uncapped_peak_without_multiplying_benchmarks(
         cap=None,
         benchmark_count=2,
         workers_per_key=2,
+        max_parallel_runs=3,
     )
 
     assert matrix_module.main(["--config", str(path), "--validate-only"]) == 0
@@ -259,15 +290,16 @@ def test_validation_reports_enabled_cap_and_uncapped_peak(
 ) -> None:
     path = _write_policy_config(
         tmp_path,
-        cap=8,
+        cap=12,
         benchmark_count=2,
         workers_per_key=2,
+        max_parallel_runs=3,
     )
 
     assert matrix_module.main(["--config", str(path), "--validate-only"]) == 0
     output = capsys.readouterr().out
     assert "Estimated uncapped peak provider workers: 12" in output
-    assert "Global provider-worker cap: 8" in output
+    assert "Global provider-worker cap: 12" in output
 
 
 class _ControlledProcess:
@@ -287,7 +319,7 @@ def _controlled_supervisor(
     monkeypatch: pytest.MonkeyPatch,
     *,
     cap: int | None = None,
-    max_parallel_runs: int = 3,
+    max_parallel_runs: int = 1,
     continue_after_failure: bool = True,
 ) -> tuple[MatrixSupervisor, list[str]]:
     config_path = _write_policy_config(
@@ -345,25 +377,24 @@ def test_strict_benchmark_barrier_and_selection_order(
     supervisor, launched = _controlled_supervisor(tmp_path, monkeypatch)
 
     supervisor._launch_available()
+    assert launched == ["locomo--gpt-oss"]
+
+    _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
+    supervisor._launch_available()
+    assert launched == ["locomo--gpt-oss", "locomo--gemma"]
+    assert not any(task_id.startswith("second--") for task_id in launched)
+    assert not list(supervisor.status_dir.glob("second--*.json"))
+
+    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
+    supervisor._launch_available()
     assert launched == [
         "locomo--gpt-oss",
         "locomo--gemma",
         "locomo--qwen3-small",
     ]
-
-    _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
-    supervisor._launch_available()
-    assert not any(task_id.startswith("second--") for task_id in launched)
-    assert not list(supervisor.status_dir.glob("second--*.json"))
-
-    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
     _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
     supervisor._launch_available()
-    assert launched[3:] == [
-        "second--gpt-oss",
-        "second--gemma",
-        "second--qwen3-small",
-    ]
+    assert launched[3:] == ["second--gpt-oss"]
 
 
 def test_structured_supervisor_status_tracks_benchmark_phase_transition(
@@ -378,12 +409,29 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     assert first["benchmark_position"] == 1
     assert first["benchmark_count"] == 2
     assert first["benchmark_status"] == "running"
-    assert first["active_provider_workers"] == 6
+    assert first["schema_version"] == 1
+    assert first["active_provider_workers"] == 2
+    assert first["allocated_provider_workers"] == 2
+    assert first["busy_provider_workers"] == 0
     assert first["provider_worker_cap"] is None
 
-    for task_id in tuple(supervisor.active):
+    record = supervisor.active["locomo--gpt-oss"]
+    store = TaskStatusStore(
+        record.status_file,
+        run_id=supervisor.run_id,
+        task_id=record.task.task_id,
+        benchmark=record.task.benchmark,
+        provider=record.task.provider,
+        model=record.task.model,
+    )
+    store.run_started(total=10)
+    store.worker_status(0, active=True)
+    supervisor._write_supervisor_status()
+    assert read_status(supervisor.supervisor_status_path)["busy_provider_workers"] == 1
+
+    for task_id in ("locomo--gpt-oss", "locomo--gemma", "locomo--qwen3-small"):
         _settle_active_task(supervisor, task_id, exit_code=0)
-    supervisor._launch_available()
+        supervisor._launch_available()
 
     second = read_status(supervisor.supervisor_status_path)
     assert second["current_benchmark"] == "second"
@@ -392,35 +440,7 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     assert second["benchmark_status"] == "running"
 
 
-@pytest.mark.parametrize(
-    "cap,max_parallel,expected",
-    [
-        (None, 3, 3),
-        (None, 2, 2),
-        (4, 3, 2),
-    ],
-)
-def test_current_benchmark_launch_respects_process_and_optional_worker_caps(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    cap: int | None,
-    max_parallel: int,
-    expected: int,
-) -> None:
-    supervisor, launched = _controlled_supervisor(
-        tmp_path,
-        monkeypatch,
-        cap=cap,
-        max_parallel_runs=max_parallel,
-    )
-
-    supervisor._launch_available()
-
-    assert len(launched) == expected
-    assert all(task_id.startswith("locomo--") for task_id in launched)
-
-
-def test_parallel_limit_refills_current_benchmark_before_advancing(
+def test_models_share_a_provider_but_launch_concurrently_when_allowed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -428,11 +448,35 @@ def test_parallel_limit_refills_current_benchmark_before_advancing(
         tmp_path,
         monkeypatch,
         cap=None,
-        max_parallel_runs=2,
+        max_parallel_runs=3,
     )
 
     supervisor._launch_available()
-    assert launched == ["locomo--gpt-oss", "locomo--gemma"]
+
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
+
+
+def test_concurrent_model_phase_completes_before_next_benchmark_starts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, launched = _controlled_supervisor(
+        tmp_path,
+        monkeypatch,
+        cap=None,
+        max_parallel_runs=3,
+    )
+
+    supervisor._launch_available()
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
 
     _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
     supervisor._launch_available()
@@ -445,11 +489,19 @@ def test_parallel_limit_refills_current_benchmark_before_advancing(
 
     _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
     supervisor._launch_available()
-    assert not any(task_id.startswith("second--") for task_id in launched)
+    assert launched == [
+        "locomo--gpt-oss",
+        "locomo--gemma",
+        "locomo--qwen3-small",
+    ]
 
     _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
     supervisor._launch_available()
-    assert launched[3:] == ["second--gpt-oss", "second--gemma"]
+    assert launched[3:] == [
+        "second--gpt-oss",
+        "second--gemma",
+        "second--qwen3-small",
+    ]
 
 
 def _run_with_immediate_processes(
@@ -601,7 +653,8 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
         benchmark_position=1,
         benchmark_count=2,
         benchmark_status="running",
-        active_provider_workers=2,
+        allocated_provider_workers=2,
+        busy_provider_workers=1,
         provider_worker_cap=None,
         benchmark_results=[
             {
@@ -624,7 +677,8 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
     assert "Current benchmark: locomo" in dashboard
     assert "Benchmark position: 1/2" in dashboard
     assert "Benchmark status: running" in dashboard
-    assert "Active provider workers: 2" in dashboard
+    assert "Allocated provider workers: 2" in dashboard
+    assert "Busy provider workers: 1" in dashboard
     assert "Global provider-worker cap: disabled" in dashboard
     assert "IN_PROGRESS" in dashboard
     assert "locomo: completed, 3 succeeded, 0 failed" in dashboard
