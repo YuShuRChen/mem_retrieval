@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import os
 import smtplib
 import socket
@@ -70,28 +71,38 @@ def main() -> None:
     )
     dataset_repo = os.environ.get("HF_DATASET_REPO", "unknown")
 
+    plain_body = "\n".join(
+        (
+            f"Status: {args.status}",
+            f"Exit code: {args.exit_code}",
+            "Detail:",
+            args.detail,
+            "",
+            f"Started: {args.started_at}",
+            f"Finished: {args.finished_at}",
+            f"Job: {namespace}/{job_name}",
+            f"Pod: {pod_name}",
+            f"Benchmark: {benchmark}",
+            f"Provider/model: {provider}/{model}",
+            f"Output: {output_root}",
+            f"Hugging Face dataset: https://huggingface.co/datasets/{dataset_repo}",
+        )
+    )
+
     message = EmailMessage()
     message["Subject"] = f"{prefix} {args.status}: {benchmark}/{model}"
     message["From"] = sender
     message["To"] = ", ".join(recipients)
-    message.set_content(
-        "\n".join(
-            (
-                f"Status: {args.status}",
-                f"Exit code: {args.exit_code}",
-                "Detail:",
-                args.detail,
-                "",
-                f"Started: {args.started_at}",
-                f"Finished: {args.finished_at}",
-                f"Job: {namespace}/{job_name}",
-                f"Pod: {pod_name}",
-                f"Benchmark: {benchmark}",
-                f"Provider/model: {provider}/{model}",
-                f"Output: {output_root}",
-                f"Hugging Face dataset: https://huggingface.co/datasets/{dataset_repo}",
-            )
-        )
+    message.set_content(plain_body)
+    message.add_alternative(
+        (
+            "<html><body>"
+            '<pre style="font-family: ui-monospace, SFMono-Regular, '
+            'Menlo, Consolas, monospace; white-space: pre;">'
+            f"{html.escape(plain_body)}"
+            "</pre></body></html>"
+        ),
+        subtype="html",
     )
 
     context = ssl.create_default_context()
