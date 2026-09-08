@@ -28,7 +28,7 @@ If the printed namespace or Job name is not the intended one, stop and edit
 
 - `metadata.name` and the `JOB_NAME` environment variable;
 - `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
-  `ingestion-v6-concurrent-8` tag preserves the v6 ingestion identity);
+  `ingestion-v6-concurrent-9` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
 - `RUN_CONFIG_PATH` and the selected benchmarks/models and limits in that file;

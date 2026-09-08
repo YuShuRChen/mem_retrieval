@@ -83,7 +83,7 @@ kubectl get namespace ecepxie
 kubectl -n ecepxie get pvc ysc-storage-claim
 ```
 
-The checked-in Job requests 3 CPU and 10 GiB, with limits of 3.6 CPU and
+The checked-in Job requests 3 CPU and 12 GiB, with limits of 3.6 CPU and
 14 GiB. The additional memory accommodates three concurrent parses of the
 265 MiB LongMemEval-S JSON dataset. It does not request a GPU because the
 models are hosted elsewhere.
@@ -99,7 +99,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-8` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-9` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |

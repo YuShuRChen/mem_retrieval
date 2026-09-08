@@ -655,7 +655,7 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
     assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
     assert "RUN_CONFIG_PATH" in deployment
     assert "run-config-longmemeval.yaml" in deployment
-    assert "memory: 10Gi" in deployment
+    assert "memory: 12Gi" in deployment
     assert "memory: 14Gi" in deployment
     assert "multi-model-runner.sh" not in deployment
     assert "runner-script.sh" not in deployment
