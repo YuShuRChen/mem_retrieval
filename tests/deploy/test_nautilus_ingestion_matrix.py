@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from deploy.nautilus.ingestion import prepare_benchmarks as preparation_module
 from deploy.nautilus.ingestion.progress_state import (
     TaskStatusStore,
     mark_process_exit,
@@ -38,6 +39,7 @@ from src.ingestion.progress import StandardIngestionProgressReporter
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
 DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
+LONGMEMEVAL_CONFIG = DEPLOY_ROOT / "run-config-longmemeval.yaml"
 
 
 def _mutated_config(tmp_path: Path, mutate) -> Path:
@@ -77,6 +79,31 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
     assert config.max_total_provider_workers is None
     assert config.benchmark_execution == "sequential"
     assert config.continue_after_benchmark_failure is True
+
+
+def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> None:
+    config = load_run_config(LONGMEMEVAL_CONFIG)
+
+    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
+        "longmemeval_s_cleaned",
+        "longmemeval_oracle",
+    ]
+    assert all(
+        benchmark.ingestion_benchmark == "longmemeval"
+        for benchmark in config.selected_benchmarks
+    )
+    assert [task.task_id for task in config.tasks] == [
+        "longmemeval_s_cleaned--gpt-oss",
+        "longmemeval_s_cleaned--gemma",
+        "longmemeval_s_cleaned--qwen3-small",
+        "longmemeval_oracle--gpt-oss",
+        "longmemeval_oracle--gemma",
+        "longmemeval_oracle--qwen3-small",
+    ]
+    assert all(task.ingestion_benchmark == "longmemeval" for task in config.tasks)
+    assert [task.limit for task in config.tasks] == [500] * 6
+    assert config.benchmark_execution == "sequential"
+    assert config.max_parallel_runs == 3
 
 
 @pytest.mark.parametrize(
@@ -227,9 +254,10 @@ def test_resolved_worker_options_use_model_specific_key_slots_and_workers(
         "tasks",
     }
     assert payload["selected_benchmarks"] == [
-        {
-            "name": "locomo",
-            "limit": 10,
+            {
+                "name": "locomo",
+                "ingestion_benchmark": "locomo",
+                "limit": 10,
             "dataset": "benchmark/locomo/data/locomo10.json",
             "dataset_relative_path": "data/locomo10.json",
             "output_name": "locomo/locomo10/tag_graph",
@@ -626,6 +654,9 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
 
     assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
     assert "RUN_CONFIG_PATH" in deployment
+    assert "run-config-longmemeval.yaml" in deployment
+    assert "memory: 10Gi" in deployment
+    assert "memory: 14Gi" in deployment
     assert "multi-model-runner.sh" not in deployment
     assert "runner-script.sh" not in deployment
     assert "LOCOMO_REPOSITORY" not in deployment
@@ -724,6 +755,65 @@ def test_benchmark_preparation_fetches_only_selected_catalog_entries(
         text=True,
     ).stdout.strip() == revision
     assert not (checkout_root / "benchmark" / "longmemeval").exists()
+
+
+def test_benchmark_preparation_downloads_one_pinned_huggingface_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    revision = "9" * 40
+
+    def mutate(payload) -> None:
+        payload["selection"]["benchmarks"] = [
+            {"name": "longmemeval_s_cleaned", "limit": 500}
+        ]
+        payload["selection"]["models"] = ["gpt-oss"]
+        payload["benchmark_catalog"] = {
+            "longmemeval_s_cleaned": {
+                "adapter": "longmemeval",
+                "source": {
+                    "type": "huggingface",
+                    "repository": "owner/dataset",
+                    "revision": revision,
+                    "checkout_path": "benchmark/longmemeval_s_cleaned",
+                },
+                "dataset": "longmemeval_s_cleaned.json",
+                "output_name": "longmemeval/longmemeval_s_cleaned/tag_graph",
+            }
+        }
+
+    config = load_run_config(_mutated_config(tmp_path, mutate))
+    calls = []
+
+    def fake_download(**kwargs) -> Path:
+        calls.append(kwargs)
+        target = kwargs["checkout"] / kwargs["filename"]
+        target.write_text("[]\n", encoding="utf-8")
+        return target
+
+    monkeypatch.setattr(
+        preparation_module,
+        "_download_huggingface_dataset",
+        fake_download,
+    )
+    checkout_root = tmp_path / "checkout-root"
+
+    prepare_selected_benchmarks(config, repository_root=checkout_root)
+
+    assert calls == [
+        {
+            "repository": "owner/dataset",
+            "revision": revision,
+            "filename": "longmemeval_s_cleaned.json",
+            "checkout": checkout_root / "benchmark/longmemeval_s_cleaned",
+        }
+    ]
+    task = config.tasks[0]
+    assert task.benchmark == "longmemeval_s_cleaned"
+    assert task.ingestion_benchmark == "longmemeval"
+    assert task.output_relative_root == (
+        "longmemeval/longmemeval_s_cleaned/tag_graph/openai/gpt-oss"
+    )
 
 
 def test_benchmark_preparation_rejects_origin_mismatch_and_missing_dataset(

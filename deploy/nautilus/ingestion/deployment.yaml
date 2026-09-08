@@ -53,7 +53,7 @@ spec:
             - name: SOURCE_REVISION
               # Deployment-only v6 revision: the ingestion identity and
               # output/resume locations below remain v6.
-              value: "ingestion-v6-concurrent-7"
+              value: "ingestion-v6-concurrent-8"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
@@ -74,7 +74,7 @@ spec:
             - name: API_URL
               value: ""
             - name: RUN_CONFIG_PATH
-              value: "deploy/nautilus/ingestion/run-config.yaml"
+              value: "deploy/nautilus/ingestion/run-config-longmemeval.yaml"
             - name: INGESTION_RUNS_ROOT
               value: "/state/ingestion-runs-v6"
             - name: JOB_NAME
@@ -94,10 +94,10 @@ spec:
           resources:
             requests:
               cpu: "3"
-              memory: 6Gi
+              memory: 10Gi
             limits:
               cpu: "3600m"
-              memory: 7200Mi
+              memory: 14Gi
           volumeMounts:
             - mountPath: /state
               name: ingestion-state

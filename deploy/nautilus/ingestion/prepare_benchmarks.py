@@ -42,12 +42,47 @@ def _run_git(*arguments: str, cwd: Path | None = None) -> str:
     return result.stdout.strip()
 
 
+def _download_huggingface_dataset(
+    *,
+    repository: str,
+    revision: str,
+    filename: str,
+    checkout: Path,
+) -> Path:
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as error:
+        raise BenchmarkPreparationError(
+            "huggingface_hub is required for Hugging Face benchmark sources"
+        ) from error
+
+    try:
+        downloaded = Path(
+            hf_hub_download(
+                repo_id=repository,
+                repo_type="dataset",
+                revision=revision,
+                filename=filename,
+                local_dir=checkout,
+            )
+        )
+    except Exception as error:
+        raise BenchmarkPreparationError(
+            f"Hugging Face dataset download failed: {error}"
+        ) from error
+    if not downloaded.resolve().is_relative_to(checkout.resolve()):
+        raise BenchmarkPreparationError(
+            f"Downloaded dataset escapes its checkout: {downloaded}"
+        )
+    return downloaded
+
+
 def prepare_selected_benchmarks(
     config: MatrixConfig,
     *,
     repository_root: Path = REPOSITORY_ROOT,
 ) -> None:
-    """Fetch selected benchmark repositories at their exact pinned commits."""
+    """Fetch selected benchmark datasets at their exact pinned revisions."""
 
     if not isinstance(repository_root, Path):
         raise TypeError("repository_root must be a pathlib.Path")
@@ -55,14 +90,10 @@ def prepare_selected_benchmarks(
     repository_root.mkdir(parents=True, exist_ok=True)
     for benchmark in config.selected_benchmarks:
         source = benchmark.source
-        if source.type != "git":
-            raise BenchmarkPreparationError(
-                f"Unsupported source type for {benchmark.name}: {source.type}"
-            )
         if not COMMIT_RE.fullmatch(source.revision):
             raise BenchmarkPreparationError(
                 f"Selected benchmark {benchmark.name} must use a full 40-character "
-                "Git commit revision"
+                "source commit revision"
             )
 
         checkout = repository_root / source.checkout_path
@@ -79,41 +110,52 @@ def prepare_selected_benchmarks(
             raise BenchmarkPreparationError(
                 f"Benchmark checkout is not a directory: {checkout}"
             )
-        if not (checkout / ".git").is_dir():
-            if checkout.exists() and any(checkout.iterdir()):
-                raise BenchmarkPreparationError(
-                    f"Refusing to initialize non-empty benchmark directory: {checkout}"
-                )
+        if source.type == "huggingface":
             checkout.mkdir(parents=True, exist_ok=True)
-            _run_git("init", cwd=checkout)
-            _run_git("remote", "add", "origin", source.repository, cwd=checkout)
-
-        try:
-            origin = _run_git("remote", "get-url", "origin", cwd=checkout)
-        except BenchmarkPreparationError as error:
-            raise BenchmarkPreparationError(
-                f"Benchmark {benchmark.name} checkout has no origin remote"
-            ) from error
-        if origin.rstrip("/") != source.repository.rstrip("/"):
-            raise BenchmarkPreparationError(
-                f"Benchmark {benchmark.name} has unexpected origin: {origin}"
+            _download_huggingface_dataset(
+                repository=source.repository,
+                revision=source.revision,
+                filename=benchmark.dataset_relative_path,
+                checkout=checkout,
             )
+            resolved_revision = source.revision
+        else:
+            if not (checkout / ".git").is_dir():
+                if checkout.exists() and any(checkout.iterdir()):
+                    raise BenchmarkPreparationError(
+                        "Refusing to initialize non-empty benchmark directory: "
+                        f"{checkout}"
+                    )
+                checkout.mkdir(parents=True, exist_ok=True)
+                _run_git("init", cwd=checkout)
+                _run_git("remote", "add", "origin", source.repository, cwd=checkout)
 
-        _run_git(
-            "fetch",
-            "--depth",
-            "1",
-            "origin",
-            source.revision,
-            cwd=checkout,
-        )
-        _run_git("checkout", "--detach", "FETCH_HEAD", cwd=checkout)
-        resolved_revision = _run_git("rev-parse", "HEAD", cwd=checkout)
-        if resolved_revision.lower() != source.revision.lower():
-            raise BenchmarkPreparationError(
-                f"Benchmark {benchmark.name} resolved to {resolved_revision}, "
-                f"not {source.revision}"
+            try:
+                origin = _run_git("remote", "get-url", "origin", cwd=checkout)
+            except BenchmarkPreparationError as error:
+                raise BenchmarkPreparationError(
+                    f"Benchmark {benchmark.name} checkout has no origin remote"
+                ) from error
+            if origin.rstrip("/") != source.repository.rstrip("/"):
+                raise BenchmarkPreparationError(
+                    f"Benchmark {benchmark.name} has unexpected origin: {origin}"
+                )
+
+            _run_git(
+                "fetch",
+                "--depth",
+                "1",
+                "origin",
+                source.revision,
+                cwd=checkout,
             )
+            _run_git("checkout", "--detach", "FETCH_HEAD", cwd=checkout)
+            resolved_revision = _run_git("rev-parse", "HEAD", cwd=checkout)
+            if resolved_revision.lower() != source.revision.lower():
+                raise BenchmarkPreparationError(
+                    f"Benchmark {benchmark.name} resolved to {resolved_revision}, "
+                    f"not {source.revision}"
+                )
 
         dataset = repository_root / benchmark.dataset
         if not dataset.resolve().is_relative_to(checkout.resolve()):

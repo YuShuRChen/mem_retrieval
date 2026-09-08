@@ -1,15 +1,16 @@
 # Run benchmark ingestion on NRP Nautilus
 
 This directory deploys a CPU-only Kubernetes Job that sends four-pass ingestion
-requests to an existing OpenAI-compatible endpoint. It currently runs all ten
-LoCoMo cases for `gpt-oss`, `gemma`, and `qwen3-small`.
+requests to an existing OpenAI-compatible endpoint. The checked-in deployment
+runs the 500-case `longmemeval_s_cleaned` and `longmemeval_oracle` datasets for
+`gpt-oss`, `gemma`, and `qwen3-small`.
 
 The runtime has four boundaries:
 
 1. `deployment.yaml` supplies Kubernetes infrastructure and Secrets.
 2. `entrypoint.sh` installs dependencies and prepares source, benchmark, and
    Hugging Face repositories.
-3. `run_matrix.py` expands `run-config.yaml`, schedules workers, checkpoints
+3. `run_matrix.py` expands `RUN_CONFIG_PATH`, schedules workers, checkpoints
    output, and sends aggregate email.
 4. Each `run_ingestion.py` process calls the Python ingestion API for exactly
    one benchmark/model pair and atomically publishes structured status JSON.
@@ -33,8 +34,9 @@ Run commands from the source repository root unless a step says otherwise.
 | `OPERATOR_RUNBOOK.md` | Copy-paste, job-invariant launch and monitoring commands | No |
 | `deployment.yaml` | Job, image, source revisions, Secrets, PVC, and resources | Before deployment |
 | `run-config.yaml` | Benchmarks, models, limits, retries, concurrency, output, email/checkpoint intervals | Before a run |
+| `run-config-longmemeval.yaml` | Checked-in LongMemEval-S-cleaned and oracle experiment | Before that run |
 | `entrypoint.sh` | Container bootstrap only | Rarely |
-| `prepare_benchmarks.py` | Fetch selected benchmark Git sources at pinned commits | Rarely |
+| `prepare_benchmarks.py` | Fetch selected Git or Hugging Face benchmark sources at pinned commits | Rarely |
 | `run_matrix.py` | Matrix supervisor and strict config validation | Rarely |
 | `run_ingestion.py` | One benchmark/model ingestion worker | Rarely |
 | `progress_state.py` | Atomic operational status schema | No |
@@ -81,8 +83,10 @@ kubectl get namespace ecepxie
 kubectl -n ecepxie get pvc ysc-storage-claim
 ```
 
-The checked-in Job requests 3 CPU and 6 GiB, with limits of 3.6 CPU and
-7,200 MiB. It does not request a GPU because the models are hosted elsewhere.
+The checked-in Job requests 3 CPU and 10 GiB, with limits of 3.6 CPU and
+14 GiB. The additional memory accommodates three concurrent parses of the
+265 MiB LongMemEval-S JSON dataset. It does not request a GPU because the
+models are hosted elsewhere.
 
 ## Configuration boundaries
 
@@ -95,12 +99,12 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-7` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-8` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
 | `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
-| `RUN_CONFIG_PATH` | checked-in YAML | Declarative experiment config |
+| `RUN_CONFIG_PATH` | `run-config-longmemeval.yaml` | Declarative experiment config |
 | `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v6.lock` | Separate dataset-checkout lock |
 | `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v6` | Separate per-launch operational state |
 | `API_URL` | empty | Empty uses the repository default endpoint |
@@ -110,7 +114,7 @@ Keep `MIGRATE_LEGACY_UPLOAD_ROOTS=false`. Historical output remains preserved
 on its existing dataset branches; it must not be copied into the clean
 `four-pass-v6` branch.
 
-### Experiment fields in `run-config.yaml`
+### Experiment fields in the selected run config
 
 `run` controls orchestration:
 
@@ -130,8 +134,10 @@ on its existing dataset branches; it must not be copied into the clean
 ```yaml
 selection:
   benchmarks:
-    - name: locomo
-      limit: 10
+    - name: longmemeval_s_cleaned
+      limit: 500
+    - name: longmemeval_oracle
+      limit: 500
   models:
     - gpt-oss
     - gemma
@@ -144,8 +150,9 @@ supervisor rejects duplicate selections and names absent from their catalogs.
 Every `benchmark_catalog` entry defines:
 
 - a catalog key used as its benchmark name;
-- `source.type: git`;
-- a repository URL;
+- an optional `adapter` when multiple dataset variants share one ingestion adapter;
+- `source.type: git` or `source.type: huggingface`;
+- a Git repository URL or Hugging Face dataset repository ID;
 - a revision field, replaced with a full pinned 40-character commit before selection;
 - a safe, unique repository-relative checkout path;
 - a safe dataset path relative to that checkout; and
@@ -153,9 +160,10 @@ Every `benchmark_catalog` entry defines:
 
 All catalog entries are structurally validated, but only selected benchmarks
 must contain deployable repository/revision values and are fetched.
-`prepare_benchmarks.py` verifies an existing checkout's origin, fetches the
-configured commit, checks out that exact revision, and confirms the selected
-dataset exists. The task receives the combined checkout-plus-dataset path.
+`prepare_benchmarks.py` verifies and checks out Git sources or downloads only
+the selected file from a Hugging Face dataset repository, always at the pinned
+revision, then confirms the dataset exists. The task receives the combined
+checkout-plus-dataset path.
 
 Every `provider_catalog` entry defines the nonempty, ascending API-key slot pool
 available to that provider. Every `model_catalog` entry defines:
@@ -315,7 +323,7 @@ concurrency, optional cap, and sequential benchmark policy:
 
 ```bash
 python deploy/nautilus/ingestion/run_matrix.py \
-  --config deploy/nautilus/ingestion/run-config.yaml \
+  --config deploy/nautilus/ingestion/run-config-longmemeval.yaml \
   --validate-only
 
 python -m py_compile \
@@ -527,7 +535,8 @@ Never delete `ysc-storage-claim` as routine Job cleanup.
 
 ## Add benchmarks or models
 
-Edit only `run-config.yaml` unless Kubernetes infrastructure also changes.
+Edit the YAML selected by `RUN_CONFIG_PATH` unless Kubernetes infrastructure
+also changes.
 
 - Adding three benchmarks to the three checked-in models yields nine tasks.
 - Add reusable definitions under `benchmark_catalog`, `provider_catalog`, and

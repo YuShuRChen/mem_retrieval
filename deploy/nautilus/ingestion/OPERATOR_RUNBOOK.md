@@ -4,9 +4,10 @@ This is the copy-paste runbook for launching, monitoring, stopping, and
 resuming an ingestion Job. It deliberately does not depend on a particular
 Job name, run ID, branch, model set, or output root.
 
-The authoritative experiment settings are in `run-config.yaml`; the Kubernetes
-and repository settings are in `deployment.yaml`. Do not change a value in one
-place while assuming that it changes the other.
+The authoritative experiment settings are in the YAML named by
+`RUN_CONFIG_PATH` in `deployment.yaml`; Kubernetes and repository settings are
+also in `deployment.yaml`. Do not change a value in one place while assuming
+that it changes the other.
 
 ## Before every new experiment
 
@@ -27,10 +28,10 @@ If the printed namespace or Job name is not the intended one, stop and edit
 
 - `metadata.name` and the `JOB_NAME` environment variable;
 - `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
-  `ingestion-v6-concurrent-7` tag preserves the v6 ingestion identity);
+  `ingestion-v6-concurrent-8` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
-- the selected benchmarks/models and limits in `run-config.yaml`;
+- `RUN_CONFIG_PATH` and the selected benchmarks/models and limits in that file;
 - `output_relative_base` (use a new safe output subtree after a semantic prompt
   or pipeline-version change);
 - checkpoint and progress-email intervals.
@@ -47,7 +48,7 @@ git log -1 --oneline
 git fetch origin
 git log -1 --oneline origin/main
 python deploy/nautilus/ingestion/run_matrix.py \
-  --config deploy/nautilus/ingestion/run-config.yaml \
+  --config deploy/nautilus/ingestion/run-config-longmemeval.yaml \
   --validate-only
 ```
 
@@ -200,7 +201,7 @@ kubectl -n "$NAMESPACE" logs "job/$JOB_NAME" --tail=300
 ```
 
 With `email_required: true`, the supervisor sends one aggregate dashboard at
-the interval in `run-config.yaml`, followed by one final aggregate email.
+the interval in the selected run config, followed by one final aggregate email.
 Progress dashboards include one row per active worker with its current case
 and ingestion-stage detail, plus each model's limiter utilization. The frozen
 source revision in the deployed Job controls the actual interval; a local,

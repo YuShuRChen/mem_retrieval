@@ -54,6 +54,7 @@ class RunConfigError(ValueError):
 class TaskConfig:
     task_id: str
     benchmark: str
+    ingestion_benchmark: str
     dataset: str
     limit: int
     benchmark_output_name: str
@@ -83,6 +84,7 @@ class BenchmarkSourceConfig:
 @dataclass(frozen=True)
 class SelectedBenchmarkConfig:
     name: str
+    ingestion_benchmark: str
     limit: int
     dataset: str
     dataset_relative_path: str
@@ -334,11 +336,16 @@ def load_run_config(path: Path) -> MatrixConfig:
     for raw_name, item in benchmark_catalog_raw.items():
         name = _component_id(raw_name, "benchmark_catalog name")
         benchmark = _mapping(item, f"benchmark_catalog.{name}")
-        _exact_keys(
-            benchmark,
-            f"benchmark_catalog.{name}",
-            {"source", "dataset", "output_name"},
-        )
+        required_benchmark_keys = {"source", "dataset", "output_name"}
+        allowed_benchmark_keys = required_benchmark_keys | {"adapter"}
+        missing_benchmark_keys = required_benchmark_keys - set(benchmark)
+        unexpected_benchmark_keys = set(benchmark) - allowed_benchmark_keys
+        if missing_benchmark_keys or unexpected_benchmark_keys:
+            raise RunConfigError(
+                f"benchmark_catalog.{name} has invalid keys; "
+                f"missing={sorted(missing_benchmark_keys)}, "
+                f"unexpected={sorted(unexpected_benchmark_keys)}"
+            )
         source = _mapping(
             benchmark["source"],
             f"benchmark_catalog.{name}.source",
@@ -352,9 +359,9 @@ def load_run_config(path: Path) -> MatrixConfig:
             source["type"],
             f"benchmark_catalog.{name}.source.type",
         )
-        if source_type != "git":
+        if source_type not in {"git", "huggingface"}:
             raise RunConfigError(
-                f"benchmark_catalog.{name}.source.type must be exactly git"
+                f"benchmark_catalog.{name}.source.type must be git or huggingface"
             )
         checkout_path = _safe_relative_path(
             source["checkout_path"],
@@ -371,6 +378,10 @@ def load_run_config(path: Path) -> MatrixConfig:
         )
         benchmark_catalog[name] = {
             "name": name,
+            "ingestion_benchmark": _component_id(
+                benchmark.get("adapter", name),
+                f"benchmark_catalog.{name}.adapter",
+            ),
             "source": BenchmarkSourceConfig(
                 type=source_type,
                 repository=_string(
@@ -416,6 +427,7 @@ def load_run_config(path: Path) -> MatrixConfig:
         selected_benchmarks.append(
             SelectedBenchmarkConfig(
                 name=name,
+                ingestion_benchmark=benchmark_catalog[name]["ingestion_benchmark"],
                 limit=_positive_int(
                     selected["limit"],
                     f"selection.benchmarks[{index}].limit",
@@ -610,6 +622,7 @@ def load_run_config(path: Path) -> MatrixConfig:
                 TaskConfig(
                     task_id=task_id,
                     benchmark=benchmark.name,
+                    ingestion_benchmark=benchmark.ingestion_benchmark,
                     dataset=benchmark.dataset,
                     limit=benchmark.limit,
                     benchmark_output_name=benchmark.output_name,

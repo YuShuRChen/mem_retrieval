@@ -161,7 +161,7 @@ def build_options(
     ingestion = payload["ingestion"]
     data_repo_root = Path(payload["data_repo_root"])
     options = IngestionOptions(
-        benchmark=task.benchmark,
+        benchmark=task.ingestion_benchmark,
         dataset_path=Path(task.dataset),
         output_root=data_repo_root / task.output_relative_root,
         split=None,
