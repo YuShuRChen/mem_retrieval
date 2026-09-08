@@ -59,7 +59,11 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
         rendered = message() if callable(message) else message
         super().worker_status(worker_id, rendered)
         active = rendered.strip().lower() != "idle"
-        self.store.worker_status(worker_id, active=active)
+        self.store.worker_status(
+            worker_id,
+            active=active,
+            detail=rendered if active else None,
+        )
 
     def deferred_queue_updated(self, deferred: int) -> None:
         super().deferred_queue_updated(deferred)

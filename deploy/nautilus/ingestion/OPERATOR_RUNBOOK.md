@@ -27,7 +27,7 @@ If the printed namespace or Job name is not the intended one, stop and edit
 
 - `metadata.name` and the `JOB_NAME` environment variable;
 - `SOURCE_REVISION` (a pushed branch or tag the Pod can clone; the checked-in
-  `ingestion-v6-concurrent-6` tag preserves the v6 ingestion identity);
+  `ingestion-v6-concurrent-7` tag preserves the v6 ingestion identity);
 - `DATA_REPO_BRANCH`, `DATA_REPO_ROOT`, `DATA_REPO_LOCK_FILE`, and
   `INGESTION_RUNS_ROOT` (a coherent, exclusive output/resume identity);
 - the selected benchmarks/models and limits in `run-config.yaml`;
@@ -144,7 +144,7 @@ import json, pathlib, os, sys
 root = pathlib.Path(os.environ["INGESTION_RUNS_ROOT"]) / sys.argv[1]
 for path in sorted((root / "status").glob("*.json")):
     state = json.loads(path.read_text())
-    keys = ("status", "selected", "started", "succeeded", "failed", "in_progress", "deferred", "finished", "request_limiter", "updated_at")
+    keys = ("status", "selected", "started", "succeeded", "failed", "in_progress", "active_workers", "deferred", "finished", "request_limiter", "updated_at")
     print(path.stem, *(f"{key}={state.get(key)}" for key in keys))
 PY
 ```
@@ -200,9 +200,11 @@ kubectl -n "$NAMESPACE" logs "job/$JOB_NAME" --tail=300
 ```
 
 With `email_required: true`, the supervisor sends one aggregate dashboard at
-the interval in `run-config.yaml`, followed by one final aggregate email. The
-frozen source revision in the deployed Job controls the actual interval; a
-local, uncommitted YAML edit does not change a running Job.
+the interval in `run-config.yaml`, followed by one final aggregate email.
+Progress dashboards include one row per active worker with its current case
+and ingestion-stage detail, plus each model's limiter utilization. The frozen
+source revision in the deployed Job controls the actual interval; a local,
+uncommitted YAML edit does not change a running Job.
 
 A failed Job can still have valid, checkpointed successful output. Determine
 what failed from the selected run's status JSON and the final supervisor log;

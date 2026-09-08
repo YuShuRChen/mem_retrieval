@@ -95,7 +95,7 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-6` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | `ingestion-v6-concurrent-7` | Immutable deployment-only v6 source tag |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
@@ -432,10 +432,13 @@ kubectl -n ecepxie exec "$POD_NAME" -- sh -c \
 ```
 
 Each status contains `total`, `selected`, `started`, `succeeded`, `failed`,
-`in_progress`, `deferred`, `finished`, failed case IDs, timestamps, final exit
-information, and the shared request limiter's live request count and token
-reservation. It represents only its own run ID. Old logs and old manifests
-cannot inflate current email counts.
+`in_progress`, `active_workers`, `deferred`, `finished`, failed case IDs,
+timestamps, final exit information, and the shared request limiter's live
+request count and token reservation. Each active-worker entry includes its
+worker ID and the current case position, case ID, session, turn, pass or retry
+state, API/validation attempt, and elapsed time reported by ingestion. It
+represents only its own run ID. Old logs and old manifests cannot inflate
+current email counts.
 
 `supervisor-status.json` and each progress email identify the current benchmark,
 its selection position, phase status, allocated case-worker count, busy
@@ -443,7 +446,8 @@ case-worker count, live provider-request count, configured cap, and per-benchmar
 task summary. Future benchmark tasks appear as pending in the dashboard but have no worker process or task status file until their
 phase begins. After a phase completes, the next dashboard identifies the next
 benchmark. Final email includes one concise succeeded/failed task summary per
-benchmark.
+benchmark. Progress emails also include active-case rows and per-model limiter
+limits, active request counts, and context-token reservations.
 
 `selected` is the number of cases chosen for the task. `started` counts distinct
 case IDs observed through the ingestion lifecycle callback, so retries do not

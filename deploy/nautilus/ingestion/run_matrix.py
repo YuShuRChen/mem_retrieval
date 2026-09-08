@@ -798,6 +798,8 @@ def render_dashboard(
         "---------------------------- ------------ -------- ------- "
         "--------- ------ ----------- -------- --------",
     ]
+    active_worker_rows: list[tuple[str, str, str]] = []
+    limiter_rows: list[tuple[str, str, str, str]] = []
     for path in status_files:
         try:
             status = read_status(path)
@@ -814,8 +816,72 @@ def render_dashboard(
             f"{status['in_progress']:<11} {status['deferred']:<8} "
             f"{status['finished']:<8}"
         )
+        task_id = str(status["task_id"])
+        active_workers = status.get("active_workers")
+        if isinstance(active_workers, list):
+            for worker in active_workers:
+                if not isinstance(worker, Mapping):
+                    continue
+                worker_id = worker.get("worker_id")
+                detail = worker.get("detail")
+                if type(worker_id) is not int or not isinstance(detail, str):
+                    continue
+                active_worker_rows.append(
+                    (task_id, str(worker_id), " ".join(detail.splitlines()))
+                )
+        limiter = status.get("request_limiter")
+        if isinstance(limiter, Mapping):
+            current_limit = limiter.get("current_limit")
+            max_limit = limiter.get("max_limit")
+            active_requests = limiter.get("active_requests")
+            active_context_tokens = limiter.get("active_context_tokens")
+            context_token_budget = limiter.get("context_token_budget")
+            if all(
+                type(value) is int
+                for value in (
+                    current_limit,
+                    max_limit,
+                    active_requests,
+                    active_context_tokens,
+                    context_token_budget,
+                )
+            ):
+                limiter_rows.append(
+                    (
+                        task_id,
+                        f"{current_limit}/{max_limit}",
+                        str(active_requests),
+                        f"{active_context_tokens}/{context_token_budget}",
+                    )
+                )
         if status.get("error"):
             lines.append(f"  error: {status['error']}")
+    if active_worker_rows:
+        lines.extend(
+            (
+                "",
+                "Active case details:",
+                "TASK                         WORKER DETAIL",
+                "---------------------------- ------ ------",
+            )
+        )
+        lines.extend(
+            f"{task_id:<28} {worker_id:>6} {detail}"
+            for task_id, worker_id, detail in active_worker_rows
+        )
+    if limiter_rows:
+        lines.extend(
+            (
+                "",
+                "Request limiter details:",
+                "TASK                         LIMIT    ACTIVE CONTEXT TOKENS",
+                "---------------------------- -------- ------ --------------",
+            )
+        )
+        lines.extend(
+            f"{task_id:<28} {limit:<8} {active:>6} {context_tokens}"
+            for task_id, limit, active, context_tokens in limiter_rows
+        )
     if benchmark_results:
         lines.extend(("", "Benchmark results:"))
         for result in benchmark_results:

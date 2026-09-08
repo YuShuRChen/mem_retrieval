@@ -274,7 +274,11 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
         model="gemma",
     )
     store.run_started(total=10)
-    store.worker_status(1, active=True)
+    store.worker_status(
+        1,
+        active=True,
+        detail="[2/10] locomo-2 · S1/2 T3/8 · P2/4 Assist LIVE · A1/3 · V0/2 · 04:12",
+    )
     store.case_started(case_id="case-1")
     store.case_started(case_id="case-1")
     store.case_started(case_id="case-2")
@@ -295,6 +299,15 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     assert state["succeeded"] == state["finished"] == 1
     assert state["failed"] == 0
     assert state["in_progress"] == 1
+    assert state["active_workers"] == [
+        {
+            "worker_id": 1,
+            "detail": (
+                "[2/10] locomo-2 · S1/2 T3/8 · P2/4 Assist LIVE · "
+                "A1/3 · V0/2 · 04:12"
+            ),
+        }
+    ]
     assert state["deferred"] == 2
     assert state["started"] == 2
     assert state["request_limiter"] == {
@@ -311,6 +324,7 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
     assert repaired["status"] == "failed"
     assert repaired["exit_code"] == 17
     assert repaired["in_progress"] == repaired["deferred"] == 0
+    assert repaired["active_workers"] == []
     assert repaired["request_limiter"]["active_requests"] == 0
 
     assert mark_process_exit(path, exit_code=17) is True
@@ -370,6 +384,19 @@ def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(
     output.run_started(source="locomo", total_cases=2, workers=1)
     output.case_started(case_id="case-1")
     output.case_started(case_id="case-1")
+    output.worker_status(
+        0,
+        lambda: "[1/2] case-1 · S1/1 T1/3 · P1/4 User LIVE · A1/3 · V0/2 · 00:07",
+    )
+    assert read_status(path)["active_workers"] == [
+        {
+            "worker_id": 0,
+            "detail": (
+                "[1/2] case-1 · S1/1 T1/3 · P1/4 User LIVE · "
+                "A1/3 · V0/2 · 00:07"
+            ),
+        }
+    ]
     output.worker_status(0, lambda: "Idle")
     output.case_failed(case_id="case-1", error=RuntimeError("retryable"))
 
@@ -501,7 +528,19 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
         model="qwen3-small",
     )
     store.run_started(total=10)
-    store.worker_status(0, active=True)
+    store.worker_status(
+        0,
+        active=True,
+        detail="[7/10] locomo-7 · S2/3 T4/9 · P3/4 Map LIVE · A2/3 · V1/2 · 12:34",
+    )
+    store.request_limiter_status(
+        sequence=1,
+        current_limit=8,
+        max_limit=8,
+        active_requests=3,
+        active_context_tokens=32000,
+        context_token_budget=91750,
+    )
     store.deferred_queue_updated(23)
     store.case_settled(case_id="case-1", succeeded=False)
 
@@ -527,6 +566,11 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
     assert " 1 " in dashboard
     assert "locomo--gemma" in dashboard
     assert "pending" in dashboard
+    assert "Active case details:" in dashboard
+    assert "[7/10] locomo-7 · S2/3 T4/9 · P3/4 Map LIVE" in dashboard
+    assert "Request limiter details:" in dashboard
+    assert "8/8" in dashboard
+    assert "32000/91750" in dashboard
 
     lines = dashboard.splitlines()
     header = next(line for line in lines if line.startswith("TASK "))

@@ -647,7 +647,19 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
         model="gemma",
     )
     store.run_started(total=10)
-    store.worker_status(0, active=True)
+    store.worker_status(
+        0,
+        active=True,
+        detail="[4/10] locomo-4 · S1/2 T5/8 · P4/4 Prune LIVE · A1/3 · V0/2 · 08:09",
+    )
+    store.request_limiter_status(
+        sequence=1,
+        current_limit=8,
+        max_limit=8,
+        active_requests=1,
+        active_context_tokens=16000,
+        context_token_budget=91750,
+    )
     (tmp_path / "historical.log").write_text(
         "succeeded=999 failed=999 in_progress=999\n",
         encoding="utf-8",
@@ -696,6 +708,10 @@ def test_dashboard_reports_phase_concurrency_and_final_benchmark_summaries(
     assert "Active provider requests: 1" in dashboard
     assert "Global provider-worker cap: disabled" in dashboard
     assert "IN_PROGRESS" in dashboard
+    assert "Active case details:" in dashboard
+    assert "[4/10] locomo-4 · S1/2 T5/8 · P4/4 Prune LIVE" in dashboard
+    assert "Request limiter details:" in dashboard
+    assert "16000/91750" in dashboard
     assert "locomo: completed, 3 succeeded, 0 failed" in dashboard
     assert "second: completed, 2 succeeded, 1 failed" in dashboard
     assert "999" not in dashboard

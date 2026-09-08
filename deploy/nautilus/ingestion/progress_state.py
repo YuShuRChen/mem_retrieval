@@ -77,6 +77,7 @@ class TaskStatusStore:
             "succeeded": 0,
             "failed": 0,
             "in_progress": 0,
+            "active_workers": [],
             "deferred": 0,
             "request_limiter": None,
             "finished": 0,
@@ -85,6 +86,7 @@ class TaskStatusStore:
             "error": None,
         }
         self._active_workers: set[int] = set()
+        self._worker_details: dict[int, str] = {}
         self._started_case_ids: set[str] = set()
         self._succeeded_case_ids: set[str] = set()
         self._failed_case_ids: set[str] = set()
@@ -107,6 +109,13 @@ class TaskStatusStore:
                 "failed": failed,
                 "finished": finished,
                 "in_progress": active,
+                "active_workers": [
+                    {
+                        "worker_id": worker_id,
+                        "detail": self._worker_details.get(worker_id, "active"),
+                    }
+                    for worker_id in sorted(self._active_workers)
+                ],
                 "started": len(self._started_case_ids),
                 "failed_case_ids": sorted(self._failed_case_ids),
             }
@@ -130,12 +139,21 @@ class TaskStatusStore:
             self._refresh_counts_locked()
             self._write_locked()
 
-    def worker_status(self, worker_id: int, *, active: bool) -> None:
+    def worker_status(
+        self,
+        worker_id: int,
+        *,
+        active: bool,
+        detail: str | None = None,
+    ) -> None:
         with self._lock:
             if active:
                 self._active_workers.add(worker_id)
+                rendered = (detail or "").strip()
+                self._worker_details[worker_id] = rendered or "active"
             else:
                 self._active_workers.discard(worker_id)
+                self._worker_details.pop(worker_id, None)
             self._refresh_counts_locked()
             self._write_locked()
 
@@ -211,6 +229,7 @@ class TaskStatusStore:
             raise ValueError(f"Invalid final task status: {status}")
         with self._lock:
             self._active_workers.clear()
+            self._worker_details.clear()
             self._state["deferred"] = 0
             limiter = self._state.get("request_limiter")
             if isinstance(limiter, dict):
@@ -262,6 +281,7 @@ def mark_process_exit(
     status["status"] = "terminated" if terminated else "failed"
     status["exit_code"] = exit_code
     status["in_progress"] = 0
+    status["active_workers"] = []
     status["deferred"] = 0
     limiter = status.get("request_limiter")
     if isinstance(limiter, dict):
