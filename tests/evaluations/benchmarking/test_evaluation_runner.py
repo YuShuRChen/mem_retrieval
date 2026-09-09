@@ -347,7 +347,6 @@ class TestEvaluationRunner(unittest.TestCase):
             "src.benchmarks.locomo",
             "src.evaluations.offline_eval",
             "src.methods.tag_graph.graph",
-            "src.methods.adaptive_graph.graph",
             "src.methods.openclaw",
             "src.llm.gemini",
             "src.llm.openai",

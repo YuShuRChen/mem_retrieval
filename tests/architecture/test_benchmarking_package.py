@@ -67,7 +67,6 @@ def test_benchmarking_defines_no_workflow_orchestration():
 def test_benchmarking_has_no_method_specific_dependencies():
     forbidden_prefixes = (
         "src.methods.tag_graph.ingestion",
-        "src.methods.adaptive_graph",
     )
     for path in BENCHMARKING_DIR.glob("*.py"):
         for imported in _imports(path):

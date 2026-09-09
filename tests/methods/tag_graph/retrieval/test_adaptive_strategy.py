@@ -5,9 +5,7 @@ from pathlib import Path
 import networkx as nx
 import pytest
 
-from src.methods.adaptive_graph import AdaptiveGraph
-from src.methods.adaptive_graph.retrieval import retrieve as compatibility_retrieve
-from src.methods.tag_graph.graph import GraphEngine
+from src.methods.tag_graph.graph import GraphEngine, TagGraph
 from src.methods.tag_graph.retrieval import (
     AdaptiveRetrievalStrategy,
     build_retrieval_context,
@@ -93,9 +91,9 @@ def test_graph_engine_selects_adaptive_strategy():
     assert [hit.score for hit in wrapped] == pytest.approx([hit.score for hit in direct])
 
 
-def test_tag_graph_compatibility_wrapper_defaults_to_adaptive(tmp_path):
+def test_tag_graph_can_default_to_adaptive_strategy(tmp_path):
     fixture = adaptive_fixture()
-    graph = AdaptiveGraph(storage_dir=tmp_path)
+    graph = TagGraph(storage_dir=tmp_path, retrieval_strategy="adaptive")
     graph.engine.kg = fixture.kg
     graph.engine.ontology.graph = fixture.ontology
     graph.engine.retrieval_context = build_retrieval_context(
@@ -108,11 +106,10 @@ def test_tag_graph_compatibility_wrapper_defaults_to_adaptive(tmp_path):
 
     assert graph.retrieval_strategy == "adaptive"
     assert [hit.path for hit in wrapped] == [hit.path for hit in direct]
-    assert compatibility_retrieve is retrieve
 
 
 def test_tag_graph_query_uses_configured_adaptive_strategy(tmp_path, monkeypatch):
-    graph = AdaptiveGraph(storage_dir=tmp_path)
+    graph = TagGraph(storage_dir=tmp_path, retrieval_strategy="adaptive")
     context = build_retrieval_context(graph.engine.kg, graph.engine.ontology.graph)
     graph.engine.retrieval_context = context
     graph._dirty = False
