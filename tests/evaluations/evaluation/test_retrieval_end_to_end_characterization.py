@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 import src.methods.tag_graph.retrieval as retrieval_module
-from src.evaluations.evaluation.retrievers.adaptive_graph import AdaptiveGraphRetriever
 from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
 
 
@@ -97,8 +96,11 @@ def test_tag_graph_adapter_diagnostics_end_to_end():
     assert sorted(diagnostics["branches_used"]) == ["event"]
 
 
-def test_adaptive_graph_adapter_end_to_end():
-    retriever = AdaptiveGraphRetriever(case_dir=CASE_DIR)
+def test_tag_graph_adaptive_strategy_end_to_end():
+    retriever = TagGraphRetriever(
+        case_dir=CASE_DIR,
+        method_options={"strategy": "adaptive"},
+    )
     results = retriever.search(QUERY, depth=4)
 
     assert [(item.filename, round(item.score, 12)) for item in results] == [

@@ -40,7 +40,7 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--k", type=int, default=None, help="Retrieval/context top-k limit (compatibility alias)")
     
     parser.add_argument("--method", required=True, choices=["tag_graph", "tag_graph_tfidf", "adaptive_graph"],
-                        help="Retrieval method name")
+                        help="TagGraph retrieval selection; adaptive_graph is a compatibility alias for its adaptive strategy")
     parser.add_argument("--retrieval-depth", type=int, default=None, help="Overrides raw retrieval search depth")
     parser.add_argument("--result-limit", type=int, default=None, help="Overrides result serialization limit")
     parser.add_argument("--answer-context-limit", type=int, default=None, help="Overrides context notes limit sent to LLM")

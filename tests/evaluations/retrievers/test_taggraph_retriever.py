@@ -19,8 +19,15 @@ class TestTagGraphRetriever(unittest.TestCase):
         retriever = TagGraphRetriever(case_dir=Path("/tmp/case"))
         results = retriever.search("hello", depth=3)
 
+        mock_taggraph.assert_called_once_with(
+            storage_dir=Path("/tmp/case"),
+            llm=None,
+            retrieval_strategy="localized",
+        )
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].filename, "2023-01-01-001-a.md")
         self.assertEqual(results[0].score, 0.95)
-        mock_instance.engine.search.assert_called_once_with("hello", k=3, use_tfidf=False)
+        mock_instance.engine.search.assert_called_once_with(
+            "hello", k=3, use_tfidf=False, strategy="localized"
+        )
         mock_instance._refresh_engine.assert_called_once()

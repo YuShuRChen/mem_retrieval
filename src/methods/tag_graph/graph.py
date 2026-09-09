@@ -13,6 +13,7 @@ from .notes import parse_note, to_filename, to_note
 from .ontology import normalize_alias, parse_ontology, to_markdown
 from .prompts import format_response, wrap_notes
 from .retrieval import retrieve, build_retrieval_context, RetrievalContext
+from .retrieval.strategies import AdaptiveRetrievalStrategy
 
 
 _WARNED_UNRESOLVED: set = set()
@@ -29,14 +30,19 @@ class TagGraph(Base):
         filename_len=150,
         llm=None,
         *,
+        retrieval_strategy: str = "localized",
         info_fn=None,
         warning_fn=None,
     ):
         super().__init__(storage_dir, llm)
         self.filename_len = filename_len
+        self.retrieval_strategy = retrieval_strategy
         self.info_fn = info_fn or (lambda _message: None)
         self.warning_fn = warning_fn or _default_warning
-        self.engine = GraphEngine(warning_fn=self.warning_fn)
+        self.engine = GraphEngine(
+            warning_fn=self.warning_fn,
+            retrieval_strategy=retrieval_strategy,
+        )
         self._dirty = True
 
     def _refresh_engine(self):
@@ -158,11 +164,18 @@ class TagGraph(Base):
 
 
 class GraphEngine:
-    def __init__(self, *, warning_fn=None):
+    def __init__(
+        self,
+        *,
+        warning_fn=None,
+        retrieval_strategy: str = "localized",
+    ):
         self.kg = nx.MultiDiGraph()
         self.ontology = OntologyGraph()
         self.warning_fn = warning_fn or _default_warning
+        self.retrieval_strategy = retrieval_strategy
         self.retrieval_context: RetrievalContext | None = None
+        self._adaptive_strategy = AdaptiveRetrievalStrategy()
 
     def build(self, notes: List[Note], ontology: str):
         self.retrieval_context = None
@@ -235,8 +248,30 @@ class GraphEngine:
         k: int,
         use_tfidf: bool = True,
         preference_only: bool | None = None,
+        strategy: str | None = None,
         **kwargs,
     ) -> List[RetrievalHit]:
+        selected_strategy = strategy or self.retrieval_strategy
+        if selected_strategy == "adaptive":
+            if kwargs:
+                unexpected = ", ".join(sorted(kwargs))
+                raise TypeError(
+                    "Adaptive retrieval does not accept localized retrieval options: "
+                    f"{unexpected}"
+                )
+            if preference_only is not None:
+                raise TypeError("Adaptive retrieval does not support preference_only")
+            if use_tfidf is not True:
+                raise TypeError("Adaptive retrieval does not support use_tfidf")
+            return self._adaptive_strategy.retrieve(
+                query=query,
+                context=self.get_retrieval_context(),
+                limit=k,
+            )
+        if selected_strategy != "localized":
+            raise ValueError(
+                f"Unknown TagGraph retrieval strategy: {selected_strategy!r}"
+            )
         return retrieve(
             query,
             self.kg,

@@ -1,7 +1,6 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from src.evaluations.evaluation.retrievers.adaptive_graph import AdaptiveGraphRetriever
 from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
 from src.methods.tag_graph.models import RetrievalHit
 
@@ -26,12 +25,17 @@ def test_tag_graph_adapter_refreshes_and_forwards_current_options(mock_tag_graph
     retriever = TagGraphRetriever(case_dir=Path("/case"), method_options=options)
     results = retriever.search("running", depth=7)
 
-    mock_tag_graph.assert_called_once_with(storage_dir=Path("/case"), llm=None)
+    mock_tag_graph.assert_called_once_with(
+        storage_dir=Path("/case"),
+        llm=None,
+        retrieval_strategy="localized",
+    )
     engine._refresh_engine.assert_called_once_with()
     engine.engine.search.assert_called_once_with(
         "running",
         k=7,
         use_tfidf=True,
+        strategy="localized",
         mode="full_specificity",
         enable_recency=True,
     )
@@ -46,8 +50,8 @@ def test_tag_graph_adapter_refreshes_and_forwards_current_options(mock_tag_graph
     assert results[0].metadata == {"matched_tags": ["activity/running"]}
 
 
-@patch("src.methods.adaptive_graph.graph.AdaptiveGraph")
-def test_adaptive_graph_adapter_refreshes_and_forwards_current_fields(mock_graph):
+@patch("src.methods.tag_graph.graph.TagGraph")
+def test_tag_graph_adapter_runs_adaptive_strategy_and_preserves_metadata(mock_graph):
     engine = MagicMock()
     engine.engine.search.return_value = [
         RetrievalHit(
@@ -58,16 +62,20 @@ def test_adaptive_graph_adapter_refreshes_and_forwards_current_fields(mock_graph
     ]
     mock_graph.return_value = engine
 
-    retriever = AdaptiveGraphRetriever(
-        case_dir=Path("/case"), method_options={"currently_ignored": True}
+    retriever = TagGraphRetriever(
+        case_dir=Path("/case"),
+        method_options={"strategy": "adaptive", "mode": "baseline"},
     )
     results = retriever.search("query", depth=4)
 
-    mock_graph.assert_called_once_with(storage_dir=Path("/case"), llm=None)
+    mock_graph.assert_called_once_with(
+        storage_dir=Path("/case"),
+        llm=None,
+        retrieval_strategy="adaptive",
+    )
     engine._refresh_engine.assert_called_once_with()
-    engine.engine.search.assert_called_once_with("query", k=4)
+    engine.engine.search.assert_called_once_with("query", k=4, strategy="adaptive")
     assert results[0].filename == "2024-01-02-002-note.md"
     assert results[0].score == 0.625
     assert results[0].path == Path("/case/2024-01-02-002-note.md")
-    # Current adaptive adapter does not forward hit metadata.
     assert results[0].metadata == {}

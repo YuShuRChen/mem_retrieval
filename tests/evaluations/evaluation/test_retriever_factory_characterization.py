@@ -32,11 +32,11 @@ def test_tag_graph_factory_forces_alias_tfidf_and_preserves_other_options(
     assert original == {"use_tfidf": caller_value, "mode": "no_recency"}
 
 
-def test_adaptive_graph_factory_returns_current_adapter_and_options():
-    original = {"restart_prob": 0.15}
+def test_adaptive_graph_factory_is_a_tag_graph_strategy_alias():
+    original = {"mode": "baseline", "debug_diagnostics": False}
 
     with patch(
-        "src.evaluations.evaluation.retriever_factory.AdaptiveGraphRetriever"
+        "src.evaluations.evaluation.retriever_factory.TagGraphRetriever"
     ) as adapter:
         factory = create_retriever_factory(
             method=" ADAPTIVE_GRAPH ", method_options=original
@@ -44,8 +44,21 @@ def test_adaptive_graph_factory_returns_current_adapter_and_options():
         result = factory(case_dir=Path("/case"))
 
     assert result is adapter.return_value
-    adapter.assert_called_once_with(case_dir=Path("/case"), method_options=original)
-    assert original == {"restart_prob": 0.15}
+    adapter.assert_called_once_with(
+        case_dir=Path("/case"),
+        method_options={"strategy": "adaptive"},
+    )
+    assert original == {"mode": "baseline", "debug_diagnostics": False}
+
+
+def test_adaptive_graph_factory_rejects_options_it_cannot_apply():
+    factory = create_retriever_factory(
+        method="adaptive_graph",
+        method_options={"restart_prob": 0.15},
+    )
+
+    with pytest.raises(ValueError, match="restart_prob"):
+        factory(case_dir=Path("/case"))
 
 
 def test_unknown_retrieval_method_error_characterization():

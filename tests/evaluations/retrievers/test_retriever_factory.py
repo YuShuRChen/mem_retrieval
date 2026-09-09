@@ -12,11 +12,23 @@ class TestRetrieverFactory(unittest.TestCase):
         retriever = factory(case_dir=Path("/tmp"))
         mock_init.assert_called_once_with(case_dir=Path("/tmp"), method_options={"use_tfidf": False})
 
-    @patch("src.evaluations.evaluation.retrievers.adaptive_graph.AdaptiveGraphRetriever.__init__", return_value=None)
-    def test_factory_adaptive_graph(self, mock_init):
-        factory = create_retriever_factory(method="adaptive_graph", method_options={"restart_prob": 0.15})
+    @patch("src.evaluations.evaluation.retrievers.taggraph.TagGraphRetriever.__init__", return_value=None)
+    def test_factory_adaptive_graph_selects_tag_graph_strategy(self, mock_init):
+        factory = create_retriever_factory(method="adaptive_graph")
         retriever = factory(case_dir=Path("/tmp"))
-        mock_init.assert_called_once_with(case_dir=Path("/tmp"), method_options={"restart_prob": 0.15})
+        mock_init.assert_called_once_with(
+            case_dir=Path("/tmp"),
+            method_options={"strategy": "adaptive"},
+        )
+
+    def test_factory_adaptive_graph_rejects_unsupported_options(self):
+        factory = create_retriever_factory(
+            method="adaptive_graph",
+            method_options={"restart_prob": 0.15},
+        )
+
+        with self.assertRaisesRegex(ValueError, "restart_prob"):
+            factory(case_dir=Path("/tmp"))
 
     def test_factory_unknown_method(self):
         with self.assertRaises(ValueError):
