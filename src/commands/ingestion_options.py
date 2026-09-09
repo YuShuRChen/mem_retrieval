@@ -44,7 +44,7 @@ class IngestionOptions:
     request_concurrency_max_limit: Optional[int] = None
     request_context_token_budget: Optional[int] = None
     request_concurrency_increase_after_successes: int = 24
-    request_concurrency_decrease_latency_seconds: float = 45.0
+    request_concurrency_decrease_cooldown_seconds: float = 60.0
 
     def __post_init__(self) -> None:
         for field_name, value in (
@@ -98,13 +98,13 @@ class IngestionOptions:
                 "positive integer."
             )
         if (
-            not isinstance(self.request_concurrency_decrease_latency_seconds, (int, float))
-            or isinstance(self.request_concurrency_decrease_latency_seconds, bool)
-            or not math.isfinite(float(self.request_concurrency_decrease_latency_seconds))
-            or self.request_concurrency_decrease_latency_seconds <= 0
+            not isinstance(self.request_concurrency_decrease_cooldown_seconds, (int, float))
+            or isinstance(self.request_concurrency_decrease_cooldown_seconds, bool)
+            or not math.isfinite(float(self.request_concurrency_decrease_cooldown_seconds))
+            or self.request_concurrency_decrease_cooldown_seconds <= 0
         ):
             raise ValueError(
-                "request_concurrency_decrease_latency_seconds must be a "
+                "request_concurrency_decrease_cooldown_seconds must be a "
                 "positive number."
             )
         if self.workers < 1:

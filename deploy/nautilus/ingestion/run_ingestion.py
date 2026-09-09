@@ -77,6 +77,12 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
             active_requests=snapshot.active_requests,
             active_context_tokens=snapshot.active_context_tokens,
             context_token_budget=snapshot.context_token_budget,
+            successful_requests=snapshot.successful_requests,
+            overload_events=snapshot.overload_events,
+            transport_failure_events=snapshot.transport_failure_events,
+            limit_increases=snapshot.limit_increases,
+            limit_decreases=snapshot.limit_decreases,
+            last_adjustment=snapshot.last_adjustment,
         )
 
     def case_started(self, *, case_id: str) -> None:
@@ -177,8 +183,8 @@ def build_options(
         request_concurrency_increase_after_successes=(
             task.request_concurrency_increase_after_successes
         ),
-        request_concurrency_decrease_latency_seconds=(
-            task.request_concurrency_decrease_latency_seconds
+        request_concurrency_decrease_cooldown_seconds=(
+            task.request_concurrency_decrease_cooldown_seconds
         ),
         ingestion_mode=ingestion["mode"],
         cache_mode=CacheMode.DEFAULT,

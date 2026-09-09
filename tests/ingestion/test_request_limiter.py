@@ -5,11 +5,19 @@ import time
 from datetime import datetime
 
 import pytest
+from google.api_core.exceptions import (
+    BadGateway,
+    DeadlineExceeded,
+    ServiceUnavailable,
+    TooManyRequests,
+)
 
 from src.ingestion.request_limiter import (
     AdaptiveRequestLimiter,
     CHAT_FRAMING_TOKEN_ALLOWANCE,
     LimitedLLMClient,
+    RequestOutcome,
+    classify_request_outcome,
     estimate_request_tokens,
 )
 from src.llm.base import LLMClient, LLMResponse
@@ -59,7 +67,11 @@ def test_context_budget_allows_only_one_oversized_request() -> None:
     time.sleep(0.02)
     assert not acquired_second.is_set()
 
-    limiter.release(reservation=first, succeeded=True, elapsed_seconds=1)
+    limiter.release(
+        reservation=first,
+        outcome=RequestOutcome.SUCCESS,
+        elapsed_seconds=1,
+    )
     thread.join(timeout=1)
     assert acquired_second.is_set()
 
@@ -73,36 +85,193 @@ def test_successes_increase_and_error_decreases_request_limit() -> None:
     )
     for _ in range(2):
         reservation = limiter.acquire(estimated_tokens=1)
-        limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=1)
+        limiter.release(
+            reservation=reservation,
+            outcome=RequestOutcome.SUCCESS,
+            elapsed_seconds=1,
+        )
     assert limiter.snapshot().current_limit == 2
 
     reservation = limiter.acquire(estimated_tokens=1)
-    limiter.release(reservation=reservation, succeeded=False, elapsed_seconds=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.OVERLOAD,
+        elapsed_seconds=1,
+    )
     assert limiter.snapshot().current_limit == 1
 
 
-def test_sustained_slow_responses_reduce_once_per_cooldown_window() -> None:
+def test_slow_successes_do_not_reduce_the_request_limit() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=4,
+        max_limit=5,
+        context_token_budget=100,
+        increase_after_successes=2,
+        decrease_cooldown_seconds=60,
+    )
+
+    for _ in range(4):
+        reservation = limiter.acquire(estimated_tokens=1)
+        limiter.release(
+            reservation=reservation,
+            outcome=RequestOutcome.SUCCESS,
+            elapsed_seconds=1_000,
+        )
+    snapshot = limiter.snapshot()
+    assert snapshot.current_limit == 5
+    assert snapshot.limit_decreases == 0
+    assert snapshot.successful_requests == 4
+
+
+def test_transport_failure_decreases_by_one_and_overload_halves() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=8,
+        max_limit=8,
+        context_token_budget=100,
+        decrease_cooldown_seconds=0.001,
+    )
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.TRANSPORT_FAILURE,
+        elapsed_seconds=1,
+    )
+    assert limiter.snapshot().current_limit == 7
+
+    time.sleep(0.002)
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.OVERLOAD,
+        elapsed_seconds=1,
+    )
+    snapshot = limiter.snapshot()
+    assert snapshot.current_limit == 3
+    assert snapshot.transport_failure_events == 1
+    assert snapshot.overload_events == 1
+
+
+def test_noop_decrease_at_minimum_does_not_consume_cooldown() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=1,
+        max_limit=2,
+        context_token_budget=100,
+        increase_after_successes=1,
+        decrease_cooldown_seconds=60,
+    )
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    assert limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.OVERLOAD,
+        elapsed_seconds=1,
+    ) is None
+    assert limiter.snapshot().limit_decreases == 0
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.SUCCESS,
+        elapsed_seconds=1,
+    )
+    assert limiter.snapshot().current_limit == 2
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    assert limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.OVERLOAD,
+        elapsed_seconds=1,
+    ) == "decrease_overload"
+    snapshot = limiter.snapshot()
+    assert snapshot.current_limit == 1
+    assert snapshot.limit_decreases == 1
+
+
+def test_capacity_failure_resets_success_streak_at_minimum_limit() -> None:
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=1,
+        max_limit=2,
+        context_token_budget=100,
+        increase_after_successes=8,
+        decrease_cooldown_seconds=60,
+    )
+
+    for _ in range(7):
+        reservation = limiter.acquire(estimated_tokens=1)
+        limiter.release(
+            reservation=reservation,
+            outcome=RequestOutcome.SUCCESS,
+            elapsed_seconds=1,
+        )
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.OVERLOAD,
+        elapsed_seconds=1,
+    )
+
+    reservation = limiter.acquire(estimated_tokens=1)
+    assert limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.SUCCESS,
+        elapsed_seconds=1,
+    ) is None
+    assert limiter.snapshot().current_limit == 1
+
+
+def test_neutral_failure_does_not_adjust_the_request_limit() -> None:
     limiter = AdaptiveRequestLimiter(
         initial_limit=4,
         max_limit=4,
         context_token_budget=100,
-        slow_responses_before_decrease=3,
-        decrease_cooldown_seconds=60,
     )
 
-    for _ in range(2):
-        reservation = limiter.acquire(estimated_tokens=1)
-        limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
+    reservation = limiter.acquire(estimated_tokens=1)
+    limiter.release(
+        reservation=reservation,
+        outcome=RequestOutcome.NEUTRAL_FAILURE,
+        elapsed_seconds=1,
+    )
     assert limiter.snapshot().current_limit == 4
 
-    reservation = limiter.acquire(estimated_tokens=1)
-    limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
-    assert limiter.snapshot().current_limit == 2
 
-    for _ in range(3):
-        reservation = limiter.acquire(estimated_tokens=1)
-        limiter.release(reservation=reservation, succeeded=True, elapsed_seconds=46)
-    assert limiter.snapshot().current_limit == 2
+def test_outcome_classifier_distinguishes_capacity_and_transport_errors() -> None:
+    class ProviderError(RuntimeError):
+        def __init__(self, status_code: int, text: str = "") -> None:
+            super().__init__(text)
+            self.status_code = status_code
+
+    assert classify_request_outcome(None) is RequestOutcome.SUCCESS
+    assert (
+        classify_request_outcome(ProviderError(429))
+        is RequestOutcome.OVERLOAD
+    )
+    assert (
+        classify_request_outcome(TimeoutError("request timed out"))
+        is RequestOutcome.TRANSPORT_FAILURE
+    )
+    assert (
+        classify_request_outcome(DeadlineExceeded("deadline exceeded"))
+        is RequestOutcome.TRANSPORT_FAILURE
+    )
+    assert (
+        classify_request_outcome(ServiceUnavailable("service unavailable"))
+        is RequestOutcome.OVERLOAD
+    )
+    assert (
+        classify_request_outcome(TooManyRequests("too many requests"))
+        is RequestOutcome.OVERLOAD
+    )
+    assert (
+        classify_request_outcome(BadGateway("bad gateway"))
+        is RequestOutcome.OVERLOAD
+    )
+    assert (
+        classify_request_outcome(ValueError("bad request"))
+        is RequestOutcome.NEUTRAL_FAILURE
+    )
 
 
 def test_limited_client_shares_limiter_across_worker_clients() -> None:
@@ -140,6 +309,53 @@ def test_limited_client_releases_lease_for_base_exception() -> None:
         client.generate("prompt", max_tokens=1)
 
     assert limiter.snapshot().active_requests == 0
+
+
+def test_limited_client_exposes_queue_and_provider_timings() -> None:
+    class TimedClient(LLMClient):
+        def generate(self, prompt, **_kwargs) -> LLMResponse:
+            time.sleep(0.005)
+            return LLMResponse(prompt=prompt, text="{}", date="now")
+
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=1,
+        max_limit=1,
+        context_token_budget=100,
+    )
+    response = LimitedLLMClient(TimedClient(), limiter).generate(
+        "prompt", max_tokens=7
+    )
+
+    assert response.queue_wait_seconds is not None
+    assert response.provider_elapsed_seconds is not None
+    assert response.provider_elapsed_seconds >= 0.005
+    assert response.limiter_reservation_tokens == (
+        len("prompt".encode("utf-8")) + CHAT_FRAMING_TOKEN_ALLOWANCE + 7
+    )
+
+
+def test_limited_client_attaches_timings_to_provider_failures() -> None:
+    class FailingClient(LLMClient):
+        def generate(self, _prompt, **_kwargs) -> LLMResponse:
+            raise TimeoutError("request timed out")
+
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=2,
+        max_limit=2,
+        context_token_budget=100,
+    )
+    with pytest.raises(TimeoutError) as raised:
+        LimitedLLMClient(FailingClient(), limiter).generate(
+            "prompt", max_tokens=7
+        )
+
+    error = raised.value
+    assert getattr(error, "queue_wait_seconds") is not None
+    assert getattr(error, "provider_elapsed_seconds") is not None
+    assert getattr(error, "limiter_reservation_tokens") == (
+        len("prompt".encode("utf-8")) + CHAT_FRAMING_TOKEN_ALLOWANCE + 7
+    )
+    assert getattr(error, "limiter_adjustment") == "decrease_transport_failure"
 
 
 def test_limited_client_releases_lease_when_status_publication_interrupts() -> None:

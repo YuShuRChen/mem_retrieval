@@ -172,6 +172,12 @@ class TaskStatusStore:
         active_requests: int,
         active_context_tokens: int,
         context_token_budget: int,
+        successful_requests: int = 0,
+        overload_events: int = 0,
+        transport_failure_events: int = 0,
+        limit_increases: int = 0,
+        limit_decreases: int = 0,
+        last_adjustment: str | None = None,
     ) -> None:
         """Publish the shared limiter state, separate from case workers.
 
@@ -190,9 +196,17 @@ class TaskStatusStore:
             "active_requests": active_requests,
             "active_context_tokens": active_context_tokens,
             "context_token_budget": context_token_budget,
+            "successful_requests": successful_requests,
+            "overload_events": overload_events,
+            "transport_failure_events": transport_failure_events,
+            "limit_increases": limit_increases,
+            "limit_decreases": limit_decreases,
         }
         if any(type(value) is not int or value < 0 for value in values.values()):
             raise ValueError("request limiter status values must be non-negative integers")
+        if last_adjustment is not None and not isinstance(last_adjustment, str):
+            raise ValueError("last_adjustment must be a string or None")
+        values["last_adjustment"] = last_adjustment
         with self._lock:
             if (
                 self._request_limiter_sequence is not None

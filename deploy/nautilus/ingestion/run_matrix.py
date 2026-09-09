@@ -66,7 +66,7 @@ class TaskConfig:
     request_concurrency_max_limit: int
     request_context_token_budget: int
     request_concurrency_increase_after_successes: int
-    request_concurrency_decrease_latency_seconds: float
+    request_concurrency_decrease_cooldown_seconds: float
     context_limit: int
     output_limit: int
     output_relative_root: str
@@ -228,8 +228,8 @@ def load_run_config(path: Path) -> MatrixConfig:
             "model_catalog",
         },
     )
-    if root["version"] != 4:
-        raise RunConfigError("config.version must be exactly 4")
+    if root["version"] != 5:
+        raise RunConfigError("config.version must be exactly 5")
 
     run = _mapping(root["run"], "run")
     _exact_keys(
@@ -529,7 +529,7 @@ def load_run_config(path: Path) -> MatrixConfig:
                 "max_limit",
                 "context_token_budget",
                 "increase_after_successes",
-                "decrease_latency_seconds",
+                "decrease_cooldown_seconds",
             },
         )
         initial_limit = _positive_int(
@@ -565,9 +565,9 @@ def load_run_config(path: Path) -> MatrixConfig:
                 limiter["increase_after_successes"],
                 f"model_catalog.{name}.request_limiter.increase_after_successes",
             ),
-            "request_concurrency_decrease_latency_seconds": _positive_float(
-                limiter["decrease_latency_seconds"],
-                f"model_catalog.{name}.request_limiter.decrease_latency_seconds",
+            "request_concurrency_decrease_cooldown_seconds": _positive_float(
+                limiter["decrease_cooldown_seconds"],
+                f"model_catalog.{name}.request_limiter.decrease_cooldown_seconds",
             ),
             "context_limit": _positive_int(
                 model["context_limit"],
@@ -642,8 +642,8 @@ def load_run_config(path: Path) -> MatrixConfig:
                     request_concurrency_increase_after_successes=(
                         model["request_concurrency_increase_after_successes"]
                     ),
-                    request_concurrency_decrease_latency_seconds=(
-                        model["request_concurrency_decrease_latency_seconds"]
+                    request_concurrency_decrease_cooldown_seconds=(
+                        model["request_concurrency_decrease_cooldown_seconds"]
                     ),
                     context_limit=model["context_limit"],
                     output_limit=model["output_limit"],
@@ -864,7 +864,10 @@ def render_dashboard(
                         task_id,
                         f"{current_limit}/{max_limit}",
                         str(active_requests),
-                        f"{active_context_tokens}/{context_token_budget}",
+                        (
+                            f"{active_context_tokens}/{context_token_budget} "
+                            f"({limiter.get('last_adjustment') or 'steady'})"
+                        ),
                     )
                 )
         if status.get("error"):

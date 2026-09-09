@@ -179,6 +179,7 @@ class IngestionStageRunner:
             prompt,
             stage=cache_identity,
         )
+        request_id = getattr(cache_path, "stem", "unknown")
 
         # 1. Cache-hit flow
         if use_cache:
@@ -248,6 +249,7 @@ class IngestionStageRunner:
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST START] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
@@ -272,14 +274,37 @@ class IngestionStageRunner:
                         if response.completion_tokens is not None
                         else "unknown"
                     )
+                    queue_wait_seconds = (
+                        getattr(response, "queue_wait_seconds", None)
+                        if getattr(response, "queue_wait_seconds", None) is not None
+                        else "unknown"
+                    )
+                    provider_elapsed_seconds = (
+                        getattr(response, "provider_elapsed_seconds", None)
+                        if getattr(response, "provider_elapsed_seconds", None)
+                        is not None
+                        else "unknown"
+                    )
+                    reservation_tokens = (
+                        getattr(response, "limiter_reservation_tokens", None)
+                        if getattr(response, "limiter_reservation_tokens", None)
+                        is not None
+                        else "unknown"
+                    )
+                    adjustment = getattr(response, "limiter_adjustment", None) or "none"
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST RESULT] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
                         f"outcome=success "
                         f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"queue_wait_seconds={queue_wait_seconds if isinstance(queue_wait_seconds, str) else f'{queue_wait_seconds:.3f}'} "
+                        f"provider_elapsed_seconds={provider_elapsed_seconds if isinstance(provider_elapsed_seconds, str) else f'{provider_elapsed_seconds:.3f}'} "
+                        f"reservation_tokens={reservation_tokens} "
+                        f"limiter_adjustment={adjustment} "
                         f"input_tokens={prompt_tokens} "
                         f"output_tokens={completion_tokens} "
                         f"response_chars={len(response.text or '')}"
@@ -302,14 +327,29 @@ class IngestionStageRunner:
                         if wait_seconds is not None
                         else ""
                     )
+                    queue_wait_seconds = getattr(
+                        error, "queue_wait_seconds", "unknown"
+                    )
+                    provider_elapsed_seconds = getattr(
+                        error, "provider_elapsed_seconds", "unknown"
+                    )
+                    reservation_tokens = getattr(
+                        error, "limiter_reservation_tokens", "unknown"
+                    )
+                    adjustment = getattr(error, "limiter_adjustment", None) or "none"
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST ERROR] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
                         f"outcome=error "
                         f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"queue_wait_seconds={queue_wait_seconds if isinstance(queue_wait_seconds, str) else f'{queue_wait_seconds:.3f}'} "
+                        f"provider_elapsed_seconds={provider_elapsed_seconds if isinstance(provider_elapsed_seconds, str) else f'{provider_elapsed_seconds:.3f}'} "
+                        f"reservation_tokens={reservation_tokens} "
+                        f"limiter_adjustment={adjustment} "
                         f"error_type={type(error).__name__} "
                         f"classification={classification} "
                         f"retrying={str(will_retry).lower()}"

@@ -216,7 +216,7 @@ def test_inactive_catalog_models_may_reuse_selected_key_slots(
                 "max_limit": 1,
                 "context_token_budget": 1,
                 "increase_after_successes": 1,
-                "decrease_latency_seconds": 1,
+                "decrease_cooldown_seconds": 1,
             },
             "context_limit": 65536,
             "output_limit": 32768,
@@ -344,6 +344,12 @@ def test_task_status_is_atomic_current_run_state_and_repairs_early_exit(
         "active_requests": 4,
         "active_context_tokens": 20000,
         "context_token_budget": 45875,
+        "successful_requests": 0,
+        "overload_events": 0,
+        "transport_failure_events": 0,
+        "limit_increases": 0,
+        "limit_decreases": 0,
+        "last_adjustment": None,
     }
     assert not list(path.parent.glob("*.tmp"))
 

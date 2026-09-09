@@ -202,8 +202,8 @@ locomo × qwen3-small -> locomo/locomo10/tag_graph/openai/qwen3-small
 The checked-in configuration runs all three selected model tasks concurrently.
 GPT-OSS has 16 potential case workers and begins with a six-request limit; its
 shared request limiter can raise that toward its documented 16-request ceiling
-after successful low-latency traffic, while the aggregate-context budget remains
-hard. Gemma and Qwen3-small each have eight workers and a fixed eight-request
+after successful traffic, while the aggregate-context budget remains hard.
+Gemma and Qwen3-small each have eight workers and a fixed eight-request
 limit. These are model-specific fair-use limits, not key-specific limits: the
 two assigned keys per model are authentication/rate-limit distribution only.
 Multiple benchmarks remain sequential: all selected model tasks for one
@@ -214,11 +214,10 @@ per model. On the ten-case LoCoMo selection it can use at most ten case workers;
 larger selections can use the full adaptive ceiling when their request contexts
 fit the configured budget. The limiter estimates prompt tokens from UTF-8 byte
 length, adds a fixed allowance for chat framing/special tokens, and reserves the
-requested output. Three slow responses
-are required before a latency decrease, and decreases are rate-limited to one per
-minute, so one slow batch cannot collapse the request ceiling. Provider failures
-can still trigger the same bounded decrease. Eight low-latency successes raise
-the ceiling by one.
+requested output. It does not treat successful latency as congestion: explicit
+provider overloads halve the ceiling, while transport failures reduce it by one.
+Both reductions are rate-limited to one per minute, so one failure burst cannot
+collapse capacity. Eight successful requests raise the ceiling by one.
 
 The checked-in `max_total_provider_workers: null` disables the additional
 weighted cap. The configured peak is 32 case workers (16 + 8 + 8), while the

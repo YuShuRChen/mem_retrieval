@@ -6,12 +6,87 @@ import math
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import Enum
 from typing import Any, Callable
 
 from src.llm.base import LLMClient, LLMResponse
 
 CHAT_FRAMING_TOKEN_ALLOWANCE = 32
+
+
+class RequestOutcome(str, Enum):
+    """Provider result categories relevant to admission control."""
+
+    SUCCESS = "success"
+    OVERLOAD = "overload"
+    TRANSPORT_FAILURE = "transport_failure"
+    NEUTRAL_FAILURE = "neutral_failure"
+
+
+def classify_request_outcome(error: BaseException | None) -> RequestOutcome:
+    """Classify a raw provider exception without changing retry semantics.
+
+    The limiter must not treat normal slow successful generations as overload.
+    Explicit capacity signals are the only reason for a multiplicative
+    decrease; transport failures receive a smaller, bounded decrease.
+    """
+
+    if error is None:
+        return RequestOutcome.SUCCESS
+
+    type_name = type(error).__name__.lower()
+    text = f"{type_name} {error}".lower()
+    if type_name in {
+        "apitimeouterror",
+        "apitimeout",
+        "apiconnectionerror",
+        "apiconnection",
+        "deadlineexceeded",
+    }:
+        return RequestOutcome.TRANSPORT_FAILURE
+
+    status_code = getattr(error, "status_code", None)
+    if status_code is None:
+        status_code = getattr(getattr(error, "response", None), "status_code", None)
+    if status_code is None:
+        status_code = getattr(error, "code", None)
+        if callable(status_code):
+            try:
+                status_code = status_code()
+            except Exception:
+                status_code = None
+    if isinstance(status_code, int) and not isinstance(status_code, bool):
+        if int(status_code) in (429, 500, 502, 503, 504):
+            return RequestOutcome.OVERLOAD
+
+    if type_name in {
+        "ratelimiterror",
+        "resourceexhausted",
+        "serviceunavailable",
+        "internalservererror",
+        "internalserver",
+    }:
+        return RequestOutcome.OVERLOAD
+    if any(marker in text for marker in (
+        "rate limit",
+        "ratelimit",
+        "resourceexhausted",
+        "resource exhausted",
+        "service unavailable",
+        "overloaded",
+        "server overloaded",
+    )):
+        return RequestOutcome.OVERLOAD
+    if any(marker in text for marker in (
+        "timeout",
+        "connection",
+        "connectionerror",
+        "apiconnection",
+        "deadline exceeded",
+    )):
+        return RequestOutcome.TRANSPORT_FAILURE
+    return RequestOutcome.NEUTRAL_FAILURE
 
 
 def estimate_request_tokens(prompt: object, max_tokens: object) -> int:
@@ -49,14 +124,21 @@ class RequestLimiterSnapshot:
     active_requests: int
     active_context_tokens: int
     context_token_budget: int
+    successful_requests: int
+    overload_events: int
+    transport_failure_events: int
+    limit_increases: int
+    limit_decreases: int
+    last_adjustment: str | None
 
 
 class AdaptiveRequestLimiter:
     """Bound concurrent requests and their aggregate estimated context.
 
     Successes slowly raise the request-count ceiling up to ``max_limit``.
-    Provider errors and sustained high latency can reduce it, but reductions are
-    rate-limited so one slow in-flight batch cannot repeatedly halve capacity.
+    Explicit overload errors can reduce it, but reductions are rate-limited so
+    one burst cannot repeatedly halve capacity. Successful latency is recorded
+    for observability but never treated as an overload signal.
     The token budget remains a hard boundary for the reservation estimate.
     """
 
@@ -67,8 +149,7 @@ class AdaptiveRequestLimiter:
         max_limit: int,
         context_token_budget: int,
         increase_after_successes: int = 24,
-        decrease_latency_seconds: float = 45.0,
-        slow_responses_before_decrease: int = 3,
+        decrease_latency_seconds: float | None = None,
         decrease_cooldown_seconds: float = 60.0,
     ) -> None:
         for name, value in (
@@ -76,16 +157,24 @@ class AdaptiveRequestLimiter:
             ("max_limit", max_limit),
             ("context_token_budget", context_token_budget),
             ("increase_after_successes", increase_after_successes),
-            ("slow_responses_before_decrease", slow_responses_before_decrease),
         ):
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
         if initial_limit > max_limit:
             raise ValueError("initial_limit must not exceed max_limit")
-        for name, value in (
-            ("decrease_latency_seconds", decrease_latency_seconds),
-            ("decrease_cooldown_seconds", decrease_cooldown_seconds),
+        # Retain the former configuration parameter for existing deployment
+        # manifests.  It is deliberately ignored: successful latency is no
+        # longer a congestion signal.
+        if decrease_latency_seconds is not None and (
+            not isinstance(decrease_latency_seconds, (int, float))
+            or isinstance(decrease_latency_seconds, bool)
+            or not math.isfinite(float(decrease_latency_seconds))
+            or decrease_latency_seconds <= 0
         ):
+            raise ValueError(
+                "decrease_latency_seconds must be a positive finite number"
+            )
+        for name, value in (("decrease_cooldown_seconds", decrease_cooldown_seconds),):
             if (
                 not isinstance(value, (int, float))
                 or isinstance(value, bool)
@@ -98,14 +187,17 @@ class AdaptiveRequestLimiter:
         self._max_limit = max_limit
         self._context_token_budget = context_token_budget
         self._increase_after_successes = increase_after_successes
-        self._decrease_latency_seconds = float(decrease_latency_seconds)
-        self._slow_responses_before_decrease = slow_responses_before_decrease
         self._decrease_cooldown_seconds = float(decrease_cooldown_seconds)
         self._active_requests = 0
         self._active_context_tokens = 0
         self._successes_since_increase = 0
-        self._slow_responses_since_decrease = 0
         self._last_decrease_monotonic: float | None = None
+        self._successful_requests = 0
+        self._overload_events = 0
+        self._transport_failure_events = 0
+        self._limit_increases = 0
+        self._limit_decreases = 0
+        self._last_adjustment: str | None = None
         self._next_sequence = 0
         self._condition = threading.Condition()
 
@@ -128,10 +220,10 @@ class AdaptiveRequestLimiter:
         self,
         *,
         reservation: int,
-        succeeded: bool,
+        outcome: RequestOutcome,
         elapsed_seconds: float,
         record_outcome: bool = True,
-    ) -> None:
+    ) -> str | None:
         if type(reservation) is not int or reservation < 1:
             raise ValueError("reservation must be a positive integer")
         with self._condition:
@@ -139,30 +231,47 @@ class AdaptiveRequestLimiter:
             self._active_context_tokens -= reservation
             if self._active_requests < 0 or self._active_context_tokens < 0:
                 raise RuntimeError("Request limiter released an unknown lease")
+            adjustment = None
             if record_outcome:
                 now = time.monotonic()
-                is_slow = elapsed_seconds > self._decrease_latency_seconds
-                if is_slow:
-                    self._slow_responses_since_decrease += 1
-                elif succeeded:
-                    self._slow_responses_since_decrease = 0
-
-                congestion_detected = (
-                    not succeeded
-                    or self._slow_responses_since_decrease
-                    >= self._slow_responses_before_decrease
-                )
                 cooldown_elapsed = (
                     self._last_decrease_monotonic is None
                     or now - self._last_decrease_monotonic
                     >= self._decrease_cooldown_seconds
                 )
-                if congestion_detected and cooldown_elapsed:
-                    self._current_limit = max(1, self._current_limit // 2)
+                if outcome is RequestOutcome.OVERLOAD:
+                    self._overload_events += 1
+                elif outcome is RequestOutcome.TRANSPORT_FAILURE:
+                    self._transport_failure_events += 1
+
+                if outcome in {
+                    RequestOutcome.OVERLOAD,
+                    RequestOutcome.TRANSPORT_FAILURE,
+                }:
+                    # A provider-capacity signal invalidates prior growth
+                    # credit even if the limit is already one or a recent
+                    # decrease is still in its cooldown window.
                     self._successes_since_increase = 0
-                    self._slow_responses_since_decrease = 0
-                    self._last_decrease_monotonic = now
-                elif not is_slow and not congestion_detected:
+
+                if outcome is RequestOutcome.OVERLOAD and cooldown_elapsed:
+                    reduced_limit = max(1, self._current_limit // 2)
+                    if reduced_limit < self._current_limit:
+                        self._current_limit = reduced_limit
+                        self._last_decrease_monotonic = now
+                        self._limit_decreases += 1
+                        adjustment = "decrease_overload"
+                elif (
+                    outcome is RequestOutcome.TRANSPORT_FAILURE
+                    and cooldown_elapsed
+                ):
+                    reduced_limit = max(1, self._current_limit - 1)
+                    if reduced_limit < self._current_limit:
+                        self._current_limit = reduced_limit
+                        self._last_decrease_monotonic = now
+                        self._limit_decreases += 1
+                        adjustment = "decrease_transport_failure"
+                elif outcome is RequestOutcome.SUCCESS:
+                    self._successful_requests += 1
                     self._successes_since_increase += 1
                     if (
                         self._successes_since_increase
@@ -171,7 +280,12 @@ class AdaptiveRequestLimiter:
                     ):
                         self._current_limit += 1
                         self._successes_since_increase = 0
+                        self._limit_increases += 1
+                        adjustment = "increase_successes"
+                if adjustment is not None:
+                    self._last_adjustment = adjustment
             self._condition.notify_all()
+            return adjustment
 
     def snapshot(self) -> RequestLimiterSnapshot:
         with self._condition:
@@ -187,6 +301,12 @@ class AdaptiveRequestLimiter:
                 active_requests=self._active_requests,
                 active_context_tokens=self._active_context_tokens,
                 context_token_budget=self._context_token_budget,
+                successful_requests=self._successful_requests,
+                overload_events=self._overload_events,
+                transport_failure_events=self._transport_failure_events,
+                limit_increases=self._limit_increases,
+                limit_decreases=self._limit_decreases,
+                last_adjustment=self._last_adjustment,
             )
 
 
@@ -210,10 +330,12 @@ class LimitedLLMClient(LLMClient):
 
     def generate(self, prompt: Any, **kwargs: Any) -> LLMResponse:
         max_tokens = kwargs.get("max_tokens", 2048)
+        admission_started = time.monotonic()
         reservation = self._limiter.acquire(
             estimated_tokens=estimate_request_tokens(prompt, max_tokens)
         )
-        succeeded = False
+        queue_wait_seconds = time.monotonic() - admission_started
+        error: BaseException | None = None
         started: float | None = None
         # Started immediately before the provider call, after the
         # status-file write above, so persistent-volume I/O latency is never
@@ -222,18 +344,39 @@ class LimitedLLMClient(LLMClient):
             self._publish_snapshot()
             started = time.monotonic()
             response = self._client.generate(prompt, **kwargs)
-            succeeded = True
-            return response
+        except BaseException as caught:
+            error = caught
+            raise
         finally:
-            self._limiter.release(
+            provider_elapsed_seconds = (
+                0.0 if started is None else time.monotonic() - started
+            )
+            adjustment = self._limiter.release(
                 reservation=reservation,
-                succeeded=succeeded,
-                elapsed_seconds=(
-                    0.0 if started is None else time.monotonic() - started
-                ),
+                outcome=classify_request_outcome(error),
+                elapsed_seconds=provider_elapsed_seconds,
                 record_outcome=started is not None,
             )
+            if error is not None:
+                for name, value in (
+                    ("queue_wait_seconds", queue_wait_seconds),
+                    ("provider_elapsed_seconds", provider_elapsed_seconds),
+                    ("limiter_reservation_tokens", reservation),
+                    ("limiter_adjustment", adjustment),
+                ):
+                    try:
+                        setattr(error, name, value)
+                    except Exception:
+                        pass
             self._publish_snapshot()
+
+        return replace(
+            response,
+            queue_wait_seconds=queue_wait_seconds,
+            provider_elapsed_seconds=provider_elapsed_seconds,
+            limiter_reservation_tokens=reservation,
+            limiter_adjustment=adjustment,
+        )
 
     def _publish_snapshot(self) -> None:
         if self._on_snapshot is None:

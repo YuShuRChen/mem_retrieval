@@ -496,8 +496,8 @@ def run_ingestion(
             increase_after_successes=(
                 options.request_concurrency_increase_after_successes
             ),
-            decrease_latency_seconds=(
-                options.request_concurrency_decrease_latency_seconds
+            decrease_cooldown_seconds=(
+                options.request_concurrency_decrease_cooldown_seconds
             ),
         )
 
