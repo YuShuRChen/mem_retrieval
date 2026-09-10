@@ -13,6 +13,7 @@ from typing import Any, Callable
 from src.llm.base import LLMClient, LLMResponse
 
 CHAT_FRAMING_TOKEN_ALLOWANCE = 32
+DEFAULT_PROMPT_BYTES_PER_TOKEN = 1.0
 
 
 class RequestOutcome(str, Enum):
@@ -89,11 +90,33 @@ def classify_request_outcome(error: BaseException | None) -> RequestOutcome:
     return RequestOutcome.NEUTRAL_FAILURE
 
 
-def estimate_request_tokens(prompt: object, max_tokens: object) -> int:
-    """Return a conservative request-context estimate without a model tokenizer."""
+def estimate_request_tokens(
+    prompt: object,
+    max_tokens: object,
+    *,
+    prompt_bytes_per_token: float = DEFAULT_PROMPT_BYTES_PER_TOKEN,
+) -> int:
+    """Return a bounded prompt-plus-output reservation for admission control.
+
+    ``prompt_bytes_per_token`` is deliberately an admission-control setting,
+    not a generation setting.  A value of one retains the byte-level upper
+    bound used historically.  Larger calibrated values remain conservative
+    for the selected corpus while allowing the limiter to reflect the
+    provider-reported prompt-token distribution.  The full requested output
+    allowance is always reserved.
+    """
 
     if type(max_tokens) is not int or max_tokens < 1:
         raise ValueError("max_tokens must be a positive integer")
+    if (
+        not isinstance(prompt_bytes_per_token, (int, float))
+        or isinstance(prompt_bytes_per_token, bool)
+        or not math.isfinite(float(prompt_bytes_per_token))
+        or prompt_bytes_per_token < 1
+    ):
+        raise ValueError(
+            "prompt_bytes_per_token must be a finite number at least one"
+        )
 
     def content_length(value: object) -> int:
         if isinstance(value, str):
@@ -104,13 +127,11 @@ def estimate_request_tokens(prompt: object, max_tokens: object) -> int:
             return sum(content_length(item) for item in value)
         return len(str(value).encode("utf-8"))
 
-    # A character count undercounts multi-byte Unicode text, so it is not a
-    # safe upper bound without a provider tokenizer. UTF-8 byte length is: a
-    # byte-level BPE tokenizer can produce at most one token per byte. Account
-    # separately for provider chat framing and special tokens, then reserve the
-    # maximum requested output length.
+    # Start from UTF-8 bytes so non-ASCII input remains represented.  The
+    # configured corpus calibration is intentionally separate from the full
+    # requested output reservation below.
     return (
-        max(1, content_length(prompt))
+        max(1, math.ceil(content_length(prompt) / prompt_bytes_per_token))
         + CHAT_FRAMING_TOKEN_ALLOWANCE
         + max_tokens
     )
@@ -318,10 +339,16 @@ class LimitedLLMClient(LLMClient):
         client: LLMClient,
         limiter: AdaptiveRequestLimiter,
         *,
+        prompt_bytes_per_token: float = DEFAULT_PROMPT_BYTES_PER_TOKEN,
         on_snapshot: Callable[[RequestLimiterSnapshot], None] | None = None,
     ) -> None:
+        # Validate at construction, before any worker starts provider traffic.
+        estimate_request_tokens(
+            "", 1, prompt_bytes_per_token=prompt_bytes_per_token
+        )
         self._client = client
         self._limiter = limiter
+        self._prompt_bytes_per_token = float(prompt_bytes_per_token)
         self._on_snapshot = on_snapshot
 
     @property
@@ -332,7 +359,11 @@ class LimitedLLMClient(LLMClient):
         max_tokens = kwargs.get("max_tokens", 2048)
         admission_started = time.monotonic()
         reservation = self._limiter.acquire(
-            estimated_tokens=estimate_request_tokens(prompt, max_tokens)
+            estimated_tokens=estimate_request_tokens(
+                prompt,
+                max_tokens,
+                prompt_bytes_per_token=self._prompt_bytes_per_token,
+            )
         )
         queue_wait_seconds = time.monotonic() - admission_started
         error: BaseException | None = None

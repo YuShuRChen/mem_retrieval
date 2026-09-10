@@ -526,6 +526,9 @@ def run_ingestion(
                 LimitedLLMClient(
                     client,
                     limiter,
+                    prompt_bytes_per_token=(
+                        options.request_prompt_bytes_per_token
+                    ),
                     on_snapshot=publish_limiter_snapshot,
                 )
                 if limiter is not None

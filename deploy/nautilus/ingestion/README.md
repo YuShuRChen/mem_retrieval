@@ -35,6 +35,7 @@ Run commands from the source repository root unless a step says otherwise.
 | `deployment.yaml` | Job, image, source revisions, Secrets, PVC, and resources | Before deployment |
 | `run-config.yaml` | Benchmarks, models, limits, retries, concurrency, output, email/checkpoint intervals | Before a run |
 | `run-config-longmemeval.yaml` | Checked-in LongMemEval-S-cleaned and oracle experiment | Before that run |
+| `run-config-longmemeval-fast.yaml` | Qwen/Gemma LongMemEval continuation, isolated from GPT-OSS | Before that run |
 | `entrypoint.sh` | Container bootstrap only | Rarely |
 | `prepare_benchmarks.py` | Fetch selected Git or Hugging Face benchmark sources at pinned commits | Rarely |
 | `run_matrix.py` | Matrix supervisor and strict config validation | Rarely |
@@ -75,7 +76,7 @@ kubectl auth can-i get pods/log -n ecepxie
 - Egress to GitHub and selected benchmark Git hosts, PyPI, Debian mirrors, the model endpoint,
   Hugging Face, and SMTP.
 - A writable Hugging Face dataset repository.
-- Six usable endpoint API-key slots for the checked-in matrix.
+- Usable endpoint API-key slots for every slot selected by the checked-in matrix.
 - SMTP delivery when `run.email_required: true`.
 
 ```bash
@@ -99,12 +100,12 @@ Review these fields before deploying:
 | `metadata.namespace` | `ecepxie` | Target namespace |
 | `metadata.name`, `JOB_NAME` | `tree-ingestion-v6` | Job identity |
 | `SOURCE_REPOSITORY` | project GitHub URL | Source cloned into the Pod |
-| `SOURCE_REVISION` | `ingestion-v6-concurrent-9` | Immutable deployment-only v6 source tag |
+| `SOURCE_REVISION` | immutable v6 launch tag | Source revision pinned before each launch |
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
 | `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
-| `RUN_CONFIG_PATH` | `run-config-longmemeval.yaml` | Declarative experiment config |
+| `RUN_CONFIG_PATH` | `run-config-longmemeval-fast.yaml` | Declarative experiment config |
 | `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v6.lock` | Separate dataset-checkout lock |
 | `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v6` | Separate per-launch operational state |
 | `API_URL` | empty | Empty uses the repository default endpoint |
@@ -199,31 +200,28 @@ locomo × gemma       -> locomo/locomo10/tag_graph/openai/gemma
 locomo × qwen3-small -> locomo/locomo10/tag_graph/openai/qwen3-small
 ```
 
-The checked-in configuration runs all three selected model tasks concurrently.
-GPT-OSS has 16 potential case workers and begins with a six-request limit; its
-shared request limiter can raise that toward its documented 16-request ceiling
-after successful traffic, while the aggregate-context budget remains hard.
-Gemma and Qwen3-small each have eight workers and a fixed eight-request
-limit. These are model-specific fair-use limits, not key-specific limits: the
-two assigned keys per model are authentication/rate-limit distribution only.
-Multiple benchmarks remain sequential: all selected model tasks for one
+The deployed fast-model configuration runs Gemma and Qwen3-small concurrently;
+GPT-OSS is intentionally isolated in its own later continuation. Gemma retains
+its eight-worker ceiling. Qwen uses a controlled twelve-worker ceiling for this
+launch. Multiple benchmarks remain sequential: all selected model tasks for one
 benchmark exit before the next benchmark starts.
 
 GPT's growth does not wait for Gemma or Qwen to finish—the Nautilus limits are
 per model. On the ten-case LoCoMo selection it can use at most ten case workers;
 larger selections can use the full adaptive ceiling when their request contexts
-fit the configured budget. The limiter estimates prompt tokens from UTF-8 byte
-length, adds a fixed allowance for chat framing/special tokens, and reserves the
-requested output. It does not treat successful latency as congestion: explicit
+fit the configured budget. The limiter converts UTF-8 prompt bytes with a
+versioned, per-model `prompt_bytes_per_token` factor, adds a fixed
+allowance for chat framing/special tokens, and still reserves the full requested
+output. Qwen and GPT retain the byte-level upper bound; Gemma uses a calibration
+validated against its provider-reported prompt-token history. It does not treat
+successful latency as congestion: explicit
 provider overloads halve the ceiling, while transport failures reduce it by one.
 Both reductions are rate-limited to one per minute, so one failure burst cannot
 collapse capacity. Eight successful requests raise the ceiling by one.
 
 The checked-in `max_total_provider_workers: null` disables the additional
-weighted cap. The configured peak is 32 case workers (16 + 8 + 8), while the
-initial request ceiling is 22 (6 + 8 + 8). To enable a cap later, replace
-`null` with a positive integer no lower than 32 when all three tasks must launch
-together. Validation reports the uncapped worker peak for the current benchmark
+weighted cap. The fast-model configuration has a 20-worker peak (8 Gemma + 12
+Qwen). Validation reports the uncapped worker peak for the current benchmark
 phase; benchmark count never multiplies this estimate because benchmark phases
 are sequential.
 
@@ -274,11 +272,13 @@ cp deploy/nautilus/ingestion/secret.example.yaml \
 git check-ignore -v deploy/nautilus/ingestion/secret.yaml
 ```
 
-Fill the six shared OpenAI provider slots. Each must be authorized for every
-selected model:
+Fill the numbered shared OpenAI provider slots referenced by the selected run
+configuration. Each selected slot must be authorized for its assigned model.
+The fast LongMemEval configuration currently selects slots 3--6; additional
+configured slots remain available for other matrices:
 
 ```text
-OPENAI_API_KEY_1 through OPENAI_API_KEY_6 -> shared openai pool
+OPENAI_API_KEY_<slot number> -> shared openai pool
 ```
 
 Also fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`,
@@ -611,8 +611,8 @@ be silently accepted.
 - [ ] Source/config changes are committed and pushed.
 - [ ] Selected benchmark repositories, pinned commits, checkout paths, and dataset paths are correct.
 - [ ] GitHub and Hugging Face Secrets exist and work.
-- [ ] All six numbered API keys match the configured provider pool and can use
-      every selected model.
+- [ ] Every numbered API key selected by the run configuration matches the
+      configured provider pool and can use its assigned model.
 - [ ] Sequential benchmark order, continuation policy, estimated peak, and any
       optional provider-worker cap are intentional.
 - [ ] SMTP settings and recipients are correct.

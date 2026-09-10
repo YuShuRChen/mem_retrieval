@@ -43,6 +43,7 @@ class IngestionOptions:
     request_concurrency_initial_limit: Optional[int] = None
     request_concurrency_max_limit: Optional[int] = None
     request_context_token_budget: Optional[int] = None
+    request_prompt_bytes_per_token: float = 1.0
     request_concurrency_increase_after_successes: int = 24
     request_concurrency_decrease_cooldown_seconds: float = 60.0
 
@@ -89,6 +90,16 @@ class IngestionOptions:
                     "request_concurrency_initial_limit must not exceed "
                     "request_concurrency_max_limit."
                 )
+        if (
+            not isinstance(self.request_prompt_bytes_per_token, (int, float))
+            or isinstance(self.request_prompt_bytes_per_token, bool)
+            or not math.isfinite(float(self.request_prompt_bytes_per_token))
+            or self.request_prompt_bytes_per_token < 1
+        ):
+            raise ValueError(
+                "request_prompt_bytes_per_token must be a finite number at "
+                "least one."
+            )
         if (
             type(self.request_concurrency_increase_after_successes) is not int
             or self.request_concurrency_increase_after_successes < 1

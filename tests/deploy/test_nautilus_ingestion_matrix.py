@@ -40,6 +40,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
 DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
 LONGMEMEVAL_CONFIG = DEPLOY_ROOT / "run-config-longmemeval.yaml"
+LONGMEMEVAL_FAST_CONFIG = DEPLOY_ROOT / "run-config-longmemeval-fast.yaml"
 
 
 def _mutated_config(tmp_path: Path, mutate) -> Path:
@@ -106,6 +107,25 @@ def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> N
     assert config.max_parallel_runs == 3
 
 
+def test_longmemeval_fast_config_isolates_fast_models_and_qwen_trial() -> None:
+    config = load_run_config(LONGMEMEVAL_FAST_CONFIG)
+
+    assert [task.task_id for task in config.tasks] == [
+        "longmemeval_s_cleaned--gemma",
+        "longmemeval_s_cleaned--qwen3-small",
+        "longmemeval_oracle--gemma",
+        "longmemeval_oracle--qwen3-small",
+    ]
+    cleaned_gemma, cleaned_qwen = config.tasks[:2]
+    assert cleaned_gemma.request_prompt_bytes_per_token == 2.0
+    assert cleaned_gemma.request_concurrency_max_limit == 8
+    assert cleaned_qwen.request_prompt_bytes_per_token == 1.0
+    assert cleaned_qwen.provider_workers == 12
+    assert cleaned_qwen.request_concurrency_initial_limit == 8
+    assert cleaned_qwen.request_concurrency_max_limit == 12
+    assert config.max_parallel_runs == 2
+
+
 @pytest.mark.parametrize(
     "mutate,match",
     [
@@ -142,6 +162,12 @@ def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> N
                 "request_limiter"
             ].update(max_limit=17),
             "exceeds configured workers",
+        ),
+        (
+            lambda payload: payload["model_catalog"]["gemma"][
+                "request_limiter"
+            ].update(prompt_bytes_per_token=0.5),
+            "must be at least one",
         ),
         (
             lambda payload: payload["selection"]["models"].append("gpt-oss"),
@@ -215,6 +241,7 @@ def test_inactive_catalog_models_may_reuse_selected_key_slots(
                 "initial_limit": 1,
                 "max_limit": 1,
                 "context_token_budget": 1,
+                "prompt_bytes_per_token": 1.0,
                 "increase_after_successes": 1,
                 "decrease_cooldown_seconds": 1,
             },
@@ -281,6 +308,7 @@ def test_resolved_worker_options_use_model_specific_key_slots_and_workers(
     assert options.request_concurrency_initial_limit == 8
     assert options.request_concurrency_max_limit == 8
     assert options.request_context_token_budget == 91750
+    assert options.request_prompt_bytes_per_token == 2.0
     assert options.model_context_limit == 65536
     assert options.model_output_limit == 32768
     assert options.output_root == (
@@ -660,7 +688,7 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
 
     assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
     assert "RUN_CONFIG_PATH" in deployment
-    assert "run-config-longmemeval.yaml" in deployment
+    assert "run-config-longmemeval-fast.yaml" in deployment
     assert "memory: 12Gi" in deployment
     assert "memory: 14Gi" in deployment
     assert "multi-model-runner.sh" not in deployment

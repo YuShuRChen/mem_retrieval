@@ -1,4 +1,4 @@
-version: 5
+version: 6
 
 run:
   output_relative_base: ""
@@ -66,6 +66,7 @@ model_catalog:
       initial_limit: 6
       max_limit: 16
       context_token_budget: 45875
+      prompt_bytes_per_token: 1.0
       increase_after_successes: 8
       decrease_cooldown_seconds: 60
     context_limit: 65536
@@ -79,6 +80,7 @@ model_catalog:
       initial_limit: 8
       max_limit: 8
       context_token_budget: 91750
+      prompt_bytes_per_token: 2.0
       increase_after_successes: 8
       decrease_cooldown_seconds: 60
     context_limit: 65536
@@ -92,6 +94,7 @@ model_catalog:
       initial_limit: 8
       max_limit: 8
       context_token_budget: 350000
+      prompt_bytes_per_token: 1.0
       increase_after_successes: 8
       decrease_cooldown_seconds: 60
     context_limit: 65536

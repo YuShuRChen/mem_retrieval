@@ -49,6 +49,16 @@ def test_estimate_uses_utf8_byte_length_for_multibyte_characters() -> None:
     assert estimate_request_tokens("é", 10) == 12 + CHAT_FRAMING_TOKEN_ALLOWANCE
 
 
+def test_estimate_can_use_a_conservative_prompt_bytes_calibration() -> None:
+    assert estimate_request_tokens(
+        "abcdefgh",
+        10,
+        prompt_bytes_per_token=2.0,
+    ) == 4 + 10 + CHAT_FRAMING_TOKEN_ALLOWANCE
+    with pytest.raises(ValueError, match="at least one"):
+        estimate_request_tokens("prompt", 10, prompt_bytes_per_token=0.5)
+
+
 def test_context_budget_allows_only_one_oversized_request() -> None:
     limiter = AdaptiveRequestLimiter(
         initial_limit=2,
@@ -331,6 +341,39 @@ def test_limited_client_exposes_queue_and_provider_timings() -> None:
     assert response.provider_elapsed_seconds >= 0.005
     assert response.limiter_reservation_tokens == (
         len("prompt".encode("utf-8")) + CHAT_FRAMING_TOKEN_ALLOWANCE + 7
+    )
+
+
+def test_limited_client_calibration_does_not_change_provider_request() -> None:
+    class RecordingClient(LLMClient):
+        def __init__(self) -> None:
+            self.request = None
+
+        def generate(self, prompt, **kwargs) -> LLMResponse:
+            self.request = (prompt, kwargs)
+            return LLMResponse(prompt=prompt, text="{}", date="now")
+
+    provider = RecordingClient()
+    limiter = AdaptiveRequestLimiter(
+        initial_limit=1,
+        max_limit=1,
+        context_token_budget=100,
+    )
+    prompt = [{"role": "user", "content": "abcdefgh"}]
+    response = LimitedLLMClient(
+        provider,
+        limiter,
+        prompt_bytes_per_token=2.0,
+    ).generate(prompt, max_tokens=7, temperature=0.3)
+
+    assert provider.request == (
+        prompt,
+        {"max_tokens": 7, "temperature": 0.3},
+    )
+    assert response.limiter_reservation_tokens == estimate_request_tokens(
+        prompt,
+        7,
+        prompt_bytes_per_token=2.0,
     )
 
 

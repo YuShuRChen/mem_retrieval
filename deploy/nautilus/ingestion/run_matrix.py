@@ -65,6 +65,7 @@ class TaskConfig:
     request_concurrency_initial_limit: int
     request_concurrency_max_limit: int
     request_context_token_budget: int
+    request_prompt_bytes_per_token: float
     request_concurrency_increase_after_successes: int
     request_concurrency_decrease_cooldown_seconds: float
     context_limit: int
@@ -164,6 +165,13 @@ def _positive_float(value: object, name: str) -> float:
     return float(value)
 
 
+def _at_least_one_float(value: object, name: str) -> float:
+    parsed = _positive_float(value, name)
+    if parsed < 1:
+        raise RunConfigError(f"{name} must be at least one")
+    return parsed
+
+
 def _boolean(value: object, name: str) -> bool:
     if type(value) is not bool:
         raise RunConfigError(f"{name} must be a boolean")
@@ -228,8 +236,8 @@ def load_run_config(path: Path) -> MatrixConfig:
             "model_catalog",
         },
     )
-    if root["version"] != 5:
-        raise RunConfigError("config.version must be exactly 5")
+    if root["version"] != 6:
+        raise RunConfigError("config.version must be exactly 6")
 
     run = _mapping(root["run"], "run")
     _exact_keys(
@@ -528,6 +536,7 @@ def load_run_config(path: Path) -> MatrixConfig:
                 "initial_limit",
                 "max_limit",
                 "context_token_budget",
+                "prompt_bytes_per_token",
                 "increase_after_successes",
                 "decrease_cooldown_seconds",
             },
@@ -560,6 +569,10 @@ def load_run_config(path: Path) -> MatrixConfig:
             "request_context_token_budget": _positive_int(
                 limiter["context_token_budget"],
                 f"model_catalog.{name}.request_limiter.context_token_budget",
+            ),
+            "request_prompt_bytes_per_token": _at_least_one_float(
+                limiter["prompt_bytes_per_token"],
+                f"model_catalog.{name}.request_limiter.prompt_bytes_per_token",
             ),
             "request_concurrency_increase_after_successes": _positive_int(
                 limiter["increase_after_successes"],
@@ -638,6 +651,9 @@ def load_run_config(path: Path) -> MatrixConfig:
                     ),
                     request_context_token_budget=(
                         model["request_context_token_budget"]
+                    ),
+                    request_prompt_bytes_per_token=(
+                        model["request_prompt_bytes_per_token"]
                     ),
                     request_concurrency_increase_after_successes=(
                         model["request_concurrency_increase_after_successes"]

@@ -180,6 +180,7 @@ def build_options(
         ),
         request_concurrency_max_limit=task.request_concurrency_max_limit,
         request_context_token_budget=task.request_context_token_budget,
+        request_prompt_bytes_per_token=task.request_prompt_bytes_per_token,
         request_concurrency_increase_after_successes=(
             task.request_concurrency_increase_after_successes
         ),
