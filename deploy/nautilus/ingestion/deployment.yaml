@@ -51,9 +51,9 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              # Clone the pushed source branch selected for this ingestion
-              # launch. The output/resume locations below remain v6.
-              value: "main"
+              # Immutable source tag for this ingestion launch. The
+              # output/resume locations below remain v6.
+              value: "ingestion-v6-concurrent-10"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
