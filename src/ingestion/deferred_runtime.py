@@ -60,7 +60,9 @@ class DeferredRetryConfig:
     initial_wait_seconds: float = DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
     backoff_multiplier: float = DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
     max_wait_seconds: float = DEFAULT_DEFERRED_MAX_WAIT_SECONDS
-    max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
+    # None is intentional: a research run configured to complete every case
+    # may keep retrying recoverable provider/output failures until cancelled.
+    max_attempts: int | None = DEFAULT_DEFERRED_MAX_ATTEMPTS
 
     def __post_init__(self) -> None:
         initial_wait_seconds = _validate_number(
@@ -82,12 +84,13 @@ class DeferredRetryConfig:
             raise ValueError(
                 "max_wait_seconds must be at least initial_wait_seconds"
             )
-        if isinstance(self.max_attempts, bool) or not isinstance(
-            self.max_attempts, int
-        ):
-            raise TypeError("max_attempts must be an integer")
-        if self.max_attempts < 1:
-            raise ValueError("max_attempts must be at least one")
+        if self.max_attempts is not None:
+            if isinstance(self.max_attempts, bool) or not isinstance(
+                self.max_attempts, int
+            ):
+                raise TypeError("max_attempts must be an integer or None")
+            if self.max_attempts < 1:
+                raise ValueError("max_attempts must be at least one")
         object.__setattr__(
             self, "initial_wait_seconds", initial_wait_seconds
         )
@@ -99,11 +102,29 @@ class DeferredRetryConfig:
     def wait_seconds_for_round(self, deferred_round: int) -> float:
         if deferred_round < 1:
             raise ValueError("deferred_round must be at least one")
-        wait_seconds = (
-            self.initial_wait_seconds
-            * self.backoff_multiplier ** (deferred_round - 1)
+        if self.initial_wait_seconds == 0 or self.max_wait_seconds == 0:
+            return 0.0
+        if self.initial_wait_seconds >= self.max_wait_seconds:
+            return self.max_wait_seconds
+        if self.backoff_multiplier == 1:
+            return self.initial_wait_seconds
+
+        # Determine whether the cap has already been reached before raising
+        # the multiplier to a potentially enormous power.  This matters for
+        # intentionally unbounded runs: the old calculation overflowed after
+        # roughly 1,025 retries even though every later wait is simply capped.
+        exponent = deferred_round - 1
+        cap_exponent = math.log(
+            self.max_wait_seconds / self.initial_wait_seconds,
+            self.backoff_multiplier,
         )
-        return min(wait_seconds, self.max_wait_seconds)
+        if exponent >= cap_exponent:
+            return self.max_wait_seconds
+        return min(
+            self.initial_wait_seconds
+            * self.backoff_multiplier ** exponent,
+            self.max_wait_seconds,
+        )
 
     def wait_seconds_for_attempt(self, deferred_attempt: int) -> float:
         return self.wait_seconds_for_round(deferred_attempt)
@@ -116,7 +137,7 @@ def _failure_fingerprint(error: BaseException) -> str:
 
 
 class DeferredRetryStateStore:
-    """Persist per-case deferred attempts so pod restarts keep the hard cap."""
+    """Persist per-case deferred attempts across pod restarts."""
 
     def __init__(self, path: Path | None) -> None:
         self.path = path
@@ -413,7 +434,10 @@ def run_cases_until_complete(
                             in_memory_attempts,
                             persisted_attempts,
                         )
-                        if previous_attempts >= retry_config.max_attempts:
+                        if (
+                            retry_config.max_attempts is not None
+                            and previous_attempts >= retry_config.max_attempts
+                        ):
                             deferred_retry_limit_failures += 1
                             limited_error = DeferredRetryLimitError(
                                 case_id=pending_case.case_id,

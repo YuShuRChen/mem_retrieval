@@ -1,7 +1,10 @@
 from typing import Callable, List, Dict, Any
 from dataclasses import dataclass
 
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    IngestionInvariantError,
+    StructuralResponseError,
+)
 from src.methods.tag_graph.ingestion.prompts import (
     format_concept_mapping_prompt,
     format_mapping_repair_prompt,
@@ -157,7 +160,7 @@ def enrich_mappings(mappings: List[dict], candidates: List[dict]) -> List[dict]:
             cand = candidate_by_id[candidate_id]
             category = normalize_category_strict(cand.get("category"))
             if category is None:
-                raise StructuralResponseError(
+                raise IngestionInvariantError(
                     "Pass 3 received candidate with invalid category"
                 )
             candidate_type = str(cand.get("type", ""))

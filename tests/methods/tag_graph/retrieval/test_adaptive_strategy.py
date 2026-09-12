@@ -10,7 +10,7 @@ from src.methods.tag_graph.retrieval import (
     AdaptiveRetrievalStrategy,
     build_retrieval_context,
 )
-from src.methods.tag_graph.retrieval.strategies.adaptive import retrieve
+from src.methods.tag_graph.retrieval.strategies.adaptive import retrieve, trace_retrieve
 from tests.fixtures.retrieval_graphs import adaptive_fixture
 
 
@@ -59,6 +59,43 @@ def test_adaptive_restart_seed_characterization(query, expected_names, expected_
 
     assert [Path(hit.path).name for hit in hits] == expected_names
     assert [hit.score for hit in hits] == pytest.approx(expected_scores, rel=1e-7)
+
+
+def test_adaptive_trace_matches_production_ranking_and_records_score_flow():
+    fixture = adaptive_fixture()
+
+    trace = trace_retrieve("Saturn", fixture.kg, fixture.ontology, k=3)
+
+    assert [Path(hit.path).name for hit in trace.hits] == [
+        "astronomy-old.md",
+        "bridge.md",
+        "gardening-new.md",
+    ]
+    assert trace.query_tokens == ("saturn",)
+    assert trace.fallback_uniform_restart is False
+    assert trace.found_tags == ()
+    assert trace.tag_seeds == ()
+    assert trace.file_seeds
+    assert len(trace.iteration_masses) == 21
+    assert trace.iteration_masses[0].iteration == 0
+    assert trace.iteration_masses[-1].iteration == 20
+    assert sum(trace.ranked_file_scores[i][1] for i in range(3)) == pytest.approx(
+        sum(hit.score for hit in trace.hits),
+    )
+
+
+def test_graph_engine_exposes_adaptive_trace():
+    fixture = adaptive_fixture()
+    engine = GraphEngine()
+    engine.kg = fixture.kg
+    engine.ontology.graph = fixture.ontology
+    engine.retrieval_context = build_retrieval_context(fixture.kg, fixture.ontology)
+
+    trace = engine.trace_search("Saturn", k=3, strategy="adaptive")
+
+    assert [hit.path for hit in trace.hits] == [
+        hit.path for hit in retrieve("Saturn", fixture.kg, fixture.ontology, k=3)
+    ]
 
 
 def test_temporal_sequence_uses_date_then_turn_ordering():

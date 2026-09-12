@@ -20,7 +20,7 @@ from src.methods.tag_graph.ingestion.structured_fact_gating import (
     StructuredFactGateResult,
 )
 from src.methods.tag_graph.ingestion.validation import validate_extraction
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import IngestionInvariantError
 
 
 def _extraction_metrics(result) -> dict:
@@ -251,7 +251,7 @@ class FourPassIngestionPipeline:
 
         has_any_tag = any(flat_tags.get(cat) for cat in ("who", "what", "when", "where", "why", "extra"))
         if not has_any_tag:
-            error = StructuralResponseError(
+            error = IngestionInvariantError(
                 f"Validated candidates ({len(candidates)}) produced no final tags"
             )
             self.runner.structural_failure_tracker.record_structural_failure(

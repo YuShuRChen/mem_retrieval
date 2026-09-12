@@ -13,6 +13,7 @@ from src.methods.tag_graph.ingestion.canonical_reuse import (
     canonicalize_tag_root,
 )
 from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionCapacityError,
     GroupResolutionError,
     StructuralResponseError,
 )
@@ -28,7 +29,9 @@ from src.methods.tag_graph.ingestion.tag_grouping import (
     GROUP_MAX_TOTAL_CONTEXT_TOKEN_UPPER_BOUND,
     GROUP_OUTPUT_TOKEN_FLOOR,
     GROUP_SEMANTIC_SCHEMA_VERSION,
+    CAPACITY_RETAINED_PROPOSED,
     TagResolutionGroup,
+    deterministic_retention_groups,
     verify_group_key,
 )
 
@@ -410,31 +413,71 @@ def resolve_tag_groups(
         if isinstance(m, Mapping) and "candidate_id" in m
     }
 
-    # 1. Preflight all ambiguous groups BEFORE any provider call
+    # 1. Preflight all ambiguous groups BEFORE any provider call. A group can
+    # remain below the count limits yet exceed a request limit because of long
+    # candidate text or a smaller configured model budget. Replace only those
+    # capacity failures with lossless per-tag retention groups; never retry an
+    # unchanged impossible request.
+    resolved_groups: list[TagResolutionGroup] = []
+    for group in groups:
+        if group.deterministic_outcome is not None:
+            resolved_groups.append(group)
+            continue
+        try:
+            verify_group_key(group, proposed_mappings)
+            prompt_text = format_group_resolution_prompt(
+                group=group,
+                proposed_mappings=proposed_mappings,
+            )
+            prompt_utf8_bytes = len(prompt_text.encode("utf-8"))
+            if prompt_utf8_bytes > GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES:
+                raise GroupResolutionCapacityError(
+                    "Group prompt UTF-8 byte length "
+                    f"({prompt_utf8_bytes}) exceeds maximum allowed "
+                    f"({GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES})"
+                )
+
+            req_output_tokens = calculate_group_output_budget(
+                group=group,
+                proposed_mappings=proposed_mappings,
+            )
+            total_tokens = prompt_utf8_bytes + req_output_tokens
+            if req_output_tokens > effective_output_limit:
+                raise GroupResolutionCapacityError(
+                    "Group required output tokens "
+                    f"({req_output_tokens}) exceeds effective output limit "
+                    f"({effective_output_limit})"
+                )
+            if total_tokens > effective_context_limit:
+                raise GroupResolutionCapacityError(
+                    "Group total context tokens "
+                    f"({total_tokens}) exceeds effective context limit "
+                    f"({effective_context_limit})"
+                )
+        except GroupResolutionCapacityError:
+            resolved_groups.extend(
+                deterministic_retention_groups(
+                    candidate_ids=group.candidate_ids,
+                    proposed_mappings=proposed_mappings,
+                )
+            )
+        else:
+            resolved_groups.append(group)
+
+    groups = tuple(resolved_groups)
     ambiguous_groups = [g for g in groups if g.deterministic_outcome is None]
     preflight_budgets: dict[str, tuple[str, int]] = {}
 
     for g in ambiguous_groups:
         verify_group_key(g, proposed_mappings)
-        prompt_text = format_group_resolution_prompt(group=g, proposed_mappings=proposed_mappings)
+        prompt_text = format_group_resolution_prompt(
+            group=g,
+            proposed_mappings=proposed_mappings,
+        )
         prompt_utf8_bytes = len(prompt_text.encode("utf-8"))
-        if prompt_utf8_bytes > GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES:
-            raise GroupResolutionError(
-                f"Group prompt UTF-8 byte length ({prompt_utf8_bytes}) exceeds maximum allowed ({GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES})"
-            )
 
         req_output_tokens = calculate_group_output_budget(group=g, proposed_mappings=proposed_mappings)
         total_tokens = prompt_utf8_bytes + req_output_tokens
-
-        if req_output_tokens > effective_output_limit:
-            raise GroupResolutionError(
-                f"Group required output tokens ({req_output_tokens}) exceeds effective output limit ({effective_output_limit})"
-            )
-
-        if total_tokens > effective_context_limit:
-            raise GroupResolutionError(
-                f"Group total context tokens ({total_tokens}) exceeds effective context limit ({effective_context_limit})"
-            )
 
         preflight_budgets[g.group_key] = (prompt_text, req_output_tokens)
 
@@ -457,10 +500,14 @@ def resolve_tag_groups(
                 target_tag = g.existing_alternatives[0].tag
                 decision = "reuse_existing"
                 reason = f"deterministic match with existing tag {target_tag}"
-            elif outcome == "exact_proposed":
+            elif outcome in {"exact_proposed", CAPACITY_RETAINED_PROPOSED}:
                 target_tag = g.proposed_tags[0]
                 decision = "retain_proposed"
-                reason = f"deterministic consensus proposed tag {target_tag}"
+                reason = (
+                    f"capacity fallback retained proposed tag {target_tag}"
+                    if outcome == CAPACITY_RETAINED_PROPOSED
+                    else f"deterministic consensus proposed tag {target_tag}"
+                )
             else:  # isolated_new
                 target_tag = g.proposed_tags[0]
                 decision = "retain_proposed"

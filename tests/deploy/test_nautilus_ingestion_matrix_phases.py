@@ -43,7 +43,7 @@ def _write_policy_config(
         {
             "max_parallel_runs": max_parallel_runs,
             "max_total_provider_workers": cap,
-            "benchmark_execution": "sequential",
+            "benchmark_execution": "per_model_sequential",
             "continue_after_benchmark_failure": continue_after_failure,
         }
     )
@@ -80,11 +80,11 @@ def _write_policy_config(
     return path
 
 
-def test_checked_in_config_disables_cap_and_enables_sequential_continuation() -> None:
+def test_checked_in_config_disables_cap_and_enables_per_model_continuation() -> None:
     payload = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
 
     assert payload["run"]["max_total_provider_workers"] is None
-    assert payload["run"]["benchmark_execution"] == "sequential"
+    assert payload["run"]["benchmark_execution"] == "per_model_sequential"
     assert payload["run"]["continue_after_benchmark_failure"] is True
 
 
@@ -98,7 +98,7 @@ def test_provider_worker_cap_rejects_invalid_values(
 
 
 @pytest.mark.parametrize("value", ["parallel", None, True, 1])
-def test_benchmark_execution_requires_exact_sequential_policy(
+def test_benchmark_execution_requires_exact_per_model_sequential_policy(
     tmp_path: Path,
     value: object,
 ) -> None:
@@ -109,7 +109,7 @@ def test_benchmark_execution_requires_exact_sequential_policy(
         ),
     )
 
-    with pytest.raises(RunConfigError, match="must be exactly sequential"):
+    with pytest.raises(RunConfigError, match="must be exactly per_model_sequential"):
         load_run_config(path)
 
 
@@ -255,7 +255,7 @@ def test_resolved_config_records_nullable_cap_and_benchmark_policies(
 
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["run"]["max_total_provider_workers"] is None
-    assert payload["run"]["benchmark_execution"] == "sequential"
+    assert payload["run"]["benchmark_execution"] == "per_model_sequential"
     assert payload["run"]["continue_after_benchmark_failure"] is False
     assert [item["name"] for item in payload["selected_benchmarks"]] == [
         "locomo",
@@ -283,7 +283,7 @@ def test_validation_reports_uncapped_peak_without_multiplying_benchmarks(
     assert "Selected tasks: 3 models per benchmark, 2 benchmarks" in output
     assert "Estimated peak provider workers: 12" in output
     assert "Global provider-worker cap: disabled" in output
-    assert "Benchmark execution: sequential" in output
+    assert "Benchmark execution: per_model_sequential" in output
 
 
 def test_validation_reports_enabled_cap_and_uncapped_peak(
@@ -372,7 +372,7 @@ def _settle_active_task(
     supervisor._collect_finished()
 
 
-def test_strict_benchmark_barrier_and_selection_order(
+def test_each_model_advances_without_a_cross_model_benchmark_barrier(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -383,20 +383,17 @@ def test_strict_benchmark_barrier_and_selection_order(
 
     _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
     supervisor._launch_available()
-    assert launched == ["locomo--gpt-oss", "locomo--gemma"]
-    assert not any(task_id.startswith("second--") for task_id in launched)
-    assert not list(supervisor.status_dir.glob("second--*.json"))
+    assert launched == ["locomo--gpt-oss", "second--gpt-oss"]
+    assert "locomo--gpt-oss" not in supervisor.active
+    assert "second--gpt-oss" in supervisor.active
 
-    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
+    _settle_active_task(supervisor, "second--gpt-oss", exit_code=0)
     supervisor._launch_available()
     assert launched == [
         "locomo--gpt-oss",
+        "second--gpt-oss",
         "locomo--gemma",
-        "locomo--qwen3-small",
     ]
-    _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
-    supervisor._launch_available()
-    assert launched[3:] == ["second--gpt-oss"]
 
 
 def test_structured_supervisor_status_tracks_benchmark_phase_transition(
@@ -444,13 +441,13 @@ def test_structured_supervisor_status_tracks_benchmark_phase_transition(
     assert updated["busy_case_workers"] == 1
     assert updated["active_provider_requests"] == 1
 
-    for task_id in ("locomo--gpt-oss", "locomo--gemma", "locomo--qwen3-small"):
-        _settle_active_task(supervisor, task_id, exit_code=0)
-        supervisor._launch_available()
+    _settle_active_task(supervisor, "locomo--gpt-oss", exit_code=0)
+    supervisor._launch_available()
 
     second = read_status(supervisor.supervisor_status_path)
-    assert second["current_benchmark"] == "second"
-    assert second["benchmark_position"] == 2
+    # Other models remain on locomo, while GPT-OSS is already on second.
+    assert second["current_benchmark"] == "locomo"
+    assert second["benchmark_position"] == 1
     assert second["benchmark_count"] == 2
     assert second["benchmark_status"] == "running"
 
@@ -475,7 +472,91 @@ def test_models_share_a_provider_but_launch_concurrently_when_allowed(
     ]
 
 
-def test_concurrent_model_phase_completes_before_next_benchmark_starts(
+def test_launch_failure_is_not_retried_from_a_stale_pending_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    attempts: list[str] = []
+
+    def fake_popen(command, **_kwargs):
+        task_id = command[command.index("--task-id") + 1]
+        attempts.append(task_id)
+        if task_id == "locomo--gpt-oss":
+            raise OSError("simulated process creation failure")
+        return _ControlledProcess()
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", fake_popen)
+
+    supervisor._launch_available()
+
+    assert attempts == ["locomo--gpt-oss", "locomo--gemma"]
+    assert read_status(
+        supervisor.status_dir / "locomo--gpt-oss.json"
+    )["status"] == "failed"
+    assert read_status(
+        supervisor.status_dir / "second--gpt-oss.json"
+    )["status"] == "not_run"
+
+
+def test_mixed_failed_and_skipped_benchmark_is_completed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    supervisor.status_dir.mkdir(parents=True)
+    for task in supervisor.config.tasks:
+        if task.benchmark != "locomo":
+            continue
+        TaskStatusStore(
+            supervisor._status_file(task),
+            run_id=supervisor.run_id,
+            task_id=task.task_id,
+            benchmark=task.benchmark,
+            provider=task.provider,
+            model=task.model,
+        ).finish(
+            status="failed" if task.model == "gpt-oss" else "not_run",
+            exit_code=1 if task.model == "gpt-oss" else None,
+            error="simulated failure",
+        )
+
+    locomo = supervisor._benchmark_results()[0]
+
+    assert locomo["status"] == "completed"
+    assert locomo["failed"] == 1
+
+
+def test_future_benchmark_with_only_a_failed_models_skip_is_pending(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    supervisor.status_dir.mkdir(parents=True)
+    skipped = next(
+        task
+        for task in supervisor.config.tasks
+        if task.benchmark == "second" and task.model == "gpt-oss"
+    )
+    TaskStatusStore(
+        supervisor._status_file(skipped),
+        run_id=supervisor.run_id,
+        task_id=skipped.task_id,
+        benchmark=skipped.benchmark,
+        provider=skipped.provider,
+        model=skipped.model,
+    ).finish(
+        status="not_run",
+        exit_code=None,
+        error="simulated earlier model failure",
+    )
+
+    second = supervisor._benchmark_results()[1]
+
+    assert second["status"] == "pending"
+
+
+def test_completed_model_starts_its_next_benchmark_while_peers_continue(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -499,24 +580,10 @@ def test_concurrent_model_phase_completes_before_next_benchmark_starts(
         "locomo--gpt-oss",
         "locomo--gemma",
         "locomo--qwen3-small",
-    ]
-    assert not any(task_id.startswith("second--") for task_id in launched)
-
-    _settle_active_task(supervisor, "locomo--gemma", exit_code=0)
-    supervisor._launch_available()
-    assert launched == [
-        "locomo--gpt-oss",
-        "locomo--gemma",
-        "locomo--qwen3-small",
-    ]
-
-    _settle_active_task(supervisor, "locomo--qwen3-small", exit_code=0)
-    supervisor._launch_available()
-    assert launched[3:] == [
         "second--gpt-oss",
-        "second--gemma",
-        "second--qwen3-small",
     ]
+    assert "locomo--gemma" in supervisor.active
+    assert "locomo--qwen3-small" in supervisor.active
 
 
 def _run_with_immediate_processes(
@@ -589,14 +656,11 @@ def test_failure_continuation_runs_later_benchmark_but_final_result_fails(
         {"locomo--gpt-oss": 2},
     )
 
-    assert launched[:3] == [
+    assert launched == [
         "locomo--gpt-oss",
         "locomo--gemma",
-        "locomo--qwen3-small",
-    ]
-    assert launched[3:] == [
-        "second--gpt-oss",
         "second--gemma",
+        "locomo--qwen3-small",
         "second--qwen3-small",
     ]
     assert exit_code != 0
@@ -618,20 +682,10 @@ def test_failure_stop_finishes_siblings_and_marks_future_tasks_not_run(
         {"locomo--gpt-oss": 2},
     )
 
-    assert launched == [
-        "locomo--gpt-oss",
-        "locomo--gemma",
-        "locomo--qwen3-small",
-    ]
+    assert launched == ["locomo--gpt-oss"]
     assert exit_code != 0
-    assert supervisor.finished["locomo--gemma"] == 0
-    assert supervisor.finished["locomo--qwen3-small"] == 0
-    assert (
-        supervisor.data_repo_root
-        / "locomo/locomo10/tag_graph/openai/gemma/result.txt"
-    ).read_text(encoding="utf-8") == "preserved\n"
-    for model in ("gpt-oss", "gemma", "qwen3-small"):
-        state = read_status(supervisor.status_dir / f"second--{model}.json")
+    for model in ("gemma", "qwen3-small"):
+        state = read_status(supervisor.status_dir / f"locomo--{model}.json")
         assert state["status"] == "not_run"
         assert state["exit_code"] is None
 

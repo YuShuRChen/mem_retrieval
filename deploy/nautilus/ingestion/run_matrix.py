@@ -236,8 +236,8 @@ def load_run_config(path: Path) -> MatrixConfig:
             "model_catalog",
         },
     )
-    if root["version"] != 6:
-        raise RunConfigError("config.version must be exactly 6")
+    if root["version"] != 7:
+        raise RunConfigError("config.version must be exactly 7")
 
     run = _mapping(root["run"], "run")
     _exact_keys(
@@ -264,13 +264,13 @@ def load_run_config(path: Path) -> MatrixConfig:
         run["max_total_provider_workers"],
         "run.max_total_provider_workers",
     )
-    if run["benchmark_execution"] != "sequential" or not isinstance(
+    if run["benchmark_execution"] != "per_model_sequential" or not isinstance(
         run["benchmark_execution"], str
     ):
         raise RunConfigError(
-            "run.benchmark_execution must be exactly sequential"
+            "run.benchmark_execution must be exactly per_model_sequential"
         )
-    benchmark_execution = "sequential"
+    benchmark_execution = "per_model_sequential"
     continue_after_benchmark_failure = _boolean(
         run["continue_after_benchmark_failure"],
         "run.continue_after_benchmark_failure",
@@ -310,7 +310,7 @@ def load_run_config(path: Path) -> MatrixConfig:
         "case_attempts": _positive_int(
             ingestion["case_attempts"], "ingestion.case_attempts"
         ),
-        "deferred_max_attempts": _positive_int(
+        "deferred_max_attempts": _optional_positive_int(
             ingestion["deferred_max_attempts"], "ingestion.deferred_max_attempts"
         ),
         "request_timeout_seconds": _positive_int(
@@ -323,6 +323,14 @@ def load_run_config(path: Path) -> MatrixConfig:
     }
     if resolved_ingestion["mode"] != "four-pass":
         raise RunConfigError("The Nautilus matrix runner currently requires mode: four-pass")
+    if (
+        resolved_ingestion["deferred_max_attempts"] is None
+        and not resolved_ingestion["retry_failed_cases_until_complete"]
+    ):
+        raise RunConfigError(
+            "ingestion.deferred_max_attempts may be null only when "
+            "ingestion.retry_failed_cases_until_complete is true"
+        )
 
     selection = _mapping(root["selection"], "selection")
     _exact_keys(selection, "selection", {"benchmarks", "models"})
@@ -693,17 +701,10 @@ def make_run_id(*, now: datetime | None = None, pod_name: str | None = None) -> 
 
 
 def estimated_peak_provider_workers(config: MatrixConfig) -> int:
-    """Return the uncapped peak for one sequential benchmark phase."""
+    """Return the uncapped peak with at most one task per model."""
 
-    if not config.selected_benchmarks:
-        return 0
-    first_benchmark = config.selected_benchmarks[0].name
     workers = sorted(
-        (
-            task.provider_workers
-            for task in config.tasks
-            if task.benchmark == first_benchmark
-        ),
+        {task.model: task.provider_workers for task in config.tasks}.values(),
         reverse=True,
     )
     return sum(workers[: config.max_parallel_runs])
@@ -946,12 +947,12 @@ class MatrixSupervisor:
         self.benchmark_names = tuple(
             benchmark.name for benchmark in config.selected_benchmarks
         )
-        self.current_benchmark_index = 0
-        self.pending_by_benchmark: dict[str, list[TaskConfig]] = {
-            benchmark: [
-                task for task in config.tasks if task.benchmark == benchmark
-            ]
-            for benchmark in self.benchmark_names
+        self.model_names = tuple(dict.fromkeys(task.model for task in config.tasks))
+        # A model processes selected benchmarks in order. Different models do
+        # not wait at a shared benchmark barrier.
+        self.pending_by_model: dict[str, list[TaskConfig]] = {
+            model: [task for task in config.tasks if task.model == model]
+            for model in self.model_names
         }
         self.active: dict[str, ProcessRecord] = {}
         self.finished: dict[str, int | None] = {}
@@ -1012,18 +1013,26 @@ class MatrixSupervisor:
 
     @property
     def current_benchmark(self) -> str | None:
-        if self.current_benchmark_index >= len(self.benchmark_names):
+        candidates = [record.task.benchmark for record in self.active.values()]
+        candidates.extend(
+            pending[0].benchmark
+            for pending in self.pending_by_model.values()
+            if pending
+        )
+        if not candidates:
             return None
-        return self.benchmark_names[self.current_benchmark_index]
+        return min(candidates, key=self.benchmark_names.index)
 
     def _pending_tasks(self) -> list[TaskConfig]:
-        benchmark = self.current_benchmark
-        if benchmark is None:
-            return []
-        return self.pending_by_benchmark[benchmark]
+        active_models = {record.task.model for record in self.active.values()}
+        return [
+            pending[0]
+            for model, pending in self.pending_by_model.items()
+            if pending and model not in active_models
+        ]
 
     def _has_pending_tasks(self) -> bool:
-        return any(self.pending_by_benchmark.values())
+        return any(self.pending_by_model.values())
 
     def _allocated_provider_workers(self) -> int:
         return sum(
@@ -1061,7 +1070,7 @@ class MatrixSupervisor:
 
     def _benchmark_results(self) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
-        for index, benchmark in enumerate(self.benchmark_names):
+        for benchmark in self.benchmark_names:
             tasks = [
                 task for task in self.config.tasks if task.benchmark == benchmark
             ]
@@ -1078,16 +1087,17 @@ class MatrixSupervisor:
             ):
                 status = "not_run"
             elif len(statuses) == len(tasks) and all(
-                item in {"succeeded", "failed", "terminated"}
+                item in {"succeeded", "failed", "terminated", "not_run"}
                 for item in statuses
             ):
                 status = "completed"
-            elif index < self.current_benchmark_index:
-                status = "completed"
-            elif index == self.current_benchmark_index:
-                status = "running"
-            else:
+            elif not statuses or all(item == "not_run" for item in statuses):
+                # A failed model may have its future task marked not_run while
+                # peer models have not reached this benchmark yet.  That is
+                # still pending work, not an active benchmark.
                 status = "pending"
+            else:
+                status = "running"
             results.append(
                 {
                     "benchmark": benchmark,
@@ -1104,7 +1114,7 @@ class MatrixSupervisor:
         if benchmark is None:
             return None, count, count, "completed"
         status = "terminating" if self.termination_requested else "running"
-        return benchmark, self.current_benchmark_index + 1, count, status
+        return benchmark, self.benchmark_names.index(benchmark) + 1, count, status
 
     def _write_supervisor_status(self) -> None:
         benchmark, position, count, status = self._phase_view()
@@ -1132,9 +1142,12 @@ class MatrixSupervisor:
             },
         )
 
-    def _mark_future_tasks_not_run(self) -> None:
-        for benchmark in self.benchmark_names[self.current_benchmark_index + 1 :]:
-            pending = self.pending_by_benchmark[benchmark]
+    def _mark_pending_not_run(self, model: str | None = None) -> None:
+        """Mark unlaunched work as skipped, optionally for one failed model."""
+
+        models = (model,) if model is not None else self.model_names
+        for model_name in models:
+            pending = self.pending_by_model[model_name]
             for task in tuple(pending):
                 store = TaskStatusStore(
                     self._status_file(task),
@@ -1147,37 +1160,12 @@ class MatrixSupervisor:
                 store.finish(
                     status="not_run",
                     exit_code=None,
-                    error="Not run because an earlier benchmark task failed",
+                    error="Not run because an earlier task for this model failed",
                 )
                 self.finished[task.task_id] = None
                 pending.remove(task)
 
-    def _advance_benchmark_phase(self) -> None:
-        while self.current_benchmark is not None:
-            benchmark = self.current_benchmark
-            if self.pending_by_benchmark[benchmark]:
-                return
-            if any(
-                record.task.benchmark == benchmark
-                for record in self.active.values()
-            ):
-                return
-            benchmark_failed = any(
-                self.finished.get(task.task_id) not in {None, 0}
-                for task in self.config.tasks
-                if task.benchmark == benchmark
-            )
-            if benchmark_failed and not self.config.continue_after_benchmark_failure:
-                self._mark_future_tasks_not_run()
-                self.current_benchmark_index = len(self.benchmark_names)
-                self._write_supervisor_status()
-                return
-            self.current_benchmark_index += 1
-            self._write_supervisor_status()
-
     def _can_launch(self, task: TaskConfig) -> bool:
-        if task.benchmark != self.current_benchmark:
-            return False
         if len(self.active) >= self.config.max_parallel_runs:
             return False
         if any(record.task.model == task.model for record in self.active.values()):
@@ -1190,12 +1178,15 @@ class MatrixSupervisor:
         )
 
     def _launch_available(self) -> None:
-        self._advance_benchmark_phase()
-        pending = self._pending_tasks()
-        launched = True
-        while launched and pending and not self.termination_requested:
+        while not self.termination_requested:
+            # This must be rebuilt after every launch/failure. A failed launch
+            # can mark other queued tasks not_run, while a successful launch
+            # changes which per-model heads are eligible.
+            pending = self._pending_tasks()
+            if not pending:
+                break
             launched = False
-            for task in tuple(pending):
+            for task in pending:
                 if not self._can_launch(task):
                     continue
                 status_file = self._status_file(task)
@@ -1236,9 +1227,13 @@ class MatrixSupervisor:
                         exit_code=1,
                         error=f"Could not launch worker: {error}",
                     )
-                    pending.remove(task)
+                    self.pending_by_model[task.model].remove(task)
                     self.finished[task.task_id] = 1
                     self.log(f"Could not launch {task.task_id}: {error}")
+                    if self.config.continue_after_benchmark_failure:
+                        self._mark_pending_not_run(task.model)
+                    else:
+                        self._mark_pending_not_run()
                     launched = True
                     break
                 self.active[task.task_id] = ProcessRecord(
@@ -1247,12 +1242,14 @@ class MatrixSupervisor:
                     status_file=status_file,
                     log_handle=log_handle,
                 )
-                pending.remove(task)
+                self.pending_by_model[task.model].remove(task)
                 self.log(
                     f"Launched {task.task_id} as PID {process.pid} with "
                     f"{task.provider_workers} provider worker(s)."
                 )
                 launched = True
+                break
+            if not launched:
                 break
         self._write_supervisor_status()
 
@@ -1291,6 +1288,11 @@ class MatrixSupervisor:
             self.finished[task_id] = effective_code
             del self.active[task_id]
             self.log(f"Worker {task_id} exited with code {effective_code}.")
+            if effective_code != 0:
+                if self.config.continue_after_benchmark_failure:
+                    self._mark_pending_not_run(record.task.model)
+                else:
+                    self._mark_pending_not_run()
         self._write_supervisor_status()
 
     def _checkpoint(self, phase: str) -> bool:
@@ -1442,7 +1444,6 @@ class MatrixSupervisor:
                 break
             time.sleep(1)
 
-        self._advance_benchmark_phase()
         final_checkpoint_ok = (
             False if self.termination_requested else self._checkpoint("final")
         )

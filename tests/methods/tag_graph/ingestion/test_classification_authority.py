@@ -2,7 +2,10 @@
 
 import json
 import pytest
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    IngestionInvariantError,
+    StructuralResponseError,
+)
 from src.llm.errors import LLMTransientError
 from src.methods.tag_graph.ingestion.extraction import (
     assess_candidate,
@@ -502,9 +505,10 @@ def test_19_downstream_category_strictness():
         validate_mapping_response_generator,
     )
 
-    # Pass 3 format_concept_mapping_prompt raises StructuralResponseError on candidate with invalid category
+    # Invalid retained input is a deterministic local invariant, unlike an
+    # invalid provider response from the mapping validator below.
     bad_cand = [{"id": "u1", "type": "fact", "category": "invalid_cat", "content": "tea"}]
-    with pytest.raises(StructuralResponseError):
+    with pytest.raises(IngestionInvariantError):
         sel = select_mapping_ontology("tea", [])
         format_concept_mapping_prompt(candidates=bad_cand, selection=sel)
 
@@ -551,5 +555,4 @@ def test_20_structured_facts_invariants():
             source_text="3 items",
             source=StructuredFactSource.ASSISTANT,
         )
-
 

@@ -283,6 +283,31 @@ class GraphEngine:
             **kwargs,
         )
 
+    def trace_search(
+        self,
+        query: str,
+        k: int = 5,
+        *,
+        strategy: str | None = None,
+    ):
+        """Return an inspectable trace for a production retrieval call.
+
+        Adaptive retrieval is the first traced strategy because its global
+        random walk is otherwise difficult to inspect from an evaluation row.
+        Additional strategy traces can use this stable engine entry point.
+        """
+        selected_strategy = strategy or self.retrieval_strategy
+        if selected_strategy != "adaptive":
+            raise ValueError(
+                "Retrieval tracing is currently available only for the "
+                "adaptive strategy"
+            )
+        return self._adaptive_strategy.trace(
+            query=query,
+            context=self.get_retrieval_context(),
+            limit=k,
+        )
+
     # def get_files_by_tag(self, tag: str) -> List[str]:
     #     pass
     # if tag not in self.kg: return []

@@ -284,7 +284,7 @@ class TestTagGrouping(unittest.TestCase):
         # Unrelated group key for u2 remains byte-identical!
         self.assertEqual(g_inserted[1].group_key, key_base)
 
-    def test_11_capacity_limit_exceeded_raises_group_resolution_error(self):
+    def test_11_oversized_components_fall_back_to_per_tag_retention(self):
         # 64 candidates -> accepted
         p_64 = [
             {"candidate_id": f"u{i}", "candidate_content": f"content {i}", "candidate_type": "fact", "category": "what", "tag": "activity/swimming"}
@@ -294,21 +294,32 @@ class TestTagGrouping(unittest.TestCase):
         self.assertEqual(len(g_64), 1)
         self.assertEqual(len(g_64[0].candidate_ids), 64)
 
-        # 65 candidates -> raises GroupResolutionError
+        # 65 candidates with one proposed tag do not require a resolution
+        # prompt; retain that tag deterministically.
         p_65 = [
             {"candidate_id": f"u{i}", "candidate_content": f"content {i}", "candidate_type": "fact", "category": "what", "tag": "activity/swimming"}
             for i in range(65)
         ]
-        with self.assertRaises(GroupResolutionError):
-            build_tag_resolution_groups(proposed_mappings=p_65, current_tags=[])
+        g_65 = build_tag_resolution_groups(proposed_mappings=p_65, current_tags=[])
+        self.assertEqual(len(g_65), 1)
+        self.assertEqual(len(g_65[0].candidate_ids), 65)
+        self.assertEqual(
+            g_65[0].deterministic_outcome,
+            "capacity_retained_proposed",
+        )
 
-        # 33 proposed tags in 1 connected group -> raises GroupResolutionError
+        # 33 proposed tags in one connected group are partitioned rather than
+        # retried as an oversized prompt.
         p_33 = [
             {"candidate_id": f"u{i}", "candidate_content": f"c{i}", "candidate_type": "fact", "category": "what", "tag": f"activity/swimming_pool_{i}"}
             for i in range(33)
         ]
-        with self.assertRaises(GroupResolutionError):
-            build_tag_resolution_groups(proposed_mappings=p_33, current_tags=[])
+        g_33 = build_tag_resolution_groups(proposed_mappings=p_33, current_tags=[])
+        self.assertEqual(len(g_33), 33)
+        self.assertTrue(all(
+            group.deterministic_outcome == "capacity_retained_proposed"
+            for group in g_33
+        ))
 
     def test_15_oversized_single_proposal_existing_alternatives_bounded(self):
         # 40 equally-scored existing alternatives for a single proposed tag:

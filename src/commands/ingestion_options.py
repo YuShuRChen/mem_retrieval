@@ -37,7 +37,7 @@ class IngestionOptions:
     deferred_initial_wait_seconds: float = DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
     deferred_backoff_multiplier: float = DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
     deferred_max_wait_seconds: float = DEFAULT_DEFERRED_MAX_WAIT_SECONDS
-    deferred_max_attempts: int = DEFAULT_DEFERRED_MAX_ATTEMPTS
+    deferred_max_attempts: int | None = DEFAULT_DEFERRED_MAX_ATTEMPTS
     model_context_limit: Optional[int] = None
     model_output_limit: Optional[int] = None
     request_concurrency_initial_limit: Optional[int] = None

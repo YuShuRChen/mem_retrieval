@@ -6,7 +6,12 @@ from typing import List, Sequence, Mapping, Tuple, Set, Dict, Any, Optional
 
 from src.methods.tag_graph.preference import is_preference_tag
 from src.methods.tag_graph.util import query_tokens, tag_leaf_tokens
-from src.methods.tag_graph.ingestion.errors import GroupResolutionError, StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionCapacityError,
+    GroupResolutionError,
+    IngestionInvariantError,
+    StructuralResponseError,
+)
 from src.methods.tag_graph.ingestion.validation import normalize_category_strict
 from src.methods.tag_graph.ingestion.canonical_reuse import (
     ExistingTagMatch,
@@ -1447,7 +1452,7 @@ def format_concept_mapping_prompt(
     for candidate in candidates:
         cat = normalize_category_strict(candidate.get("category"))
         if cat is None:
-            raise StructuralResponseError(
+            raise IngestionInvariantError(
                 "Pass 3 prompt received candidate with invalid category"
             )
         mapping_candidates.append({
@@ -1529,7 +1534,7 @@ def format_group_resolution_prompt(
 
     rendered_bytes = len(rendered.encode("utf-8"))
     if rendered_bytes > GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES:
-        raise GroupResolutionError(
+        raise GroupResolutionCapacityError(
             f"Rendered prompt UTF-8 size ({rendered_bytes} bytes) exceeds limit ({GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES} bytes)"
         )
 

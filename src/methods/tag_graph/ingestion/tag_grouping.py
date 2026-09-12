@@ -31,6 +31,11 @@ GROUP_MAX_TOTAL_CONTEXT_TOKEN_UPPER_BOUND = 65_536
 GROUP_OUTPUT_TOKEN_FLOOR = 4_096
 GROUP_MAX_REASON_JSON_UTF8_BYTES = 256
 GROUP_SEMANTIC_SCHEMA_VERSION = "tag_resolution_group_v1"
+# This outcome is intentionally distinct from ordinary ``exact_proposed``.
+# It records that Pass 4 preserved a leaf because the comparison request could
+# not fit the configured capacity, rather than because it was an ordinary
+# deterministic agreement.
+CAPACITY_RETAINED_PROPOSED = "capacity_retained_proposed"
 
 ALLOWED_CATEGORIES = frozenset({"who", "what", "when", "where", "why", "extra"})
 
@@ -260,6 +265,24 @@ def build_tag_resolution_groups(
 
         comp_candidate_ids = tuple(e["candidate_id"] for e in comp_candidate_entries)
 
+        # A connected component can grow through transitive similarity until a
+        # single resolution prompt would exceed its safe contract. Retrying
+        # that unchanged component cannot help. Preserve every proposed leaf
+        # instead: partition by proposed tag and retain each tag without an
+        # LLM comparison. This intentionally gives up optional reuse only for
+        # an oversized component; it never merges or drops memories.
+        if (
+            len(comp_candidate_ids) > GROUP_MAX_CANDIDATES
+            or len(comp_proposed_tags) > GROUP_MAX_PROPOSED_PATHS
+        ):
+            groups.extend(
+                deterministic_retention_groups(
+                    candidate_ids=comp_candidate_ids,
+                    proposed_mappings=validated_entries,
+                )
+            )
+            continue
+
         comp_bucket_indices = set(comp)
         existing_matches_by_tag: dict[str, list[ProposedExistingMatch]] = {}
 
@@ -301,15 +324,6 @@ def build_tag_resolution_groups(
             ):
                 deterministic_outcome = "exact_existing"
 
-        if len(comp_candidate_ids) > GROUP_MAX_CANDIDATES:
-            raise GroupResolutionError(
-                f"Group candidate count {len(comp_candidate_ids)} exceeds limit {GROUP_MAX_CANDIDATES}"
-            )
-        if len(comp_proposed_tags) > GROUP_MAX_PROPOSED_PATHS:
-            raise GroupResolutionError(
-                f"Group proposed tags count {len(comp_proposed_tags)} exceeds limit {GROUP_MAX_PROPOSED_PATHS}"
-            )
-
         comp_existing_alts, omitted_count = _select_bounded_existing_alternatives(
             comp_existing_alts_all,
             comp_proposed_tags=comp_proposed_tags,
@@ -336,6 +350,61 @@ def build_tag_resolution_groups(
         )
 
     groups.sort(key=lambda g: candidate_positions[g.candidate_ids[0]])
+    return tuple(groups)
+
+
+def deterministic_retention_groups(
+    *,
+    candidate_ids: Sequence[str],
+    proposed_mappings: Sequence[Mapping[str, object]],
+    deterministic_outcome: str = CAPACITY_RETAINED_PROPOSED,
+) -> tuple[TagResolutionGroup, ...]:
+    """Partition a valid component into per-proposed-tag retention groups.
+
+    This is the lossless fallback for a group that cannot safely be submitted
+    to Pass 4. It deliberately preserves each proposed path rather than
+    guessing a merge without a model comparison. Its distinct outcome makes
+    the recovery visible in decision-audit provenance.
+    """
+
+    proposed_by_id = {
+        mapping.get("candidate_id"): mapping
+        for mapping in proposed_mappings
+        if isinstance(mapping, Mapping)
+        and isinstance(mapping.get("candidate_id"), str)
+    }
+    buckets: dict[str, list[str]] = {}
+    for candidate_id in candidate_ids:
+        mapping = proposed_by_id.get(candidate_id)
+        if mapping is None:
+            raise GroupResolutionError(
+                f"Candidate ID {candidate_id!r} missing from proposed_mappings"
+            )
+        tag = mapping.get("tag")
+        if not isinstance(tag, str) or not tag:
+            raise GroupResolutionError(
+                f"Candidate ID {candidate_id!r} has no valid proposed tag"
+            )
+        buckets.setdefault(tag, []).append(candidate_id)
+
+    groups: list[TagResolutionGroup] = []
+    for tag, ids in buckets.items():
+        fallback_group = TagResolutionGroup(
+            group_key="",
+            candidate_ids=tuple(ids),
+            proposed_tags=(tag,),
+            existing_alternatives=(),
+            deterministic_outcome=deterministic_outcome,
+        )
+        groups.append(
+            TagResolutionGroup(
+                group_key=compute_group_key(fallback_group, proposed_mappings),
+                candidate_ids=fallback_group.candidate_ids,
+                proposed_tags=fallback_group.proposed_tags,
+                existing_alternatives=fallback_group.existing_alternatives,
+                deterministic_outcome=fallback_group.deterministic_outcome,
+            )
+        )
     return tuple(groups)
 
 
@@ -393,7 +462,13 @@ def verify_group_key(
     proposed_mappings: Sequence[Mapping[str, object]],
 ) -> None:
     """Verify group.group_key matches recomputed key and deterministic_outcome is valid."""
-    ALLOWED_DETERMINISTIC_OUTCOMES = {None, "exact_existing", "exact_proposed", "isolated_new"}
+    ALLOWED_DETERMINISTIC_OUTCOMES = {
+        None,
+        "exact_existing",
+        "exact_proposed",
+        "isolated_new",
+        CAPACITY_RETAINED_PROPOSED,
+    }
     if group.deterministic_outcome not in ALLOWED_DETERMINISTIC_OUTCOMES:
         raise GroupResolutionError(
             f"Invalid deterministic_outcome: {group.deterministic_outcome!r}. Must be one of {ALLOWED_DETERMINISTIC_OUTCOMES!r}"

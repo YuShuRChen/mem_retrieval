@@ -144,17 +144,18 @@ class TestGroupResolution(unittest.TestCase):
                 model_output_limit=32768,
             )
 
-        # Context limit too small -> preflight fails before runner call
-        with self.assertRaises(GroupResolutionError):
-            resolve_tag_groups(
-                groups=groups,
-                proposed_mappings=proposed,
-                current_tags=["activity/pottery_relaxing"],
-                stage_runner=runner,
-                model_context_limit=10,  # too small
-                model_output_limit=32768,
-            )
+        # Context limit too small -> lossless deterministic fallback, with no
+        # impossible provider request.
+        result = resolve_tag_groups(
+            groups=groups,
+            proposed_mappings=proposed,
+            current_tags=["activity/pottery_relaxing"],
+            stage_runner=runner,
+            model_context_limit=10,
+            model_output_limit=32768,
+        )
         runner.run.assert_not_called()
+        self.assertTrue(result.cached)
 
     def test_06_resolve_tag_groups_deterministic_only(self):
         # 1 isolated proposed tag -> deterministic isolated_new, no LLM call
@@ -376,17 +377,29 @@ class TestGroupResolution(unittest.TestCase):
                 model_output_limit=32768,
             )
 
-        # 32,769 bytes -> raises GroupResolutionError before provider call
+        # 32,769 bytes -> deterministic lossless fallback before provider call.
+        # This prevents a valid-but-unsendable group from being deferred forever.
+        runner.reset_mock()
         with unittest.mock.patch("src.methods.tag_graph.ingestion.group_resolution.format_group_resolution_prompt", return_value="a" * 32769):
-            with self.assertRaises(GroupResolutionError):
-                resolve_tag_groups(
-                    groups=groups,
-                    proposed_mappings=proposed,
-                    current_tags=["activity/pottery_relaxing"],
-                    stage_runner=runner,
-                    model_context_limit=100000,
-                    model_output_limit=32768,
-                )
+            result = resolve_tag_groups(
+                groups=groups,
+                proposed_mappings=proposed,
+                current_tags=["activity/pottery_relaxing"],
+                stage_runner=runner,
+                model_context_limit=100000,
+                model_output_limit=32768,
+            )
+        runner.run.assert_not_called()
+        self.assertTrue(result.cached)
+        self.assertEqual(
+            [mapping["tag"] for mapping in result.mappings],
+            ["activity/pottery_calming", "activity/pottery_relaxing"],
+        )
+        self.assertTrue(all(
+            decision["outcome"] == "capacity_retained_proposed"
+            for mapping in result.mappings
+            for decision in mapping["resolution_audit"]
+        ))
 
     def test_13_output_allowance_boundary(self):
         proposed = [
@@ -412,16 +425,18 @@ class TestGroupResolution(unittest.TestCase):
             model_output_limit=budget,
         )
 
-        # model_output_limit == budget - 1 -> raises GroupResolutionError before provider call
-        with self.assertRaises(GroupResolutionError):
-            resolve_tag_groups(
-                groups=groups,
-                proposed_mappings=proposed,
-                current_tags=["activity/pottery_relaxing"],
-                stage_runner=runner,
-                model_context_limit=65536,
-                model_output_limit=budget - 1,
-            )
+        # model_output_limit == budget - 1 -> lossless fallback before provider call.
+        runner.reset_mock()
+        result = resolve_tag_groups(
+            groups=groups,
+            proposed_mappings=proposed,
+            current_tags=["activity/pottery_relaxing"],
+            stage_runner=runner,
+            model_context_limit=65536,
+            model_output_limit=budget - 1,
+        )
+        runner.run.assert_not_called()
+        self.assertTrue(result.cached)
 
     def test_14_mixed_live_cache_truth_table(self):
         proposed = [
@@ -651,20 +666,28 @@ class TestGroupResolution(unittest.TestCase):
         # Prove calculation: max_json_bytes + 512 is contained within output_budget
         self.assertLessEqual(max_json_bytes + 512, output_budget)
 
-        # Boundary failures for >64 candidates, >32 proposed tags, >32 existing alternatives
+        # Oversized connected components are partitioned into deterministic
+        # per-tag retention groups, avoiding an unchanged oversized retry.
         p_65 = [
             {"candidate_id": f"u{i}", "candidate_content": f"c{i}", "candidate_type": "fact", "category": "what", "tag": p_tags[i % 32]}
             for i in range(65)
         ]
-        with self.assertRaises(GroupResolutionError):
-            build_tag_resolution_groups(proposed_mappings=p_65, current_tags=[])
+        groups_65 = build_tag_resolution_groups(
+            proposed_mappings=p_65, current_tags=[]
+        )
+        self.assertTrue(all(
+            group.deterministic_outcome == "capacity_retained_proposed"
+            for group in groups_65
+        ))
 
         p_33_proposed = [
             {"candidate_id": f"u{i}", "candidate_content": f"c{i}", "candidate_type": "fact", "category": "what", "tag": f"activity/pottery_style_{i}"}
             for i in range(33)
         ]
-        with self.assertRaises(GroupResolutionError):
-            build_tag_resolution_groups(proposed_mappings=p_33_proposed, current_tags=[])
+        groups_33_proposed = build_tag_resolution_groups(
+            proposed_mappings=p_33_proposed, current_tags=[]
+        )
+        self.assertEqual(len(groups_33_proposed), 33)
 
         # 33 qualifying existing alternatives are deterministically bounded to 32
         # (with the overflow recorded), rather than raising.
@@ -697,16 +720,23 @@ class TestGroupResolution(unittest.TestCase):
         self.assertEqual(sum(len(m["candidate_ids"]) for m in res_64.mappings), 64)
         self.assertEqual(res_64.metrics["model_resolved_groups"], 1)
 
-        # Model output limit 1 byte below output budget raises GroupResolutionError
-        with self.assertRaises(GroupResolutionError):
-            resolve_tag_groups(
-                groups=[g_64_valid],
-                proposed_mappings=p_64_32_32,
-                current_tags=[],
-                stage_runner=runner,
-                model_context_limit=65536,
-                model_output_limit=output_budget - 1,
-            )
+        # Model output limit one token below budget retains the exact proposed
+        # tags rather than deferring an impossible group forever.
+        runner.reset_mock()
+        fallback = resolve_tag_groups(
+            groups=[g_64_valid],
+            proposed_mappings=p_64_32_32,
+            current_tags=[],
+            stage_runner=runner,
+            model_context_limit=65536,
+            model_output_limit=output_budget - 1,
+        )
+        runner.run.assert_not_called()
+        self.assertTrue(fallback.cached)
+        self.assertEqual(
+            sum(len(mapping["candidate_ids"]) for mapping in fallback.mappings),
+            64,
+        )
 
     def test_17_reason_validation_exact_256_byte_boundary(self):
         # reuse_existing reason 256 bytes
@@ -741,25 +771,47 @@ class TestGroupResolution(unittest.TestCase):
 
         runner = MagicMock(spec=IngestionStageRunner)
 
-        # Mock second group prompt UTF-8 length to exceed 32,768 bytes
+        # A single oversized group falls back; unrelated sendable groups still
+        # run, proving the fallback is group-local.
         real_format = format_group_resolution_prompt
         def mock_format(*, group, proposed_mappings):
             if group.group_key == groups[1].group_key:
                 return "a" * 32769
             return real_format(group=group, proposed_mappings=proposed_mappings)
 
+        first_group_response = {
+            "resolutions": [
+                {
+                    "candidate_ids": ["u1"],
+                    "decision": "retain_proposed",
+                    "reason": "preserve separate pottery facts",
+                    "tag": "activity/pottery_calming",
+                },
+                {
+                    "candidate_ids": ["u2"],
+                    "decision": "retain_proposed",
+                    "reason": "preserve separate pottery facts",
+                    "tag": "activity/pottery_relaxing",
+                },
+            ]
+        }
+        runner.run.return_value = StageRunResult(
+            text=json.dumps(first_group_response),
+            parsed=first_group_response,
+            cached=False,
+        )
         with unittest.mock.patch("src.methods.tag_graph.ingestion.group_resolution.format_group_resolution_prompt", side_effect=mock_format):
-            with self.assertRaises(GroupResolutionError):
-                resolve_tag_groups(
-                    groups=groups,
-                    proposed_mappings=p,
-                    current_tags=["activity/pottery_relaxing", "activity/swimming_pool"],
-                    stage_runner=runner,
-                    model_context_limit=65536,
-                    model_output_limit=32768,
-                )
+            result = resolve_tag_groups(
+                groups=groups,
+                proposed_mappings=p,
+                current_tags=["activity/pottery_relaxing", "activity/swimming_pool"],
+                stage_runner=runner,
+                model_context_limit=65536,
+                model_output_limit=32768,
+            )
 
-        runner.run.assert_not_called()
+        runner.run.assert_called_once()
+        self.assertFalse(result.cached)
 
     def test_19_protected_distinctions_model_partition_resolution(self):
         p = [
@@ -850,16 +902,19 @@ class TestGroupResolution(unittest.TestCase):
         with self.assertRaises(GroupResolutionError):
             format_group_resolution_prompt(group=g_over, proposed_mappings=proposed_over)
 
-        # 2. Stage runner preflight rejects 32,769-byte prompt
-        with self.assertRaises(GroupResolutionError):
-            resolve_tag_groups(
-                groups=[g_over],
-                proposed_mappings=proposed_over,
-                current_tags=[],
-                stage_runner=runner,
-                model_context_limit=65536,
-                model_output_limit=32768,
-            )
+        # 2. The resolver retains exact proposed tags instead of emitting an
+        # impossible request.
+        runner.reset_mock()
+        fallback = resolve_tag_groups(
+            groups=[g_over],
+            proposed_mappings=proposed_over,
+            current_tags=[],
+            stage_runner=runner,
+            model_context_limit=65536,
+            model_output_limit=32768,
+        )
+        runner.run.assert_not_called()
+        self.assertTrue(fallback.cached)
 
     def test_21_comprehensive_reason_validation_boundary(self):
         # 4/1 reuse_existing boundary - exact valid 4-char string "abcd"
@@ -1030,9 +1085,9 @@ class TestGroupResolution(unittest.TestCase):
         self.assertEqual(json.dumps(current_tags), orig_tags_str)
 
     def test_24_exact_stage_runner_invocation_contract(self):
-        from src.methods.tag_graph.ingestion.errors import IngestionResponseError
-        # Verify GroupResolutionError inheritance from IngestionResponseError
-        self.assertTrue(issubclass(GroupResolutionError, IngestionResponseError))
+        from src.methods.tag_graph.ingestion.errors import IngestionInvariantError
+        # Local group-construction failures are not retryable model responses.
+        self.assertTrue(issubclass(GroupResolutionError, IngestionInvariantError))
 
         p = [
             {"candidate_id": "u1", "candidate_content": "calming studio pottery", "candidate_type": "fact", "category": "what", "tag": "activity/pottery_calming_studio"},

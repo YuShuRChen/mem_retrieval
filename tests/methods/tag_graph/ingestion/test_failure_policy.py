@@ -17,7 +17,10 @@ from src.llm.errors import (
     LLMRateLimitError,
     LLMTimeoutError,
 )
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionError,
+    StructuralResponseError,
+)
 from src.methods.tag_graph.ingestion.extraction_contracts import ExtractionFailure
 
 
@@ -86,6 +89,12 @@ def test_structural_failure_is_deferred_but_not_immediately_transient():
     )
 
 
+def test_local_group_resolution_invariant_is_terminal_not_deferred():
+    error = GroupResolutionError("forged group key")
+
+    assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
+
+
 def test_unknown_exception_defaults_to_terminal():
     disposition = classify_case_failure(
         UnknownCaseError("unexpected local failure")
@@ -115,6 +124,20 @@ def test_exhausted_extraction_failure_is_terminal_not_deferred():
     assert error.retryable is False
     assert error.cacheable is True
     assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
+
+
+def test_exhausted_extraction_failure_is_deferred_when_retrying_until_complete():
+    error = ExtractionFailure(
+        stage="pass_1_user_concepts",
+        reason="zero_usable_candidates_after_validation",
+        attempts=3,
+        counts={"hard_invalid_count": 4},
+    )
+
+    assert (
+        classify_case_failure(error, retry_extraction_failures=True)
+        is FailureDisposition.DEFER_CASE
+    )
 
 
 def test_fatal_classification_has_precedence():

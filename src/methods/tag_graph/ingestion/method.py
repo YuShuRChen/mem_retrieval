@@ -18,6 +18,7 @@ from src.ingestion.contracts import (
 )
 from src.ingestion.errors import is_fatal_ingestion_exception
 from src.methods.tag_graph.ingestion.decision_audit import (
+    repair_note_prefix_mismatches_for_resume,
     validate_sidecars_for_resume,
 )
 from src.methods.tag_graph.ingestion.identity import (
@@ -121,6 +122,18 @@ class FourPassIngestionRun(IngestionMethodRun):
             prompt_hashes=self.prompt_hashes,
             compatible_prompt_hashes=self.compatible_prompt_hashes,
         )
+        if self.config.retry_failed_cases_until_complete:
+            repaired_prefixes = repair_note_prefix_mismatches_for_resume(
+                cases=cases,
+                base_out_dir=self.config.output_root,
+            )
+            if repaired_prefixes:
+                output = self.config.output
+                if output is not None:
+                    output.warning(
+                        "[RESUME REPAIR] Corrected note_prefix provenance in "
+                        f"{repaired_prefixes} decision audit record(s)."
+                    )
         validate_sidecars_for_resume(
             cases=cases,
             base_out_dir=self.config.output_root,
@@ -174,6 +187,9 @@ class FourPassIngestionRun(IngestionMethodRun):
                 refresh_cache=self.settings.cache_mode is CacheMode.REFRESH,
                 provider_attempts=self.settings.provider_attempts,
                 validation_attempts=self.settings.validation_attempts,
+                retry_permanent_extraction_failures=(
+                    self.config.retry_failed_cases_until_complete
+                ),
                 provider=self.settings.provider,
                 model=self.settings.model,
                 pipeline_version=self.pipeline_version,
@@ -201,7 +217,10 @@ class FourPassIngestionRun(IngestionMethodRun):
     def classify_failure(self, error: BaseException) -> FailureDisposition:
         if not isinstance(error, Exception):
             return FailureDisposition.FATAL_RUN
-        return classify_case_failure(error)
+        return classify_case_failure(
+            error,
+            retry_extraction_failures=self.config.retry_failed_cases_until_complete,
+        )
 
     def is_fatal_failure(self, error: BaseException) -> bool:
         return (

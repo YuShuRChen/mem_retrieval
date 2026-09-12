@@ -415,6 +415,19 @@ def test_deferred_retry_timing_custom_values():
     assert parsed.deferred_max_attempts == 5
 
 
+def test_deferred_retry_can_be_explicitly_unbounded():
+    parsed = parse_ingestion_args([
+        "--benchmark", "longmemeval",
+        "--dataset", "dummy_dataset.json",
+        "--output-root", "dummy_out",
+        "--provider", "openai",
+        "--retry-failed-cases-until-complete",
+        "--deferred-max-attempts", "unbounded",
+    ])
+
+    assert parsed.deferred_max_attempts is None
+
+
 def test_ingest_cli_locomo_rejection(tmp_path):
     # Locomo must be early-rejected because speaker and multimodal captions are unresolved
     dummy_dataset = tmp_path / "dummy.json"

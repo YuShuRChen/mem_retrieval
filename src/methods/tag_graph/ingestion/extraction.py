@@ -1199,23 +1199,43 @@ def run_grounded_extraction(
             )
             cached = stage_result.cached
             if cached:
-                cached_result = _result_from_cached_envelope(
-                    stage_result.parsed,
-                    pass_identity=pass_identity,
-                    source_hash=source_hash,
-                )
+                regenerated_permanent_cache = False
+                try:
+                    cached_result = _result_from_cached_envelope(
+                        stage_result.parsed,
+                        pass_identity=pass_identity,
+                        source_hash=source_hash,
+                    )
+                except ExtractionFailure:
+                    # A permanent envelope is normally a valid cache result:
+                    # it prevents an ordinary resume from paying for the same
+                    # known-bad response again.  A run that explicitly asks
+                    # for failed cases to be retried is different: discard
+                    # only this stage's terminal envelope and regenerate it.
+                    if not runner.retry_permanent_extraction_failures:
+                        raise
+                    _safe_call_cache(
+                        runner.cache.delete,
+                        prompt,
+                        stage=cache_stage,
+                    )
+                    stage_result = runner.run(use_cache=False, **run_kwargs)
+                    cached = False
+                    cached_result = None
+                    regenerated_permanent_cache = True
                 if cached_result is not None:
                     return cached_result
 
                 # A raw or differently versioned cache entry is not a hit for
                 # this policy, even in legacy caches whose filename omits stage.
-                _safe_call_cache(
-                    runner.cache.delete,
-                    prompt,
-                    stage=cache_stage,
-                )
-                stage_result = runner.run(use_cache=False, **run_kwargs)
-                cached = False
+                if not regenerated_permanent_cache:
+                    _safe_call_cache(
+                        runner.cache.delete,
+                        prompt,
+                        stage=cache_stage,
+                    )
+                    stage_result = runner.run(use_cache=False, **run_kwargs)
+                    cached = False
         except StructuralResponseError:
             recovery_outcome = "structural_output_failure"
             if attempt < attempt_budget:

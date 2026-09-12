@@ -64,6 +64,7 @@ EXPECTED_MEASURE_KEYS = (
 EXPECTED_OUTCOME_KEYS = (
     "reuse_existing",
     "retain_proposed",
+    "capacity_retained_proposed",
     "exact_existing",
     "exact_proposed",
     "isolated_new",
@@ -393,9 +394,13 @@ def _analyze_canonical_reuse_quality_impl(
                             "reason": reason,
                         }
 
-                        if outcome == "retain_proposed":
+                        if outcome in {
+                            "retain_proposed",
+                            "capacity_retained_proposed",
+                        }:
                             model_retained.append(sample_item)
 
+                        if outcome == "retain_proposed":
                             if len(cand_ids) > 1:
                                 model_merges.append(sample_item)
 

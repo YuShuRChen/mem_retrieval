@@ -20,6 +20,7 @@ ALLOWED_STAGE_KEYS = ("user_concepts", "assistant_concepts", "mapping", "pruning
 ALLOWED_OUTCOMES = {
     "exact_existing",
     "exact_proposed",
+    "capacity_retained_proposed",
     "isolated_new",
     "reuse_existing",
     "retain_proposed",
@@ -134,7 +135,12 @@ def _validate_compact_decision(decision: Any) -> None:
     if outcome == "reuse_existing":
         if final_tag not in exist_alts:
             raise DecisionAuditError(f"final_tag '{final_tag}' must be in existing_alternatives for reuse_existing")
-    elif outcome in {"exact_proposed", "isolated_new", "retain_proposed"}:
+    elif outcome in {
+        "exact_proposed",
+        "capacity_retained_proposed",
+        "isolated_new",
+        "retain_proposed",
+    }:
         if final_tag not in prop_tags:
             raise DecisionAuditError(f"final_tag '{final_tag}' must be in proposed_tags for {outcome}")
     elif outcome == "exact_existing":
@@ -530,6 +536,7 @@ def write_decision_audit_atomic(
     audit: Mapping[str, object],
     *,
     allow_replace_uncommitted: bool = False,
+    allow_repair_note_prefix: bool = False,
 ) -> Path:
     """Atomically persist a validated audit record to disk."""
     if not isinstance(audit, Mapping):
@@ -552,7 +559,7 @@ def write_decision_audit_atomic(
         if existing_bytes == canonical_bytes:
             return target_path
 
-        if not allow_replace_uncommitted:
+        if not allow_replace_uncommitted and not allow_repair_note_prefix:
             raise DecisionAuditError(
                 f"Audit at {target_path} already exists with different content and allow_replace_uncommitted is False"
             )
@@ -571,9 +578,22 @@ def write_decision_audit_atomic(
             "note_prefix",
         )
         for ik in identity_keys:
+            if (
+                ik == "note_prefix"
+                and allow_repair_note_prefix
+                and existing_audit.get(ik) != audit.get(ik)
+            ):
+                continue
             if existing_audit.get(ik) != audit.get(ik):
                 raise DecisionAuditError(
                     f"Existing audit identity mismatch for '{ik}': existing={existing_audit.get(ik)!r} vs new={audit.get(ik)!r}"
+                )
+        if allow_repair_note_prefix:
+            existing_with_repaired_prefix = dict(existing_audit)
+            existing_with_repaired_prefix["note_prefix"] = audit["note_prefix"]
+            if _canonicalize_audit_dict(existing_with_repaired_prefix) != _canonicalize_audit_dict(audit):
+                raise DecisionAuditError(
+                    "Note-prefix repair may not modify any other audit field"
                 )
 
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -618,6 +638,70 @@ def write_decision_audit_atomic(
         raise
 
     return target_path
+
+
+def repair_note_prefix_mismatches_for_resume(
+    cases: Iterable[Any],
+    base_out_dir: Path,
+) -> int:
+    """Correct a sidecar prefix only when every other identity is verified.
+
+    A note filename is the authoritative durable identity. This narrowly
+    repairs legacy sidecars whose ``note_prefix`` disagrees with that filename,
+    while leaving malformed or otherwise mismatched provenance fail-closed.
+    """
+
+    repaired = 0
+    for case in cases:
+        if not hasattr(case, "case_id"):
+            continue
+        case_dir = base_out_dir / case.artifact_name
+        if not case_dir.exists():
+            continue
+        for interaction in case.turns:
+            if interaction.occurred_on is None or interaction.ordinal is None:
+                continue
+            note_prefix = (
+                f"{interaction.occurred_on.isoformat()}-"
+                f"{interaction.ordinal:03d}-"
+            )
+            matching_notes = [
+                path for path in case_dir.glob(f"{note_prefix}*.md")
+                if path.is_file() and path.name != "ontology.md"
+            ]
+            if len(matching_notes) != 1:
+                continue
+            path = decision_audit_path(case_dir, interaction.turn_id)
+            if not path.is_file():
+                continue
+            try:
+                audit = json.loads(path.read_text(encoding="utf-8"))
+            except Exception as error:
+                raise DecisionAuditError(
+                    f"Failed to parse audit JSON at {path}: {error}"
+                ) from error
+            _validate_audit_dict(audit)
+            for field, expected in (
+                ("benchmark", case.source),
+                ("case_id", case.case_id),
+                ("interaction_id", interaction.turn_id),
+            ):
+                if audit.get(field) != expected:
+                    raise DecisionAuditError(
+                        f"{field} mismatch in {path}: expected {expected!r}, "
+                        f"got {audit.get(field)!r}"
+                    )
+            if audit["note_prefix"] == note_prefix:
+                continue
+            repaired_audit = dict(audit)
+            repaired_audit["note_prefix"] = note_prefix
+            write_decision_audit_atomic(
+                case_dir,
+                repaired_audit,
+                allow_repair_note_prefix=True,
+            )
+            repaired += 1
+    return repaired
 
 
 def load_decision_audit(

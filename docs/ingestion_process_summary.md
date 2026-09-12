@@ -281,6 +281,12 @@ Three deterministic outcomes require no model call:
 
 All other groups are ambiguous and require one focused LLM request.
 
+If a valid group cannot fit the configured Pass 4 prompt, output, or context
+budget, the pipeline does not retry that unchanged request. It partitions the
+group by proposed tag and retains each exact proposed tag with the audited
+outcome `capacity_retained_proposed`. This is a lossless recovery path, not a
+semantic merge or ordinary deterministic agreement.
+
 ### Input schema
 
 Each entry in `proposed_mappings` must contain exactly five fields: `"candidate_id"`, `"candidate_content"`, `"candidate_type"`, `"category"`, and `"tag"`. The group-resolution stage validates this five-field schema before building any groups.
@@ -330,7 +336,7 @@ The legacy whole-turn broad prompt (`PRUNING_PROMPT`), ontology selector/facades
 
 Resolution outcomes accumulate in the following aggregated case metrics (from `TURN_TO_CASE_METRIC_KEYS`): `pass4_resolution_groups`, `pass4_deterministic_groups`, `pass4_model_resolved_groups`, `pass4_reused_existing`, `pass4_created_new`, `pass4_final_tags`, `pass4_merged`, `pass4_proposed_tags`. Per-model quality measures include `reused_existing`, `created_new`, `resolution_groups`, `deterministic_groups`, `model_resolved_groups`, `model_resolution_rate`, `merge_factor`, and the full `outcomes` breakdown. Per-interaction quality measures that are undefined when V2 audit data is unavailable are represented as `null` in JSON output and rendered as `"n/a"` in the human-readable summary.
 
-Each interaction's resolution decisions are persisted in a canonical decision audit sidecar stored under `.ingestion_audit/<sha256_of_interaction_id>.json`, where the filename is the SHA-256 hash of the interaction ID (derived by `decision_audit_path`). Sidecar schema version: `canonical_reuse_audit_v1`. Audit stage keys: `"user_concepts"`, `"assistant_concepts"`, `"mapping"`, `"pruning"`. Stage statuses: `"LIVE"`, `"cache"`, `"skip"`. Resolution outcomes recorded in the sidecar: `reuse_existing`, `retain_proposed`, `exact_existing`, `exact_proposed`, `isolated_new`.
+Each interaction's resolution decisions are persisted in a canonical decision audit sidecar stored under `.ingestion_audit/<sha256_of_interaction_id>.json`, where the filename is the SHA-256 hash of the interaction ID (derived by `decision_audit_path`). Sidecar schema version: `canonical_reuse_audit_v1`. Audit stage keys: `"user_concepts"`, `"assistant_concepts"`, `"mapping"`, `"pruning"`. Stage statuses: `"LIVE"`, `"cache"`, `"skip"`. Resolution outcomes recorded in the sidecar: `reuse_existing`, `retain_proposed`, `capacity_retained_proposed`, `exact_existing`, `exact_proposed`, `isolated_new`.
 
 The sidecar is written to disk atomically before the note storage operation (sidecar-before-storage ordering). This guarantees that a crashed or interrupted run can detect inconsistency on the next attempt without silently losing audit data.
 

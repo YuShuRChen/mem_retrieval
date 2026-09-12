@@ -151,6 +151,20 @@ def test_deferred_retry_config_rejects_invalid_values(
         DeferredRetryConfig(**kwargs)
 
 
+def test_deferred_retry_config_allows_unbounded_attempts():
+    DeferredRetryConfig, _run_cases_until_complete = _runtime_api()
+    config = DeferredRetryConfig(max_attempts=None)
+
+    assert config.max_attempts is None
+
+
+def test_deferred_retry_wait_caps_before_an_unbounded_backoff_can_overflow():
+    DeferredRetryConfig, _run_cases_until_complete = _runtime_api()
+    config = DeferredRetryConfig(max_attempts=None)
+
+    assert config.wait_seconds_for_attempt(1_025) == config.max_wait_seconds
+
+
 def test_deferred_case_moves_behind_later_ready_cases():
     _config, run_cases_until_complete = _runtime_api()
     attempts = []

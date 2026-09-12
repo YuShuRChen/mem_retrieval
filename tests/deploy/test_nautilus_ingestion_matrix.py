@@ -78,8 +78,9 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
     assert [benchmark.name for benchmark in config.selected_benchmarks] == ["locomo"]
     assert config.max_parallel_runs == 3
     assert config.max_total_provider_workers is None
-    assert config.benchmark_execution == "sequential"
+    assert config.benchmark_execution == "per_model_sequential"
     assert config.continue_after_benchmark_failure is True
+    assert config.ingestion["deferred_max_attempts"] is None
 
 
 def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> None:
@@ -103,8 +104,9 @@ def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> N
     ]
     assert all(task.ingestion_benchmark == "longmemeval" for task in config.tasks)
     assert [task.limit for task in config.tasks] == [500] * 6
-    assert config.benchmark_execution == "sequential"
+    assert config.benchmark_execution == "per_model_sequential"
     assert config.max_parallel_runs == 3
+    assert config.ingestion["deferred_max_attempts"] is None
 
 
 def test_longmemeval_fast_config_isolates_fast_models_and_qwen_trial() -> None:
@@ -117,6 +119,7 @@ def test_longmemeval_fast_config_isolates_fast_models_and_qwen_trial() -> None:
         "longmemeval_oracle--qwen3-small",
     ]
     cleaned_gemma, cleaned_qwen = config.tasks[:2]
+    assert config.ingestion["deferred_max_attempts"] is None
     assert cleaned_gemma.request_prompt_bytes_per_token == 2.0
     assert cleaned_gemma.request_concurrency_max_limit == 8
     assert cleaned_qwen.request_prompt_bytes_per_token == 1.0
@@ -184,6 +187,13 @@ def test_longmemeval_fast_config_isolates_fast_models_and_qwen_trial() -> None:
                 "source"
             ].update(checkout_path="benchmark/locomo"),
             "Duplicate benchmark checkout path",
+        ),
+        (
+            lambda payload: payload["ingestion"].update(
+                deferred_max_attempts=None,
+                retry_failed_cases_until_complete=False,
+            ),
+            "may be null only",
         ),
     ],
 )

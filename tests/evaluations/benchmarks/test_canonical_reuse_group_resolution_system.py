@@ -1600,7 +1600,9 @@ def test_max_shape_context_and_output_boundaries(tmp_path: Path):
     )
     assert client2.call_count == 1
 
-    # 3. Output limit 1 token below calculated requirement fails before provider call; 0 writes
+    # 3. Output limit 1 token below calculated requirement retains exact
+    # proposed tags before any provider call; no impossible request or cache
+    # write is made.
     cache_dir3 = tmp_path / "cache3"
     client3 = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called when output limit is insufficient!")])
     writer3 = MagicMock()
@@ -1611,20 +1613,21 @@ def test_max_shape_context_and_output_boundaries(tmp_path: Path):
         structural_failure_tracker=MagicMock(),
         sleep_fn=lambda _: None,
     )
-    with pytest.raises(GroupResolutionError, match=r"(?i)output|limit|tokens"):
-        resolve_tag_groups(
-            groups=[group],
-            proposed_mappings=prop_entries,
-            current_tags=[alt.tag for alt in existing_alts],
-            stage_runner=runner3,
-            model_context_limit=65536,
-            model_output_limit=req_output_tokens - 1,
-        )
+    result3 = resolve_tag_groups(
+        groups=[group],
+        proposed_mappings=prop_entries,
+        current_tags=[alt.tag for alt in existing_alts],
+        stage_runner=runner3,
+        model_context_limit=65536,
+        model_output_limit=req_output_tokens - 1,
+    )
+    assert result3.cached is True
     assert client3.call_count == 0
     assert writer3.write_artifact.call_count == 0
     assert len(list(cache_dir3.glob("*.json"))) == 0, "Zero cache files MUST be written on capacity error"
 
-    # 4. Context limit 1 token below combined requirement fails before provider call; 0 writes
+    # 4. Context limit one token below the combined requirement follows the
+    # same lossless fallback.
     cache_dir4 = tmp_path / "cache4"
     client4 = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called when context limit is insufficient!")])
     writer4 = MagicMock()
@@ -1635,15 +1638,15 @@ def test_max_shape_context_and_output_boundaries(tmp_path: Path):
         structural_failure_tracker=MagicMock(),
         sleep_fn=lambda _: None,
     )
-    with pytest.raises(GroupResolutionError, match=r"(?i)context|limit|tokens"):
-        resolve_tag_groups(
-            groups=[group],
-            proposed_mappings=prop_entries,
-            current_tags=[alt.tag for alt in existing_alts],
-            stage_runner=runner4,
-            model_context_limit=combined_requirement - 1,
-            model_output_limit=req_output_tokens,
-        )
+    result4 = resolve_tag_groups(
+        groups=[group],
+        proposed_mappings=prop_entries,
+        current_tags=[alt.tag for alt in existing_alts],
+        stage_runner=runner4,
+        model_context_limit=combined_requirement - 1,
+        model_output_limit=req_output_tokens,
+    )
+    assert result4.cached is True
     assert client4.call_count == 0
     assert writer4.write_artifact.call_count == 0
     assert len(list(cache_dir4.glob("*.json"))) == 0, "Zero cache files MUST be written on capacity error"

@@ -270,15 +270,31 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
             f"Default: {DEFAULT_DEFERRED_MAX_WAIT_SECONDS:g}."
         ),
     )
+    def deferred_attempts(value: str) -> int | None:
+        if value.lower() in {"none", "null", "unbounded"}:
+            return None
+        try:
+            parsed = int(value)
+        except ValueError as error:
+            raise argparse.ArgumentTypeError(
+                "must be a positive integer or 'unbounded'"
+            ) from error
+        if parsed < 1:
+            raise argparse.ArgumentTypeError(
+                "must be a positive integer or 'unbounded'"
+            )
+        return parsed
+
     parser.add_argument(
         "--deferred-max-attempts",
-        type=int,
+        type=deferred_attempts,
         default=DEFAULT_DEFERRED_MAX_ATTEMPTS,
-        metavar="COUNT",
+        metavar="COUNT|unbounded",
         help=(
             "Maximum deferred retries for one case before "
             "the case becomes terminal. The counter is persisted under the "
-            "output root so restarts keep the limit. "
+            "output root so restarts keep the limit. Use 'unbounded' to "
+            "retry recoverable failures until stopped. "
             f"Default: {DEFAULT_DEFERRED_MAX_ATTEMPTS}."
         ),
     )
@@ -355,6 +371,9 @@ def ingest_benchmark(
         configured_keys
         or ((resolved["api_key"],) if resolved.get("api_key") else ())
     )
+    deferred_max_attempts_raw = resolved.get(
+        "deferred_max_attempts", DEFAULT_DEFERRED_MAX_ATTEMPTS
+    )
     options = IngestionOptions(
         benchmark=adapter.name,
         dataset_path=dataset_path,
@@ -392,8 +411,10 @@ def ingest_benchmark(
                 DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
             )
         ),
-        deferred_max_attempts=int(
-            resolved.get("deferred_max_attempts", DEFAULT_DEFERRED_MAX_ATTEMPTS)
+        deferred_max_attempts=(
+            None
+            if deferred_max_attempts_raw is None
+            else int(deferred_max_attempts_raw)
         ),
         model_context_limit=int(resolved.get("model_context_limit", 65536)),
         model_output_limit=int(resolved.get("model_output_limit", 32768)),

@@ -39,7 +39,7 @@ from .legacy import (
     resolve_node_path,
     retrieve,
 )
-from .strategies import AdaptiveRetrievalStrategy, LocalizedRetrievalStrategy
+from .strategies import AdaptiveRetrievalStrategy, AdaptiveRetrievalTrace, LocalizedRetrievalStrategy
 
 __all__ = [
     "date",
@@ -67,6 +67,7 @@ __all__ = [
     "build_retrieval_context",
     "LocalizedRetrievalStrategy",
     "AdaptiveRetrievalStrategy",
+    "AdaptiveRetrievalTrace",
     "retrieve",
     "compute_token_and_tag_idfs",
     "compute_query_tag_similarity",

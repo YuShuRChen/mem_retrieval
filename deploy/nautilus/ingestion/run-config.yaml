@@ -1,4 +1,4 @@
-version: 6
+version: 7
 
 run:
   # Optional prefix inside DATA_REPO_ROOT. Benchmark output_name, provider,
@@ -8,7 +8,7 @@ run:
   # run concurrently.
   max_parallel_runs: 3
   max_total_provider_workers: null
-  benchmark_execution: sequential
+  benchmark_execution: per_model_sequential
   continue_after_benchmark_failure: true
   checkpoint_interval_seconds: 900
   progress_email_interval_seconds: 900
@@ -29,7 +29,7 @@ ingestion:
   provider_attempts: 3
   validation_attempts: 3
   case_attempts: 3
-  deferred_max_attempts: 3
+  deferred_max_attempts: null
   request_timeout_seconds: 120
   retry_failed_cases_until_complete: true
 

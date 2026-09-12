@@ -1,9 +1,11 @@
 import copy
+from datetime import date
 import hashlib
 import json
 import os
 from pathlib import Path
 from typing import Any, Mapping, Optional
+from types import SimpleNamespace
 import pytest
 
 try:
@@ -14,6 +16,9 @@ try:
     build_decision_audit = getattr(decision_audit_mod, "build_decision_audit", None)
     write_decision_audit_atomic = getattr(decision_audit_mod, "write_decision_audit_atomic", None)
     load_decision_audit = getattr(decision_audit_mod, "load_decision_audit", None)
+    repair_note_prefix_mismatches_for_resume = getattr(
+        decision_audit_mod, "repair_note_prefix_mismatches_for_resume", None
+    )
 except ModuleNotFoundError as e:
     if e.name != "src.methods.tag_graph.ingestion.decision_audit":
         raise
@@ -23,6 +28,7 @@ except ModuleNotFoundError as e:
     build_decision_audit = None
     write_decision_audit_atomic = None
     load_decision_audit = None
+    repair_note_prefix_mismatches_for_resume = None
 
 import src.methods.tag_graph.ingestion.contracts as ingestion_contracts
 FOUR_PASS_PIPELINE_VERSION = getattr(ingestion_contracts, "FOUR_PASS_PIPELINE_VERSION", None)
@@ -1549,3 +1555,41 @@ def test_distinct_decision_group_keys_mismatch_resolution_groups_raises():
             },
             metrics=metrics,
         )
+
+
+def test_retry_resume_repairs_only_a_verified_note_prefix_mismatch(tmp_path: Path):
+    assert repair_note_prefix_mismatches_for_resume is not None
+    case_dir = tmp_path / "case-1"
+    case_dir.mkdir()
+    expected_prefix = "2026-07-21-001-"
+    interaction_id = "turn-1"
+    (case_dir / f"{expected_prefix}memory.md").write_text(
+        "memory", encoding="utf-8"
+    )
+    audit = _make_valid_audit_dict(
+        case_id="case-1",
+        interaction_id=interaction_id,
+        note_prefix="2026-07-21-999-",
+    )
+    write_decision_audit_atomic(case_dir, audit)
+    case = SimpleNamespace(
+        source="locomo",
+        case_id="case-1",
+        artifact_name="case-1",
+        turns=(SimpleNamespace(
+            turn_id=interaction_id,
+            occurred_on=date(2026, 7, 21),
+            ordinal=1,
+        ),),
+    )
+
+    assert repair_note_prefix_mismatches_for_resume((case,), tmp_path) == 1
+    loaded = load_decision_audit(
+        decision_audit_path(case_dir, interaction_id),
+        expected_benchmark="locomo",
+        expected_case_id="case-1",
+        expected_interaction_id=interaction_id,
+        expected_note_prefix=expected_prefix,
+    )
+
+    assert loaded["note_prefix"] == expected_prefix

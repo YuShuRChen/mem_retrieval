@@ -168,6 +168,72 @@ def _make_case_record(
     }
 
 
+def test_capacity_retention_is_counted_and_sampled_as_retained_proposed():
+    from src.evaluations.ingestion_canonical_reuse_quality import (
+        analyze_canonical_reuse_quality,
+    )
+
+    decision = {
+        "group_key": _sha256_hex("capacity-fallback"),
+        "candidate_ids": ["u1", "u2"],
+        "proposed_tags": ["activity/pottery_calming"],
+        "existing_alternatives": [],
+        "outcome": "capacity_retained_proposed",
+        "final_tag": "activity/pottery_calming",
+        "model_checked": False,
+        "reason": "capacity fallback retained proposed tag activity/pottery_calming",
+    }
+    audit = _make_audit_dict(
+        retained_candidates=2,
+        created_new=1,
+        reused_existing=0,
+        resolution_groups=1,
+        deterministic_groups=1,
+        model_resolved_groups=0,
+        merged=1,
+        final_tags=1,
+        decisions=[decision],
+    )
+    record = _make_case_record(
+        assignments=[
+            {
+                "interaction_id": "turn_1",
+                "note_prefix": "2026-08-20-001",
+                "category": "what",
+                "tag": "activity/pottery_calming",
+            },
+            {
+                "interaction_id": "turn_1",
+                "note_prefix": "2026-08-20-002",
+                "category": "what",
+                "tag": "activity/pottery_calming",
+            },
+        ],
+        audits=[audit],
+    )
+
+    result = analyze_canonical_reuse_quality([record], strict=True)
+
+    assert result["models"]["gpt-4o"]["outcomes"][
+        "capacity_retained_proposed"
+    ] == 1
+    assert result["samples"]["retained_proposed"] == [{
+        "benchmark": "locomo",
+        "model": "gpt-4o",
+        "case_id": "case_01",
+        "interaction_id": "turn_1",
+        "group_number": 1,
+        "candidate_ids": ["u1", "u2"],
+        "proposed_tags": ["activity/pottery_calming"],
+        "outcome": "capacity_retained_proposed",
+        "final_tag": "activity/pottery_calming",
+        "reason": "capacity fallback retained proposed tag activity/pottery_calming",
+    }]
+    assert result["samples"]["model_merges"] == []
+    assert result["samples"]["model_splits"] == []
+    assert result["samples"]["protected_distinction_splits"] == []
+
+
 # ==============================================================================
 # Fixture Conformance Test (Green without production implementation)
 # ==============================================================================
@@ -419,7 +485,14 @@ def test_phase9_measure_definitions_parameterized():
         "likely_near_duplicate_pairs",
         "v2_decision_metrics_available",
     ]
-    expected_outcome_keys = ["reuse_existing", "retain_proposed", "exact_existing", "exact_proposed", "isolated_new"]
+    expected_outcome_keys = [
+        "reuse_existing",
+        "retain_proposed",
+        "capacity_retained_proposed",
+        "exact_existing",
+        "exact_proposed",
+        "isolated_new",
+    ]
 
     # Check gpt-4o exact measures
     m_gpt = result["models"]["gpt-4o"]
@@ -439,7 +512,7 @@ def test_phase9_measure_definitions_parameterized():
     assert m_gpt["model_resolved_groups"] == 2
     assert m_gpt["model_resolution_rate"] == 2 / 3
     assert m_gpt["merge_factor"] == 3 / 3
-    assert m_gpt["outcomes"] == {"reuse_existing": 1, "retain_proposed": 0, "exact_existing": 1, "exact_proposed": 0, "isolated_new": 1}
+    assert m_gpt["outcomes"] == {"reuse_existing": 1, "retain_proposed": 0, "capacity_retained_proposed": 0, "exact_existing": 1, "exact_proposed": 0, "isolated_new": 1}
     assert m_gpt["canonical_root_violations"] == 0
     assert m_gpt["likely_near_duplicate_pairs"] == []
     assert m_gpt["v2_decision_metrics_available"] is True
@@ -462,7 +535,7 @@ def test_phase9_measure_definitions_parameterized():
     assert m_qwen["model_resolved_groups"] == 0
     assert m_qwen["model_resolution_rate"] == 0.0
     assert m_qwen["merge_factor"] == 2 / 2
-    assert m_qwen["outcomes"] == {"reuse_existing": 0, "retain_proposed": 0, "exact_existing": 0, "exact_proposed": 0, "isolated_new": 2}
+    assert m_qwen["outcomes"] == {"reuse_existing": 0, "retain_proposed": 0, "capacity_retained_proposed": 0, "exact_existing": 0, "exact_proposed": 0, "isolated_new": 2}
     assert m_qwen["canonical_root_violations"] == 0
     assert m_qwen["likely_near_duplicate_pairs"] == []
     assert m_qwen["v2_decision_metrics_available"] is True
@@ -485,7 +558,7 @@ def test_phase9_measure_definitions_parameterized():
     assert overall["model_resolved_groups"] == 2
     assert overall["model_resolution_rate"] == 2 / 5
     assert overall["merge_factor"] == 5 / 5
-    assert overall["outcomes"] == {"reuse_existing": 1, "retain_proposed": 0, "exact_existing": 1, "exact_proposed": 0, "isolated_new": 3}
+    assert overall["outcomes"] == {"reuse_existing": 1, "retain_proposed": 0, "capacity_retained_proposed": 0, "exact_existing": 1, "exact_proposed": 0, "isolated_new": 3}
     assert overall["canonical_root_violations"] == 0
     assert overall["likely_near_duplicate_pairs"] == []
     assert overall["v2_decision_metrics_available"] is True
@@ -776,6 +849,7 @@ def test_phase9_merge_split_outcome_and_protected_samples():
     assert outcomes == {
         "reuse_existing": 1,
         "retain_proposed": 5,
+        "capacity_retained_proposed": 0,
         "exact_existing": 1,
         "exact_proposed": 1,
         "isolated_new": 1,

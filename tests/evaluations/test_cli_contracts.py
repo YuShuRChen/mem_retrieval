@@ -175,6 +175,15 @@ def test_ingestion_options_rejects_invalid_deferred_timing(overrides):
         )
 
 
+def test_ingestion_options_allows_unbounded_deferred_retries():
+    options = make_ingestion_options(
+        retry_failed_cases_until_complete=True,
+        deferred_max_attempts=None,
+    )
+
+    assert options.deferred_max_attempts is None
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

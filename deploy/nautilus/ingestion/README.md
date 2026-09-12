@@ -124,8 +124,8 @@ on its existing dataset branches; it must not be copied into the clean
 | `output_relative_base` | Optional safe prefix inside `DATA_REPO_ROOT` |
 | `max_parallel_runs` | Global maximum model-task processes; the checked-in configuration uses `3` so the selected models run together |
 | `max_total_provider_workers` | Optional weighted cap; `null` disables this additional cap |
-| `benchmark_execution` | Must be `sequential`; benchmarks run in selection order |
-| `continue_after_benchmark_failure` | Whether later benchmarks run after a failed benchmark phase |
+| `benchmark_execution` | Must be `per_model_sequential`; each model runs benchmarks in selection order without waiting for other models |
+| `continue_after_benchmark_failure` | Whether unaffected models continue; later work for the failed model is marked `not_run` |
 | `checkpoint_interval_seconds` | Hugging Face commit/push interval |
 | `progress_email_interval_seconds` | Aggregate progress-email interval |
 | `email_required` | Any progress/final email failure makes the final Job fail |
@@ -187,7 +187,7 @@ available to that provider. Every `model_catalog` entry defines:
 | `provider_attempts` | 3 | Provider/transport attempts |
 | `validation_attempts` | 3 | Structured-response regeneration attempts |
 | `case_attempts` | 3 | Immediate whole-case attempts |
-| `deferred_max_attempts` | 3 | Deferred retries before terminal failure |
+| `deferred_max_attempts` | `null` | Deferred retries before terminal failure; `null` retries recoverable cases until stopped |
 | `request_timeout_seconds` | 120 | Timeout for one provider request |
 | `retry_failed_cases_until_complete` | true | Enable deferred case retries |
 
@@ -203,8 +203,8 @@ locomo × qwen3-small -> locomo/locomo10/tag_graph/openai/qwen3-small
 The deployed fast-model configuration runs Gemma and Qwen3-small concurrently;
 GPT-OSS is intentionally isolated in its own later continuation. Gemma retains
 its eight-worker ceiling. Qwen uses a controlled twelve-worker ceiling for this
-launch. Multiple benchmarks remain sequential: all selected model tasks for one
-benchmark exit before the next benchmark starts.
+launch. For multiple benchmarks, each model runs its selected tasks in order,
+while different models may overlap across benchmarks.
 
 GPT's growth does not wait for Gemma or Qwen to finish—the Nautilus limits are
 per model. On the ten-case LoCoMo selection it can use at most ten case workers;
@@ -221,14 +221,15 @@ collapse capacity. Eight successful requests raise the ceiling by one.
 
 The checked-in `max_total_provider_workers: null` disables the additional
 weighted cap. The fast-model configuration has a 20-worker peak (8 Gemma + 12
-Qwen). Validation reports the uncapped worker peak for the current benchmark
-phase; benchmark count never multiplies this estimate because benchmark phases
-are sequential.
+Qwen). Validation reports the uncapped worker peak with at most one task per
+model; benchmark count never multiplies this estimate because a model runs only
+one benchmark at a time.
 
-With `continue_after_benchmark_failure: true`, sibling model tasks finish and
-later benchmark phases still run, but any task failure makes the final Job
-nonzero. With `false`, already launched siblings still finish, later benchmark
-tasks receive explicit `not_run` status, and the Job fails.
+With `continue_after_benchmark_failure: true`, unaffected models continue while
+the failed model's later tasks receive explicit `not_run` status; any task
+failure still makes the final Job nonzero. With `false`, already launched
+siblings still finish, all unlaunched tasks receive `not_run`, and the Job
+fails.
 
 Paths must be relative and cannot contain `.` or `..`. Task output paths must
 be unique. The YAML contains key slot numbers only, never credentials. Models
@@ -318,7 +319,7 @@ Commit and push configuration changes before launching when
 
 Static validation intentionally does not require prepared benchmark files or
 mounted API-key Secrets. It prints the selected matrix, estimated provider
-concurrency, optional cap, and sequential benchmark policy:
+concurrency, optional cap, and per-model benchmark policy:
 
 ```bash
 python deploy/nautilus/ingestion/run_matrix.py \
@@ -447,11 +448,11 @@ state, API/validation attempt, and elapsed time reported by ingestion. It
 represents only its own run ID. Old logs and old manifests cannot inflate
 current email counts.
 
-`supervisor-status.json` and each progress email identify the current benchmark,
-its selection position, phase status, allocated case-worker count, busy
+`supervisor-status.json` and each progress email identify the earliest active
+or pending benchmark, its selection position, allocated case-worker count, busy
 case-worker count, live provider-request count, configured cap, and per-benchmark
-task summary. Future benchmark tasks appear as pending in the dashboard but have no worker process or task status file until their
-phase begins. After a phase completes, the next dashboard identifies the next
+task summary. A model's later benchmark task remains pending until that model's
+previous task completes; another model may already be active on a later
 benchmark. Final email includes one concise succeeded/failed task summary per
 benchmark. Progress emails also include active-case rows and per-model limiter
 limits, active request counts, and context-token reservations.
@@ -547,8 +548,8 @@ also changes.
 - Raise per-model concurrency only after verifying endpoint fair-use limits,
   aggregate context use, and Pod resources. Models sharing a provider may run
   concurrently when their model-specific limits permit it.
-- Benchmarks run sequentially in selection order; selected models within a
-  benchmark phase may run concurrently.
+- Each model runs benchmarks sequentially in selection order; models may run
+  different benchmarks concurrently.
 - Set `max_total_provider_workers` to a positive integer to add a weighted cap,
   or leave it `null` to rely on the other finite concurrency controls.
 - Do not add benchmark-specific checkout code to `entrypoint.sh`.

@@ -43,7 +43,7 @@ class _Artifacts:
         return self.root / "diagnostic.json"
 
 
-def _runner(tmp_path, responses, *, attempts=3):
+def _runner(tmp_path, responses, *, attempts=3, retry_permanent_failures=False):
     client = ScriptedLLMClient(responses)
     runner = IngestionStageRunner(
         llm=client,
@@ -60,6 +60,7 @@ def _runner(tmp_path, responses, *, attempts=3):
         log_fn=lambda _message: None,
         provider_attempts=1,
         validation_attempts=attempts,
+        retry_permanent_extraction_failures=retry_permanent_failures,
         sleep_fn=lambda _seconds: None,
     )
     return runner, client
@@ -241,6 +242,30 @@ def test_permanent_failure_is_cached_and_not_requested_again(tmp_path):
     with pytest.raises(ExtractionFailure):
         _run(second_runner)
     assert second_client.call_count == 0
+
+
+def test_retry_until_complete_regenerates_a_cached_permanent_failure(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("likes pears", "I like pears")),
+        _response(_candidate("likes bananas", "I like bananas")),
+    ], attempts=2)
+
+    with pytest.raises(ExtractionFailure):
+        _run(runner)
+    assert client.call_count == 2
+
+    retry_runner, retry_client = _runner(
+        tmp_path,
+        [_response(_candidate("I like apples", "I like apples"))],
+        attempts=2,
+        retry_permanent_failures=True,
+    )
+    result = _run(retry_runner)
+
+    assert retry_client.call_count == 1
+    assert [candidate["content"] for candidate in result.candidates] == [
+        "I like apples"
+    ]
 
 
 def test_internal_malformed_attempts_do_not_trip_shared_circuit_breaker(tmp_path):
