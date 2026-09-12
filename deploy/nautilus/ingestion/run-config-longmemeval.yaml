@@ -89,10 +89,12 @@ model_catalog:
   qwen3-small:
     provider: openai
     api_key_slots: [5, 6]
-    workers_per_key: 4
+    # Match the validated fast-model run while GPT-OSS uses its independent
+    # per-model provider capacity.
+    workers_per_key: 6
     request_limiter:
       initial_limit: 8
-      max_limit: 8
+      max_limit: 12
       context_token_budget: 350000
       prompt_bytes_per_token: 1.0
       increase_after_successes: 8

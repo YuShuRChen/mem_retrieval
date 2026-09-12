@@ -104,6 +104,15 @@ def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> N
     ]
     assert all(task.ingestion_benchmark == "longmemeval" for task in config.tasks)
     assert [task.limit for task in config.tasks] == [500] * 6
+    cleaned_gpt_oss, cleaned_gemma, cleaned_qwen = config.tasks[:3]
+    assert cleaned_gpt_oss.provider_workers == 16
+    assert cleaned_gpt_oss.request_concurrency_initial_limit == 6
+    assert cleaned_gpt_oss.request_concurrency_max_limit == 16
+    assert cleaned_gemma.provider_workers == 8
+    assert cleaned_gemma.request_concurrency_max_limit == 8
+    assert cleaned_qwen.provider_workers == 12
+    assert cleaned_qwen.request_concurrency_initial_limit == 8
+    assert cleaned_qwen.request_concurrency_max_limit == 12
     assert config.benchmark_execution == "per_model_sequential"
     assert config.max_parallel_runs == 3
     assert config.ingestion["deferred_max_attempts"] is None
@@ -698,7 +707,7 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
 
     assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
     assert "RUN_CONFIG_PATH" in deployment
-    assert "run-config-longmemeval-fast.yaml" in deployment
+    assert "run-config-longmemeval.yaml" in deployment
     assert "memory: 12Gi" in deployment
     assert "memory: 14Gi" in deployment
     assert "multi-model-runner.sh" not in deployment
