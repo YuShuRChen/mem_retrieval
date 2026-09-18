@@ -1,6 +1,16 @@
-"""Resolve and validate provenance for artifacts consumed by evaluation."""
+"""Resolve and validate provenance for artifacts consumed by evaluation.
 
-import json
+Evaluation compares ``source_identity``/``method_identity`` as opaque
+mappings and preserves them wholesale: it never decodes a method-specific key
+inside ``method_identity`` (prompt hashes, pipeline version, config
+fingerprint are a TagGraph/four-pass concept -- TagGraph-specific tooling
+that needs those lives with TagGraph). The one exception is ``rendering_mode``
+/``input_modality`` inside ``source_identity``: those describe how the
+*source* was normalized, independent of ingestion method, so evaluation is
+entitled to fall back to a benchmark-specific default for them when the
+corpus provides no single answer.
+"""
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
@@ -8,26 +18,50 @@ from typing import Any, Mapping, Optional, Sequence
 
 @dataclass(frozen=True)
 class CorpusCompatibilityPolicy:
-    require_same_benchmark: bool = True
-    require_same_ingestion_mode: bool = True
-    require_same_rendering_mode: bool = True
-    require_same_pipeline_version: bool = False
+    require_same_source: bool = True
+    require_same_method: bool = True
+    require_same_source_identity: bool = True
+    require_same_method_identity: bool = True
     require_same_model: bool = False
-    require_same_note_identity_version: bool = True
 
 
 @dataclass(frozen=True)
 class CorpusProvenance:
-    benchmark: str
-    ingestion_mode: str
-    pipeline_version: Optional[str]
-    prompt_hashes: Mapping[str, str] = field(default_factory=dict)
-    model: Optional[str] = None
+    source: str
+    method: str
     provider: Optional[str] = None
-    source: str = "unknown"
-    rendering_mode: Optional[str] = None
-    input_modality: Optional[str] = None
-    note_identity_version: Optional[str] = None
+    model: Optional[str] = None
+    source_identity: Mapping[str, object] = field(default_factory=dict)
+    method_identity: Mapping[str, object] = field(default_factory=dict)
+    provenance_source: str = "unknown"
+
+
+def _reconcile_identity(
+    identities: Sequence[Mapping[str, object]],
+    *,
+    require_same: bool,
+    label: str,
+) -> Optional[dict]:
+    """Compare identity mappings as opaque wholes -- no key is ever decoded.
+
+    Returns a copy of the shared identity when every manifest agrees, raises
+    when they disagree and ``require_same`` demands agreement, and otherwise
+    returns ``None``: a genuinely mixed corpus is distinct from "no manifests
+    to compare at all" (which returns ``{}``), so callers can avoid
+    synthesizing a confident-looking default for a corpus that is actually
+    mixed.
+    """
+    if not identities:
+        return {}
+    first = identities[0]
+    for other in identities[1:]:
+        if other != first:
+            if require_same:
+                raise ValueError(
+                    f"Mixed {label} detected in case directories: {other} vs {first}"
+                )
+            return None
+    return dict(first)
 
 
 def resolve_corpus_provenance(
@@ -43,7 +77,7 @@ def resolve_corpus_provenance(
     for d in case_dirs:
         manifest_path = d / "ingestion_manifest.json"
         if manifest_path.exists():
-            from src.evaluations.ingestion.manifest import read_ingestion_manifest
+            from src.ingestion.manifest import read_ingestion_manifest
             manifests.append(read_ingestion_manifest(manifest_path))
 
     # Reject partial manifest coverage: either all directories have a manifest, or none do
@@ -55,51 +89,38 @@ def resolve_corpus_provenance(
 
     # Check for manifest-to-selected benchmark mismatch
     for m in manifests:
-        if m.benchmark != benchmark:
-            raise ValueError(f"Manifest benchmark '{m.benchmark}' does not match selected benchmark '{benchmark}'")
+        if m.source != benchmark:
+            raise ValueError(f"Manifest benchmark '{m.source}' does not match selected benchmark '{benchmark}'")
 
-    # Validate prompt hashes consistency across manifests
-    first_hashes = None
-    for m in manifests:
-        if m.prompt_hashes:
-            if first_hashes is None:
-                first_hashes = m.prompt_hashes
-            else:
-                if m.prompt_hashes != first_hashes:
-                    raise ValueError(f"Mixed prompt hashes detected in case directories: {m.prompt_hashes} vs {first_hashes}")
+    resolved_source_identity = _reconcile_identity(
+        [m.source_identity for m in manifests],
+        require_same=policy.require_same_source_identity,
+        label="source identities",
+    )
+    source_identity_is_mixed = resolved_source_identity is None
+    if source_identity_is_mixed:
+        resolved_source_identity = {}
 
-    # Validate configuration fingerprint consistency across manifests
-    first_fingerprint = None
-    for m in manifests:
-        if m.config_fingerprint:
-            if first_fingerprint is None:
-                first_fingerprint = m.config_fingerprint
-            else:
-                if m.config_fingerprint != first_fingerprint:
-                    raise ValueError(f"Mixed configuration fingerprints detected in case directories: {m.config_fingerprint} vs {first_fingerprint}")
+    resolved_method_identity = _reconcile_identity(
+        [m.method_identity for m in manifests],
+        require_same=policy.require_same_method_identity,
+        label="ingestion method identities",
+    )
+    if resolved_method_identity is None:
+        resolved_method_identity = {}
 
-    benchmarks = {m.benchmark for m in manifests}
-    modes = {m.ingestion_mode for m in manifests}
-    rendering_modes = {m.rendering_mode for m in manifests}
-    pipeline_versions = {m.pipeline_version for m in manifests}
+    sources = {m.source for m in manifests}
+    methods = {m.method for m in manifests}
     models = {m.model for m in manifests}
     providers = {m.provider for m in manifests}
-    input_modalities = {m.input_modality for m in manifests}
-    note_identity_versions = {m.note_identity_version for m in manifests}
 
     # Apply policy validations
-    if policy.require_same_benchmark and len(benchmarks) > 1:
-        raise ValueError(f"Mixed benchmarks detected in case directories: {benchmarks}")
-    if policy.require_same_ingestion_mode and len(modes) > 1:
-        raise ValueError(f"Mixed ingestion modes detected in case directories: {modes}")
-    if policy.require_same_rendering_mode and len(rendering_modes) > 1:
-        raise ValueError(f"Mixed rendering modes detected in case directories: {rendering_modes}")
-    if policy.require_same_pipeline_version and len(pipeline_versions) > 1:
-        raise ValueError(f"Mixed pipeline versions detected in case directories: {pipeline_versions}")
+    if policy.require_same_source and len(sources) > 1:
+        raise ValueError(f"Mixed benchmarks detected in case directories: {sources}")
+    if policy.require_same_method and len(methods) > 1:
+        raise ValueError(f"Mixed ingestion modes detected in case directories: {methods}")
     if policy.require_same_model and len(models) > 1:
         raise ValueError(f"Mixed models detected in case directories: {models}")
-    if policy.require_same_note_identity_version and len(note_identity_versions) > 1:
-        raise ValueError(f"Mixed note-identity versions detected in case directories: {note_identity_versions}")
 
     def resolve_field(vals: set[Any]) -> Optional[Any]:
         if not vals:
@@ -108,13 +129,9 @@ def resolve_corpus_provenance(
             return list(vals)[0]
         return "mixed"
 
-    resolved_mode = resolve_field(modes)
-    resolved_rendering_mode = resolve_field(rendering_modes)
-    resolved_modality = resolve_field(input_modalities)
-    resolved_pipeline = resolve_field(pipeline_versions)
+    resolved_mode = resolve_field(methods)
     resolved_model = resolve_field(models)
     resolved_provider = resolve_field(providers)
-    resolved_identity_version = resolve_field(note_identity_versions)
 
     if explicit_ingestion_mode is not None:
         if resolved_mode is not None and resolved_mode != "mixed" and resolved_mode != explicit_ingestion_mode:
@@ -123,43 +140,50 @@ def resolve_corpus_provenance(
             )
         resolved_mode = explicit_ingestion_mode
 
+    rendering_mode = resolved_source_identity.get("rendering_mode")
     if explicit_rendering_mode is not None:
-        if resolved_rendering_mode is not None and resolved_rendering_mode != "mixed" and resolved_rendering_mode != explicit_rendering_mode:
+        if rendering_mode is not None and rendering_mode != explicit_rendering_mode:
             raise ValueError(
-                f"Explicit rendering mode '{explicit_rendering_mode}' conflicts with manifest mode '{resolved_rendering_mode}'"
+                f"Explicit rendering mode '{explicit_rendering_mode}' conflicts with manifest mode '{rendering_mode}'"
             )
-        resolved_rendering_mode = explicit_rendering_mode
+        rendering_mode = explicit_rendering_mode
 
-    source = "unknown"
+    provenance_source = "unknown"
     if resolved_mode is None:
         if benchmark == "atant":
             resolved_mode = "legacy"
-            source = "legacy_fallback"
+            provenance_source = "legacy_fallback"
         else:
             resolved_mode = "unknown"
-            source = "unknown"
+            provenance_source = "unknown"
     else:
-        source = "manifest" if manifests else "CLI"
+        provenance_source = "manifest" if manifests else "CLI"
 
-    if resolved_rendering_mode is None or resolved_rendering_mode == "mixed":
-        resolved_rendering_mode = "default" if benchmark != "locomo" else "speaker_caption"
+    if rendering_mode is None:
+        if source_identity_is_mixed:
+            rendering_mode = "mixed"
+        else:
+            rendering_mode = "default" if benchmark != "locomo" else "speaker_caption"
 
-    if resolved_modality is None or resolved_modality == "mixed":
-        resolved_modality = "text" if resolved_rendering_mode != "speaker_caption" else "caption-augmented-text"
+    input_modality = resolved_source_identity.get("input_modality")
+    if input_modality is None:
+        if source_identity_is_mixed:
+            input_modality = "mixed"
+        else:
+            input_modality = "text" if rendering_mode != "speaker_caption" else "caption-augmented-text"
 
-    prompt_hashes = {}
-    if manifests:
-        prompt_hashes = manifests[0].prompt_hashes
+    source_identity = {
+        **resolved_source_identity,
+        "rendering_mode": rendering_mode,
+        "input_modality": input_modality,
+    }
 
     return CorpusProvenance(
-        benchmark=benchmark,
-        ingestion_mode=resolved_mode,
-        pipeline_version=resolved_pipeline,
-        prompt_hashes=prompt_hashes,
-        model=resolved_model,
+        source=benchmark,
+        method=resolved_mode,
         provider=resolved_provider,
-        source=source,
-        rendering_mode=resolved_rendering_mode,
-        input_modality=resolved_modality,
-        note_identity_version=resolved_identity_version
+        model=resolved_model,
+        source_identity=source_identity,
+        method_identity=resolved_method_identity,
+        provenance_source=provenance_source,
     )

@@ -1,6 +1,0 @@
-{
-  "text": "{\"concepts\": [{\"type\": \"fact\", \"category\": \"who\", \"content\": \"Bob beat me\", \"evidence\": \"Bob beat me\"}, {\"type\": \"fact\", \"category\": \"what\", \"content\": \"in chess\", \"evidence\": \"in chess\"}], \"_extraction\": {\"status\": \"success\", \"policy_version\": \"pass12_validation_v3\", \"schema_version\": \"pass12_concepts_schema_v2\", \"evidence_matcher_version\": \"evidence_match_v2\", \"repair_policy_version\": \"pass12_repair_v2\", \"source_hash\": \"da30041c4f0ab4d6fa70b88e7564efbf3a7f770adc3caf09a7b0bc918487f309\", \"diagnostics\": {\"raw_count\": 2, \"raw_duplicate_count\": 0, \"safe_repair_count\": 0, \"llm_repair_count\": 0, \"hard_invalid_count\": 0, \"full_retry_count\": 0, \"rejected_count\": 0, \"recovery_outcome\": null}}}",
-  "date": "2026-07-22",
-  "prompt_tokens": 100,
-  "completion_tokens": 50
-}

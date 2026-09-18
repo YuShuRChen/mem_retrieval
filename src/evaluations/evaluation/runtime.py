@@ -1,13 +1,13 @@
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
-from src.evaluations.benchmarking.registry import get_adapter, register_adapter, has_adapter
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, EvaluationCaseResult
+from src.benchmarks.registry import get_adapter, register_adapter, has_adapter
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, EvaluationCaseResult
 from src.evaluations.benchmarking.evaluation_profiles import get_profile
 from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 from src.evaluations.evaluation.retriever_factory import create_retriever_factory
 from src.evaluations.evaluation.answer_generation import PromptedAnswerGenerator, build_answer_prompt
-from src.evaluations.benchmark_bootstrap import register_builtin_adapters
+from src.benchmarks.bootstrap import register_builtin_adapters
 
 
 def group_queries_by_case(

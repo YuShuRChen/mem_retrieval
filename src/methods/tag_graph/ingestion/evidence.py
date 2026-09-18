@@ -16,8 +16,6 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
 
 _WORD_RE = re.compile(r"\w+", flags=re.UNICODE)
 _ELLIPSIS_RE = re.compile(r"(?:\.{3,}|\u2026)")
-_MAX_ELLIPSIS_SEGMENTS = 3
-_MIN_ELLIPSIS_SEGMENT_TOKENS = 2
 
 
 @dataclass(frozen=True)
@@ -47,60 +45,30 @@ def _tokenize(text: str) -> list[_Token]:
             continue
         normalized = _normalize_token(match.group(0))
         if normalized:
-            tokens.append(
-                _Token(normalized, match.start(), match.end())
-            )
+            tokens.append(_Token(normalized, match.start(), match.end()))
     return tokens
 
 
-def _evidence_segments(evidence: str) -> list[list[str]] | None:
-    raw_segments = _ELLIPSIS_RE.split(evidence)
-    uses_ellipsis = len(raw_segments) > 1
-    if uses_ellipsis and len(raw_segments) > _MAX_ELLIPSIS_SEGMENTS:
-        return None
-
-    segments = []
-    for raw_segment in raw_segments:
-        tokens = [token.normalized for token in _tokenize(raw_segment)]
-        if not tokens:
-            return None
-        if (
-            uses_ellipsis
-            and len(tokens) < _MIN_ELLIPSIS_SEGMENT_TOKENS
-        ):
-            return None
-        segments.append(tokens)
-    return segments
-
-
-def _find_in_source(
-    segments: list[list[str]],
+def _find_normalized_contiguous_in_source(
+    evidence: str,
     source: str,
 ) -> tuple[EvidenceSpan, ...]:
-    source_tokens = _tokenize(source)
-    position = 0
-    spans = []
-    for segment in segments:
-        width = len(segment)
-        match_index = None
-        for index in range(position, len(source_tokens) - width + 1):
-            if [
-                token.normalized
-                for token in source_tokens[index:index + width]
-            ] == segment:
-                match_index = index
-                break
-        if match_index is None:
-            return ()
+    evidence_tokens = _tokenize(evidence)
+    if not evidence_tokens:
+        return ()
 
-        matched_tokens = source_tokens[
-            match_index:match_index + width
-        ]
-        start = matched_tokens[0].start
-        end = matched_tokens[-1].end
-        spans.append(EvidenceSpan(start, end, source[start:end]))
-        position = match_index + width
-    return tuple(spans)
+    source_tokens = _tokenize(source)
+    width = len(evidence_tokens)
+    target = [t.normalized for t in evidence_tokens]
+
+    for index in range(len(source_tokens) - width + 1):
+        if [t.normalized for t in source_tokens[index : index + width]] == target:
+            matched_tokens = source_tokens[index : index + width]
+            start = matched_tokens[0].start
+            end = matched_tokens[-1].end
+            return (EvidenceSpan(start, end, source[start:end]),)
+
+    return ()
 
 
 def _find_literal_in_source(
@@ -108,7 +76,7 @@ def _find_literal_in_source(
     source: str,
 ) -> tuple[EvidenceSpan, ...]:
     literal = evidence.strip()
-    if not literal or _ELLIPSIS_RE.search(literal):
+    if not literal:
         return ()
     excluded = _markdown_url_ranges(source)
     position = 0
@@ -134,6 +102,24 @@ def _find_literal_in_source(
         if left_boundary_ok and right_boundary_ok and outside_excluded_ranges:
             return (EvidenceSpan(start, end, source[start:end]),)
         position = start + 1
+
+
+def _match_contiguous(
+    evidence: str,
+    source: str,
+) -> tuple[EvidenceSpan, ...]:
+    if not evidence or not source:
+        return ()
+
+    literal = _find_literal_in_source(evidence, source)
+    if literal:
+        return literal
+
+    # Non-literal ellipsis cannot be normalized away
+    if _ELLIPSIS_RE.search(evidence):
+        return ()
+
+    return _find_normalized_contiguous_in_source(evidence, source)
 
 
 def _normalization_kinds(
@@ -167,16 +153,9 @@ def match_evidence(
     if not isinstance(evidence, str) or not evidence.strip():
         return EvidenceMatch(status=EvidenceStatus.MALFORMED)
 
-    segments = _evidence_segments(evidence)
-    if segments is None:
-        return EvidenceMatch(status=EvidenceStatus.MALFORMED)
-
-    current_spans = (
-        _find_literal_in_source(evidence, current_source)
-        or _find_in_source(segments, current_source)
-    )
+    current_spans = _match_contiguous(evidence, current_source)
     if current_spans:
-        canonical = " ... ".join(span.text for span in current_spans)
+        canonical = current_spans[0].text
         return EvidenceMatch(
             status=EvidenceStatus.CURRENT_SOURCE,
             spans=current_spans,
@@ -184,20 +163,14 @@ def match_evidence(
             normalizations=_normalization_kinds(evidence, canonical),
         )
 
-    if previous_context and (
-        _find_literal_in_source(evidence, previous_context)
-        or _find_in_source(segments, previous_context)
-    ):
+    if previous_context and _match_contiguous(evidence, previous_context):
         return EvidenceMatch(status=EvidenceStatus.PREVIOUS_CONTEXT)
 
-    if (
-        wrong_speaker_source
-        and (
-            _find_literal_in_source(evidence, wrong_speaker_source)
-            or _find_in_source(segments, wrong_speaker_source)
-        )
-    ):
+    if wrong_speaker_source and _match_contiguous(evidence, wrong_speaker_source):
         return EvidenceMatch(status=EvidenceStatus.WRONG_SPEAKER)
+
+    if _ELLIPSIS_RE.search(evidence):
+        return EvidenceMatch(status=EvidenceStatus.NONCONTIGUOUS)
 
     return EvidenceMatch(status=EvidenceStatus.NOT_FOUND)
 

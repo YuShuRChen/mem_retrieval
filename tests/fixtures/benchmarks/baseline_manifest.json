@@ -8,7 +8,7 @@
         "USER_CONCEPT_PROMPT",
         "ASSISTANT_CONCEPT_PROMPT",
         "CONCEPT_MAPPING_PROMPT",
-        "PRUNING_PROMPT"
+        "GROUP_RESOLUTION_PROMPT"
       ],
       "active_retrieval_metrics": [
         "Recall@1",

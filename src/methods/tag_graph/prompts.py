@@ -20,15 +20,29 @@ from .util import query_tokens, tag_leaf_tokens
 # ==============================================================================
 from .ingestion.prompts import (
     filter_ontology_for_ingestion,
+    select_mapping_ontology,
     format_user_concept_prompt,
     format_assistant_concept_prompt,
-    format_concept_mapping_prompt,
-    format_pruning_prompt,
+    format_concept_mapping_prompt as ingestion_format_concept_mapping_prompt,
     USER_CONCEPT_PROMPT,
     ASSISTANT_CONCEPT_PROMPT,
     CONCEPT_MAPPING_PROMPT,
-    PRUNING_PROMPT,
 )
+
+
+def format_concept_mapping_prompt(
+    candidates: list,
+    tags: list[str],
+    user_text: str = "",
+    assistant_text: str = "",
+) -> str:
+    concept_text = " ".join(str(c.get("content", "")) for c in candidates if isinstance(c, dict))
+    rel_parts = [t for t in (user_text.strip(), assistant_text.strip(), concept_text) if t]
+    relevance_text = " ".join(rel_parts)
+    selection = select_mapping_ontology(relevance_text, tags)
+    return ingestion_format_concept_mapping_prompt(candidates, selection=selection)
+
+
 
 EXTRACTION_PROMPT = """
 Extract memory units from the following interaction into a 5W+Extra structure.

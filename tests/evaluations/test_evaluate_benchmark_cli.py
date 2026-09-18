@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 
 from src.evaluations.evaluate_benchmark import parse_evaluation_args, run_evaluation, main
-from src.evaluations.cli_contracts import EvaluationOptions, CaseSelection
+from src.benchmarks.selection import CaseSelection
+from src.evaluations.cli_contracts import EvaluationOptions
 
 
 def test_evaluate_cli_parsing():

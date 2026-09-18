@@ -22,7 +22,10 @@ def translate_offline_eval_args(args_list: Optional[Sequence[str]] = None) -> li
     parser.add_argument("--dataset", default="benchmark/longmemeval/longmemeval_s_cleaned.json")
     parser.add_argument(
         "--preextracted-dir",
-        default="data/longmemeval/longmemeval_s_cleaned/tag_graph/gemini/gemini-3.5-flash",
+        default=(
+            "data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/"
+            "tag_graph/gemini/gemini-3.5-flash"
+        ),
     )
     parser.add_argument(
         "--output",

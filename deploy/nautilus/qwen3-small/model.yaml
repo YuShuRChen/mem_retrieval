@@ -1,0 +1,150 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tree-qwen3-small-model-cache
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: tree-qwen3-small-vllm
+    app.kubernetes.io/component: model-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: rook-ceph-block
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tree-qwen3-small-vllm
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: tree-qwen3-small-vllm
+    app.kubernetes.io/component: inference
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: tree-qwen3-small-vllm
+    app.kubernetes.io/component: inference
+  ports:
+    - name: http
+      port: 8000
+      protocol: TCP
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tree-qwen3-small-vllm
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: tree-qwen3-small-vllm
+    app.kubernetes.io/component: inference
+spec:
+  replicas: 1
+  serviceName: tree-qwen3-small-vllm
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tree-qwen3-small-vllm
+      app.kubernetes.io/component: inference
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tree-qwen3-small-vllm
+        app.kubernetes.io/component: inference
+    spec:
+      terminationGracePeriodSeconds: 120
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: nvidia.com/gpu.memory
+                    operator: Gt
+                    values:
+                      - "80000"
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.17.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -lc
+          args:
+            - >-
+              exec vllm serve Qwen/Qwen3.6-27B
+              --served-model-name qwen3-small
+              --host 0.0.0.0
+              --port 8000
+              --download-dir /model-cache/huggingface/hub
+              --language-model-only
+              --api-server-count 2
+              --max-model-len 32768
+              --max-num-seqs 16
+              --max-num-batched-tokens 8192
+              --enable-chunked-prefill
+              --gpu-memory-utilization 0.90
+              --reasoning-parser qwen3
+              --default-chat-template-kwargs '{"enable_thinking":false}'
+              --generation-config vllm
+          env:
+            - name: HF_HOME
+              value: /model-cache/huggingface
+            - name: VLLM_ENGINE_READY_TIMEOUT_S
+              value: "86400"
+            - name: PYTORCH_CUDA_ALLOC_CONF
+              value: expandable_segments:True
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "8"
+              memory: 64Gi
+              nvidia.com/a100: "1"
+            limits:
+              cpu: "16"
+              memory: 128Gi
+              nvidia.com/a100: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 900
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 6
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            failureThreshold: 8
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - mountPath: /model-cache
+              name: model-cache
+            - mountPath: /dev/shm
+              name: shm
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: tree-qwen3-small-model-cache
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi

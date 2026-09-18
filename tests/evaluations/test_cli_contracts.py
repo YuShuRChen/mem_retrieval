@@ -3,16 +3,14 @@ import re
 
 import pytest
 
-from src.evaluations.cli_contracts import (
-    CacheMode,
-    CaseSelection,
-    IngestionOptions,
-    select_cases,
-)
-from src.evaluations.benchmarking.contracts import BenchmarkCase
-from src.evaluations.ingestion.deferred_runtime import (
+from src.benchmarks.selection import CaseSelection, select_cases
+from src.commands.ingestion_options import IngestionOptions
+from src.ingestion.contracts import CacheMode
+from src.benchmarks.contracts import BenchmarkCase
+from src.ingestion.deferred_runtime import (
     DEFAULT_DEFERRED_BACKOFF_MULTIPLIER,
     DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
+    DEFAULT_DEFERRED_MAX_ATTEMPTS,
     DEFAULT_DEFERRED_MAX_WAIT_SECONDS,
 )
 
@@ -135,6 +133,7 @@ def test_ingestion_options_deferred_timing_defaults():
         options.deferred_max_wait_seconds
         == DEFAULT_DEFERRED_MAX_WAIT_SECONDS
     )
+    assert options.deferred_max_attempts == DEFAULT_DEFERRED_MAX_ATTEMPTS
 
 
 def test_ingestion_options_accepts_custom_deferred_timing():
@@ -143,11 +142,13 @@ def test_ingestion_options_accepts_custom_deferred_timing():
         deferred_initial_wait_seconds=30,
         deferred_backoff_multiplier=1.5,
         deferred_max_wait_seconds=180,
+        deferred_max_attempts=5,
     )
 
     assert options.deferred_initial_wait_seconds == 30
     assert options.deferred_backoff_multiplier == 1.5
     assert options.deferred_max_wait_seconds == 180
+    assert options.deferred_max_attempts == 5
 
 
 @pytest.mark.parametrize(
@@ -162,6 +163,8 @@ def test_ingestion_options_accepts_custom_deferred_timing():
         {"deferred_initial_wait_seconds": float("nan")},
         {"deferred_max_wait_seconds": float("inf")},
         {"deferred_backoff_multiplier": True},
+        {"deferred_max_attempts": 0},
+        {"deferred_max_attempts": True},
     ],
 )
 def test_ingestion_options_rejects_invalid_deferred_timing(overrides):
@@ -172,12 +175,22 @@ def test_ingestion_options_rejects_invalid_deferred_timing(overrides):
         )
 
 
+def test_ingestion_options_allows_unbounded_deferred_retries():
+    options = make_ingestion_options(
+        retry_failed_cases_until_complete=True,
+        deferred_max_attempts=None,
+    )
+
+    assert options.deferred_max_attempts is None
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
         ("deferred_initial_wait_seconds", 30),
         ("deferred_backoff_multiplier", 1.5),
         ("deferred_max_wait_seconds", 300),
+        ("deferred_max_attempts", 5),
     ],
 )
 def test_custom_deferred_timing_requires_retry_mode(field, value):
@@ -257,7 +270,7 @@ def test_ingestion_options_preserve_duplicate_keys_as_slots():
 
 
 def test_worker_multiplication_is_owned_by_contract_and_client_provider():
-    evaluations_root = Path(__file__).parents[2] / "src" / "evaluations"
+    evaluations_root = Path(__file__).parents[2] / "src"
     multiplication = re.compile(
         r"(?:workers[^\n]*len\([^\n]*api_keys|"
         r"len\([^\n]*api_keys[^\n]*workers|"
@@ -268,7 +281,7 @@ def test_worker_multiplication_is_owned_by_contract_and_client_provider():
         if multiplication.search(path.read_text(encoding="utf-8")):
             matches.append(path.relative_to(evaluations_root).as_posix())
 
-    assert matches == [
-        "cli_contracts.py",
+    assert sorted(matches) == [
+        "commands/ingestion_options.py",
         "ingestion/llm_clients.py",
     ]

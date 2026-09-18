@@ -1,13 +1,11 @@
 import threading
 from typing import Union, List, Tuple
 
+from src.ingestion.errors import CooperativeCancellationError
+
 
 class FatalRunError(RuntimeError):
     """Raised when repeated structural failures require aborting the run."""
-
-
-class CooperativeCancellationError(FatalRunError):
-    """Raised by work that stops in response to another worker's fatal error."""
 
 
 def resolve_ingestion_stage(expected_key) -> str:

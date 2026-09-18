@@ -74,7 +74,7 @@ def test_evaluation_package_owns_evaluation_modules():
     assert expected_retrievers <= {
         path.name for path in (EVALUATION_DIR / "retrievers").glob("*.py")
     }
-    assert (EVALUATIONS_DIR / "benchmarking" / "note_identity.py").is_file()
+    assert (SRC_DIR / "benchmarks" / "note_identity.py").is_file()
 
     obsolete_paths = (
         EVALUATIONS_DIR / "evaluation_runtime.py",
@@ -89,8 +89,8 @@ def test_evaluation_package_owns_evaluation_modules():
 
 def test_evaluation_does_not_depend_on_ingestion_execution():
     forbidden_prefixes = (
-        "src.evaluations.ingestion.pipeline_factory",
-        "src.evaluations.ingestion.runner",
+        "src.methods.tag_graph.ingestion.pipeline_factory",
+        "src.methods.tag_graph.ingestion.runtime",
         "src.methods.tag_graph.ingestion.concepts",
         "src.methods.tag_graph.ingestion.mapping",
         "src.methods.tag_graph.ingestion.pipeline",

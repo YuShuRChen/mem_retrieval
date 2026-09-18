@@ -17,6 +17,11 @@ def test_translate_offline_eval_args_defaults():
         "artifacts/evaluation_results/raw/"
         "offline_eval_tag_graph_tfidf_gemini-3.5-flash.csv"
     )
+    idx_preextracted = args.index("--preextracted-dir")
+    assert args[idx_preextracted + 1] == (
+        "data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/"
+        "tag_graph/gemini/gemini-3.5-flash"
+    )
 
 
 def test_translate_offline_eval_args_explicit_output():

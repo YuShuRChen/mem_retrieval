@@ -7,10 +7,10 @@
   "input_modality": "text",
   "pipeline_version": "four_pass_hierarchical_v1",
   "prompt_hashes": {
-    "user": "0df07eb6d380473f",
-    "assistant": "66ce8553a2684e77",
-    "mapping": "031e2ae8cf101eb9",
-    "pruning": "6d5c647c141d6ad6"
+    "user": "e311ddd3b0e4d5d4",
+    "assistant": "0189254646369552",
+    "mapping": "1389ffc75a7b7ba0",
+    "pruning": "19cc9459a66518d9"
   },
   "provider": null,
   "model": null,

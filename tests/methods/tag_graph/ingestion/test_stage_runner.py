@@ -6,13 +6,16 @@ from unittest.mock import patch
 
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker, FatalRunError
+from src.ingestion.errors import CooperativeCancellationError
 from src.methods.tag_graph.ingestion.errors import (
     IngestionResponseError,
     StructuralResponseError,
 )
 from src.methods.tag_graph.ingestion.validation import (
     validate_concept_response_generator,
+    validate_mapping_response_generator,
 )
+from src.methods.tag_graph.ingestion.prompts import format_mapping_repair_prompt
 from src.llm.errors import LLMAuthenticationError, LLMResponseParseError, LLMRateLimitError
 from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 from src.llm.base import LLMResponse
@@ -30,7 +33,7 @@ class FakeCache:
         return self.store.get(prompt)
 
     def put(self, prompt: str, *, text: str, date, prompt_tokens, completion_tokens):
-        from src.evaluations.ingestion.cache import CachedLLMResponse
+        from src.methods.tag_graph.ingestion.cache import CachedLLMResponse
         resp = CachedLLMResponse(
             text=text,
             date=date,
@@ -169,11 +172,13 @@ class TestStageRunner(unittest.TestCase):
                 "concepts": [
                     {
                         "type": "fact",
+                        "category": "what",
                         "content": "likes apples",
                         "evidence": "I like apples",
                     },
                     {
                         "type": "fact",
+                        "category": "what",
                         "content": "likes grapes",
                         "evidence": "I like grapes",
                     },
@@ -208,18 +213,19 @@ class TestStageRunner(unittest.TestCase):
             [
                 {
                     "type": "fact",
-                    "category": "extra",
+                    "category": "what",
                     "content": "likes apples",
                     "evidence": "I like apples",
                 },
                 {
                     "type": "fact",
-                    "category": "extra",
+                    "category": "what",
                     "content": "likes grapes",
                     "evidence": "I like grapes",
                 },
             ],
         )
+
         self.assertEqual(self.artifact_writer.failures, [])
 
     def test_strict_stage_never_softens_final_validation_attempt(self):
@@ -280,7 +286,7 @@ class TestStageRunner(unittest.TestCase):
 
     def test_invalid_cache_json_triggers_regeneration(self):
         # Cache text is invalid json
-        from src.evaluations.ingestion.cache import CachedLLMResponse
+        from src.methods.tag_graph.ingestion.cache import CachedLLMResponse
         self.cache.store["test"] = CachedLLMResponse("invalid json", "d", 1, 2)
         client = ScriptedLLMClient(['{"concepts": []}'])
         runner = IngestionStageRunner(
@@ -380,6 +386,187 @@ class TestStageRunner(unittest.TestCase):
         # Verify artifact recorded
         self.assertEqual(len(self.artifact_writer.failures), 1)
         self.assertEqual(self.tracker.count("concepts"), 0)
+
+    def test_validation_retry_temperature_step_can_be_disabled(self):
+        client = ScriptedLLMClient([
+            '{"wrong_key": []}',
+            '{"wrong_key": []}',
+            '{"concepts": []}'
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            validation_attempts=3,
+        )
+
+        result = runner.run(
+            stage="concepts",
+            prompt="test",
+            expected_keys="concepts",
+            validator=None,
+            initial_temperature=0.0,
+            validation_retry_temperature_step=0.0,
+        )
+
+        self.assertEqual(result.text, '{"concepts": []}')
+        self.assertEqual(client.call_count, 3)
+        # A zero retry step must keep every attempt at the initial temperature,
+        # unlike the default escalating policy exercised above.
+        for call in client.calls:
+            self.assertEqual(call["kwargs"].get("temperature"), 0.0)
+
+    def test_repair_prompt_builder_feeds_validation_error_without_changing_cache_identity(self):
+        def flaky_validator(parsed, soft=False):
+            if parsed.get("concepts") != ["ok"]:
+                raise StructuralResponseError("invented value 'bad' is not an allowed concept")
+
+        client = ScriptedLLMClient([
+            '{"concepts": ["bad"]}',
+            '{"concepts": ["ok"]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+        )
+
+        def repair_prompt_builder(base_prompt, error):
+            return f"{base_prompt}\n\nThe previous response was rejected.\nError: {error}\nTry again."
+
+        result = runner.run(
+            stage="concepts",
+            prompt="base-prompt",
+            expected_keys="concepts",
+            validator=flaky_validator,
+            repair_prompt_builder=repair_prompt_builder,
+        )
+
+        self.assertEqual(result.text, '{"concepts": ["ok"]}')
+        self.assertEqual(client.call_count, 2)
+
+        # The first attempt uses the unmodified base prompt.
+        self.assertEqual(client.calls[0]["prompt"], "base-prompt")
+        # The retry carries the exact validation error as repair feedback.
+        self.assertIn("invented value 'bad' is not an allowed concept", client.calls[1]["prompt"])
+        self.assertNotEqual(client.calls[1]["prompt"], "base-prompt")
+
+        # The successful result is cached under the original base prompt, not the repair prompt.
+        self.assertIn("base-prompt", self.cache.store)
+        self.assertEqual(self.cache.store["base-prompt"].text, '{"concepts": ["ok"]}')
+        self.assertNotIn(client.calls[1]["prompt"], self.cache.store)
+
+    def test_mapping_reserved_preference_prefix_failure_is_not_cached_and_corrected_retry_is(self):
+        # Real Pass 3 mapping validator, not a fake: a bare "preference/" tag
+        # with a single-component remainder must be rejected, the invalid
+        # attempt must never be cached, and a corrected retry (with the
+        # reserved prefix stripped down to a complete semantic path) must
+        # succeed and be the thing that gets cached.
+        candidates = [
+            {"id": "u1", "type": "preference", "category": "what", "content": "likes running"}
+        ]
+        client = ScriptedLLMClient([
+            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "preference/running"}]}',
+            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/running"}]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+        )
+
+        result = runner.run(
+            stage="mappings",
+            prompt="base-mapping-prompt",
+            expected_keys="mappings",
+            validator=validate_mapping_response_generator(candidates),
+            repair_prompt_builder=lambda base_prompt, error: format_mapping_repair_prompt(
+                base_prompt=base_prompt, error=error
+            ),
+        )
+
+        self.assertEqual(client.call_count, 2)
+        # The retry carries the exact repair guidance, naming the candidate.
+        self.assertIn(
+            "Candidate u1 used the reserved preference/ prefix",
+            client.calls[1]["prompt"],
+        )
+        self.assertNotEqual(client.calls[1]["prompt"], "base-mapping-prompt")
+
+        # Only the corrected, valid response is cached, under the original
+        # (non-repair) prompt identity.
+        self.assertIn("base-mapping-prompt", self.cache.store)
+        cached_tag = json.loads(self.cache.store["base-mapping-prompt"].text)["mappings"][0]["tag"]
+        self.assertEqual(cached_tag, "activity/running")
+        self.assertNotIn(client.calls[1]["prompt"], self.cache.store)
+
+        result_tag = json.loads(result.text)["mappings"][0]["tag"]
+        self.assertEqual(result_tag, "activity/running")
+
+    def test_mapping_cached_malformed_preference_response_is_deleted_and_regenerated(self):
+        # A cached response that predates this fix (or was cached before an
+        # unrelated invalidation) may still hold the malformed single-
+        # component recovery. On a cache hit, re-validating it must fail,
+        # delete the stale cache entry, and fall through to live generation
+        # exactly like a fresh validation failure would.
+        candidates = [
+            {"id": "u1", "type": "preference", "category": "what", "content": "likes running"}
+        ]
+        stale_cached_text = json.dumps({
+            "mappings": [{
+                "candidate_id": "u1",
+                "category": "what",
+                "tag": "running",
+                "normalization": {
+                    "original_tag": "preference/running",
+                    "reserved_preference_prefix_recovered": True,
+                    "canonical_root_rewritten": False,
+                },
+            }]
+        })
+        self.cache.put(
+            "base-mapping-prompt",
+            text=stale_cached_text,
+            date="2026-01-01",
+            prompt_tokens=1,
+            completion_tokens=1,
+        )
+        self.assertIn("base-mapping-prompt", self.cache.store)
+
+        client = ScriptedLLMClient([
+            '{"mappings": [{"candidate_id": "u1", "category": "what", "tag": "activity/running"}]}',
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+        )
+
+        result = runner.run(
+            stage="mappings",
+            prompt="base-mapping-prompt",
+            expected_keys="mappings",
+            validator=validate_mapping_response_generator(candidates),
+        )
+
+        self.assertFalse(result.cached)
+        self.assertEqual(client.call_count, 1)
+        self.assertIn("base-mapping-prompt", self.cache.deleted)
+        result_tag = json.loads(result.text)["mappings"][0]["tag"]
+        self.assertEqual(result_tag, "activity/running")
+        # The regenerated, valid response replaces the stale cache entry.
+        self.assertEqual(
+            json.loads(self.cache.store["base-mapping-prompt"].text)["mappings"][0]["tag"],
+            "activity/running",
+        )
 
     def test_truncated_json_retry_doubles_small_output_allowance(self):
         client = ScriptedLLMClient([
@@ -676,7 +863,7 @@ class TestStageRunner(unittest.TestCase):
             log_fn=self.log_fn
         )
         
-        with self.assertRaises(FatalRunError):
+        with self.assertRaises(CooperativeCancellationError):
             runner.run(
                 stage="concepts",
                 prompt="test",
@@ -776,11 +963,14 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertIn("provider_attempt=1/3", starts[0])
         self.assertIn("provider_attempt=2/3", starts[1])
+        self.assertIn("request_id=", starts[0])
         self.assertIn("request=pass_1_user_concepts", errors[0])
+        self.assertIn("request_id=", errors[0])
         self.assertIn("outcome=error", errors[0])
         self.assertIn("retrying=true", errors[0])
         self.assertIn("elapsed_seconds=", errors[0])
         self.assertIn("request=pass_1_user_concepts", results[0])
+        self.assertIn("request_id=", results[0])
         self.assertIn("outcome=success", results[0])
         self.assertIn("input_tokens=10", results[0])
         self.assertIn("output_tokens=10", results[0])
@@ -819,6 +1009,7 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(len(starts), 1)
         self.assertEqual(len(errors), 1)
         self.assertIn("provider_attempt=1/1", errors[0])
+        self.assertIn("request_id=", errors[0])
         self.assertIn("retrying=false", errors[0])
         self.assertNotIn("retry_wait_seconds=", errors[0])
 

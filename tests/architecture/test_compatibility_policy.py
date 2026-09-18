@@ -6,8 +6,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 EVALUATIONS_DIR = REPO_ROOT / "src" / "evaluations"
 WRAPPERS = {
     "offline_eval.py": "src.evaluations.evaluate_benchmark",
-    "atant_to_taggraph.py": "src.evaluations.ingest_benchmark",
-    "longmemeval_to_taggraph.py": "src.evaluations.ingest_benchmark",
 }
 
 
@@ -28,11 +26,6 @@ def _imports(path: Path) -> set[str]:
 def test_deprecated_clis_delegate_and_warn_visibly():
     allowed_functions = {
         "offline_eval.py": {"translate_offline_eval_args", "main"},
-        "atant_to_taggraph.py": {"translate_atant_args", "main"},
-        "longmemeval_to_taggraph.py": {
-            "translate_longmemeval_args",
-            "main",
-        },
     }
     for filename, canonical_module in WRAPPERS.items():
         path = EVALUATIONS_DIR / filename
@@ -64,15 +57,21 @@ def test_benchmarking_workflow_exports_document_canonical_destinations():
         encoding="utf-8"
     )
     assert "def __getattr__" in source
-    assert source.count("# Deprecated compatibility export") >= 3
-    assert (
-        "Canonical: src.evaluations.ingestion.runner.BenchmarkIngestionRunner"
-        in source
-    )
+    assert "BenchmarkIngestionRunner" not in source
     assert (
         "Canonical: src.evaluations.evaluation.runner.BenchmarkEvaluationRunner"
         in source
     )
+
+
+def test_deprecated_ingestion_compatibility_paths_are_absent():
+    obsolete = (
+        EVALUATIONS_DIR / "atant_to_taggraph.py",
+        EVALUATIONS_DIR / "longmemeval_to_taggraph.py",
+        EVALUATIONS_DIR / "ingestion" / "runner.py",
+        EVALUATIONS_DIR / "compatibility" / "longmemeval_helpers.py",
+    )
+    assert not any(path.exists() for path in obsolete)
 
 
 def test_profile_compatibility_name_is_a_direct_alias():
@@ -88,15 +87,8 @@ def test_profile_compatibility_name_is_a_direct_alias():
     assert aliases["BenchmarkEvaluationProfile"] == "EvaluationProfile"
 
 
-def test_atant_legacy_is_registered_only_for_atant():
-    path = EVALUATIONS_DIR / "ingestion" / "builtin_specs.py"
+def test_atant_legacy_is_not_registered():
+    path = REPO_ROOT / "src" / "benchmarks" / "ingestion_builtins.py"
     source = path.read_text(encoding="utf-8")
-    assert source.count('"legacy": _run_atant_legacy') == 1
-    for runtime in (
-        "longmemeval_runtime.py",
-        "atant_runtime.py",
-        "locomo_runtime.py",
-    ):
-        assert "atant_legacy_runtime" not in (
-            EVALUATIONS_DIR / runtime
-        ).read_text(encoding="utf-8")
+    assert "legacy" not in source
+    assert not (EVALUATIONS_DIR / "atant_legacy_runtime.py").exists()

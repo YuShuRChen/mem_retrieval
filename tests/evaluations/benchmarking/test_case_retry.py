@@ -1,22 +1,23 @@
 import unittest
+from tests.ingestion_helpers import normalize_benchmark_case
 import tempfile
 import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.ingestion.retry import (
+from src.ingestion.retry import (
     CaseRetryConfig,
     run_case_with_retry,
     is_transient_exception,
 )
-from src.evaluations.benchmarking.contracts import (
-    IngestionCaseResult,
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
 )
-from src.evaluations.ingestion.runner import (
-    BenchmarkIngestionRunner,
-    BenchmarkIngestionConfig,
+from src.ingestion.contracts import IngestionCaseResult
+from src.methods.tag_graph.ingestion.runtime import (
+    FourPassCaseRunner,
+    FourPassIngestionConfig,
 )
 from tests.evaluations.benchmarking.test_ingestion_runner import FakePipeline, FakeStore
 
@@ -39,7 +40,7 @@ class TestCaseRetry(unittest.TestCase):
             nonlocal calls
             calls += 1
             return IngestionCaseResult(
-                benchmark="b", case_id="c", output_dir=self.temp_dir,
+                source="b", case_id="c", output_dir=self.temp_dir,
                 interactions=(), processed_count=0, skipped_count=0, failed_count=0,
                 metrics={}
             )
@@ -60,7 +61,7 @@ class TestCaseRetry(unittest.TestCase):
             if calls == 1:
                 raise IOError("Transient connection reset")
             return IngestionCaseResult(
-                benchmark="b", case_id="c", output_dir=self.temp_dir,
+                source="b", case_id="c", output_dir=self.temp_dir,
                 interactions=(), processed_count=0, skipped_count=0, failed_count=0,
                 metrics={}
             )
@@ -94,7 +95,7 @@ class TestCaseRetry(unittest.TestCase):
             if calls < 4:
                 raise IOError("Transient error")
             return IngestionCaseResult(
-                benchmark="b", case_id="c", output_dir=self.temp_dir,
+                source="b", case_id="c", output_dir=self.temp_dir,
                 interactions=(), processed_count=0, skipped_count=0, failed_count=0,
                 metrics={}
             )
@@ -130,7 +131,9 @@ class TestCaseRetry(unittest.TestCase):
             )
             
         self.assertEqual(calls, 3)
-        self.assertEqual(len(self.sleep_calls), 2)  # sleep on attempt 1, attempt 2. Exhausted on 3 (no sleep after final failure).
+        # The default case cooldown is deliberately short because every case
+        # failure has already exhausted the provider-request retry budget.
+        self.assertEqual(self.sleep_calls, [15.0, 30.0])
 
     def test_nontransient_failures_no_retry(self):
         # ValueError is non-transient
@@ -188,10 +191,10 @@ class TestCaseRetry(unittest.TestCase):
             store = FakeStore(case_dir)
             return store
             
-        runner = BenchmarkIngestionRunner(
+        runner = FourPassCaseRunner(
             pipeline_factory=p_factory,
             store_factory=s_factory,
-            config=BenchmarkIngestionConfig(resume=True)
+            config=FourPassIngestionConfig(resume=True)
         )
         
         calls = 0
@@ -219,7 +222,7 @@ class TestCaseRetry(unittest.TestCase):
                     context_log=context_log, status_callback=status_callback
                 )
                 
-            return runner.ingest_case(case, output_dir=self.temp_dir)
+            return runner.ingest_case(normalize_benchmark_case(case), output_dir=self.temp_dir)
 
         config = CaseRetryConfig(max_attempts=2, initial_wait_seconds=1.0)
         res = run_case_with_retry(

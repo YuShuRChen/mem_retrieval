@@ -3,9 +3,11 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
+)
+from src.ingestion.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
 )
@@ -31,12 +33,14 @@ class TestProgress(unittest.TestCase):
         case = BenchmarkCase(benchmark="b", case_id="c", display_name="C", interactions=())
         inter = BenchmarkInteraction("t1", "s", "u", "a", dt, dt.date())
         res_inter = InteractionIngestionResult("t1", Path("."), False, True, {}, {})
-        res_case = IngestionCaseResult("b", "c", Path("."), (), 0, 0, 0, {})
+        res_case = IngestionCaseResult(
+            source="b", case_id="c", output_dir=Path(".")
+        )
 
         reporter.case_started(case)
-        reporter.interaction_started(case, inter, 0, 1)
+        reporter.turn_started(case, inter, 0, 1)
         reporter.stage_status("t1", "mapping", RUNNING)
-        reporter.interaction_completed(res_inter)
+        reporter.turn_completed(res_inter)
         reporter.case_completed(res_case)
 
     def test_recording_reporter_events(self):
@@ -45,19 +49,21 @@ class TestProgress(unittest.TestCase):
         case = BenchmarkCase(benchmark="b", case_id="c", display_name="C", interactions=())
         inter = BenchmarkInteraction("t1", "s", "u", "a", dt, dt.date())
         res_inter = InteractionIngestionResult("t1", Path("."), False, True, {}, {})
-        res_case = IngestionCaseResult("b", "c", Path("."), (), 0, 0, 0, {})
+        res_case = IngestionCaseResult(
+            source="b", case_id="c", output_dir=Path(".")
+        )
 
         reporter.case_started(case)
-        reporter.interaction_started(case, inter, 0, 1)
+        reporter.turn_started(case, inter, 0, 1)
         reporter.stage_status("t1", "mapping", RUNNING)
-        reporter.interaction_completed(res_inter)
+        reporter.turn_completed(res_inter)
         reporter.case_completed(res_case)
 
         self.assertEqual(len(reporter.events), 5)
         self.assertEqual(reporter.events[0][0], "case_started")
-        self.assertEqual(reporter.events[1][0], "interaction_started")
+        self.assertEqual(reporter.events[1][0], "turn_started")
         self.assertEqual(reporter.events[2][0], "stage_status")
-        self.assertEqual(reporter.events[3][0], "interaction_completed")
+        self.assertEqual(reporter.events[3][0], "turn_completed")
         self.assertEqual(reporter.events[4][0], "case_completed")
 
     def test_immutable_state_snapshots(self):
@@ -96,9 +102,9 @@ class TestProgress(unittest.TestCase):
 
     def test_dependency_boundaries(self):
         modules = [
-            Path("ingestion/metrics.py"),
-            Path("ingestion/diagnostics.py"),
-            Path("benchmarking/runtime_contracts.py"),
+            Path("methods/tag_graph/ingestion/metrics.py"),
+            Path("methods/tag_graph/ingestion/diagnostics.py"),
+            Path("ingestion/results.py"),
         ]
 
         forbidden_prefixes = (
@@ -107,10 +113,10 @@ class TestProgress(unittest.TestCase):
             "tools.longmemeval.raw_loader",
             "src.evaluations.atant_to_taggraph",
             "src.evaluations.offline_eval",
-            "src.evaluations.benchmarks",
+            "src.benchmarks",
         )
 
-        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations"
+        base_dir = Path(__file__).resolve().parent.parent.parent.parent / "src"
 
         for mod_name in modules:
             mod_file = base_dir / mod_name

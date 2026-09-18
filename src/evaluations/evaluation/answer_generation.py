@@ -1,6 +1,6 @@
 from typing import Any, Callable, Optional, Sequence
 
-from src.evaluations.benchmarking.contracts import BenchmarkQuery, RetrievedNote
+from src.benchmarks.contracts import BenchmarkQuery, RetrievedNote
 
 
 def build_answer_prompt(

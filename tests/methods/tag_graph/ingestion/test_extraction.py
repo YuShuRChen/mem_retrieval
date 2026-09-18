@@ -63,10 +63,10 @@ def test_missing_content_is_reconstructed_from_grounded_evidence():
     assert candidate.repair_quality is RepairQuality.SAFE_RECONSTRUCTION
     assert candidate.candidate == {
         "type": "fact",
-        "category": "extra",
         "content": "I bought a car",
         "evidence": "I bought a car",
     }
+
 
 
 def test_invalid_evidence_is_reconstructed_from_literal_grounded_content():

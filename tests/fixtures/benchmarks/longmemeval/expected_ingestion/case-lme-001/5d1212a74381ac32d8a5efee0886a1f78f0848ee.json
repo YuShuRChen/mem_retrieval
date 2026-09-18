@@ -1,6 +1,0 @@
-{
-  "text": "{\"concepts\": [{\"type\": \"fact\", \"category\": \"where\", \"content\": \"planning to visit Seattle next week\", \"evidence\": \"I am planning to visit Seattle next week.\"}], \"_extraction\": {\"status\": \"success\", \"policy_version\": \"pass12_validation_v3\", \"schema_version\": \"pass12_concepts_schema_v2\", \"evidence_matcher_version\": \"evidence_match_v2\", \"repair_policy_version\": \"pass12_repair_v2\", \"source_hash\": \"e416b9890beaaea085c036011bd15d8010987316fe5cae1ecb9beec68f9eb9de\", \"diagnostics\": {\"raw_count\": 1, \"raw_duplicate_count\": 0, \"safe_repair_count\": 0, \"llm_repair_count\": 0, \"hard_invalid_count\": 0, \"full_retry_count\": 0, \"rejected_count\": 0, \"recovery_outcome\": null}}}",
-  "date": "2026-07-21",
-  "prompt_tokens": 10,
-  "completion_tokens": 10
-}

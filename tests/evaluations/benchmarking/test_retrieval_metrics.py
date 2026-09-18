@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from src.evaluations.benchmarking.contracts import RetrievedNote
+from src.benchmarks.contracts import RetrievedNote
 from src.evaluations.evaluation.retrieval_metrics import (
     reciprocal_rank,
     hit_at_k,

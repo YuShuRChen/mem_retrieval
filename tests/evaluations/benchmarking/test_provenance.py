@@ -3,7 +3,7 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.ingestion.manifest import IngestionManifest, write_ingestion_manifest
+from src.methods.tag_graph.ingestion.manifest import IngestionManifest, write_ingestion_manifest
 from src.evaluations.evaluation.provenance import (
     CorpusCompatibilityPolicy,
     resolve_corpus_provenance,
@@ -37,15 +37,15 @@ class TestProvenance(unittest.TestCase):
     def test_homogeneous_corpus(self):
         self._write_manifest("case_1", "locomo", "four-pass", self.temp_dir, "speaker_caption")
         self._write_manifest("case_2", "locomo", "four-pass", self.temp_dir, "speaker_caption")
-        
+
         prov = resolve_corpus_provenance(
             case_dirs=[self.temp_dir / "case_1", self.temp_dir / "case_2"],
             benchmark="locomo"
         )
-        self.assertEqual(prov.benchmark, "locomo")
-        self.assertEqual(prov.ingestion_mode, "four-pass")
-        self.assertEqual(prov.rendering_mode, "speaker_caption")
-        self.assertEqual(prov.source, "manifest")
+        self.assertEqual(prov.source, "locomo")
+        self.assertEqual(prov.method, "four-pass")
+        self.assertEqual(prov.source_identity["rendering_mode"], "speaker_caption")
+        self.assertEqual(prov.provenance_source, "manifest")
 
     def test_benchmark_mismatch_rejection(self):
         self._write_manifest("case_1", "atant", "four-pass", self.temp_dir)
@@ -59,38 +59,40 @@ class TestProvenance(unittest.TestCase):
     def test_mixed_rendering_modes_rejection(self):
         self._write_manifest("case_1", "locomo", "four-pass", self.temp_dir, "speaker_caption")
         self._write_manifest("case_2", "locomo", "four-pass", self.temp_dir, "speaker_text")
-        
+
         with self.assertRaises(ValueError) as ctx:
             resolve_corpus_provenance(
                 case_dirs=[self.temp_dir / "case_1", self.temp_dir / "case_2"],
                 benchmark="locomo",
-                policy=CorpusCompatibilityPolicy(require_same_rendering_mode=True)
+                policy=CorpusCompatibilityPolicy(require_same_source_identity=True)
             )
-        self.assertIn("Mixed rendering modes detected", str(ctx.exception))
+        self.assertIn("Mixed source identities detected", str(ctx.exception))
 
     def test_mixed_rendering_modes_allowed_by_policy(self):
         self._write_manifest("case_1", "locomo", "four-pass", self.temp_dir, "speaker_caption")
         self._write_manifest("case_2", "locomo", "four-pass", self.temp_dir, "speaker_text")
-        
+
         prov = resolve_corpus_provenance(
             case_dirs=[self.temp_dir / "case_1", self.temp_dir / "case_2"],
             benchmark="locomo",
-            policy=CorpusCompatibilityPolicy(require_same_rendering_mode=False)
+            policy=CorpusCompatibilityPolicy(require_same_source_identity=False)
         )
-        # Resolved rendering mode will fall back to default benchmark mode ("speaker_caption") when mixed
-        self.assertEqual(prov.rendering_mode, "speaker_caption")
+        # A genuinely mixed corpus reports "mixed" rather than synthesizing a
+        # benchmark default that would falsely claim one definite mode.
+        self.assertEqual(prov.source_identity["rendering_mode"], "mixed")
+        self.assertEqual(prov.source_identity["input_modality"], "mixed")
 
     def test_legacy_fallback_resolution(self):
         # Empty case directory with no manifest
         case_dir = self.temp_dir / "case_empty"
         case_dir.mkdir()
-        
+
         prov = resolve_corpus_provenance(
             case_dirs=[case_dir],
             benchmark="atant"
         )
-        self.assertEqual(prov.ingestion_mode, "legacy")
-        self.assertEqual(prov.source, "legacy_fallback")
+        self.assertEqual(prov.method, "legacy")
+        self.assertEqual(prov.provenance_source, "legacy_fallback")
 
     def test_explicit_override_conflicts(self):
         self._write_manifest("case_1", "locomo", "four-pass", self.temp_dir, "speaker_caption")
@@ -121,7 +123,19 @@ class TestProvenance(unittest.TestCase):
                 case_dirs=[self.temp_dir / "case_1", self.temp_dir / "case_2"],
                 benchmark="locomo"
             )
-        self.assertIn("Mixed prompt hashes detected", str(ctx.exception))
+        self.assertIn("Mixed ingestion method identities detected", str(ctx.exception))
+
+    def test_mixed_prompt_hashes_allowed_by_policy(self):
+        self._write_manifest("case_1", "locomo", "four-pass", self.temp_dir, "speaker_caption", hashes={"stage1": "h1"})
+        self._write_manifest("case_2", "locomo", "four-pass", self.temp_dir, "speaker_caption", hashes={"stage1": "h2"})
+        prov = resolve_corpus_provenance(
+            case_dirs=[self.temp_dir / "case_1", self.temp_dir / "case_2"],
+            benchmark="locomo",
+            policy=CorpusCompatibilityPolicy(require_same_method_identity=False)
+        )
+        # A genuinely mixed corpus reports an empty identity rather than
+        # picking one arbitrary manifest's prompt_hashes as if representative.
+        self.assertEqual(prov.method_identity, {})
 
     def test_unknown_fallback_resolution(self):
         case_empty = self.temp_dir / "case_empty"
@@ -130,5 +144,5 @@ class TestProvenance(unittest.TestCase):
             case_dirs=[case_empty],
             benchmark="longmemeval"
         )
-        self.assertEqual(prov.ingestion_mode, "unknown")
-        self.assertEqual(prov.source, "unknown")
+        self.assertEqual(prov.method, "unknown")
+        self.assertEqual(prov.provenance_source, "unknown")

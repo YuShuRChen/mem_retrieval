@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from src.evaluations.benchmarks.atant import AtantAdapter
+from src.benchmarks.atant import AtantAdapter
 from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,

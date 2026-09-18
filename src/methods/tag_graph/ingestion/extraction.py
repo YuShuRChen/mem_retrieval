@@ -29,14 +29,24 @@ from src.methods.tag_graph.ingestion.stage_runner import _safe_call_cache
 from src.methods.tag_graph.ingestion.validation import (
     ALLOWED_CATEGORIES,
     ALL_CONCEPT_TYPES,
-    FALLBACK_CONCEPT_TYPE,
-    normalize_category_name,
-    normalize_concept_type,
+    normalize_category_strict,
+    normalize_concept_type_strict,
 )
+
+
 
 
 _MISSING = object()
 _AMBIGUOUS = object()
+NON_MEMORY_TAGS = frozenset({
+    "closing_or_filler",
+    "format_or_navigation_language",
+    "generic_encouragement",
+    "generic_greeting",
+    "one_off_task_instruction",
+    "politeness_or_acknowledgement",
+    "request_or_question_only",
+})
 
 
 @dataclass
@@ -198,12 +208,16 @@ def assess_candidate(
     type_was_missing = raw_type is _MISSING or raw_type is None or (
         isinstance(raw_type, str) and not raw_type.strip()
     )
-    concept_type = normalize_concept_type(
+    concept_type = normalize_concept_type_strict(
         None if raw_type is _MISSING else raw_type,
         allowed_types=allowed_types,
     )
-    if concept_type is None:
-        concept_type = FALLBACK_CONCEPT_TYPE
+    if type_was_missing:
+        assessment.type_issue = "missing"
+    elif concept_type is None:
+        assessment.type_issue = "invalid"
+    else:
+        assessment.type_issue = None
     assessment.type_was_missing = type_was_missing
 
     raw_category = raw.get("category", _MISSING)
@@ -213,13 +227,18 @@ def assess_candidate(
     category_value, category_normalized = _coerce_candidate_field(
         None if raw_category is _MISSING else raw_category
     )
-    if category_value in {_MISSING, _AMBIGUOUS}:
-        category = "extra"
+    if category_value in {_MISSING, _AMBIGUOUS} or category_was_missing:
+        category = None
+        assessment.category_issue = "missing"
     else:
-        category = normalize_category_name(category_value)
-        category_normalized = category_normalized or (
-            category != str(category_value).strip()
-        )
+        category = normalize_category_strict(category_value)
+        if category is None:
+            assessment.category_issue = "invalid"
+        else:
+            assessment.category_issue = None
+            category_normalized = category_normalized or (
+                category != str(category_value).strip().lower()
+            )
     assessment.category_was_missing = category_was_missing
 
     content, content_normalized = _coerce_candidate_field(
@@ -229,11 +248,20 @@ def assess_candidate(
         raw.get("evidence")
     )
     harmless = (
-        category_normalized
+        (category_normalized if category is not None else False)
         or content_normalized
         or evidence_normalized
     )
     reconstructed = False
+
+    def _partial_candidate(**extra_fields) -> dict[str, str]:
+        p = {}
+        if concept_type is not None:
+            p["type"] = concept_type
+        if category is not None:
+            p["category"] = category
+        p.update(extra_fields)
+        return p
 
     if evidence not in {_MISSING, _AMBIGUOUS}:
         evidence_match = match_evidence(
@@ -256,11 +284,7 @@ def assess_candidate(
         elif content is _AMBIGUOUS:
             assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
             assessment.reason = "ambiguous_content"
-            assessment.candidate = {
-                "type": concept_type,
-                "category": category,
-                "evidence": evidence,
-            }
+            assessment.candidate = _partial_candidate(evidence=str(evidence))
             return assessment
     else:
         content_match = None
@@ -286,30 +310,32 @@ def assess_candidate(
                 if evidence is _AMBIGUOUS
                 else "missing_evidence"
             )
-            assessment.candidate = {
-                "type": concept_type,
-                "category": category,
-                "content": content,
-            }
+            assessment.candidate = _partial_candidate(content=str(content))
             return assessment
         else:
+            if evidence_match is not None and evidence_match.status is EvidenceStatus.NONCONTIGUOUS:
+                assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
+                assessment.reason = "noncontiguous_evidence"
+                assessment.candidate = _partial_candidate(content=str(content))
+                return assessment
+
             assessment.disposition = CandidateDisposition.HARD_INVALID
             assessment.reason = {
                 EvidenceStatus.PREVIOUS_CONTEXT: "previous_context_leak",
                 EvidenceStatus.WRONG_SPEAKER: "wrong_speaker_leak",
                 EvidenceStatus.MALFORMED: "malformed_evidence",
+                EvidenceStatus.NONCONTIGUOUS: "noncontiguous_evidence",
             }.get(
                 evidence_match.status if evidence_match else None,
                 "evidence_not_found",
             )
             return assessment
 
-    assessment.candidate = {
-        "type": concept_type,
-        "category": category,
-        "content": str(content),
-        "evidence": str(evidence),
-    }
+    assessment.candidate = _partial_candidate(
+        content=str(content),
+        evidence=str(evidence),
+    )
+
     assessment.repair_quality = _quality(
         harmless=harmless,
         reconstructed=reconstructed,
@@ -395,11 +421,12 @@ def deduplicate_validated(
             candidates,
             key=lambda item: (
                 int(item.repair_quality),
-                item.candidate.get("type") == FALLBACK_CONCEPT_TYPE,
-                item.candidate.get("category") == "extra",
+                item.type_issue is not None,
+                item.category_issue is not None,
                 item.extraction_attempt,
                 item.raw_index,
             ),
+
         )
         winners.append(winner)
         for candidate in candidates:
@@ -410,9 +437,72 @@ def deduplicate_validated(
     return winners
 
 
-def _validate_concepts_container(data: dict, soft: bool = False) -> None:
-    del soft
-    data["concepts"] = normalize_concepts_container(data)
+def _normalize_non_memory_tags(
+    data: dict,
+    *,
+    current_source: str,
+) -> list[dict[str, str]]:
+    """Validate evidence-grounded labels for source text with no concept."""
+
+    raw_tags = data.get("non_memory_tags", [])
+    if not isinstance(raw_tags, list):
+        raise StructuralResponseError("non_memory_tags must be a list")
+
+    normalized: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_tags:
+        if not isinstance(raw, dict):
+            raise StructuralResponseError(
+                "Each non-memory tag must be an object"
+            )
+        tag = raw.get("tag")
+        evidence = raw.get("evidence")
+        if not isinstance(tag, str) or not isinstance(evidence, str):
+            raise StructuralResponseError(
+                "Each non-memory tag requires tag and evidence strings"
+            )
+        tag = tag.strip().lower()
+        evidence = evidence.strip()
+        if tag not in NON_MEMORY_TAGS:
+            raise StructuralResponseError(
+                f"Unsupported non-memory tag: {tag or '<empty>'}"
+            )
+        evidence_match = match_evidence(
+            evidence,
+            current_source=current_source,
+        )
+        if not evidence_match.grounded:
+            raise StructuralResponseError(
+                "Non-memory tag evidence must be copied from current source"
+            )
+        identity = (tag, evidence_match.canonical_evidence.casefold())
+        if identity in seen:
+            continue
+        seen.add(identity)
+        normalized.append({
+            "tag": tag,
+            "evidence": evidence_match.canonical_evidence,
+        })
+    return normalized
+
+
+def _concepts_response_validator(current_source: str):
+    def validator(data: dict, soft: bool = False) -> None:
+        del soft
+        data["concepts"] = normalize_concepts_container(data)
+        data["non_memory_tags"] = _normalize_non_memory_tags(
+            data,
+            current_source=current_source,
+        )
+        if isinstance(data.get("_extraction"), dict):
+            return
+        if not data["concepts"] and not data["non_memory_tags"]:
+            raise StructuralResponseError(
+                "Extraction must classify the current source with concepts "
+                "or evidence-grounded non_memory_tags"
+            )
+
+    return validator
 
 
 def _full_retry_prompt(
@@ -435,8 +525,8 @@ def _full_retry_prompt(
         f"({feedback}). Re-extract the complete concept set from the "
         "designated current source. Copy every evidence value from that "
         "source exactly. Do not copy evidence from context or the other "
-        "speaker. Return {\"concepts\": []} only when the current source "
-        "contains no retrieval-relevant concepts."
+        "speaker. Classify source text without a retrieval concept using "
+        "evidence-grounded non_memory_tags; never return both arrays empty."
     )
 
 
@@ -531,9 +621,9 @@ def _classification_repair_prompt(
             "content": item.candidate["content"],
             "evidence": item.candidate["evidence"],
         }
-        if field != "type" and not item.type_was_missing:
+        if field != "type" and item.type_issue is None and "type" in item.candidate:
             entry["type"] = item.candidate["type"]
-        if field != "category" and not item.category_was_missing:
+        if field != "category" and item.category_issue is None and "category" in item.candidate:
             entry["category"] = item.candidate["category"]
         payload.append(entry)
     return (
@@ -551,8 +641,10 @@ def _classification_repair_validator(
     requested_ids: set[str],
     *,
     field: str,
+    allowed_values,
 ) -> Callable[[dict, bool], None]:
     plural = "categories" if field == "category" else f"{field}s"
+    allowed_set = set(allowed_values)
 
     def validator(data: dict, soft: bool = False) -> None:
         del soft
@@ -572,15 +664,28 @@ def _classification_repair_validator(
                 raise StructuralResponseError(
                     f"Unknown or duplicate {field} repair ID: {repair_id!r}"
                 )
-            if not isinstance(entry[field], str) or not entry[field].strip():
-                raise StructuralResponseError(
-                    f"{field.title()} repair {repair_id} requires a {field}"
+            raw_val = entry[field]
+            if field == "type":
+                normalized = normalize_concept_type_strict(
+                    raw_val,
+                    allowed_types=allowed_set,
                 )
+                if normalized is None:
+                    raise StructuralResponseError(
+                        f"Unsupported repaired type: {raw_val!r}"
+                    )
+                entry["type"] = normalized
+            else:
+                normalized = normalize_category_strict(raw_val)
+                if normalized is None:
+                    raise StructuralResponseError(
+                        f"Unsupported repaired category: {raw_val!r}"
+                    )
+                entry["category"] = normalized
             seen.add(repair_id)
         if seen != requested_ids:
             raise StructuralResponseError(
-                f"{field.title()} repair omitted IDs: "
-                f"{sorted(requested_ids - seen)}"
+                f"Missing repair IDs in {plural} response: {requested_ids - seen}"
             )
 
     return validator
@@ -641,7 +746,9 @@ def _diagnostics_for(
     *,
     full_retry_count: int,
     recovery_outcome: str | None,
+    non_memory_tags: list[dict[str, str]] | None = None,
 ) -> ExtractionDiagnostics:
+    non_memory_tags = non_memory_tags or []
     diagnostics = ExtractionDiagnostics(
         raw_count=len(assessments),
         raw_duplicate_count=sum(
@@ -664,6 +771,8 @@ def _diagnostics_for(
             for item in assessments
         ),
         full_retry_count=full_retry_count,
+        non_memory_tag_count=len(non_memory_tags),
+        non_memory_labels=[item["tag"] for item in non_memory_tags],
         recovery_outcome=recovery_outcome,
         assessments=assessments,
     )
@@ -676,6 +785,7 @@ def _cache_envelope(
     status: ExtractionStatus,
     source_hash: str,
     candidates: list[dict[str, str]],
+    non_memory_tags: list[dict[str, str]],
     diagnostics: ExtractionDiagnostics,
     reason: str | None = None,
     attempts: int | None = None,
@@ -693,7 +803,11 @@ def _cache_envelope(
         metadata["reason"] = reason
     if attempts is not None:
         metadata["attempts"] = attempts
-    return {"concepts": candidates, "_extraction": metadata}
+    return {
+        "concepts": candidates,
+        "non_memory_tags": non_memory_tags,
+        "_extraction": metadata,
+    }
 
 
 def _write_final_cache(
@@ -824,10 +938,14 @@ def _result_from_cached_envelope(
     concepts = data.get("concepts")
     if not isinstance(concepts, list):
         return None
+    non_memory_tags = data.get("non_memory_tags")
+    if not isinstance(non_memory_tags, list):
+        return None
     return ExtractionResult(
         status=status,
         candidates=concepts,
         diagnostics=diagnostics,
+        non_memory_tags=non_memory_tags,
         cached=True,
     )
 
@@ -861,47 +979,45 @@ def run_grounded_extraction(
     all_assessments: list[CandidateAssessment] = []
     preserved: list[CandidateAssessment] = []
     full_retry_count = 0
+    non_memory_tags: list[dict[str, str]] = []
     recovery_outcome: str | None = None
     last_assessment: ResponseAssessment | None = None
-    received_nonempty = False
     cached = False
     classification_repairs_attempted: set[str] = set()
     diagnostic_events: list[dict[str, Any]] = []
 
     def finish(status: ExtractionStatus) -> ExtractionResult:
-        nonlocal recovery_outcome
+        nonlocal recovery_outcome, preserved
         winners = deduplicate_validated(preserved)
+
         repair_specs = (
             (
                 "type",
-                "type_was_missing",
-                set(allowed_types or ALL_CONCEPT_TYPES)
-                | {FALLBACK_CONCEPT_TYPE},
+                "type_issue",
+                set(allowed_types or ALL_CONCEPT_TYPES),
             ),
             (
                 "category",
-                "category_was_missing",
+                "category_issue",
                 set(ALLOWED_CATEGORIES),
             ),
         )
-        for field, missing_attribute, allowed_values in repair_specs:
-            if not (
-                winners
-                and field not in classification_repairs_attempted
-                and all(
-                    getattr(item, missing_attribute)
-                    for item in winners
-                )
-            ):
+        for field, issue_attribute, allowed_values in repair_specs:
+            affected_candidates = [
+                item for item in winners
+                if getattr(item, issue_attribute) is not None
+            ]
+            if not affected_candidates or field in classification_repairs_attempted:
                 continue
+
             classification_repairs_attempted.add(field)
-            requested_ids = {item.temporary_id for item in winners}
+            requested_ids = {item.temporary_id for item in affected_candidates}
             plural = "categories" if field == "category" else f"{field}s"
             try:
                 classification_result = runner.run(
                     stage="concepts",
                     prompt=_classification_repair_prompt(
-                        winners,
+                        affected_candidates,
                         field=field,
                         allowed_values=allowed_values,
                     ),
@@ -909,6 +1025,7 @@ def run_grounded_extraction(
                     validator=_classification_repair_validator(
                         requested_ids,
                         field=field,
+                        allowed_values=allowed_values,
                     ),
                     initial_temperature=0.0,
                     max_tokens=512,
@@ -919,18 +1036,13 @@ def run_grounded_extraction(
                     record_structural_failure=False,
                 )
                 repaired_values = {
-                    str(entry["repair_id"]): (
-                        normalize_concept_type(
-                            entry[field],
-                            allowed_types=allowed_types,
-                        ) or FALLBACK_CONCEPT_TYPE
-                        if field == "type"
-                        else normalize_category_name(entry[field])
-                    )
+                    str(entry["repair_id"]): entry[field]
                     for entry in classification_result.parsed[plural]
                 }
-                for item in winners:
-                    item.candidate[field] = repaired_values[item.temporary_id]
+                for item in affected_candidates:
+                    val = repaired_values[item.temporary_id]
+                    item.candidate[field] = val
+                    setattr(item, issue_attribute, None)
                     item.repair_quality = RepairQuality.LLM_REPAIR
                     item.disposition = CandidateDisposition.SAFE_REPAIRED
                     item.reason = f"{field}_llm_repaired"
@@ -938,15 +1050,41 @@ def run_grounded_extraction(
                     "kind": f"{field}_repair",
                     "raw_response": classification_result.text,
                 })
-            except (StructuralResponseError, LLMTransientError):
+            except (StructuralResponseError, LLMTransientError) as exc:
                 recovery_outcome = f"{field}_repair_failed"
-                status = ExtractionStatus.PARTIAL_SUCCESS
+                unresolved_ids = {item.temporary_id for item in affected_candidates}
+                preserved = [
+                    item for item in preserved
+                    if item.temporary_id not in unresolved_ids
+                ]
+                winners = [
+                    item for item in winners
+                    if item.temporary_id not in unresolved_ids
+                ]
+                if winners:
+                    status = ExtractionStatus.PARTIAL_SUCCESS
+                else:
+                    if isinstance(exc, LLMTransientError):
+                        raise
+                    return ExtractionResult(
+                        status=ExtractionStatus.PERMANENT_FAILURE,
+                        candidates=(),
+                        diagnostics=_diagnostics_for(
+                            all_assessments,
+                            full_retry_count=full_retry_count,
+                            non_memory_tags=non_memory_tags,
+                            recovery_outcome=recovery_outcome,
+                        ),
+                        non_memory_tags=non_memory_tags,
+                    )
+
         if max_concepts is not None:
             winners = winners[:max_concepts]
         candidates = [dict(item.candidate) for item in winners]
         diagnostics = _diagnostics_for(
             all_assessments,
             full_retry_count=full_retry_count,
+            non_memory_tags=non_memory_tags,
             recovery_outcome=recovery_outcome,
         )
         noteworthy = (
@@ -973,6 +1111,7 @@ def run_grounded_extraction(
             status=status,
             source_hash=source_hash,
             candidates=candidates,
+            non_memory_tags=non_memory_tags,
             diagnostics=diagnostics,
         )
         _write_final_cache(
@@ -985,6 +1124,7 @@ def run_grounded_extraction(
             status=status,
             candidates=candidates,
             diagnostics=diagnostics,
+            non_memory_tags=non_memory_tags,
             cached=cached,
         )
 
@@ -992,6 +1132,7 @@ def run_grounded_extraction(
         diagnostics = _diagnostics_for(
             all_assessments,
             full_retry_count=full_retry_count,
+            non_memory_tags=non_memory_tags,
             recovery_outcome=reason,
         )
         _record_diagnostic(
@@ -1010,6 +1151,7 @@ def run_grounded_extraction(
             status=ExtractionStatus.PERMANENT_FAILURE,
             source_hash=source_hash,
             candidates=[],
+            non_memory_tags=non_memory_tags,
             diagnostics=diagnostics,
             reason=reason,
             attempts=attempts,
@@ -1038,7 +1180,7 @@ def run_grounded_extraction(
             "cache_stage": cache_stage,
             "prompt": attempt_prompt,
             "expected_keys": "concepts",
-            "validator": _validate_concepts_container,
+            "validator": _concepts_response_validator(current_source),
             "initial_temperature": min(1.0, 0.3 * (attempt - 1)),
             "max_tokens": min(max_tokens * (2 ** (attempt - 1)), 16384),
             "context_log": context_log,
@@ -1057,23 +1199,43 @@ def run_grounded_extraction(
             )
             cached = stage_result.cached
             if cached:
-                cached_result = _result_from_cached_envelope(
-                    stage_result.parsed,
-                    pass_identity=pass_identity,
-                    source_hash=source_hash,
-                )
+                regenerated_permanent_cache = False
+                try:
+                    cached_result = _result_from_cached_envelope(
+                        stage_result.parsed,
+                        pass_identity=pass_identity,
+                        source_hash=source_hash,
+                    )
+                except ExtractionFailure:
+                    # A permanent envelope is normally a valid cache result:
+                    # it prevents an ordinary resume from paying for the same
+                    # known-bad response again.  A run that explicitly asks
+                    # for failed cases to be retried is different: discard
+                    # only this stage's terminal envelope and regenerate it.
+                    if not runner.retry_permanent_extraction_failures:
+                        raise
+                    _safe_call_cache(
+                        runner.cache.delete,
+                        prompt,
+                        stage=cache_stage,
+                    )
+                    stage_result = runner.run(use_cache=False, **run_kwargs)
+                    cached = False
+                    cached_result = None
+                    regenerated_permanent_cache = True
                 if cached_result is not None:
                     return cached_result
 
                 # A raw or differently versioned cache entry is not a hit for
                 # this policy, even in legacy caches whose filename omits stage.
-                _safe_call_cache(
-                    runner.cache.delete,
-                    prompt,
-                    stage=cache_stage,
-                )
-                stage_result = runner.run(use_cache=False, **run_kwargs)
-                cached = False
+                if not regenerated_permanent_cache:
+                    _safe_call_cache(
+                        runner.cache.delete,
+                        prompt,
+                        stage=cache_stage,
+                    )
+                    stage_result = runner.run(use_cache=False, **run_kwargs)
+                    cached = False
         except StructuralResponseError:
             recovery_outcome = "structural_output_failure"
             if attempt < attempt_budget:
@@ -1089,6 +1251,7 @@ def run_grounded_extraction(
             raise
 
         raw_entries = normalize_concepts_container(stage_result.parsed)
+        non_memory_tags = list(stage_result.parsed["non_memory_tags"])
         assessment = assess_response(
             raw_entries,
             attempt=attempt,
@@ -1109,7 +1272,6 @@ def run_grounded_extraction(
                     response=stage_result.text,
                 ),
             })
-        received_nonempty = received_nonempty or bool(raw_entries)
         log_fn(
             f"  [{context_log}] [EXTRACTION VALIDATION] "
             f"pass={pass_identity} attempt={attempt}/{attempt_budget} "
@@ -1124,18 +1286,6 @@ def run_grounded_extraction(
                 recovery_outcome = "full_retry_returned_empty"
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
             return finish(ExtractionStatus.SUCCESS_EMPTY)
-
-        if assessment.needs_full_retry:
-            if attempt < attempt_budget:
-                full_retry_count += 1
-                continue
-            if preserved:
-                recovery_outcome = "full_retry_budget_exhausted"
-                return finish(ExtractionStatus.PARTIAL_SUCCESS)
-            fail_permanently(
-                "zero_usable_candidates_after_validation",
-                attempt,
-            )
 
         if assessment.repairable:
             repairable = list(assessment.repairable)
@@ -1185,6 +1335,20 @@ def run_grounded_extraction(
             except (StructuralResponseError, LLMTransientError):
                 recovery_outcome = "candidate_repair_failed"
 
+        if assessment.needs_full_retry:
+            if attempt < attempt_budget:
+                full_retry_count += 1
+                continue
+            if preserved:
+                recovery_outcome = "full_retry_budget_exhausted"
+                return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            fail_permanently(
+                "zero_usable_candidates_after_validation",
+                attempt,
+            )
+
+
+
         unresolved = any(
             item.disposition is CandidateDisposition.HARD_INVALID
             for item in all_assessments
@@ -1195,6 +1359,4 @@ def run_grounded_extraction(
             else ExtractionStatus.SUCCESS
         )
 
-    if received_nonempty:
-        fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)
-    return finish(ExtractionStatus.SUCCESS_EMPTY)
+    fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)

@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
-from typing import Any, List, Dict
+from typing import Any, List, Dict, Mapping, Tuple
+
+FOUR_PASS_PIPELINE_VERSION = "four_pass_hierarchical_v6"
 
 
 @dataclass(frozen=True)
@@ -27,4 +29,14 @@ class TurnIngestionResult:
     tags: Dict[str, List[str]]
     stage_status: StageStatus
     metrics: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    aliases: Dict[str, List[str]] = field(default_factory=dict)
     has_memory_worthy_content: bool = True
+
+    user_structured_facts: Tuple[Any, ...] = ()
+    assistant_structured_facts: Tuple[Any, ...] = ()
+    deterministic_candidates: Tuple[Dict[str, Any], ...] = ()
+    deterministic_fact_map: Mapping[str, Any] = field(default_factory=dict)
+    candidate_provenance: Mapping[str, Any] = field(default_factory=dict)
+    merge_diagnostics: Tuple[Any, ...] = ()
+    structured_preservation_diagnostics: Tuple[Any, ...] = ()
+    structured_fact_gate_diagnostics: Tuple[Any, ...] = ()

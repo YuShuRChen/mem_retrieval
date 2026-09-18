@@ -6,18 +6,28 @@ LongMemEval, ATANT, and LoCoMo.
 ## Public commands
 
 ```bash
-python -m src.evaluations.ingest_benchmark --help
+python -m src.commands.ingest_benchmark --help
 python -m src.evaluations.evaluate_benchmark --help
 ```
 
-The deprecated `offline_eval`, `atant_to_taggraph`, and
-`longmemeval_to_taggraph` commands remain available for the current paper
-reproduction cycle. See
+Deprecated ingestion commands and imports have been removed; use
+`ingest_benchmark` for every supported benchmark. The evaluation-only
+`offline_eval` compatibility command remains available. See
 [`docs/evaluation_compatibility.md`](../../docs/evaluation_compatibility.md)
-for supported aliases, internal-import policy, and removal criteria.
+for the remaining evaluation aliases and removal criteria.
 
-ATANT `legacy` ingestion exists only to reproduce prior single-pass results.
-Use four-pass ingestion for new runs.
+## Ingestion CLI exit codes
+
+The `python -m src.commands.ingest_benchmark` command returns standard process exit codes to communicate run completeness to container runners (e.g., Kubernetes Jobs) and deployment scripts:
+
+| Exit code | Meaning |
+| :---: | :--- |
+| `0` | **Complete success**: Every selected benchmark case completed successfully (`summary.is_complete`). |
+| `1` | **Validation / fatal error**: Post-parsing validation failure, invalid configuration, non-existent dataset, 0 selected cases, or fatal runtime exception. |
+| `2` | **Terminal case failures / incomplete dataset**: The scheduler finished processing all cases, but one or more terminal case failures remain (`failed_cases > 0`). |
+
+> [!NOTE]
+> Command-line parsing errors and `--help` are handled directly by `argparse`, exiting with status `2` on syntax errors and `0` on `--help`.
 
 ## Multi-key ingestion
 
@@ -28,11 +38,12 @@ when no explicit key is supplied.
 Environment or provider-default authentication uses one slot:
 
 ```bash
-python -m src.evaluations.ingest_benchmark \
+python -m src.commands.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --workers 8
 ```
 
@@ -40,11 +51,12 @@ This provides one default-authentication slot and eight total workers. One
 explicit key also provides one slot and eight total workers:
 
 ```bash
-python -m src.evaluations.ingest_benchmark \
+python -m src.commands.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --api-key "$API_KEY_A" \
   --workers 8
 ```
@@ -52,11 +64,12 @@ python -m src.evaluations.ingest_benchmark \
 Repeat `--api-key` to add authentication slots:
 
 ```bash
-python -m src.evaluations.ingest_benchmark \
+python -m src.commands.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval.json \
-  --output-root data/longmemeval/tag_graph \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
+  --model qwen3-small \
   --api-key "$API_KEY_A" \
   --api-key "$API_KEY_B" \
   --workers 8
@@ -69,8 +82,29 @@ dynamically assigned to whichever worker becomes available. Keys therefore
 need not process equal numbers of cases, and cases are not statically
 partitioned into key-specific batches.
 
+When numbered keys are loaded from `.env`, an inclusive 1-based range can
+select a non-overlapping subset for one process:
+
+```bash
+# Uses OPENAI_API_KEY_1 through OPENAI_API_KEY_5.
+python -m src.commands.ingest_benchmark ... \
+  --api-key-start 1 \
+  --api-key-end 5
+
+# Uses OPENAI_API_KEY_6 through OPENAI_API_KEY_10.
+python -m src.commands.ingest_benchmark ... \
+  --api-key-start 6 \
+  --api-key-end 10
+```
+
+The same selection applies to repeated `--api-key` values in command-line
+order. Either boundary may be omitted to select from the first key or through
+the last key. Key ranges isolate provider credentials only; concurrent runs
+must also target different benchmarks or non-overlapping case selections to
+avoid writing the same case directory at the same time.
+
 Multiple explicit keys are currently supported only for instance-scoped
-provider clients. Gemini multi-key ingestion is rejected while the legacy
+provider clients. Gemini multi-key ingestion is rejected while the current
 Gemini SDK wrapper uses process-global configuration.
 
 An authentication, permission, or fatal quota failure from any slot aborts
@@ -88,70 +122,68 @@ invalidate incompatible resumes.
 ## Package ownership
 
 ```text
-benchmarks/
-    Dataset parsing and benchmark-specific relevance semantics.
-
 benchmarking/
-    Shared contracts, capabilities, profiles, note identity, adapter
-    registration, and run-summary structures.
-
-ingestion/
-    Benchmark ingestion orchestration, rendering, pipeline construction,
-    caching, storage, retry, manifests, diagnostics, metrics, concurrency,
-    and runtime-spec registration.
+    Evaluation profiles and compatibility exports for shared benchmark
+    contracts.
 
 evaluation/
     Retrieval and answer evaluation, metrics, serialization, provenance,
     note indexing, answer generation, and retriever adapters.
 
-compatibility/
-    Explicitly retained reproduction helpers. New code should not depend on
-    this package.
+ingestion_quality.py and related analyzers
+    Read-only evaluation of artifacts produced by ingestion runs.
 ```
 
-Canonical and deprecated CLIs stay at the package root. The top-level
-`longmemeval_runtime.py`, `atant_runtime.py`, `atant_legacy_runtime.py`, and
-`locomo_runtime.py` contain benchmark-specific ingestion setup; shared case
-execution lives in `ingestion/concurrent_runtime.py`.
+Benchmark data contracts and adapters live in `src/benchmarks/`. Generic
+ingestion orchestration lives in `src/ingestion/`, and the command that wires
+benchmarks to concrete ingestion methods is
+`src/commands/ingest_benchmark.py`.
 
 ## TagGraph extraction boundary
 
-These similarly named packages have different responsibilities:
+Ingestion and evaluation have separate responsibilities:
 
 ```text
-src/evaluations/ingestion/
-    Runs extraction across benchmark datasets and owns run artifacts,
-    manifests, retries, storage, and concurrency.
+src/ingestion/
+    Runs normalized ingestion work and owns generic concurrency, retries,
+    progress, output, work plans, and method contracts.
 
 src/methods/tag_graph/ingestion/
-    Defines four-pass extraction semantics and validates LLM responses for
-    one interaction.
+    Implements TagGraph four-pass extraction, cache/resume compatibility,
+    decision audits, storage, and method-owned metrics.
+
+src/evaluations/
+    Evaluates already-produced artifacts and does not implement ingestion.
 ```
 
-Evaluation orchestration consumes the TagGraph method. The method package does
-not depend on evaluation orchestration.
+Neither the neutral ingestion package nor the TagGraph method depends on
+evaluation orchestration.
 
 ## Runtime registration
 
-Runtime selection is split across three independent concepts:
+The ingestion command explicitly composes three independent concepts:
 
 ```text
 adapter registry
     Dataset loading and relevance semantics.
 
 benchmark capabilities
-    Supported ingestion/rendering modes and defaults.
+    Whether production ingestion and evaluation features are available.
 
-ingestion-spec registry
-    Maps a validated benchmark + ingestion mode to its runtime callable.
+benchmark ingestion profile
+    Converts benchmark cases into neutral ingestion inputs and owns rendering
+    modes and defaults.
+
+ingestion method registry
+    Resolves an explicitly registered method implementation.
 ```
 
-Concrete runtime imports are isolated in `ingestion/builtin_specs.py`; dataset
-adapters do not own or import runtime callables. Generic provider selection and
-client construction live in `src/llm/factory.py`.
+Concrete method registration is isolated in the command composition root;
+dataset adapters do not import method implementations. Generic provider
+selection and client construction live in `src/llm/factory.py`.
 
 Terminal output for the unified ingestion CLI is centralized in
-`ingestion/terminal_output.py`. Runtime code emits semantic events through the
+`src/ingestion/terminal_output.py`. Runtime code emits semantic events through the
 `IngestionOutput` protocol instead of writing directly to stdout or stderr.
 Interactive multi-worker runs use a TTY dashboard; redirected output is
 line-oriented and contains no ANSI control codes. Detailed per-case messages
@@ -240,7 +272,8 @@ Ingestion has four distinct recovery layers:
    by `run_case_with_retry`.
 4. Deferred retry rounds are enabled by
    `--retry-failed-cases-until-complete`. After the current round finishes,
-   eligible failed cases wait for a shared cooldown and run again.
+   eligible failed cases wait for an independent cooldown and run again, up
+   to the configured per-case deferred retry cap.
 
 Concept extraction may use its explicit soft-final policy. Mapping (Pass 3)
 and pruning/canonicalization (Pass 4) are strict on every attempt: mapping must
@@ -257,10 +290,10 @@ are reused through the existing resume behavior.
 ### Deferred retry mode
 
 ```bash
-python -m src.evaluations.ingest_benchmark \
+python -m src.commands.ingest_benchmark \
   --benchmark longmemeval \
-  --dataset data/longmemeval_s.json \
-  --output-root outputs/longmemeval \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --output-root data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small \
   --provider openai \
   --model qwen3-small \
   --workers 8 \
@@ -271,16 +304,19 @@ python -m src.evaluations.ingest_benchmark \
   --retry-failed-cases-until-complete \
   --deferred-initial-wait 120 \
   --deferred-backoff-multiplier 2 \
-  --deferred-max-wait 600
+  --deferred-max-wait 600 \
+  --deferred-max-attempts 3
 ```
 
-The cooldown applies once between complete execution rounds, not once per
-worker or failed case. Its default progression is 120, 240, 480, then 600
-seconds for subsequent rounds. Workers and their provider clients are released
-while the scheduler waits; deferred cases may be handled by any available
-worker in the next round. Interactive dashboards show the deferred-case count
-and cooldown countdown in the heading. Retryable case errors are not printed
-as persistent lines above the dashboard; their details remain in each case's
+Each case has its own cooldown. Its default progression is 120, 240, then 480
+seconds, after which the default three-retry budget is exhausted. The maximum
+wait remains 600 seconds when a larger retry budget is configured. Retry counts
+are persisted in `_deferred_retry_state.json` under the model output root, so a
+pod restart does not reset the cap. Workers and their provider clients are
+released while the scheduler waits; deferred cases may be handled by any
+available worker. Interactive dashboards show the deferred-case count and
+cooldown countdown in the heading. Retryable case errors are not printed as
+persistent lines above the dashboard; their details remain in each case's
 `ingestion.log`. Terminal case failures and fatal run errors remain visible.
 
 | Failure type | Behavior |
@@ -301,8 +337,7 @@ without duplicating notes.
 The final summary reports `deferred_rounds_completed`,
 `deferred_case_attempts`, `unique_cases_deferred`,
 `terminal_case_failures`, `structural_failures_total`, and
-`structural_failures_by_stage`. ATANT legacy ingestion does not support
-deferred retry mode.
+`structural_failures_by_stage`.
 
 ## Utilities
 
@@ -312,3 +347,7 @@ runtime code:
 ```bash
 python -m tools.longmemeval.export_markdown --help
 ```
+
+This exporter writes beneath
+`data/four_pass_ingestion/longmemeval/<dataset>/basic`. See the repository
+setup instructions in the project root README before generating data.

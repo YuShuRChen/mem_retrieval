@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkInteraction
 from src.evaluations.evaluation.note_index import build_note_source_index
 
 

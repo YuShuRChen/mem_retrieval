@@ -90,20 +90,24 @@ class DummyLLMClient(LLMClient):
                     "tag": tag
                 })
             text = json.dumps({"mappings": mappings})
-        elif "CONSOLIDATE THE PROPOSED ONTOLOGY TAGS" in normalized_prompt:
-            proposed = _json_after_marker(
+        elif "RESOLVING A GROUP OF SEMANTICALLY RELATED PROPOSED TAGS" in normalized_prompt:
+            candidates = _json_after_marker(
                 full_prompt,
-                "Proposed mappings:\n",
+                "### Grounded Candidates\n",
             )
-            mappings = {}
-            for mapping in proposed if isinstance(proposed, list) else []:
-                if not isinstance(mapping, dict):
-                    continue
-                candidate_id = str(mapping.get("candidate_id", "")).strip()
-                tag = str(mapping.get("tag", "")).strip()
-                if candidate_id and tag:
-                    mappings.setdefault(tag, []).append(candidate_id)
-            text = json.dumps({"mappings": mappings})
+            resolutions = []
+            if isinstance(candidates, list):
+                for cand in candidates:
+                    if isinstance(cand, dict) and "candidate_id" in cand:
+                        c_id = cand["candidate_id"]
+                        tag = cand.get("tag", "activity/generic")
+                        resolutions.append({
+                            "candidate_ids": [c_id],
+                            "decision": "retain_proposed",
+                            "reason": f"retaining proposed tag {tag} for candidate {c_id}",
+                            "tag": tag,
+                        })
+            text = json.dumps({"resolutions": resolutions})
         else:
             text = "A dummy response"
             

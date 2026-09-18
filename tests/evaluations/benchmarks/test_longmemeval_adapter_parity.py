@@ -4,12 +4,11 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.benchmarks.longmemeval import (
+from src.benchmarks.longmemeval import (
     LongMemEvalAdapter,
     map_notes_to_sessions_canonical,
 )
 from tools.longmemeval.raw_loader import load_dataset
-from src.evaluations.longmemeval_to_taggraph import map_notes_to_sessions
 
 class TestLongMemEvalAdapterParity(unittest.TestCase):
     def setUp(self):
@@ -61,8 +60,7 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
             leg_session_ids = [s.session_id for s in leg_sorted_sessions]
             self.assertEqual(leg_session_ids, session_order_adapter)
 
-    def test_note_source_mapping_parity(self):
-        # 27. Note-Source Mapping Parity Test
+    def test_canonical_note_source_mapping(self):
         legacy_cases = load_dataset(self.fixture_path)
         adapter_cases = self.adapter.load_cases(self.fixture_path)
         
@@ -78,24 +76,19 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
         # Session A: date 2026-07-21, turn 1 (non-empty), turn 2 (empty), turn 3 (non-empty)
         # Session B: date 2026-07-22, turn 1 (non-empty)
         (case_dir / "2026-07-21-001-car.md").write_text("turn 1", encoding="utf-8")
-        # turn 2 is skipped/empty, no file written
-        (case_dir / "2026-07-21-003-tesla.md").write_text("turn 3", encoding="utf-8")
+        # turn 2 is skipped/empty, no file written, so next turn gets contiguous ordinal 002
+        (case_dir / "2026-07-21-002-tesla.md").write_text("turn 3", encoding="utf-8")
         (case_dir / "2026-07-22-001-back.md").write_text("session-b turn 1", encoding="utf-8")
         
-        # Run legacy mapping
-        legacy_map = map_notes_to_sessions(leg_case, case_dir, note_identity_version="reserved_slots_v1")
-        
-        # Run canonical mapping
         canonical_map = map_notes_to_sessions_canonical(ad_case, case_dir)
-        
-        self.assertEqual(legacy_map, canonical_map)
+
         self.assertEqual(canonical_map.get("2026-07-21-001-car.md"), "session-a")
-        self.assertEqual(canonical_map.get("2026-07-21-003-tesla.md"), "session-a")
+        self.assertEqual(canonical_map.get("2026-07-21-002-tesla.md"), "session-a")
         self.assertEqual(canonical_map.get("2026-07-22-001-back.md"), "session-c")
 
     def test_dependency_boundaries(self):
         # 29. Dependency-Boundary Check using AST
-        adapter_file = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarks/longmemeval.py"
+        adapter_file = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/longmemeval.py"
         self.assertTrue(adapter_file.exists())
         
         with open(adapter_file, "r", encoding="utf-8") as f:
@@ -107,7 +100,7 @@ class TestLongMemEvalAdapterParity(unittest.TestCase):
             "src.evaluations.locomo",
             "src.evaluations.offline_eval",
             "src.evaluations.longmemeval_to_taggraph",
-            "src.evaluations.ingestion.pipeline_factory",
+            "src.methods.tag_graph.ingestion.pipeline_factory",
         )
         
         for node in ast.walk(tree):

@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
     BenchmarkQuery,

@@ -10,6 +10,10 @@ class LLMResponseParseError(LLMResponseError):
     """Raised when no valid JSON object can be decoded from an LLM response."""
 
 
+class DuplicateJSONKeyError(LLMResponseParseError):
+    """Raised before JSON decoding can silently discard a duplicate key."""
+
+
 class LLMTransientError(LLMError):
     """Base exception for transient failures (e.g. rate limits, timeouts, temporary server issues)."""
 

@@ -3,13 +3,15 @@
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
+)
+from src.ingestion.contracts import (
     IngestionCaseResult,
     InteractionIngestionResult,
+    IngestionProgressSink as IngestionProgressReporter,
 )
-from src.evaluations.ingestion.protocols import IngestionProgressReporter
 
 PENDING = "pending"
 RUNNING = "running"
@@ -45,13 +47,13 @@ class NullProgressReporter(IngestionProgressReporter):
     def case_started(self, case: BenchmarkCase) -> None:
         pass
 
-    def interaction_started(self, case: BenchmarkCase, interaction: BenchmarkInteraction, index: int, total: int) -> None:
+    def turn_started(self, case: BenchmarkCase, interaction: BenchmarkInteraction, index: int, total: int) -> None:
         pass
 
     def stage_status(self, interaction_id: str, stage: str, status: str) -> None:
         pass
 
-    def interaction_completed(self, result: InteractionIngestionResult) -> None:
+    def turn_completed(self, result: InteractionIngestionResult) -> None:
         pass
 
     def case_completed(self, result: IngestionCaseResult) -> None:
@@ -67,14 +69,14 @@ class RecordingProgressReporter(IngestionProgressReporter):
     def case_started(self, case: BenchmarkCase) -> None:
         self.events.append(("case_started", case))
 
-    def interaction_started(self, case: BenchmarkCase, interaction: BenchmarkInteraction, index: int, total: int) -> None:
-        self.events.append(("interaction_started", (case, interaction, index, total)))
+    def turn_started(self, case: BenchmarkCase, interaction: BenchmarkInteraction, index: int, total: int) -> None:
+        self.events.append(("turn_started", (case, interaction, index, total)))
 
     def stage_status(self, interaction_id: str, stage: str, status: str) -> None:
         self.events.append(("stage_status", (interaction_id, stage, status)))
 
-    def interaction_completed(self, result: InteractionIngestionResult) -> None:
-        self.events.append(("interaction_completed", result))
+    def turn_completed(self, result: InteractionIngestionResult) -> None:
+        self.events.append(("turn_completed", result))
 
     def case_completed(self, result: IngestionCaseResult) -> None:
         self.events.append(("case_completed", result))

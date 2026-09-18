@@ -1,6 +1,6 @@
 import unittest
 from src.llm.parsing import find_json_objects, decode_json_object
-from src.llm.errors import LLMResponseParseError
+from src.llm.errors import DuplicateJSONKeyError, LLMResponseParseError
 from src.methods.tag_graph.ingestion.validation import extract_json_with_key
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
 
@@ -60,6 +60,19 @@ class TestLLMParsing(unittest.TestCase):
     def test_unicode_content(self):
         text = '{"text": "café — 東京"}'
         self.assertEqual(decode_json_object(text), {"text": "café — 東京"})
+
+    def test_duplicate_keys_are_rejected_before_values_are_lost(self):
+        text = (
+            '{"mappings": {'
+            '"jewelry/necklace/symbolism": ["u7"], '
+            '"jewelry/necklace/symbolism": ["u9"]}}'
+        )
+
+        with self.assertRaisesRegex(
+            DuplicateJSONKeyError,
+            "duplicate key",
+        ):
+            decode_json_object(text)
 
 
 class TestStageSpecificSelection(unittest.TestCase):

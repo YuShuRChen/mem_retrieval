@@ -1,7 +1,7 @@
 import unittest
 import ast
 from pathlib import Path
-from src.evaluations.benchmarking.runtime_contracts import (
+from src.ingestion.results import (
     CaseRunSummary,
     LegacyCaseRunSummary,
     canonicalize_case_run_summary
@@ -59,10 +59,6 @@ class TestRuntimeContracts(unittest.TestCase):
         # AST check proving runtime modules do not contain old summary-shape branches
         repo_root = Path(__file__).resolve().parent.parent.parent.parent
         runtime_files = [
-            repo_root / "src/evaluations/locomo_runtime.py",
-            repo_root / "src/evaluations/atant_runtime.py",
-            repo_root / "src/evaluations/longmemeval_runtime.py",
-            repo_root / "src/evaluations/atant_legacy_runtime.py",
             repo_root / "src/evaluations/ingestion/runtime.py",
         ]
 

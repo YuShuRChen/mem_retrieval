@@ -1,8 +1,25 @@
+from __future__ import annotations
+
 import json
-from typing import List
+from dataclasses import dataclass
+from typing import List, Sequence, Mapping, Tuple, Set, Dict, Any, Optional
 
 from src.methods.tag_graph.preference import is_preference_tag
 from src.methods.tag_graph.util import query_tokens, tag_leaf_tokens
+from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionCapacityError,
+    GroupResolutionError,
+    IngestionInvariantError,
+    StructuralResponseError,
+)
+from src.methods.tag_graph.ingestion.validation import normalize_category_strict
+from src.methods.tag_graph.ingestion.canonical_reuse import (
+    ExistingTagMatch,
+    rank_existing_tag_matches,
+    canonicalize_tag_root,
+    _is_valid_tag_syntax,
+)
+
 
 USER_CONCEPT_PROMPT = """
 Extract retrieval-relevant concepts explicitly communicated in the CURRENT
@@ -34,8 +51,17 @@ Return only strictly valid JSON with this schema:
       "content": "",
       "evidence": ""
     }}
+  ],
+  "non_memory_tags": [
+    {{
+      "tag": "",
+      "evidence": ""
+    }}
   ]
 }}
+
+Always return both arrays. At least one array must be non-empty.
+`non_memory_tags` are temporary classification labels, not ontology tags.
 
 Allowed types:
 - entity
@@ -133,9 +159,21 @@ have type `entity` and category `who`.
 
 2. Extract only information explicitly supported by the current user turn.
 
-3. Each concept must represent exactly one retrievable semantic unit.
+3. Each concept must represent exactly one retrievable semantic unit. For a
+   proposition, this normally means one predicate-argument relationship.
+   Split multiple independently retrievable relationships. Do not split
+   merely because one relationship contains coordinated objects, attributes,
+   outcomes, or modifiers.
 
-4. Create separate concepts for each distinct:
+   Example:
+   "Flowers represent growth and remind me to appreciate small moments."
+   -> two concepts: flowers represent growth; flowers remind the speaker to
+   appreciate small moments (two independent relationships).
+
+   But: "Flowers represent growth and beauty." -> one concept (one
+   relationship with two coordinated objects).
+
+4. Create separate concepts for each independently retrievable:
    - person, organization, role, animal, object, product, or named entity;
    - topic or subtopic;
    - fact or explicitly stated relationship;
@@ -152,8 +190,12 @@ have type `entity` and category `who`.
 
 6. The same evidence phrase may support more than one distinct concept.
 
-7. Do not combine several entities, actions, constraints, goals, or attributes
-   into one concept.
+7. Do not combine multiple independently retrievable semantic units into one
+   concept, including distinct entities, actions, constraints, goals, or
+   attributes. Do not split solely because the wording contains a
+   conjunction. Coordinated arguments, values, outcomes, or modifiers may
+   remain together when they express one independently retrievable
+   relationship.
 
 8. Do not output duplicate or paraphrased versions of the same concept.
 
@@ -249,23 +291,45 @@ Bad content:
 
 4. Do not paraphrase, correct, or complete the evidence.
 
-### Do Not Extract
+### Non-memory Classification Tags
 
-Do not extract generic conversational or instructional language such as:
-- asking for help;
-- asking a question;
-- generic one-off instructions that do not express a reusable preference;
-- telling the assistant to think carefully or strategically;
-- asking the assistant to solve something itself;
-- encouragement;
-- politeness;
-- greetings;
-- saying good luck;
-- generic statements about the importance of planning.
+Classify generic conversational or task-management spans in
+`non_memory_tags`. Each tag needs a short exact evidence phrase copied from the
+CURRENT USER TURN. Allowed tags are:
 
-Extract such language only when it explicitly expresses a preference under the
-rules above, when the wording itself is the subject of the conversation, or
-when it would otherwise meaningfully distinguish the memory.
+- `generic_greeting`;
+- `request_or_question_only`;
+- `politeness_or_acknowledgement`;
+- `generic_encouragement`;
+- `closing_or_filler`;
+- `one_off_task_instruction`;
+- `format_or_navigation_language`.
+
+Use these positive classifications for the applicable source spans. They may
+appear alongside real concepts when a turn contains both. A specific
+sentiment, judgment, advice, support, or expectation about an identifiable
+person, decision, event, work, goal, or outcome is a real concept rather than a
+generic non-memory classification. Preserve what the speaker thinks or
+recommends and what it concerns.
+
+Examples:
+- "Hello!" -> `generic_greeting`;
+- "Could you explain this?" -> `request_or_question_only`;
+- "Thanks for helping me." -> `politeness_or_acknowledgement`;
+- "Good luck!" -> `generic_encouragement`;
+- "Great job!" -> `generic_encouragement`;
+- "You will be an awesome mom for adopting those children"
+  -> belief that the person will be a good mother;
+- "I am proud of you for joining the mental-health charity race"
+  -> pride about joining the identified event;
+- "Your worth is not defined by your weight"
+  -> specific supportive belief or advice, preserving the negation.
+
+An associated image caption is part of the current source. Extract distinctive
+depicted activities, objects, people, or locations when they can help retrieve
+the interaction. Do not infer that the speaker is the depicted person, owns an
+object, visited a place, or performed an activity unless the current source
+explicitly establishes that relationship.
 
 ### Do Not Infer
 
@@ -286,6 +350,27 @@ when it would otherwise meaningfully distinguish the memory.
 5. Do not convert uncertainty into certainty.
 
 6. Preserve conflicting statements separately when both are explicitly stated.
+
+### Retrieval Completeness Check
+
+Before returning, compare the extracted concepts against the current user
+turn.
+
+For each important explicit fact that could distinguish this interaction from
+other interactions about the same broad topic, verify that its important
+retrieval dimensions are represented.
+
+Pay particular attention to:
+- named people, organizations, products, works, and locations;
+- specific actions, events, outcomes, and relationships;
+- quantities, prices, percentages, measurements, and counts;
+- dates, times, durations, frequencies, and ranges;
+- meaningful types, attributes, conditions, constraints, and negation.
+
+Do not extract every minor detail. Preserve details when they could help find
+this memory or distinguish it from a similar memory.
+
+Each concept must remain one atomic semantic unit.
 
 Previous context:
 {history}
@@ -318,11 +403,19 @@ Return only strictly valid JSON:
       "content": "",
       "evidence": ""
     }}
+  ],
+  "non_memory_tags": [
+    {{
+      "tag": "",
+      "evidence": ""
+    }}
   ]
 }}
 
-Return no more than 12 concepts. Return fewer when fewer are sufficient. Order
-them from most to least useful for retrieval.
+Always return both arrays. At least one array must be non-empty. Return every
+independently useful retrieval concept supported by the current turn, ordered
+from most to least useful for retrieval. `non_memory_tags` are temporary
+classification labels, not ontology tags.
 
 Allowed types:
 - entity
@@ -383,7 +476,7 @@ Possible concepts when both dimensions are important:
 {{
   "type": "recommendation",
   "category": "what",
-  "content": "use NetworkX in Python for graph traversal",
+  "content": "use NetworkX in Python",
   "evidence": "Use NetworkX in Python"
 }}
 
@@ -423,9 +516,9 @@ Assistant statement:
 Prefer one concept such as:
 
 {{
-  "type": "recommendation",
+  "type": "explanation",
   "category": "what",
-  "content": "read Atomic Habits by James Clear for building habits through small changes",
+  "content": "Atomic Habits by James Clear explains how small changes build better habits",
   "evidence": "Atomic Habits by James Clear explains how small changes build better habits"
 }}
 
@@ -512,22 +605,79 @@ descriptions of products as assistant self-claims.
 Keep at most one claim for each distinct evaluation expressed by the
 assistant. Do not repeat the same claim in different wording.
 
-### Do Not Extract
+### Non-memory Classification Tags
 
-Do not extract:
+Classify generic conversational or response-management spans in
+`non_memory_tags`, with exact evidence copied from the CURRENT ASSISTANT TURN.
+Use the same allowed tags defined for the user pass:
+`generic_greeting`, `request_or_question_only`,
+`politeness_or_acknowledgement`, `generic_encouragement`,
+`closing_or_filler`, `one_off_task_instruction`, and
+`format_or_navigation_language`.
 
-- greetings, politeness, encouragement, or closing remarks;
-- headings, numbering, transitions, or response-format language;
-- generic phrases such as "Here are the steps" or "I hope this helps";
-- every named entity or noun in the response;
-- every example, list item, supporting fact, or routine procedure step;
-- duplicate or paraphrased concepts;
-- facts supplied only by the user;
-- information inferred from general knowledge;
-- criticism, correction, or completion of the response.
+For example, classify "Hello!" as `generic_greeting`, "I hope this helps" as
+`closing_or_filler`, and "Here are the steps" as
+`format_or_navigation_language`. These tags may accompany real concepts from
+the same response.
+
+Assistant content is memory-worthy only when it contributes a specific
+proposition that may be useful in future retrieval. Acknowledging,
+congratulating, thanking, apologizing, encouraging, or asking a question does
+not become memory-worthy solely because its referent is identifiable. A
+conventional congratulation, approval, apology, or encouragement remains
+non-memory even when previous context identifies what it concerns. An
+identifiable referent may be a person, place, object, work, decision, event,
+goal, or outcome, but naming one is not sufficient by itself. An explicit
+grammatical subject is not required: the response must communicate a
+specific, independently retrievable assertion, recommendation, explanation,
+comparison, instruction, or other semantic relationship. An imperative such
+as a recommendation or instruction may qualify when its implied participant
+or referent can be resolved from context, but a conventional social formula
+is not memory-worthy merely because it refers to a specific event.
+
+Examples:
+- "Charge it overnight." -> a real concept: a specific instruction whose
+  implied subject (the car) is resolved from context;
+- "Congratulations!" -> `politeness_or_acknowledgement` (a reaction, not a
+  proposition, even though the purchase it reacts to is identifiable);
+- "What kind did you get?" -> `request_or_question_only`;
+- "Good luck with tomorrow's interview!" -> `generic_encouragement`;
+- "Great choice." -> `politeness_or_acknowledgement`: a conventional
+  approval formula, even though the choice it concerns is identifiable from
+  context;
+- "A hybrid is a practical choice because it should reduce your commuting
+  costs." -> a real concept: a specific judgment with a stated reason;
+- "Seattle's light rail reaches the airport." -> a real concept: a specific,
+  factual proposition about an identifiable place, not a conventional
+  formula.
+
+Keep the semantic concept list compact and grounded: avoid duplicate or
+paraphrased concepts, facts supplied only by the user, information inferred
+from general knowledge, and criticism, correction, or completion of the
+response.
 
 Before returning, verify that the concepts are grounded, non-duplicative,
-ordered by retrieval value, and no more than 12 in total.
+ordered by retrieval value, and complete for the independently useful
+information explicitly communicated in the current assistant turn.
+
+### Retrieval Distinguishability Check
+
+Before returning, verify that the selected concepts preserve the details most
+likely to distinguish this assistant response from other responses about the
+same topic.
+
+When deciding which independently useful concepts to retain, prioritize:
+- the specific answer, recommendation, method, or conclusion;
+- named tools, products, people, works, and locations;
+- important outcomes, conditions, constraints, and comparisons;
+- quantities, dates, times, durations, frequencies, and ranges;
+- distinctive procedure steps or explicitly enumerated items when they are
+  central to the answer.
+
+Do not retain only the broad topic when a more specific supported concept is
+what distinguishes the response.
+
+Do not turn the index into an exhaustive outline.
 
 Current user turn:
 {text_user}
@@ -584,10 +734,19 @@ Examples:
 
 - type `preference`, content `prefers concise answers`
   -> `style/concise_answers`, not `preference/concise_answers`;
-- type `fact`, content `owns a blue Tesla`
-  -> `vehicle/tesla`, not `fact/owns_blue_tesla`;
-- type `entity`, content `the acting fox`
+
+- type `entity`, content `Tesla Model 3`
+  -> `vehicle/tesla_model_3`, not `entity/tesla_model_3`;
+
+- type `fact`, content `owns a Tesla`
+  -> `ownership/tesla`, not `vehicle/tesla`;
+
+- type `attribute`, content `Tesla is blue`
+  -> `vehicle_attribute/tesla_color_blue`, not `vehicle/tesla`;
+
+- type `entity`, content `fox`
   -> `animal/fox`, not `entity/fox`;
+
 - type `constraint`, content `boat holds only one item`
   -> `constraint/boat_capacity_one`.
 
@@ -643,7 +802,7 @@ or truth/....
 
 ### Tag Construction and Ontology Reuse
 
-Every tag must be a complete semantic path with 2 to 4 slash-separated
+Every tag must be a complete semantic path with 2 to 6 slash-separated
 components.
 
 Requirements:
@@ -655,6 +814,9 @@ Requirements:
 - no repeated slash;
 - no leading "#";
 - no 5W category prefix such as what/... or #what:...;
+- every slash-separated component must be substantive. No component may equal
+  `none`, `unknown`, or `n_a`; these are reserved empty placeholders, not
+  representations of negation, absence, or uncertainty;
 - the first component must be a stable semantic parent;
 - the final component must identify the specific concept, not the input
   candidate or its ID.
@@ -673,6 +835,27 @@ Examples of valid paths:
 
 Do not return a single component or only a broad parent such as animal,
 action, constraint, location, or goal.
+
+When a candidate explicitly states a negative relationship, absence, or
+unknown value, encode that stated meaning with a substantive relationship,
+such as `no_current_club_membership`, `not_a_member`, or `not_known`. Do not
+infer absence or uncertainty when the candidate does not state it.
+
+Example: "Rina is not currently a member of any clubs" may map to
+`membership/rina/no_current_club_membership`. This preserves the participant,
+membership relationship, explicit absence, and current temporal state without
+using a placeholder component.
+
+Anticipate semantic ambiguity when choosing the parent, even if the other
+possible meaning does not appear in the current candidates or existing
+ontology. Use a distinguishing semantic parent whenever the same leaf name
+could reasonably refer to different kinds of things. For example:
+
+- an apple described as food or fruit -> fruit/apple
+- Apple described as a company -> company/apple
+
+Choose the distinguishing parent only from meaning established by the
+candidate. Do not guess a domain that the candidate does not support.
 
 The supplied category and ontology tag serve different purposes. Do not add
 the category to the tag path.
@@ -707,7 +890,8 @@ is equivalent, create a concise, stable, and reusable path.
 
 ### Meaning Preservation
 
-Map the complete candidate exactly as stated.
+Map the candidate's complete semantic meaning without copying its surface
+wording.
 
 Do not:
 
@@ -748,6 +932,173 @@ Incorrect mapping entry:
 The incorrect mapping loses the prohibition and relationship expressed by the
 candidate.
 
+### Map Each Candidate Independently
+
+Normalize each candidate independently. Other supplied candidates and the
+existing ontology may help you recognize a matching path, but they must never
+supply a participant, entity, relationship, condition, or detail that is
+absent from the candidate you are currently mapping.
+
+Example: candidate u5 ("Tim read The Alchemist") and candidate u6 ("John
+watched a documentary") are mapped in the same batch. Do not let u6's
+participant "John" leak into u5's tag, and do not let u5's participant "Tim"
+leak into u6's tag, even if they share a topic, category, or nearby existing
+paths.
+
+### Normalization
+
+The objective is not the shortest possible path. Use the shortest reusable
+path that preserves the candidate's independently retrievable meaning. A tag
+is a concise ontology path, not a compressed sentence. Preserve
+retrieval-relevant meaning, not surface wording.
+
+"Complete" means semantically complete, not lexically copied. Do not
+preserve sentence grammar merely because it appears in the candidate.
+
+Normalized and faithful (target -- concise, reusable, nothing lost):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> activity/dog_walk/daily_morning_one_hour/favorite_part_of_day
+
+- "the new manager's decision to switch suppliers frustrated the whole
+  team"
+  -> reaction/team_frustration/manager_supplier_switch
+
+Literal but faithful (avoid -- accurate, but not normalized):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> fact/spending_an_hour_each_morning_walking_the_dog_has_become_a_favorite_part_of_the_day
+  Nothing is lost, but this restates the whole sentence as a path. It will
+  almost never recur, fragmenting the ontology instead of building a
+  reusable one.
+
+Normalized but lossy (avoid -- shortened at the cost of meaning):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> activity/dog_walk/enjoyable
+  This drops "each morning" (temporal) and "an hour" (quantity), and
+  flattens the comparative "favorite part of the day" into a generic
+  "enjoyable."
+
+Invented or unsupported abstraction (avoid -- adds meaning not in the candidate):
+
+- "spending an hour each morning walking the dog has become a favorite
+  part of the day"
+  -> therapy/stress_management
+  Nothing about therapy or stress management is stated or implied; this
+  invents a domain the candidate does not support.
+
+When shortening a candidate into a tag, remove sentence grammar (articles,
+auxiliary verbs, connective phrasing) but keep every retrieval-relevant
+participant, direction, relationship, condition, quantity, negation, and
+temporal detail. If removing a retrieval-relevant detail would collapse
+candidates whose retrievable meanings differ, keep it.
+
+### Never Collapse a Relation into Its Subject or a Bare Attribute
+
+A candidate that states a relationship, opinion, or event about something must
+not be reduced to a tag for that thing alone, or to a temporal or generic
+fragment that drops the relationship.
+
+- "The Name of the Wind" (the book itself, mentioned with no relationship
+  stated) -> `book/the_name_of_the_wind`.
+- "Tim thinks The Name of the Wind is great" -> `opinion/tim/the_name_of_the_wind/great`,
+  not `book/the_name_of_the_wind` or `book_attribute/the_name_of_the_wind/great`.
+  Both incorrect forms drop Tim as the opinion holder, leaving an objective
+  book fact that was never stated.
+- "Tim read The Alchemist a while back" -> `activity/tim/read_the_alchemist/previously`,
+  not `temporal/while_back`, which drops the participant and the action
+  entirely.
+
+This does not forbid an attribute-shaped tag when the attribute itself is what
+the candidate states and no participant is lost: "Tesla is blue" ->
+`vehicle_attribute/tesla_color_blue` is faithful, because the candidate is
+already just a bare attribute claim with nothing else to preserve. The failure
+mode is dropping a stated participant or relationship, not using an
+`attribute`-shaped parent as such.
+
+When consistent with the ontology, distribute meaning across concise
+components rather than placing an entire clause into one leaf. For example,
+"John is proud when his teammates succeed" -> `emotion/john/pride/teammate_success`,
+naming the specific emotion (pride) rather than folding it into an unnamed
+outcome. Do not force every semantic role into its own component or invent a
+new component order merely to shorten the leaf -- follow what is natural for
+the established ontology convention, not a rigid subject-relation-object
+template.
+
+### Retrieval Distinguishability
+
+The mapped tag must preserve the most specific retrieval-relevant meaning
+supported by the candidate.
+
+Choose a tag that helps distinguish this memory from other memories sharing
+the same broad topic.
+
+- Do not map a specific concept only to a broad parent.
+- Prefer the most specific stable and reusable path that preserves the
+  candidate's meaning.
+- Reuse an existing tag only when it is semantically equivalent.
+- If existing tags are broader, related, or omit a distinguishing detail,
+  create a new specific path under the appropriate semantic parent.
+- Create a new specific path only when the distinguishing detail is
+  independently useful for retrieval and can form a stable, reusable concept.
+  Do not encode incidental wording or the entire candidate as a unique
+  phrase-like tag.
+- Preserve entity identity and retrieval-relevant activity or object types,
+  outcomes, quantities, temporal details, relationships, conditions,
+  constraints, negation, and modifiers.
+- Do not encode details that are absent from the candidate.
+
+Examples:
+
+- "obedience training"
+  -> activity/obedience_training
+  not activity/training
+
+- "healthy heartbeat"
+  -> health/heartbeat/healthy
+  not health/heartbeat
+
+- "guitar fingerpicking"
+  -> music/guitar_technique/fingerpicking
+  not music/guitar
+
+- "three houses"
+  -> quantity/house_count_3
+  not object/house
+
+- "8am to 12pm"
+  -> time_range/0800_1200
+  not temporal/morning
+
+Likely equivalent or related existing paths:
+{likely_matches}
+
+The reason labels are diagnostic hints for comparison, not proof of equivalence. Related, broader, narrower, negated, quantified, parent/child, or differently modified paths must remain separate unless they express the exact same retrievable concept.
+
+### Before Returning Each Mapping
+
+Verify:
+
+1. It maps exactly one candidate.
+2. It does not borrow meaning from another candidate.
+3. It preserves the relevant participant and direction.
+4. It preserves the relationship and any retrieval-relevant condition,
+   quantity, negation, time, or outcome.
+5. It does not reduce a relation-bearing proposition to a bare entity,
+   temporal fragment, attribute, or broad topic that omits its participant or
+   relationship.
+6. It removes unnecessary sentence grammar without removing semantic content.
+7. It reuses an existing path only when the path is semantically equivalent
+   to the candidate.
+8. Its path has 2 to 6 components and does not begin with `preference/`.
+9. No component is an empty placeholder such as `none`, `unknown`, or `n_a`;
+   explicit absence or uncertainty is represented as a substantive semantic
+   relationship.
+
 Existing ontology candidates:
 {tags}
 
@@ -755,153 +1106,61 @@ Memory candidates:
 {candidates}
 """
 
-PRUNING_PROMPT = """
-Consolidate the proposed ontology tags into one final canonical tag assignment
-for every supplied candidate.
+GROUP_RESOLUTION_PROMPT = """You are a memory ontology reviewer resolving a group of semantically related proposed tags and candidate existing ontology paths.
+Your task is to partition the candidate IDs into one or more distinct semantic concepts.
 
-The proposed tags were created in Pass 3. Compare their meanings, reuse an
-equivalent existing ontology path when available, and group only candidates
-whose proposed tags represent the same retrievable concept.
+### Group Key
+{group_key}
 
-### Output
+### Grounded Candidates
+{candidates_json}
 
-Return only strictly valid JSON:
+### Proposed Tags
+{proposed_tags_json}
 
+### Existing Ontology Alternatives
+{alternatives_json}
+
+### Rules
+1. Every candidate ID listed in Grounded Candidates MUST be assigned to EXACTLY ONE resolution object in the `resolutions` list.
+2. For each resolution object, choose the decision:
+   - `reuse_existing`: Use when the candidates match a supplied existing alternative path in Existing Ontology Alternatives that preserves their semantic meaning. `tag` MUST be set to one of the exact path strings in Existing Ontology Alternatives.
+   - `retain_proposed`: Use when the candidates represent a distinct semantic concept not covered by any supplied existing alternative. `tag` MUST be set to one of the proposed tags originating from a candidate inside THIS resolution object's candidate_ids partition.
+3. You MUST NOT invent, broaden, alter, or rename any tag path. Use ONLY supplied exact tag strings. A merged final tag must faithfully represent every candidate assigned to that resolution; a tag that is faithful for only some assigned candidates is not a valid merge. If no shared path is faithful, keep candidates separate whenever distinct supplied paths permit a valid separation. Never invent a replacement or perform a lossy merge. Pass 4 cannot repair an unresolvable closed set produced by Pass 3. When uncertain whether two candidates are equivalent, prefer separate partitions.
+4. You MUST NOT produce duplicate final `tag` paths across different resolution objects in the response.
+5. PRESERVE essential retrieval-relevant distinctions: negation, numeric quantity, condition/constraint, actor/recipient/relationship, direction/order, subtype/modifier, time/location, reason/purpose/outcome. Sharing the same subject or the same broad topic is not sufficient for equivalence -- e.g. "The Name of the Wind" and "Tim thinks The Name of the Wind is great" are related but not equivalent and must remain in separate partitions. Do not use this stage to repair a proposed tag's stylistic normalization; you can only select among the exact supplied paths, not improve one.
+6. Provide a specific, non-generic `reason` for each decision:
+   - `reuse_existing`: at least 4 characters and at least 1 word/token explaining why the existing path is an equivalent match.
+   - `retain_proposed`: at least 12 characters and at least 3 words/tokens explaining the specific distinction. Do NOT use generic terms like "different", "more_specific", "new_concept", "no_equivalent", "not_equivalent", or "none".
+
+### Response Format
+Respond ONLY with a single valid JSON object:
 {{
-  "mappings": {{
-    "final/canonical_tag": ["candidate_id"]
-  }}
+  "resolutions": [
+    {{
+      "candidate_ids": ["u1", "u2"],
+      "decision": "reuse_existing",
+      "tag": "activity/pottery_relaxing",
+      "reason": "Both candidates describe pottery as calming or relaxing."
+    }}
+  ]
 }}
-
-Each object key is a final canonical ontology tag. Its value is the list of
-candidate IDs assigned to that tag.
-
-Every supplied candidate ID must appear exactly once under one final canonical
-tag. Do not omit, duplicate, or invent candidate IDs. Python verifies exact
-coverage.
-
-### Consolidation Rules
-
-- Merge exact duplicates, aliases, and genuine synonyms under one final tag.
-- Reuse an existing ontology path only when it expresses the same concept.
-- Otherwise retain the clearest proposed tag or create an equally specific
-  canonical path.
-- Do not merge concepts merely because they share a parent, share words, occur
-  together, or have a broad/narrow relationship.
-- Do not remove candidates. This pass consolidates; it does not decide whether
-  grounded candidates are worth remembering.
-- Add no concept unsupported by the proposed tags.
-- Preserve important negation, quantities, limits, conditions, relationships,
-  direction, and ordering already encoded in a proposed tag.
-
-Use candidate_type as semantic guidance when selecting a stable tag parent. Do
-not mechanically copy candidate_type into the tag. In particular, preference
-candidates use an ordinary semantic base tag; Python adds their
-preference/... retrieval index afterward. Assistant claims should remain under
-claim/assistant/....
-
-### Merge Example
-
-Input:
-
-[
-  {{
-    "candidate_id": "u1",
-    "candidate_type": "entity",
-    "tag": "software/postgres"
-  }},
-  {{
-    "candidate_id": "a1",
-    "candidate_type": "reference",
-    "tag": "software/postgresql"
-  }}
-]
-
-Output:
-
-{{
-  "mappings": {{
-    "software/postgresql": ["u1", "a1"]
-  }}
-}}
-
-Different candidate types do not prevent a merge when the proposed tags denote
-the same concept.
-
-### Do Not Merge Example
-
-Input:
-
-[
-  {{
-    "candidate_id": "u2",
-    "candidate_type": "entity",
-    "tag": "animal/chicken"
-  }},
-  {{
-    "candidate_id": "a2",
-    "candidate_type": "action",
-    "tag": "action/take_chicken_across"
-  }}
-]
-
-Output:
-
-{{
-  "mappings": {{
-    "animal/chicken": ["u2"],
-    "action/take_chicken_across": ["a2"]
-  }}
-}}
-
-These tags mention the same entity but represent different retrieval concepts.
-
-### Existing Ontology Reuse Example
-
-Proposed tag:
-
-constraint/single_item_boat
-
-Equivalent existing ontology path:
-
-constraint/boat_capacity_one
-
-Use the existing canonical path:
-
-constraint/boat_capacity_one
-
-Do not reuse an existing path that is merely related or that loses an explicit
-condition.
-
-### Tag Requirements
-
-Every final tag must:
-
-- contain 2 to 4 slash-separated components;
-- be lowercase and use underscores instead of spaces;
-- use only letters, numbers, underscores, hyphens, periods, and slashes;
-- have no leading or trailing slash, repeated slash, leading #, or 5W category
-  prefix;
-- begin with a stable semantic parent;
-- identify a specific reusable concept rather than a candidate ID;
-- remain concise rather than encode an entire sentence.
-
-Relevant existing ontology candidates:
-{tags}
-
-Proposed mappings:
-{proposed_mappings}
 """
 
 
 MAPPING_ONTOLOGY_CANDIDATE_LIMIT = 48
 MAPPING_CHILDREN_PER_PARENT = 8
-PRUNING_ONTOLOGY_CANDIDATE_LIMIT = 64
-PRUNING_CHILDREN_PER_PARENT = 12
+
+
+
+@dataclass(frozen=True)
+class OntologyPromptSelection:
+    paths: tuple[str, ...]
+    likely_matches: tuple[ExistingTagMatch, ...]
 
 
 def _ontology_nodes_and_children(
-    current_tags: list[str],
+    current_tags: Sequence[str],
 ) -> tuple[set[str], dict[str, set[str]]]:
     """Derive explicit and intermediary ontology nodes and direct children."""
 
@@ -911,13 +1170,12 @@ def _ontology_nodes_and_children(
         if not isinstance(raw_tag, str) or not raw_tag.strip():
             continue
         normalized_tag = raw_tag.strip()
-        # preference/... paths are deterministic retrieval mirrors, not
-        # canonical semantic ontology vocabulary. Showing them to Passes 3
-        # and 4 conflicts with the prompts and encourages the model to copy a
-        # path that validation must reject.
-        if is_preference_tag(normalized_tag):
+        if is_preference_tag(normalized_tag) or normalized_tag.startswith("alias:"):
             continue
-        parts = [part.strip() for part in normalized_tag.split("/")]
+        if not _is_valid_tag_syntax(normalized_tag):
+            continue
+        canon_tag, _ = canonicalize_tag_root(normalized_tag)
+        parts = [part.strip() for part in canon_tag.split("/")]
         if not all(parts):
             continue
         for depth in range(1, len(parts) + 1):
@@ -936,7 +1194,7 @@ def _node_ancestors(node: str) -> list[str]:
 
 def select_relevant_ontology(
     relevance_text: str,
-    current_tags: list[str],
+    current_tags: Sequence[str],
     *,
     anchors: set[str] | None = None,
     limit: int,
@@ -956,6 +1214,8 @@ def select_relevant_ontology(
             isinstance(anchor, str)
             and str(anchor).strip()
             and not is_preference_tag(str(anchor))
+            and not str(anchor).startswith("alias:")
+            and _is_valid_tag_syntax(str(anchor).strip())
         )
     }
     if not relevance_tokens and not anchor_paths:
@@ -1014,44 +1274,154 @@ def select_relevant_ontology(
     return sorted(selected)
 
 
+def _get_candidate_content(mapping: Mapping[str, object]) -> str:
+    val = mapping.get("candidate_content")
+    if not val:
+        val = mapping.get("content")
+    if not val:
+        return ""
+    return str(val).strip()
+
+
+def select_mapping_ontology(
+    relevance_text: str,
+    current_tags: Sequence[str],
+    *,
+    limit: int = MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
+) -> OntologyPromptSelection:
+    """Select one immutable, bounded ontology snapshot for Pass 3 concept mapping."""
+    if limit <= 0 or not current_tags:
+        return OntologyPromptSelection(paths=(), likely_matches=())
+
+    cleaned_current_tags: list[str] = []
+    seen_current: set[str] = set()
+    for t in current_tags:
+        if not isinstance(t, str) or not t.strip():
+            continue
+        norm_t = t.strip()
+        if is_preference_tag(norm_t) or norm_t.startswith("alias:"):
+            continue
+        if not _is_valid_tag_syntax(norm_t):
+            continue
+        canon_t, _ = canonicalize_tag_root(norm_t)
+        if canon_t not in seen_current:
+            seen_current.add(canon_t)
+            cleaned_current_tags.append(canon_t)
+
+    if not cleaned_current_tags:
+        return OntologyPromptSelection(paths=(), likely_matches=())
+
+    nodes, children = _ontology_nodes_and_children(cleaned_current_tags)
+
+    ranked_matches = rank_existing_tag_matches(
+        relevance_text,
+        cleaned_current_tags,
+        proposed_tag=None,
+        limit=limit,
+    )
+
+    exact_matches = [m for m in ranked_matches if m.score == 10_000]
+    strong_matches = [m for m in ranked_matches if 6_000 <= m.score < 10_000]
+    weak_matches = [m for m in ranked_matches if m.score < 6_000]
+
+    selected_paths: set[str] = set()
+    selected_matches: list[ExistingTagMatch] = []
+    selected_target_tags: list[str] = []
+
+    # Pass A: Allocate all exact matches while capacity remains
+    for m in exact_matches:
+        if len(selected_paths) >= limit:
+            break
+        if m.tag not in selected_paths:
+            selected_paths.add(m.tag)
+            selected_matches.append(m)
+            selected_target_tags.append(m.tag)
+
+    # Pass B: Allocate all strong matches while capacity remains
+    for m in strong_matches:
+        if len(selected_paths) >= limit:
+            break
+        if m.tag not in selected_paths:
+            selected_paths.add(m.tag)
+            selected_matches.append(m)
+            selected_target_tags.append(m.tag)
+
+    # Pass C: Allocate required ancestors of selected exact/strong targets
+    for tag in selected_target_tags:
+        for anc in [a for a in _node_ancestors(tag) if a in nodes]:
+            if len(selected_paths) >= limit:
+                break
+            selected_paths.add(anc)
+
+    # Pass D: Weak matches, their ancestors, then legacy expansion
+    if len(selected_paths) < limit:
+        weak_target_tags: list[str] = []
+        for m in weak_matches:
+            if len(selected_paths) >= limit:
+                break
+            if m.tag not in selected_paths:
+                selected_paths.add(m.tag)
+                selected_matches.append(m)
+                weak_target_tags.append(m.tag)
+
+        for tag in weak_target_tags:
+            for anc in [a for a in _node_ancestors(tag) if a in nodes]:
+                if len(selected_paths) >= limit:
+                    break
+                selected_paths.add(anc)
+
+    if len(selected_paths) < limit:
+        legacy_paths = select_relevant_ontology(
+            relevance_text,
+            cleaned_current_tags,
+            limit=limit,
+            children_per_parent=MAPPING_CHILDREN_PER_PARENT,
+        )
+        for p in legacy_paths:
+            if len(selected_paths) >= limit:
+                break
+            selected_paths.add(p)
+
+    final_paths = tuple(sorted(selected_paths))
+
+    seen_match_tags: set[str] = set()
+    unique_matches: list[ExistingTagMatch] = []
+    for m in sorted(selected_matches, key=lambda match: (-match.score, match.tag)):
+        if m.tag in selected_paths and m.tag not in seen_match_tags:
+            seen_match_tags.add(m.tag)
+            unique_matches.append(m)
+
+    return OntologyPromptSelection(
+        paths=final_paths,
+        likely_matches=tuple(unique_matches),
+    )
+
+
 def filter_ontology_for_ingestion(
     user_text: str,
     assistant_text: str,
-    current_tags: list[str],
+    current_tags: Sequence[str],
 ) -> list[str]:
-    return select_relevant_ontology(
-        f"{user_text} {assistant_text}",
-        current_tags,
-        limit=MAPPING_ONTOLOGY_CANDIDATE_LIMIT,
-        children_per_parent=MAPPING_CHILDREN_PER_PARENT,
-    )
+    relevance_text = f"{user_text} {assistant_text}".strip()
+    selection = select_mapping_ontology(relevance_text, current_tags)
+    return list(selection.paths)
 
 
-def filter_ontology_for_pruning(
-    proposed_mappings: list,
-    current_tags: list[str],
-    *,
-    limit: int = PRUNING_ONTOLOGY_CANDIDATE_LIMIT,
-) -> list[str]:
-    """Select ontology paths most useful for Pass 4 consolidation."""
+def _format_likely_matches_section(likely_matches: tuple[ExistingTagMatch, ...]) -> str:
+    if not likely_matches:
+        return "None"
+    lines = []
+    for m in likely_matches:
+        reasons_str = ", ".join(m.reasons)
+        lines.append(f"- {m.tag} [{reasons_str}]")
+    return "\n".join(lines)
 
-    proposed_tags = {
-        str(mapping.get("tag", "")).strip()
-        for mapping in proposed_mappings
-        if isinstance(mapping, dict) and mapping.get("tag")
-    }
-    semantic_text = " ".join(
-        f"{mapping.get('candidate_type', '')} {mapping.get('tag', '')}"
-        for mapping in proposed_mappings
-        if isinstance(mapping, dict)
-    )
-    return select_relevant_ontology(
-        semantic_text,
-        current_tags,
-        anchors=proposed_tags,
-        limit=limit,
-        children_per_parent=PRUNING_CHILDREN_PER_PARENT,
-    )
+
+def _format_ontology_paths_section(paths: tuple[str, ...]) -> str:
+    if not paths:
+        return "None"
+    lines = [f"- {p}" for p in paths]
+    return "\n".join(lines)
 
 
 def format_user_concept_prompt(user_text: str, history_context: str = "") -> str:
@@ -1074,61 +1444,157 @@ def format_assistant_concept_prompt(user_text: str, assistant_text: str) -> str:
 
 
 def format_concept_mapping_prompt(
-    candidates: list,
-    tags: list[str],
-    user_text: str,
-    assistant_text: str,
+    candidates: Sequence[Mapping[str, object]],
+    *,
+    selection: OntologyPromptSelection,
 ) -> str:
-    concept_text = " ".join(
-        str(candidate.get("content", ""))
-        for candidate in candidates
-    )
-
-    filtering_text = f"{user_text} {assistant_text} {concept_text}"
-
-    filtered_tags = filter_ontology_for_ingestion(
-        filtering_text,
-        "",
-        tags,
-    )
-
-    tags_string = ", ".join(sorted(filtered_tags)) if filtered_tags else "None"
-    mapping_candidates = [
-        {
+    mapping_candidates = []
+    for candidate in candidates:
+        cat = normalize_category_strict(candidate.get("category"))
+        if cat is None:
+            raise IngestionInvariantError(
+                "Pass 3 prompt received candidate with invalid category"
+            )
+        mapping_candidates.append({
             "id": candidate.get("id", ""),
             "type": candidate.get("type", ""),
-            "category": candidate.get("category", "extra"),
+            "category": cat,
             "content": candidate.get("content", ""),
-        }
-        for candidate in candidates
-    ]
+        })
+
+    likely_str = _format_likely_matches_section(selection.likely_matches)
+    tags_str = _format_ontology_paths_section(selection.paths)
 
     return CONCEPT_MAPPING_PROMPT.format(
-        tags=tags_string,
+        likely_matches=likely_str,
+        tags=tags_str,
         candidates=json.dumps(mapping_candidates, indent=2),
     )
 
 
-def format_pruning_prompt(proposed_mappings: list, tags: list[str]) -> str:
-    filtered_tags = filter_ontology_for_pruning(
-        proposed_mappings,
-        tags,
+def format_group_resolution_prompt(
+    *,
+    group: TagResolutionGroup,
+    proposed_mappings: Sequence[Mapping[str, object]],
+) -> str:
+    """Format the focused prompt for a single ambiguous TagResolutionGroup."""
+    from src.methods.tag_graph.ingestion.tag_grouping import (
+        GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES,
+        TagResolutionGroup,
+        verify_group_key,
     )
-    tags_string = (
-        ", ".join(filtered_tags)
-        if filtered_tags
-        else "None"
+
+    verify_group_key(group, proposed_mappings)
+
+    if not group.candidate_ids:
+        raise GroupResolutionError("Group contains no candidate IDs")
+
+    prop_map = {
+        m["candidate_id"]: m
+        for m in proposed_mappings
+        if isinstance(m, Mapping) and "candidate_id" in m
+    }
+    comp_candidates = []
+    for c_id in group.candidate_ids:
+        if c_id not in prop_map:
+            raise GroupResolutionError(f"Candidate ID {c_id!r} not found in proposed_mappings")
+        m = prop_map[c_id]
+        comp_candidates.append({
+            "candidate_content": m.get("candidate_content", ""),
+            "candidate_id": c_id,
+            "candidate_type": m.get("candidate_type", ""),
+            "category": m.get("category", ""),
+            "tag": m.get("tag", ""),
+        })
+
+    comp_alternatives = []
+    for alt in group.existing_alternatives:
+        comp_alternatives.append({
+            "matches": [
+                {
+                    "proposed_tag": match.proposed_tag,
+                    "reasons": list(match.reasons),
+                    "score": match.score,
+                }
+                for match in alt.matches
+            ],
+            "tag": alt.tag,
+        })
+
+    candidates_str = json.dumps(comp_candidates, ensure_ascii=False, indent=2)
+    proposed_tags_str = json.dumps(list(group.proposed_tags), ensure_ascii=False, indent=2)
+    alternatives_str = json.dumps(comp_alternatives, ensure_ascii=False, indent=2)
+
+    rendered = GROUP_RESOLUTION_PROMPT.format(
+        group_key=group.group_key,
+        candidates_json=candidates_str,
+        proposed_tags_json=proposed_tags_str,
+        alternatives_json=alternatives_str,
     )
-    compact_mappings = [
-        {
-            "candidate_id": mapping.get("candidate_id", ""),
-            "candidate_type": mapping.get("candidate_type", ""),
-            "tag": mapping.get("tag", ""),
-        }
-        for mapping in proposed_mappings
-        if isinstance(mapping, dict)
+
+    rendered_bytes = len(rendered.encode("utf-8"))
+    if rendered_bytes > GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES:
+        raise GroupResolutionCapacityError(
+            f"Rendered prompt UTF-8 size ({rendered_bytes} bytes) exceeds limit ({GROUP_MAX_RENDERED_PROMPT_UTF8_BYTES} bytes)"
+        )
+
+    return rendered
+
+
+def format_group_resolution_repair_prompt(
+    *,
+    base_prompt: str,
+    group: TagResolutionGroup,
+    error: Exception,
+) -> str:
+    """Append focused repair feedback to a rejected group-resolution prompt.
+
+    Surfaces the exact validation error plus the authoritative, sorted list
+    of allowed paths so a retry can copy one exactly rather than re-guessing
+    against a prompt that looks almost the same as the one that just failed.
+    """
+    lines = [
+        base_prompt,
+        "",
+        "### Repair",
+        "The previous response was rejected.",
+        "",
+        f"Error: {error}",
+        "",
+        "Allowed existing paths:",
     ]
-    return PRUNING_PROMPT.format(
-        tags=tags_string,
-        proposed_mappings=json.dumps(compact_mappings, indent=2),
+    lines.extend(f"- {tag}" for tag in sorted(alt.tag for alt in group.existing_alternatives))
+    lines.append("")
+    lines.append("Allowed proposed paths:")
+    lines.extend(f"- {tag}" for tag in sorted(group.proposed_tags))
+    lines.append("")
+    lines.append(
+        "Copy one exact path from the lists above for each candidate partition. "
+        "Do not invent, broaden, narrow, or otherwise alter any path."
     )
+    return "\n".join(lines)
+
+
+def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
+    """Append focused repair feedback to a rejected Pass 3 mapping prompt."""
+    lines = [
+        base_prompt,
+        "",
+        "### Repair",
+        "The previous response was rejected.",
+        "",
+        f"Error: {error}",
+    ]
+    if "empty placeholder" in str(error).casefold():
+        lines.extend(
+            [
+                "",
+                "The rejected path used a reserved placeholder component. Do not use "
+                "`none`, `unknown`, or `n_a` as any component. Preserve the "
+                "candidate's explicitly stated negative meaning, absence, or "
+                "uncertainty using a substantive relationship, including any "
+                "relevant participant and temporal detail. Do not infer negation "
+                "or uncertainty when the candidate does not state it.",
+            ]
+        )
+    return "\n".join(lines)

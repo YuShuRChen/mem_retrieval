@@ -1,148 +1,64 @@
 import pytest
-
 from src.methods.tag_graph.ingestion.errors import StructuralResponseError
-from src.methods.tag_graph.ingestion.validation import (
-    validate_pruning_response_generator,
-)
+from src.methods.tag_graph.ingestion.group_resolution import validate_group_resolution_response
+from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 
 
 def _proposed():
     return [
         {
             "candidate_id": "u1",
+            "candidate_content": "running fast daily",
             "candidate_type": "preference",
             "category": "what",
-            "tag": "activity/jogging",
+            "tag": "activity/running",
         },
         {
             "candidate_id": "a1",
+            "candidate_content": "running outdoors daily",
             "candidate_type": "fact",
             "category": "what",
             "tag": "activity/running",
         },
-        {
-            "candidate_id": "a2",
-            "candidate_type": "claim",
-            "category": "extra",
-            "tag": "claim/assistant/encouraging",
-        },
     ]
 
 
-def test_consolidation_requires_full_coverage_and_derives_categories():
+def test_group_resolution_validation_success():
+    props = _proposed()
+    groups = build_tag_resolution_groups(proposed_mappings=props, current_tags=["activity/running"])
+    g = groups[0]
+
     response = {
-        "mappings": {
-            "Activity/Running": ["u1", "a1"],
-            "claim/assistant/encouraging": ["a2"],
-        }
-    }
-
-    validate_pruning_response_generator(_proposed())(response)
-
-    assert response["mappings"] == [
-        {
-            "candidate_ids": ["u1", "a1"],
-            "categories": ["what"],
-            "tag": "activity/running",
-        },
-        {
-            "candidate_ids": ["a2"],
-            "categories": ["extra"],
-            "tag": "claim/assistant/encouraging",
-        },
-    ]
-    assert response["_metrics"] == {
-        "proposed": 3,
-        "retained": 3,
-        "discarded": 0,
-        "final_tags": 2,
-        "merged": 1,
-    }
-
-
-def test_consolidation_preserves_ordered_category_union():
-    proposed = _proposed()
-    proposed[1]["category"] = "extra"
-    response = {
-        "mappings": {
-            "activity/running": ["a1", "u1"],
-            "claim/assistant/encouraging": ["a2"],
-        }
-    }
-
-    validate_pruning_response_generator(proposed)(response)
-
-    assert response["mappings"][0] == {
-        "candidate_ids": ["u1", "a1"],
-        "categories": ["what", "extra"],
-        "tag": "activity/running",
-    }
-
-
-def test_canonical_cached_list_is_revalidated():
-    response = {
-        "mappings": {
-            "activity/running": ["u1", "a1"],
-            "claim/assistant/encouraging": ["a2"],
-        }
-    }
-    validator = validate_pruning_response_generator(_proposed())
-    validator(response)
-    validator(response)
-
-    assert len(response["mappings"]) == 2
-
-
-@pytest.mark.parametrize(
-    ("response", "message"),
-    [
-        (
-            {"mappings": {"activity/running": ["missing"]}},
-            "Unknown consolidated candidate ID",
-        ),
-        (
-            {"mappings": {"activity/running": []}},
-            "at least one candidate ID",
-        ),
-        (
+        "resolutions": [
             {
-                "mappings": {
-                    "activity/running": ["u1", "a1"],
-                    "activity/sprinting": ["u1", "a2"],
-                }
-            },
-            "appears more than once",
-        ),
-        (
+                "candidate_ids": ["u1", "a1"],
+                "decision": "reuse_existing",
+                "reason": "both candidates represent running or jogging activity",
+                "tag": "activity/running",
+            }
+        ]
+    }
+
+    res = validate_group_resolution_response(response, group=g, proposed_mappings=props)
+    assert res["resolutions"][0]["candidate_ids"] == ["u1", "a1"]
+    assert res["resolutions"][0]["tag"] == "activity/running"
+
+
+def test_group_resolution_validation_incomplete_partition_fails():
+    props = _proposed()
+    groups = build_tag_resolution_groups(proposed_mappings=props, current_tags=["activity/running"])
+    g = groups[0]
+
+    incomplete = {
+        "resolutions": [
             {
-                "mappings": {
-                    "activity/running": ["u1", "a1"],
-                }
-            },
-            "did not assign every candidate ID exactly once",
-        ),
-        (
-            {
-                "mappings": {
-                    "preference/running": ["u1"],
-                    "activity/running": ["a1"],
-                    "claim/assistant/encouraging": ["a2"],
-                }
-            },
-            "semantic base tag",
-        ),
-        (
-            {
-                "mappings": {
-                    "activity/running": ["u1"],
-                    "preference/activity/running": ["a1"],
-                    "claim/assistant/encouraging": ["a2"],
-                }
-            },
-            "semantic base tag",
-        ),
-    ],
-)
-def test_consolidation_rejects_invalid_coverage(response, message):
-    with pytest.raises(StructuralResponseError, match=message):
-        validate_pruning_response_generator(_proposed())(response)
+                "candidate_ids": ["u1"],
+                "decision": "reuse_existing",
+                "reason": "only u1 assigned",
+                "tag": "activity/running",
+            }
+        ]
+    }
+
+    with pytest.raises(StructuralResponseError):
+        validate_group_resolution_response(incomplete, group=g, proposed_mappings=props)

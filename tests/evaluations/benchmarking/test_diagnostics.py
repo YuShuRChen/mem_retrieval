@@ -3,7 +3,7 @@ import tempfile
 import shutil
 from pathlib import Path
 
-from src.evaluations.ingestion.diagnostics import (
+from src.methods.tag_graph.ingestion.diagnostics import (
     tag_depth,
     analyze_tags,
     collect_note_tags,
@@ -27,7 +27,7 @@ class TestDiagnostics(unittest.TestCase):
         self.assertEqual(diag.num_top_level_parents, 0)
 
     def test_helpers(self):
-        from src.evaluations.ingestion.diagnostics import is_system_tag
+        from src.methods.tag_graph.ingestion.diagnostics import is_system_tag
         self.assertEqual(tag_depth("a/b/c"), 3)
         self.assertEqual(tag_depth("a"), 1)
         self.assertTrue(is_system_tag("system/extraction_failed"))

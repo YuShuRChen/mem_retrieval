@@ -5,7 +5,6 @@ import shutil
 from pathlib import Path
 from typing import Optional, List
 from src.methods.tag_graph.ingestion.concepts import (
-    ASSISTANT_CONCEPT_LIMIT,
     ASSISTANT_CONCEPT_MAX_TOKENS,
     add_candidate_ids,
     validate_concepts,
@@ -120,31 +119,29 @@ class TestConcepts(unittest.TestCase):
             ASSISTANT_CONCEPT_MAX_TOKENS,
         )
 
-    def test_assistant_concepts_are_deterministically_limited(self):
+    def test_assistant_concepts_are_not_truncated(self):
         evidence = [f"item {index}" for index in range(15)]
         concepts = [
             {
                 "type": "fact",
+                "category": "what",
                 "content": value,
                 "evidence": value,
             }
             for value in evidence
         ]
-        logs = []
-
-        validated = validate_concepts(
-            concepts,
-            " ".join(evidence),
-            log_fn=logs.append,
-            max_concepts=ASSISTANT_CONCEPT_LIMIT,
+        runner = FakeRunner(json.dumps({"concepts": concepts}))
+        result = extract_assistant_concepts(
+            runner=runner,
+            user_text="List the items",
+            assistant_text=" ".join(evidence),
         )
 
-        self.assertEqual(len(validated), ASSISTANT_CONCEPT_LIMIT)
+        self.assertEqual(len(result.concepts), len(evidence))
         self.assertEqual(
-            [concept["content"] for concept in validated],
-            evidence[:ASSISTANT_CONCEPT_LIMIT],
+            [concept["content"] for concept in result.concepts],
+            evidence,
         )
-        self.assertTrue(any("[CONCEPT LIMIT]" in line for line in logs))
 
     def test_empty_assistant_shortcut(self):
         runner = FakeRunner('{"concepts": []}')
@@ -176,8 +173,8 @@ class TestConcepts(unittest.TestCase):
         # Both concepts returned: one from current source, one leaked from history
         data = {
             "concepts": [
-                {"type": "fact", "content": "wants water", "evidence": "I want water"},
-                {"type": "fact", "content": "dog is friendly", "evidence": "dog is friendly"}
+                {"type": "fact", "category": "what", "content": "wants water", "evidence": "I want water"},
+                {"type": "fact", "category": "what", "content": "dog is friendly", "evidence": "dog is friendly"}
             ]
         }
         # In soft mode or normal mode, history leaks are stripped silently
@@ -188,8 +185,8 @@ class TestConcepts(unittest.TestCase):
     def test_final_secondary_validation_rejection(self):
         # Test validate_concepts secondary validation
         concepts = [
-            {"type": "fact", "content": "likes tea", "evidence": "I like tea"},
-            {"type": "fact", "content": "likes coffee", "evidence": "I like coffee"} # Evidence is missing from source
+            {"type": "fact", "category": "what", "content": "likes tea", "evidence": "I like tea"},
+            {"type": "fact", "category": "what", "content": "likes coffee", "evidence": "I like coffee"} # Evidence is missing from source
         ]
         
         logs = []
@@ -201,6 +198,7 @@ class TestConcepts(unittest.TestCase):
             context_log="worker-1",
             log_fn=log_fn
         )
+
         
         self.assertEqual(len(validated), 1)
         self.assertEqual(validated[0]["content"], "likes tea")

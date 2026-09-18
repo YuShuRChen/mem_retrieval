@@ -3,8 +3,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from src.evaluations.benchmarking.adapter import BenchmarkAdapter
-from src.evaluations.benchmarking.contracts import (
+from src.benchmarks.adapter import BenchmarkAdapter
+from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkQuery,
     EvaluationCaseResult,
@@ -381,9 +381,9 @@ class BenchmarkEvaluationRunner:
         manifest_path = case_dir / "ingestion_manifest.json"
         if manifest_path.exists():
             try:
-                from src.evaluations.ingestion.manifest import read_ingestion_manifest
+                from src.ingestion.manifest import read_ingestion_manifest
                 manifest = read_ingestion_manifest(manifest_path)
-                manifest_version = manifest.note_identity_version
+                manifest_version = manifest.source_identity.get("note_identity_version")
             except Exception as e:
                 raise ValueError(
                     f"Invalid ingestion manifest for case {case.case_id}: {e}"

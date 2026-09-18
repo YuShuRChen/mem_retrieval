@@ -117,6 +117,7 @@ class IngestionStageRunner:
             log_fn: Callable[[str], None] = print,
             provider_attempts: int = 3,
             validation_attempts: int = 3,
+            retry_permanent_extraction_failures: bool = False,
             sleep_fn: Callable[[float], None] = None,
             progress_callback: Callable[..., None] | None = None,
     ):
@@ -127,6 +128,9 @@ class IngestionStageRunner:
         self.log_fn = log_fn
         self.provider_attempts = provider_attempts
         self.validation_attempts = validation_attempts
+        self.retry_permanent_extraction_failures = (
+            retry_permanent_extraction_failures
+        )
         self.sleep_fn = sleep_fn or time.sleep
         self.progress_callback = progress_callback
 
@@ -153,6 +157,7 @@ class IngestionStageRunner:
             expected_keys,
             validator,
             initial_temperature: float = 0.0,
+            validation_retry_temperature_step: float = 0.3,
             max_tokens: int = 4096,
             use_cache: bool = True,
             context_log: str = "",
@@ -161,6 +166,7 @@ class IngestionStageRunner:
             validation_attempts_override: int | None = None,
             cache_stage: str | None = None,
             record_structural_failure: bool = True,
+            repair_prompt_builder: Callable[[str, Exception], str] | None = None,
     ) -> StageRunResult:
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError
         from src.methods.tag_graph.ingestion.validation import extract_json_with_key
@@ -177,6 +183,7 @@ class IngestionStageRunner:
             prompt,
             stage=cache_identity,
         )
+        request_id = getattr(cache_path, "stem", "unknown")
 
         # 1. Cache-hit flow
         if use_cache:
@@ -213,6 +220,10 @@ class IngestionStageRunner:
         temp = initial_temperature
         gen_max_tokens = max_tokens
         validation_failures = 0
+        # `prompt` stays fixed as the cache identity; `request_prompt` is what
+        # is actually sent to the provider and may be replaced with a repair
+        # prompt after a validation failure.
+        request_prompt = prompt
         max_validation_retries = (
             validation_attempts_override
             if validation_attempts_override is not None
@@ -242,10 +253,11 @@ class IngestionStageRunner:
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST START] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
-                        f"prompt_chars={len(prompt)} "
+                        f"prompt_chars={len(request_prompt)} "
                         f"max_output_tokens={gen_max_tokens} "
                         f"temperature={temp:.2f}"
                     )
@@ -266,14 +278,37 @@ class IngestionStageRunner:
                         if response.completion_tokens is not None
                         else "unknown"
                     )
+                    queue_wait_seconds = (
+                        getattr(response, "queue_wait_seconds", None)
+                        if getattr(response, "queue_wait_seconds", None) is not None
+                        else "unknown"
+                    )
+                    provider_elapsed_seconds = (
+                        getattr(response, "provider_elapsed_seconds", None)
+                        if getattr(response, "provider_elapsed_seconds", None)
+                        is not None
+                        else "unknown"
+                    )
+                    reservation_tokens = (
+                        getattr(response, "limiter_reservation_tokens", None)
+                        if getattr(response, "limiter_reservation_tokens", None)
+                        is not None
+                        else "unknown"
+                    )
+                    adjustment = getattr(response, "limiter_adjustment", None) or "none"
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST RESULT] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
                         f"outcome=success "
                         f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"queue_wait_seconds={queue_wait_seconds if isinstance(queue_wait_seconds, str) else f'{queue_wait_seconds:.3f}'} "
+                        f"provider_elapsed_seconds={provider_elapsed_seconds if isinstance(provider_elapsed_seconds, str) else f'{provider_elapsed_seconds:.3f}'} "
+                        f"reservation_tokens={reservation_tokens} "
+                        f"limiter_adjustment={adjustment} "
                         f"input_tokens={prompt_tokens} "
                         f"output_tokens={completion_tokens} "
                         f"response_chars={len(response.text or '')}"
@@ -296,14 +331,29 @@ class IngestionStageRunner:
                         if wait_seconds is not None
                         else ""
                     )
+                    queue_wait_seconds = getattr(
+                        error, "queue_wait_seconds", "unknown"
+                    )
+                    provider_elapsed_seconds = getattr(
+                        error, "provider_elapsed_seconds", "unknown"
+                    )
+                    reservation_tokens = getattr(
+                        error, "limiter_reservation_tokens", "unknown"
+                    )
+                    adjustment = getattr(error, "limiter_adjustment", None) or "none"
                     self.log_fn(
                         f"  {prefix}[LLM REQUEST ERROR] "
                         f"request={logged_request} "
+                        f"request_id={request_id} "
                         f"provider_attempt={attempt}/{max_attempts} "
                         f"validation_attempt={validation_attempt}/"
                         f"{max_validation_retries} "
                         f"outcome=error "
                         f"elapsed_seconds={elapsed_seconds:.3f} "
+                        f"queue_wait_seconds={queue_wait_seconds if isinstance(queue_wait_seconds, str) else f'{queue_wait_seconds:.3f}'} "
+                        f"provider_elapsed_seconds={provider_elapsed_seconds if isinstance(provider_elapsed_seconds, str) else f'{provider_elapsed_seconds:.3f}'} "
+                        f"reservation_tokens={reservation_tokens} "
+                        f"limiter_adjustment={adjustment} "
                         f"error_type={type(error).__name__} "
                         f"classification={classification} "
                         f"retrying={str(will_retry).lower()}"
@@ -326,7 +376,7 @@ class IngestionStageRunner:
 
                 response = generate_with_provider_retry(
                     self.llm,
-                    prompt,
+                    request_prompt,
                     temperature=temp,
                     max_tokens=gen_max_tokens,
                     max_attempts=self.provider_attempts,
@@ -440,9 +490,12 @@ class IngestionStageRunner:
                     max_validation_retries,
                 )
 
+                if repair_prompt_builder is not None:
+                    request_prompt = repair_prompt_builder(prompt, error)
+
                 temp = min(
                     1.0,
-                    initial_temperature + 0.3 * validation_failures,
+                    initial_temperature + validation_retry_temperature_step * validation_failures,
                 )
                 if isinstance(
                     error,

@@ -3,7 +3,6 @@ from typing import Any, Mapping, Optional
 
 from src.evaluations.evaluation.protocols import NoteRetriever, NoteRetrieverFactory
 from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
-from src.evaluations.evaluation.retrievers.adaptive_graph import AdaptiveGraphRetriever
 
 
 def create_retriever_factory(
@@ -14,7 +13,8 @@ def create_retriever_factory(
     """Creates a NoteRetrieverFactory for a given retrieval method."""
     method_normalized = method.strip().lower()
 
-    # Supported methods mapping
+    # ``adaptive_graph`` remains a command-line compatibility alias for the
+    # adaptive strategy owned by TagGraph, not a separate storage method.
     supported = ("tag_graph", "tag_graph_tfidf", "adaptive_graph")
     if method_normalized not in supported:
         raise ValueError(f"Unknown retrieval method: {method}. Supported: {supported}")
@@ -29,7 +29,21 @@ def create_retriever_factory(
                 options["use_tfidf"] = False
             return TagGraphRetriever(case_dir=case_dir, method_options=options)
         elif method_normalized == "adaptive_graph":
-            return AdaptiveGraphRetriever(case_dir=case_dir, method_options=method_options)
+            options = dict(method_options or {})
+            # The unified CLI supplies localized-mode fields for every method;
+            # they have no meaning for the adaptive strategy.
+            options.pop("mode", None)
+            options.pop("debug_diagnostics", None)
+            if options:
+                unsupported = ", ".join(sorted(options))
+                raise ValueError(
+                    "Unsupported adaptive retrieval options: "
+                    f"{unsupported}"
+                )
+            return TagGraphRetriever(
+                case_dir=case_dir,
+                method_options={"strategy": "adaptive"},
+            )
         else:
             raise ValueError(f"Unimplemented method factory: {method_normalized}")
 

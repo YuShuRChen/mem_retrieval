@@ -13,7 +13,12 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
 class TestPipeline(unittest.TestCase):
     def setUp(self):
         self.runner = MagicMock()
-        self.pipeline = FourPassIngestionPipeline(runner=self.runner, log_fn=lambda x: None)
+        self.pipeline = FourPassIngestionPipeline(
+            runner=self.runner,
+            model_context_limit=65_536,
+            model_output_limit=32_768,
+            log_fn=lambda x: None,
+        )
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
@@ -21,7 +26,7 @@ class TestPipeline(unittest.TestCase):
     @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
     def test_successful_complete_turn(self, mock_prune, mock_map, mock_assist, mock_user):
         mock_user.return_value = ConceptStageResult(
-            concepts=[{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}],
+            concepts=[{"id": "u1", "type": "fact", "category": "what", "content": "swimming", "evidence": "I like swimming"}],
             cached=True,
             extraction_status=ExtractionStatus.PARTIAL_SUCCESS,
             diagnostics=ExtractionDiagnostics(
@@ -29,7 +34,8 @@ class TestPipeline(unittest.TestCase):
                 recovery_outcome="repair_returned_unsupported",
             ),
         )
-        mock_assist.return_value = ConceptStageResult(concepts=[{"id": "a1", "type": "preference", "content": "running", "evidence": "He likes running"}], cached=False)
+        mock_assist.return_value = ConceptStageResult(concepts=[{"id": "a1", "type": "preference", "category": "what", "content": "running", "evidence": "He likes running"}], cached=False)
+
         mock_map.return_value = MappingStageResult(mappings=[
             {"candidate_id": "u1", "category": "what", "tag": "activity/swimming"},
             {"candidate_id": "a1", "category": "what", "tag": "activity/running"}
@@ -120,6 +126,59 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(result.tags["what"], [])
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_non_memory_tags_are_not_mapped_after_pass2(
+        self,
+        mock_prune,
+        mock_map,
+        mock_assist,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[],
+            cached=False,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            non_memory_tags=[{
+                "tag": "generic_greeting",
+                "evidence": "Hello",
+            }],
+        )
+        mock_assist.return_value = ConceptStageResult(
+            concepts=[],
+            cached=False,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            non_memory_tags=[{
+                "tag": "politeness_or_acknowledgement",
+                "evidence": "You're welcome",
+            }],
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="Hello",
+                assistant_text="You're welcome",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertFalse(result.has_memory_worthy_content)
+        self.assertEqual(result.candidates, [])
+        self.assertEqual(
+            result.metrics["extraction"]["user"]["non_memory_tags"][0]["tag"],
+            "generic_greeting",
+        )
+        self.assertEqual(
+            result.metrics["extraction"]["assistant"]
+            ["non_memory_tags"][0]["tag"],
+            "politeness_or_acknowledgement",
+        )
+        mock_map.assert_not_called()
+        mock_prune.assert_not_called()
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
     def test_pass4_retains_preference_and_adds_mirrored_tag(
@@ -133,18 +192,21 @@ class TestPipeline(unittest.TestCase):
                 {
                     "id": "u1",
                     "type": "preference",
+                    "category": "what",
                     "content": "likes running",
                     "evidence": "I like running",
                 },
                 {
                     "id": "u2",
                     "type": "fact",
+                    "category": "what",
                     "content": "owns shoes",
                     "evidence": "I own shoes",
                 },
             ],
             cached=True,
         )
+
         mock_map.return_value = MappingStageResult(
             mappings=[
                 {
@@ -214,18 +276,21 @@ class TestPipeline(unittest.TestCase):
                 {
                     "id": "u1",
                     "type": "preference",
+                    "category": "what",
                     "content": "prefers PostgreSQL",
                     "evidence": "I prefer PostgreSQL",
                 },
                 {
                     "id": "u2",
                     "type": "fact",
+                    "category": "what",
                     "content": "Postgres database",
                     "evidence": "Postgres database",
                 },
             ],
             cached=True,
         )
+
         mock_map.return_value = MappingStageResult(
             mappings=[
                 {
@@ -278,6 +343,76 @@ class TestPipeline(unittest.TestCase):
 
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.prune_mappings")
+    def test_pass3_inferred_preference_adds_final_mirror(
+        self,
+        mock_prune,
+        mock_map,
+        mock_user,
+    ):
+        mock_user.return_value = ConceptStageResult(
+            concepts=[
+                {
+                    "id": "u1",
+                    "type": "preference",
+                    "category": "what",
+                    "content": "likes running",
+                    "evidence": "I like running",
+                }
+            ],
+            cached=True,
+
+        )
+        mock_map.return_value = MappingStageResult(
+            mappings=[
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/running",
+                }
+            ],
+            cached=False,
+            metrics={},
+        )
+        mock_prune.return_value = PruningStageResult(
+            mappings=[
+                {
+                    "candidate_ids": ["u1"],
+                    "categories": ["what"],
+                    "tag": "activity/running",
+                }
+            ],
+
+            tags={
+                "who": [],
+                "what": ["activity/running"],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": [],
+            },
+            cached=False,
+            metrics={},
+        )
+
+        result = self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="I like running",
+                assistant_text="",
+                history_context="None",
+            ),
+            current_tags=[],
+        )
+
+        self.assertEqual(result.tags["what"], ["activity/running"])
+        self.assertEqual(result.tags["extra"], ["preference/activity/running"])
+        self.assertEqual(
+            result.proposed_mappings[0]["candidate_type"],
+            "preference",
+        )
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")
     def test_final_cleanup_removes_all_tags_raises(self, mock_map, mock_user):
         mock_user.return_value = ConceptStageResult(concepts=[{"id": "u1", "type": "fact", "content": "swimming", "evidence": "I like swimming"}], cached=True)
         mock_map.return_value = MappingStageResult(mappings=[], cached=True, metrics={}) # No mappings returned
@@ -289,8 +424,40 @@ class TestPipeline(unittest.TestCase):
                 current_tags=[]
             )
 
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
+    def test_empty_pass1_suppresses_deterministic_candidates(self, mock_assist, mock_user):
+        mock_user.return_value = ConceptStageResult(concepts=[], cached=False)
+        mock_assist.return_value = ConceptStageResult(concepts=[], cached=False)
+
+        turn = TurnInput(
+            user_text="Give me 3 examples in 10 minutes.",
+            assistant_text="",
+            history_context="",
+        )
+        result = self.pipeline.process_turn(turn=turn, current_tags=[])
+
+        self.assertFalse(result.has_memory_worthy_content)
+        self.assertEqual(result.candidates, [])
+        self.assertEqual(result.deterministic_candidates, ())
+        self.assertEqual(result.deterministic_fact_map, {})
+        self.assertGreater(len(result.user_structured_facts), 0)
+        self.assertTrue(all(d.action == "suppressed" for d in result.structured_fact_gate_diagnostics))
+        self.assertEqual(
+            result.tags,
+            {
+                "who": [],
+                "what": [],
+                "when": [],
+                "where": [],
+                "why": [],
+                "extra": [],
+            },
+        )
+
 
 class TestArchitectureAndCompatibility(unittest.TestCase):
+
     def test_dependency_boundaries(self):
         import sys
         # Check that none of the loaded ingestion submodules imported from evaluations

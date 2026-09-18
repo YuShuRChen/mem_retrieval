@@ -4,8 +4,8 @@ import shutil
 from pathlib import Path
 from datetime import date
 
-from src.evaluations.ingestion.taggraph_store import FileTagGraphStore
-from src.evaluations.ingestion.protocols import TagGraphStore
+from src.methods.tag_graph.ingestion.store import FileTagGraphStore
+from src.methods.tag_graph.ingestion.runtime_protocols import TagGraphStore
 from src.methods.tag_graph.graph import TagGraph
 
 class TestTagGraphStore(unittest.TestCase):
@@ -58,3 +58,8 @@ class TestTagGraphStore(unittest.TestCase):
         
         # Verify current tags updated in store
         self.assertEqual(store.current_tags(), ["topic", "topic/hobby"])
+
+        # A fresh store must resolve every emitted tag from the persisted
+        # ontology, not only from the in-memory graph that wrote the note.
+        reloaded = FileTagGraphStore(self.case_dir)
+        self.assertIn("topic/hobby", reloaded.current_tags())

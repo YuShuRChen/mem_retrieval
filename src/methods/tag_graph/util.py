@@ -13,21 +13,16 @@ class GraphEncoder(json.JSONEncoder):
 
 
 def query_tokens(query: str) -> Set[str]:
-    """Tokenize and normalize text to alphanumeric words longer than 2 characters."""
+    """Tokenize and normalize text to alphanumeric words."""
     tokens = {re.sub(r"\W+", "", w) for w in query.lower().split()}
-    return {t for t in tokens if len(t) > 2}
+    return {t for t in tokens if t and (len(t) > 2 or t.isdigit() or len(t) == 1)}
 
 
 def tag_leaf_tokens(tag: str) -> Set[str]:
-    """`#what/Glass_Menagerie` → {'glass', 'menagerie', 'glass menagerie'}.
-
-    Multi-word values must be matchable both as the whole phrase (when
-    the question quotes them verbatim) and as their parts (when the
-    question paraphrases). Single-word values just yield themselves.
-    """
+    """`#what/Glass_Menagerie` → {'glass', 'menagerie', 'glass menagerie'}."""
     leaf = tag.split("/")[-1].lstrip("#").lower()
     phrase = leaf.replace("_", " ").replace("-", " ").strip()
-    parts = {p for p in re.split(r"\s+", phrase) if len(p) > 2}
+    parts = {p for p in re.split(r"\s+", phrase) if p and (len(p) > 2 or p.isdigit() or len(p) == 1)}
     if " " in phrase:
         parts.add(phrase)
     return parts

@@ -13,6 +13,12 @@ class LLMResponse:
     prompt_tokens: Optional[int] = None
     completion_tokens: Optional[int] = None
     extra_info: Any = None
+    # Populated by admission-control wrappers.  Provider clients leave these
+    # unset so callers can distinguish limiter queueing from provider service.
+    queue_wait_seconds: Optional[float] = None
+    provider_elapsed_seconds: Optional[float] = None
+    limiter_reservation_tokens: Optional[int] = None
+    limiter_adjustment: Optional[str] = None
 
 
 class LLMClient(ABC):

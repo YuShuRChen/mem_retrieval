@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
+from src.benchmarks.longmemeval import LongMemEvalAdapter
 from src.evaluations.evaluation.runner import (
     BenchmarkEvaluationRunner,
     EvaluationConfig,

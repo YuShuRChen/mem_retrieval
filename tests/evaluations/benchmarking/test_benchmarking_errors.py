@@ -2,7 +2,7 @@ import unittest
 import ast
 from pathlib import Path
 
-from src.evaluations.benchmarking.errors import (
+from src.benchmarks.errors import (
     BenchmarkingError,
     BenchmarkAdapterError,
     BenchmarkDataError,
@@ -28,7 +28,7 @@ class TestBenchmarkingErrors(unittest.TestCase):
         self.assertEqual(str(e2), "unsupported")
 
     def test_errors_dependency_boundaries(self):
-        errors_file = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking/errors.py"
+        errors_file = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/errors.py"
         self.assertTrue(errors_file.exists())
         
         with open(errors_file, "r", encoding="utf-8") as f:

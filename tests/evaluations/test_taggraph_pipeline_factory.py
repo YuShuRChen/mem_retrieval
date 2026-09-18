@@ -1,8 +1,8 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from src.evaluations.ingestion.cache import CasePromptCache
-from src.evaluations.ingestion.pipeline_factory import (
+from src.methods.tag_graph.ingestion.cache import CasePromptCache
+from src.methods.tag_graph.ingestion.pipeline_factory import (
     NullCache,
     RefreshCache,
     create_case_ingestion_pipeline,
@@ -23,6 +23,8 @@ def test_create_case_ingestion_pipeline_defaults(tmp_path: Path):
         case_dir=tmp_path,
         log_fn=fake_log_fn,
         structural_failure_tracker=fake_tracker,
+        model_context_limit=65536,
+        model_output_limit=32768,
         provider_attempts=5,
         validation_attempts=2,
         provider="test-provider",
@@ -62,6 +64,8 @@ def test_create_case_ingestion_pipeline_no_cache(tmp_path: Path):
         case_dir=tmp_path,
         log_fn=MagicMock(),
         structural_failure_tracker=fake_tracker,
+        model_context_limit=65536,
+        model_output_limit=32768,
         no_cache=True,
         provider="openai",
         model="gpt-4o",
@@ -84,6 +88,8 @@ def test_create_case_ingestion_pipeline_refresh_cache(tmp_path: Path):
         case_dir=tmp_path,
         log_fn=MagicMock(),
         structural_failure_tracker=fake_tracker,
+        model_context_limit=65536,
+        model_output_limit=32768,
         refresh_cache=True,
         provider="openai",
         model="gpt-4o",
@@ -94,3 +100,27 @@ def test_create_case_ingestion_pipeline_refresh_cache(tmp_path: Path):
     assert isinstance(inner_cache, CasePromptCache)
     assert inner_cache.provider == "openai"
     assert inner_cache.model == "gpt-4o"
+
+
+def test_null_cache_ignores_a_real_pre_populated_hit(tmp_path: Path):
+    """Isolated regression guard: NullCache must never accidentally serve a
+    cache hit even when one genuinely exists on disk for the exact same
+    prompt/stage. This is the one property the per-stage *_no_cache tests in
+    the now-retired tests/methods/tag_graph/ingestion/test_retry_cache.py
+    proved end-to-end and nothing currently proves in isolation."""
+    real_cache = CasePromptCache(tmp_path, provider="openai", model="gpt-4o")
+    prompt = "some prompt text"
+
+    real_cache.put(
+        prompt,
+        text='{"concepts": []}',
+        date="2026-07-21",
+        prompt_tokens=10,
+        completion_tokens=10,
+        stage="user_concepts",
+    )
+    # Confirm the hit is genuinely there before testing that NullCache ignores it.
+    assert real_cache.get(prompt, stage="user_concepts") is not None
+
+    null_cache = NullCache(real_cache)
+    assert null_cache.get(prompt, stage="user_concepts") is None

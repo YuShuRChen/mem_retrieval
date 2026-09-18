@@ -3,18 +3,26 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-BENCHMARKING_DIR = REPO_ROOT / "src" / "evaluations" / "benchmarking"
+BENCHMARKING_DIR = REPO_ROOT / "src" / "benchmarks"
 
 EXPECTED_MODULES = {
     "__init__.py",
     "adapter.py",
+    "atant.py",
+    "bootstrap.py",
     "capabilities.py",
     "contracts.py",
     "errors.py",
-    "evaluation_profiles.py",
+    "ingestion_builtins.py",
+    "ingestion_profiles.py",
+    "ingestion_registry.py",
+    "ingestion_rendering.py",
+    "locomo.py",
+    "locomo_rendering.py",
+    "longmemeval.py",
     "note_identity.py",
     "registry.py",
-    "runtime_contracts.py",
+    "selection.py",
 }
 
 
@@ -59,7 +67,6 @@ def test_benchmarking_defines_no_workflow_orchestration():
 def test_benchmarking_has_no_method_specific_dependencies():
     forbidden_prefixes = (
         "src.methods.tag_graph.ingestion",
-        "src.methods.adaptive_graph",
     )
     for path in BENCHMARKING_DIR.glob("*.py"):
         for imported in _imports(path):
@@ -87,18 +94,17 @@ def test_note_identity_is_workflow_neutral():
 def test_contracts_do_not_depend_on_concrete_adapters():
     imports = _imports(BENCHMARKING_DIR / "contracts.py")
     assert not any(
-        imported.startswith("src.evaluations.benchmarks")
+        imported.startswith("src.benchmarks")
         for imported in imports
     )
 
 
 def test_capabilities_are_separate_from_evaluation_profiles():
-    profile_source = (BENCHMARKING_DIR / "evaluation_profiles.py").read_text(
+    profile_source = (BENCHMARKING_DIR / "ingestion_profiles.py").read_text(
         encoding="utf-8"
     )
     for capability_field in (
         "ingestion_modes",
-        "rendering_modes",
         "supports_production_ingestion",
         "supports_retrieval_evaluation",
         "supports_answer_evaluation",

@@ -17,8 +17,7 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
 )
 
 
-ASSISTANT_CONCEPT_LIMIT = 12
-ASSISTANT_CONCEPT_MAX_TOKENS = 1536
+ASSISTANT_CONCEPT_MAX_TOKENS = 4096
 
 
 @dataclass(frozen=True)
@@ -29,6 +28,7 @@ class ConceptStageResult:
     diagnostics: ExtractionDiagnostics = field(
         default_factory=ExtractionDiagnostics
     )
+    non_memory_tags: List[dict] = field(default_factory=list)
 
 
 def add_candidate_ids(concepts: List[dict], prefix: str) -> List[dict]:
@@ -62,10 +62,11 @@ def validate_concepts(
             f"  {prefix}[EVIDENCE REJECTED] "
             f"{candidate.temporary_id}: {candidate.reason}"
         )
-    valid = [
-        dict(candidate.candidate)
-        for candidate in deduplicate_validated(assessment.valid)
-    ]
+    valid = []
+    for candidate in deduplicate_validated(assessment.valid):
+        if candidate.type_issue is None and candidate.category_issue is None:
+            valid.append(dict(candidate.candidate))
+
 
     if max_concepts is not None and len(valid) > max_concepts:
         log_fn(
@@ -105,6 +106,7 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
         cached=result.cached,
         extraction_status=result.status,
         diagnostics=result.diagnostics,
+        non_memory_tags=result.non_memory_tags,
     )
 
 
@@ -128,7 +130,6 @@ def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, 
         current_source=assistant_text,
         wrong_speaker_source=user_text,
         allowed_types=ASSISTANT_CONCEPT_TYPES,
-        max_concepts=ASSISTANT_CONCEPT_LIMIT,
         max_tokens=ASSISTANT_CONCEPT_MAX_TOKENS,
         context_log=context_log,
         log_fn=log_fn,
@@ -139,4 +140,5 @@ def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, 
         cached=result.cached,
         extraction_status=result.status,
         diagnostics=result.diagnostics,
+        non_memory_tags=result.non_memory_tags,
     )

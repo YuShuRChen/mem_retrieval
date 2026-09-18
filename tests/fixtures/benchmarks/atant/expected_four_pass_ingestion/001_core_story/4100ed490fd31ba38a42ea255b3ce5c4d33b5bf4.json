@@ -1,6 +1,0 @@
-{
-  "text": "{\"concepts\": [{\"type\": \"fact\", \"category\": \"what\", \"content\": \"practice more\", \"evidence\": \"practice more\"}], \"_extraction\": {\"status\": \"success\", \"policy_version\": \"pass12_validation_v3\", \"schema_version\": \"pass12_concepts_schema_v2\", \"evidence_matcher_version\": \"evidence_match_v2\", \"repair_policy_version\": \"pass12_repair_v2\", \"source_hash\": \"77068c1927f5b7847617aa96b22b67975ab9e018e140edd3e2ac2ae04d51751a\", \"diagnostics\": {\"raw_count\": 1, \"raw_duplicate_count\": 0, \"safe_repair_count\": 0, \"llm_repair_count\": 0, \"hard_invalid_count\": 0, \"full_retry_count\": 0, \"rejected_count\": 0, \"recovery_outcome\": null}}}",
-  "date": "2026-07-22",
-  "prompt_tokens": 100,
-  "completion_tokens": 50
-}

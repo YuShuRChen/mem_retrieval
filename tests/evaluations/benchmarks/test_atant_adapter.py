@@ -4,24 +4,29 @@ import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote, RelevanceAnnotation
-from src.evaluations.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
-from src.evaluations.benchmarking.errors import BenchmarkDataError
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote, RelevanceAnnotation
+from src.benchmarks.atant import AtantAdapter, parse_atant_offset, slug
+from src.benchmarks.errors import BenchmarkDataError
 
 class TestAtantAdapter(unittest.TestCase):
     def setUp(self):
         self.temp_dir = Path(tempfile.mkdtemp())
         self.adapter = AtantAdapter()
+        from src.benchmarks.registry import clear_registry
+        clear_registry()
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir)
+        from src.benchmarks.registry import clear_registry
+        clear_registry()
 
     def test_protocol_and_identity(self):
         # satisfacer BenchmarkAdapter
         self.assertEqual(self.adapter.name, "atant")
         
         # Explicit registration check
-        from src.evaluations.benchmarking.registry import register_adapter, get_adapter, clear_registry
+        from src.benchmarks.registry import register_adapter, get_adapter, clear_registry
+        clear_registry()
         register_adapter(self.adapter)
         self.assertEqual(get_adapter("atant"), self.adapter)
         clear_registry()
@@ -168,10 +173,56 @@ class TestAtantAdapter(unittest.TestCase):
         meta = self.adapter.result_metadata(query)
         self.assertEqual(meta["expected_substrings"], ("chess", "hobby"))
 
+    def test_microsecond_offset_and_raw_metadata(self):
+        fixture_path = Path(__file__).resolve().parent.parent.parent / "fixtures/benchmarks/atant/minimal.jsonl"
+        cases = self.adapter.load_cases(fixture_path)
+        case = cases[0]
+
+        # Case 0, batch 1 is at Monday 9:00 AM, offset 0 -> 2026-01-05
+        i0 = case.interactions[0]
+        self.assertEqual(i0.note_date, date(2026, 1, 5))
+        self.assertEqual(i0.note_ordinal, 1)
+        self.assertEqual(i0.occurred_at, datetime(2026, 1, 5, 0, 0, 0, 1))
+        self.assertEqual(i0.metadata["session_date_time_raw"], "Monday 9:00 AM")
+        self.assertEqual(i0.metadata["raw_time"], "Monday 9:00 AM")
+
+    def test_invalid_story_id_and_batches_validation(self):
+        # Missing story_id
+        bad_story = self.temp_dir / "bad_story.jsonl"
+        bad_story.write_text('{"story_name": "No ID"}', encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_cases(bad_story)
+        self.assertIn("story_id", str(ctx.exception))
+
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_queries(bad_story)
+        self.assertIn("story_id", str(ctx.exception))
+
+        # Invalid batches type (not a list)
+        bad_batches = self.temp_dir / "bad_batches.jsonl"
+        bad_batches.write_text('{"story_id": 1, "batches": "not a list"}', encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_cases(bad_batches)
+        self.assertIn("batches", str(ctx.exception))
+
+        # Invalid questions type (not a list)
+        bad_questions = self.temp_dir / "bad_questions.jsonl"
+        bad_questions.write_text('{"story_id": 1, "questions": 12345}', encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_queries(bad_questions)
+        self.assertIn("questions", str(ctx.exception))
+
+        # Invalid expected_contains type (not a list)
+        bad_expected = self.temp_dir / "bad_expected.jsonl"
+        bad_expected.write_text('{"story_id": 1, "questions": [{"question": "q?", "expected_contains": 123}]}', encoding="utf-8")
+        with self.assertRaises(BenchmarkDataError) as ctx:
+            self.adapter.load_queries(bad_expected)
+        self.assertIn("expected_contains", str(ctx.exception))
+
     def test_dependency_boundaries(self):
         # 37. AST verification that atant.py does not import forbidden modules
         import ast
-        target = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarks/atant.py"
+        target = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/atant.py"
         self.assertTrue(target.exists())
 
         with open(target, "r", encoding="utf-8") as f:
@@ -179,13 +230,13 @@ class TestAtantAdapter(unittest.TestCase):
             tree = ast.parse(code)
 
         forbidden_prefixes = (
-            "src.evaluations.benchmarks.longmemeval",
+            "src.benchmarks.longmemeval",
             "src.evaluations.longmemeval_to_taggraph",
             "src.methods.tag_graph.graph",
             "src.methods.tag_graph.ingestion.pipeline",
             "src.llm",
-            "src.evaluations.ingestion.cache",
-            "src.evaluations.ingestion.artifacts",
+            "src.methods.tag_graph.ingestion.cache",
+            "src.methods.tag_graph.ingestion.artifacts",
         )
 
         for node in ast.walk(tree):

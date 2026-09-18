@@ -1,0 +1,157 @@
+"""Unit tests for single contiguous evidence grounding invariants (Issue #4)."""
+
+import pytest
+from src.methods.tag_graph.ingestion.contracts import TurnInput
+from src.methods.tag_graph.ingestion.evidence import match_evidence
+from src.methods.tag_graph.ingestion.extraction import assess_candidate
+from src.methods.tag_graph.ingestion.extraction_contracts import (
+    CandidateAssessment,
+    CandidateDisposition,
+    EvidenceStatus,
+)
+from src.methods.tag_graph.ingestion.structured_fact_gating import gate_structured_facts
+from src.methods.tag_graph.ingestion.structured_extraction import (
+    StructuredFactSource,
+    extract_structured_facts,
+)
+
+
+def test_1_basic_contiguous_evidence():
+    source = "I started running every morning."
+    evidence = "started running every morning"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert len(match.spans) == 1
+    assert match.spans[0].text == "started running every morning"
+
+
+def test_2_harmful_ellipsis_stitching_rejected():
+    source = "I like apples, but I do not eat them every day."
+    evidence = "I like apples ... every day"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.NONCONTIGUOUS
+    assert not match.grounded
+
+
+def test_3_multiple_facts_stitched_rejected():
+    source = "I moved to Seattle in 2022. I moved to Boston in 2025."
+    evidence = "moved to Seattle ... moved to Boston"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.NONCONTIGUOUS
+    assert not match.grounded
+
+
+def test_4_literal_source_ellipsis_remains_valid():
+    source = "I don't know... maybe Seattle."
+    evidence = "I don't know... maybe Seattle."
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert len(match.spans) == 1
+    assert match.spans[0].text == "I don't know... maybe Seattle."
+
+
+def test_5_unicode_literal_ellipsis():
+    source = "I don't know… maybe Seattle."
+    evidence = "I don't know… maybe Seattle."
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert len(match.spans) == 1
+
+    source_no_ellipsis = "I don't know, but maybe Seattle."
+    evidence_ellipsis = "I don't know… Seattle"
+    match2 = match_evidence(evidence_ellipsis, current_source=source_no_ellipsis)
+    assert match2.status is EvidenceStatus.NONCONTIGUOUS
+
+
+def test_6_case_normalization_remains_safe():
+    source = "I Prefer Morning Workouts"
+    evidence = "i prefer morning workouts"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert len(match.spans) == 1
+    assert match.canonical_evidence == "I Prefer Morning Workouts"
+
+
+def test_7_whitespace_normalization_remains_safe():
+    source = "I prefer morning workouts"
+    evidence = "I   prefer morning workouts"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert len(match.spans) == 1
+
+
+def test_8_cannot_skip_intervening_negation_word():
+    source = "I do not prefer morning workouts."
+    evidence = "I prefer morning workouts"
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
+def test_9_wrong_speaker_behavior_preserved():
+    user = "I moved to Seattle."
+    assistant = "That sounds exciting."
+    evidence = "I moved to Seattle."
+
+    # Assistant candidate checking user source
+    match = match_evidence(evidence, current_source=assistant, wrong_speaker_source=user)
+    assert match.status is EvidenceStatus.WRONG_SPEAKER
+
+
+def test_10_previous_context_behavior_preserved():
+    prev = "I moved to Seattle."
+    curr = "I still live there."
+    evidence = "I moved to Seattle."
+
+    match = match_evidence(evidence, current_source=curr, previous_context=prev)
+    assert match.status is EvidenceStatus.PREVIOUS_CONTEXT
+
+
+def test_11_noncontiguous_candidate_gets_targeted_repair():
+    assessment = CandidateAssessment(
+        temporary_id="c1",
+        raw_index=0,
+        raw={
+            "type": "preference",
+            "category": "what",
+            "content": "likes apples",
+            "evidence": "I like ... apples",
+        },
+    )
+
+    res = assess_candidate(
+        assessment,
+        current_source="I like red apples",
+        previous_context="",
+        wrong_speaker_source="",
+        allowed_types={"preference"},
+    )
+
+    assert res.disposition is CandidateDisposition.LLM_REPAIRABLE
+    assert res.reason == "noncontiguous_evidence"
+    assert res.candidate == {
+        "type": "preference",
+        "category": "what",
+        "content": "likes apples",
+    }
+
+
+def test_12_relevance_gate_receives_one_span():
+    text = "Membership costs $95 per month."
+    facts = extract_structured_facts(text, StructuredFactSource.USER)
+    match = match_evidence("Membership costs $95 per month", current_source=text)
+    assert len(match.spans) == 1
+
+    candidate = {
+        "id": "u1",
+        "type": "fact",
+        "category": "what",
+        "content": "membership costs $95 per month",
+        "evidence": "Membership costs $95 per month",
+        "_match": match,
+    }
+
+    gated = gate_structured_facts(facts, [candidate], text, StructuredFactSource.USER)
+    assert len(gated.eligible_facts) == 1
+    assert gated.eligible_facts[0].content == "$95 per month"
+
+

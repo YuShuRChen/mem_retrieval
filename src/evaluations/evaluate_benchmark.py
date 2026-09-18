@@ -11,11 +11,12 @@ if __name__ == "__main__" and __package__ is None:
         sys.path.insert(0, repo_root)
     __package__ = "src.evaluations"
 
-from .benchmark_bootstrap import get_builtin_adapter, register_builtin_adapters
-from .benchmarking.capabilities import get_benchmark_capabilities
+from src.benchmarks.bootstrap import get_builtin_adapter, register_builtin_adapters
+from src.benchmarks.capabilities import get_benchmark_capabilities
 from .benchmarking.evaluation_profiles import get_evaluation_profile
 from .evaluation.runner import EvaluationConfig
-from .cli_contracts import CaseSelection, EvaluationOptions, select_cases
+from src.benchmarks.selection import CaseSelection, select_cases
+from .cli_contracts import EvaluationOptions
 from .evaluation.provenance import resolve_corpus_provenance
 from .evaluation.runtime import resolve_case_directory, group_queries_by_case
 
@@ -65,6 +66,7 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--k", type=int, default=None, help="Retrieval/context top-k limit (compatibility alias)")
     
     parser.add_argument("--method", required=True, choices=["tag_graph", "tag_graph_tfidf", "adaptive_graph"],
+<<<<<<< HEAD
                         help="Retrieval method name")
     parser.add_argument(
         "--method-option",
@@ -79,6 +81,9 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
             "bounded ontology traversal. Example: --method-option iterations=0"
         ),
     )
+=======
+                        help="TagGraph retrieval selection; adaptive_graph is a compatibility alias for its adaptive strategy")
+>>>>>>> c5db8e008e816bd61d79f86ce28f6f4ac05c21d7
     parser.add_argument("--retrieval-depth", type=int, default=None, help="Overrides raw retrieval search depth")
     parser.add_argument("--result-limit", type=int, default=None, help="Overrides result serialization limit")
     parser.add_argument("--answer-context-limit", type=int, default=None, help="Overrides context notes limit sent to LLM")
@@ -95,6 +100,10 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--rendering-mode", default=None, help="Explicit override for corpus rendering mode provenance")
     parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1"],
                         help="Explicit override for corpus note numbering identity policy")
+    parser.add_argument("--retrieval-mode", default="baseline",
+                        choices=["baseline", "no_recency", "no_siblings", "token_idf_match", "complete_tag_idf", "max_per_branch", "full_specificity"],
+                        help="Retrieval mode / ablation configuration")
+    parser.add_argument("--debug-diagnostics", action="store_true", help="Enable detailed retrieval diagnostics")
 
     return parser.parse_args(args_list)
 
@@ -142,14 +151,11 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     selected_case_ids = {c.case_id for c in cases_to_run}
     
     queries = adapter.load_queries(options.dataset_path, split=options.split)
-    # 1. Restrict queries to selected case IDs
     queries = [q for q in queries if q.case_id in selected_case_ids]
     
-    # 2. Apply question-type filtering
     if options.question_type:
         queries = [q for q in queries if q.question_type == options.question_type]
         
-    # 3. Apply query limit
     if options.query_limit is not None:
         queries = queries[:options.query_limit]
         
@@ -174,8 +180,12 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
     # Print startup evaluation summary (section 38)
     print(f"\nEvaluating benchmark: {options.benchmark}")
     print(f"  Pre-extracted root: {options.preextracted_root}")
-    print(f"  Corpus provenance:  mode={provenance.ingestion_mode}, rendering_mode={provenance.rendering_mode}, source={provenance.source}, note_identity={provenance.note_identity_version}")
-    print(f"  Retrieval method:   {options.method}")
+    print(
+        f"  Corpus provenance:  method={provenance.method}, "
+        f"source_identity={dict(provenance.source_identity)}, "
+        f"provenance_source={provenance.provenance_source}"
+    )
+    print(f"  Retrieval method:   {options.method} (mode={options.retrieval_mode})")
     print(f"  Selected case list: {len(valid_cases)} valid case dirs found ({len(cases_to_run)} selected)")
     print(f"  Retrieval-only:     {retrieval_only_flag}")
 
@@ -198,10 +208,19 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
 
     # 6. Retriever factory
     from .evaluation.retriever_factory import create_retriever_factory
+<<<<<<< HEAD
     retriever_factory = create_retriever_factory(
         method=options.method,
         method_options=parse_method_options(getattr(options, "method_options", None)),
     )
+=======
+    method_options = {
+        "mode": options.retrieval_mode,
+        "debug_diagnostics": options.debug_diagnostics,
+    }
+    retriever_factory = create_retriever_factory(method=options.method, method_options=method_options)
+
+>>>>>>> c5db8e008e816bd61d79f86ce28f6f4ac05c21d7
 
     # 7. Instantiate runner
     from .evaluation.runner import BenchmarkEvaluationRunner
@@ -276,7 +295,9 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         retrieval_only=args.retrieval_only,
         ingestion_mode=args.ingestion_mode,
         rendering_mode=args.rendering_mode,
-        note_identity_version=args.note_identity_version
+        note_identity_version=args.note_identity_version,
+        retrieval_mode=args.retrieval_mode,
+        debug_diagnostics=args.debug_diagnostics
     )
 
     runtime_options = {
@@ -314,16 +335,13 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         # Write sidecar provenance JSON metadata (section 52)
         provenance_path = options.output_csv.parent / f"{options.output_csv.name}.metadata.json"
         provenance_data = {
-            "benchmark": provenance.benchmark,
-            "ingestion_mode": provenance.ingestion_mode,
-            "rendering_mode": provenance.rendering_mode,
-            "input_modality": provenance.input_modality,
-            "pipeline_version": provenance.pipeline_version,
+            "source": provenance.source,
+            "method": provenance.method,
             "provider": provenance.provider,
             "model": provenance.model,
-            "source": provenance.source,
-            "prompt_hashes": provenance.prompt_hashes,
-            "note_identity_version": provenance.note_identity_version,
+            "provenance_source": provenance.provenance_source,
+            "source_identity": dict(provenance.source_identity),
+            "method_identity": dict(provenance.method_identity),
         }
         temp_prov_path = provenance_path.with_suffix(".tmp")
         temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")

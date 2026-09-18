@@ -42,7 +42,8 @@ env/
 # Project Data & Artifacts
 benchmark/
 data/
-notebooks/
+notebooks/*
+!notebooks/tag_graph_retrieval_trace.ipynb
 references/
 .claude/
 .eval_out/
@@ -52,10 +53,12 @@ colab_upload.zip
 
 # Local Config
 config.json
+/deploy/nautilus/ingestion/secret.yaml
 
 # Local Tools
 alert.sh
 
+<<<<<<< HEAD
 # Archives. src/methods/tag_graph/ingestion.zip is a macOS Archive Utility zip
 # of the ingestion/ sources that sit unzipped next to it; it arrived via
 # upstream d421370 and stays tracked so removing it does not delete it for
@@ -100,3 +103,7 @@ nohup.out
 *.out
 *.synctex.gz
 *.toc
+=======
+# Temporary implementation plans and phase execution records
+docs/implementing/
+>>>>>>> c5db8e008e816bd61d79f86ce28f6f4ac05c21d7

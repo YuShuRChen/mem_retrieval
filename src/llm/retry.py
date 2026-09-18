@@ -117,6 +117,22 @@ def generate_with_provider_retry(
         random_fn = random.random
 
     attempt = 0
+
+    def preserve_request_timing(source: BaseException, target: BaseException) -> None:
+        """Carry admission timing through a typed retry error wrapper."""
+
+        for name in (
+            "queue_wait_seconds",
+            "provider_elapsed_seconds",
+            "limiter_reservation_tokens",
+            "limiter_adjustment",
+        ):
+            if hasattr(source, name):
+                try:
+                    setattr(target, name, getattr(source, name))
+                except Exception:
+                    pass
+
     while True:
         attempt += 1
         if on_attempt_start:
@@ -167,6 +183,7 @@ def generate_with_provider_retry(
 
             if classification == "authentication":
                 wrapped_exc = LLMAuthenticationError(str(exc))
+                preserve_request_timing(exc, wrapped_exc)
                 raise wrapped_exc from exc
 
             if classification == "non_retryable" or attempt >= max_attempts:
@@ -179,6 +196,8 @@ def generate_with_provider_retry(
                         wrapped_exc = LLMConnectionError(str(exc))
                     else:
                         wrapped_exc = LLMTransientError(str(exc))
+                if wrapped_exc is not exc:
+                    preserve_request_timing(exc, wrapped_exc)
                 raise wrapped_exc from exc
 
             if on_retry:

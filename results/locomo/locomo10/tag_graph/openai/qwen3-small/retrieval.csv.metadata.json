@@ -1,0 +1,17 @@
+{
+  "benchmark": "locomo",
+  "ingestion_mode": "four-pass",
+  "rendering_mode": "speaker_caption",
+  "input_modality": "caption-augmented-text",
+  "pipeline_version": "four_pass_hierarchical_v1",
+  "provider": "openai",
+  "model": "qwen3-small",
+  "source": "manifest",
+  "prompt_hashes": {
+    "user": "0df07eb6d380473f",
+    "assistant": "66ce8553a2684e77",
+    "mapping": "d2985b2b4836bb86",
+    "pruning": "6d5c647c141d6ad6"
+  },
+  "note_identity_version": "compact_v0"
+}

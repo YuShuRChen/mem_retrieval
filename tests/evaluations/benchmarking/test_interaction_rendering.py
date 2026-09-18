@@ -1,8 +1,8 @@
 from datetime import date, datetime
 import pytest
 
-from src.evaluations.benchmarking.contracts import BenchmarkInteraction
-from src.evaluations.ingestion.rendering import (
+from src.benchmarks.contracts import BenchmarkInteraction
+from src.benchmarks.ingestion_rendering import (
     DefaultInteractionRenderer,
     RenderedInteraction,
 )
@@ -25,12 +25,10 @@ def test_default_interaction_renderer_basic():
         assistant_text="I am looking for a bicycle."
     )
     rendered = renderer.render(inter1)
-    
+
     assert isinstance(rendered, RenderedInteraction)
     assert rendered.prompt_user_text == "Hello, how can I help you?"
     assert rendered.prompt_assistant_text == "I am looking for a bicycle."
-    assert rendered.history_entry == "User: Hello, how can I help you?\nAssistant: I am looking for a bicycle."
-    assert rendered.conversation_text == "### User\nHello, how can I help you?\n\n---\n\n### Assistant\nI am looking for a bicycle."
     assert rendered.metadata == {"renderer": "default"}
 
     # 2. User-only turn (empty assistant)
@@ -46,8 +44,6 @@ def test_default_interaction_renderer_basic():
     )
     rendered2 = renderer.render(inter2)
     assert rendered2.prompt_assistant_text == ""
-    assert rendered2.history_entry == "User: Just user text\nAssistant: "
-    assert rendered2.conversation_text == "### User\nJust user text"
 
     # 3. Frozen rendered object check
     with pytest.raises(AttributeError):

@@ -51,7 +51,6 @@ class TestEvaluationProfiles(unittest.TestCase):
         forbidden = (
             "src.evaluations.evaluation.retrievers",
             "src.methods.tag_graph",
-            "src.methods.adaptive_graph",
             "src.methods.openclaw",
         )
 

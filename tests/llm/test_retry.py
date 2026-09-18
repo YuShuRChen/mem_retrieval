@@ -146,6 +146,33 @@ class TestLLMRetry(unittest.TestCase):
         # Should sleep 4 times (after attempts 1, 2, 3, 4) but NOT after the 5th (final) failure
         self.assertEqual(len(self.sleep_calls), 4)
 
+    def test_final_wrapped_error_preserves_limiter_timing(self):
+        class TimedTimeout(Exception):
+            pass
+
+        error = TimedTimeout("request timed out")
+        error.queue_wait_seconds = 12.5
+        error.provider_elapsed_seconds = 120.0
+        error.limiter_reservation_tokens = 4112
+        error.limiter_adjustment = "decrease_transport_failure"
+        client = ScriptedLLMClient([error])
+
+        with self.assertRaises(LLMTimeoutError) as raised:
+            generate_with_provider_retry(
+                client,
+                prompt="test",
+                max_attempts=1,
+                sleep_fn=self.fake_sleep,
+            )
+
+        wrapped = raised.exception
+        self.assertEqual(wrapped.queue_wait_seconds, 12.5)
+        self.assertEqual(wrapped.provider_elapsed_seconds, 120.0)
+        self.assertEqual(wrapped.limiter_reservation_tokens, 4112)
+        self.assertEqual(
+            wrapped.limiter_adjustment, "decrease_transport_failure"
+        )
+
     def test_authentication_failure(self):
         class AuthError(Exception):
             pass

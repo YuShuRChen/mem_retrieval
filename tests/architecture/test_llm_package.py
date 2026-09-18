@@ -36,7 +36,7 @@ def test_llm_package_does_not_depend_on_evaluations():
 
 def test_workflow_runtimes_use_generic_factory():
     ingestion_runtime = (
-        SRC_DIR / "evaluations" / "ingestion" / "runtime.py"
+        SRC_DIR / "commands" / "ingest_benchmark.py"
     ).read_text(encoding="utf-8")
     evaluation_cli = (
         SRC_DIR / "evaluations" / "evaluate_benchmark.py"

@@ -8,7 +8,7 @@ compatibility interfaces, and internal Python modules.
 These are the supported commands for new runs:
 
 ```bash
-python -m src.evaluations.ingest_benchmark
+python -m src.commands.ingest_benchmark
 python -m src.evaluations.evaluate_benchmark
 ```
 
@@ -20,22 +20,13 @@ cycle:
 | Deprecated interface | Canonical replacement | Reason retained |
 | --- | --- | --- |
 | `src.evaluations.offline_eval` | `src.evaluations.evaluate_benchmark` | Existing external commands may still use the old evaluation flags. |
-| `src.evaluations.atant_to_taggraph` | `src.evaluations.ingest_benchmark` | Existing ATANT commands require argument translation. |
-| `src.evaluations.longmemeval_to_taggraph` | `src.evaluations.ingest_benchmark` | Existing LongMemEval commands and helper imports are used for experiment reproduction. |
 | `BenchmarkEvaluationProfile` | `EvaluationProfile` | Direct type alias retained for one compatibility cycle. |
-| Lazy workflow exports from `src.evaluations.benchmarking` | Canonical workflow subpackages | Existing public-API contract; lazy resolution prevents circular imports. |
-| ATANT `legacy` ingestion mode | ATANT `four-pass` for new runs | Retained solely to reproduce prior single-pass results. |
+| Evaluation workflow exports from `src.evaluations.benchmarking` | Canonical evaluation subpackage | Existing public-API contract; lazy resolution prevents circular imports. |
 
-Deprecated CLIs emit one visible warning on stderr, translate documented old
-arguments, and delegate to the canonical CLI. They contain no ingestion or
-evaluation engine implementation.
-
-LongMemEval helper imports remain temporarily available from
-`src.evaluations.longmemeval_to_taggraph`. Their adapter implementation and
-historical structural-failure state live under
-`src.evaluations.compatibility.longmemeval_helpers`. They are retained because
-current reproduction tests exercise the historical call signatures; they are
-not recommended for new code.
+The deprecated evaluation CLI emits one visible warning on stderr, translates
+documented old arguments, and delegates to the canonical CLI. Deprecated
+ingestion CLIs, helper imports, and legacy ingestion modes are not retained on
+this branch.
 
 ## Internal interfaces
 
@@ -46,9 +37,9 @@ should import canonical modules under `evaluations.ingestion`,
 `evaluations.evaluation`, and `evaluations.benchmarking`.
 
 The shared contract objects exported directly from
-`src.evaluations.benchmarking` are canonical. Its workflow runner and renderer
-names are deprecated lazy aliases retained by an existing public-API contract;
-new code should import their canonical workflow modules.
+`src.evaluations.benchmarking` are canonical. Remaining evaluation workflow
+and renderer names are deprecated lazy aliases; new code should import their
+canonical workflow modules.
 
 Deprecated CLIs and aliases may be removed after repository scripts, notebooks,
 and documented experiment commands use canonical interfaces and the current

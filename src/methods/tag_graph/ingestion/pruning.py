@@ -1,22 +1,13 @@
-from typing import Callable, Dict, List, Any
+"""Pass 4: Consolidate proposed tags against the current ontology using similarity-group resolution."""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Sequence
 
-from src.methods.tag_graph.ingestion.prompts import format_pruning_prompt
-from src.methods.tag_graph.ingestion.validation import (
-    validate_pruning_response_generator,
-    extract_json_with_key,
-)
+from src.methods.tag_graph.ingestion.group_resolution import resolve_tag_groups
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
-
-
-def pruning_max_tokens(proposed_count: int) -> int:
-    """Bound Pass 4 output by the number of mappings it may retain."""
-
-    if proposed_count <= 8:
-        return 1024
-    if proposed_count <= 16:
-        return 2048
-    return 4096
+from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
 
 
 @dataclass(frozen=True)
@@ -52,9 +43,17 @@ def categorize_retained_mappings(
     return tags
 
 
-def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict], current_tags: List[str],
-                   context_log: str = "", log_fn: Callable[[str], None] = print) -> PruningStageResult:
-    """Pass 4: Consolidate proposed tags against the current ontology."""
+def prune_mappings(
+    runner: IngestionStageRunner,
+    *,
+    proposed_mappings: Sequence[dict],
+    current_tags: Sequence[str],
+    model_context_limit: int,
+    model_output_limit: int,
+    context_log: str = "",
+    log_fn: Callable[[str], None] = print,
+) -> PruningStageResult:
+    """Pass 4: Consolidate proposed tags against the current ontology using tag similarity groups."""
     categories = ("who", "what", "when", "where", "why", "extra")
 
     if not proposed_mappings:
@@ -62,39 +61,29 @@ def prune_mappings(runner: IngestionStageRunner, *, proposed_mappings: List[dict
             mappings=[],
             tags={cat: [] for cat in categories},
             cached=True,
-            metrics={}
+            metrics={},
         )
 
-    prompt = format_pruning_prompt(proposed_mappings, current_tags)
+    groups = build_tag_resolution_groups(
+        proposed_mappings=proposed_mappings,
+        current_tags=current_tags,
+    )
 
-    result = runner.run(
-        stage="pruning",
-        prompt=prompt,
-        expected_keys="mappings",
-        validator=validate_pruning_response_generator(proposed_mappings),
-        initial_temperature=0.0,
-        max_tokens=pruning_max_tokens(len(proposed_mappings)),
-        use_cache=True,
+    res = resolve_tag_groups(
+        groups=groups,
+        proposed_mappings=proposed_mappings,
+        current_tags=current_tags,
+        stage_runner=runner,
+        model_context_limit=model_context_limit,
+        model_output_limit=model_output_limit,
         context_log=context_log,
-        request_label="pass_4_pruning",
-        soft_final_validation=False,
     )
 
-    data = extract_json_with_key(result.text, "mappings")
-    metrics = data.pop("_metrics", None) if isinstance(data, dict) else None
-    if metrics is None:
-        metrics = {}
-
-    retained_mappings = (
-        data.get("mappings", [])
-        if isinstance(data, dict)
-        else []
-    )
-    final_tags = categorize_retained_mappings(retained_mappings)
+    final_tags = categorize_retained_mappings(res.mappings)
 
     return PruningStageResult(
-        mappings=retained_mappings,
+        mappings=res.mappings,
         tags=final_tags,
-        cached=result.cached,
-        metrics=metrics,
+        cached=res.cached,
+        metrics=res.metrics,
     )

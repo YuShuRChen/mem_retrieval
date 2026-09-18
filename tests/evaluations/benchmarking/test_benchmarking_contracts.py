@@ -12,17 +12,19 @@ from src.evaluations.benchmarking import (
     RelevanceAnnotation,
     RetrievedNote,
 )
-from src.evaluations.benchmarking.contracts import (
-    InteractionIngestionResult,
-    IngestionCaseResult,
+from src.benchmarks.contracts import (
     QueryEvaluationResult,
     EvaluationCaseResult,
+)
+from src.ingestion.contracts import (
+    InteractionIngestionResult,
+    IngestionCaseResult,
 )
 
 class TestBenchmarkingContracts(unittest.TestCase):
     def test_dependency_boundaries(self):
         # 18. Add Dependency-Boundary Tests
-        contracts_file = Path(__file__).resolve().parent.parent.parent.parent / "src/evaluations/benchmarking/contracts.py"
+        contracts_file = Path(__file__).resolve().parent.parent.parent.parent / "src/benchmarks/contracts.py"
         self.assertTrue(contracts_file.exists())
         
         with open(contracts_file, "r", encoding="utf-8") as f:
@@ -220,7 +222,7 @@ class TestBenchmarkingContracts(unittest.TestCase):
         )
         
         case_res = IngestionCaseResult(
-            benchmark="longmemeval",
+            source="longmemeval",
             case_id="case-1",
             output_dir=Path("out"),
             interactions=(inter_res,),
@@ -230,7 +232,7 @@ class TestBenchmarkingContracts(unittest.TestCase):
             metrics={"total_tags": 5}
         )
         
-        self.assertEqual(case_res.benchmark, "longmemeval")
+        self.assertEqual(case_res.source, "longmemeval")
         self.assertEqual(case_res.interactions[0], inter_res)
         self.assertEqual(case_res.processed_count, 1)
 

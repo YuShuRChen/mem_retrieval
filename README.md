@@ -17,6 +17,33 @@ The editable installation makes the `src` and `tools` packages importable
 without setting `PYTHONPATH`, including when commands are launched from
 another directory.
 
+Generated and pre-extracted benchmark data lives in a separate Hugging Face
+dataset repository nested beneath the ignored `data/` directory. Clone it
+after cloning this source repository:
+
+```bash
+git lfs install
+mkdir -p data
+git clone \
+  https://huggingface.co/datasets/TGMR/four_pass_ingestion \
+  data/four_pass_ingestion
+```
+
+Install Git LFS first if the `git lfs` command is unavailable.
+
+The resulting `data/four_pass_ingestion/.git` belongs to the dataset
+repository; the outer source repository continues to ignore all of `data/`.
+Ingestion output paths should therefore begin with
+`data/four_pass_ingestion/<benchmark>/...`, not directly with
+`data/<benchmark>/...`.
+
+Pull and commit dataset changes from the nested checkout itself:
+
+```bash
+git -C data/four_pass_ingestion pull --ff-only
+git -C data/four_pass_ingestion status
+```
+
 ## Commands
 
 ```bash
@@ -30,7 +57,7 @@ Equivalent module commands remain supported:
 
 ```bash
 python -m src.main
-python -m src.evaluations.ingest_benchmark --help
+python -m src.commands.ingest_benchmark --help
 python -m src.evaluations.evaluate_benchmark --help
 ```
 
@@ -39,6 +66,4 @@ points. Direct file execution such as `python src/main.py` is not a supported
 invocation because it does not establish the repository root as an import
 location.
 
-See [the evaluation guide](src/evaluations/README.md) for benchmark commands
-and [the refactor handoff](docs/refactor_handoff.md) for the full architecture
-and compatibility contracts.
+See [the evaluation guide](src/evaluations/README.md) for benchmark commands.

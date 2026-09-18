@@ -44,6 +44,8 @@ def test_diagnostics_cache_value_excludes_raw_assessments():
         "llm_repair_count": 0,
         "hard_invalid_count": 1,
         "full_retry_count": 0,
+        "non_memory_tag_count": 0,
+        "non_memory_labels": [],
         "rejected_count": 0,
         "recovery_outcome": None,
     }

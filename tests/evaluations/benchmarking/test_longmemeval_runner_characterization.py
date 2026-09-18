@@ -1,12 +1,13 @@
 import unittest
+from tests.ingestion_helpers import normalize_benchmark_case
 import tempfile
 import shutil
 from pathlib import Path
 from datetime import date, datetime
 
-from src.evaluations.benchmarking.contracts import BenchmarkCase, BenchmarkInteraction
-from src.evaluations.benchmarks.longmemeval import LongMemEvalAdapter
-from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkInteraction
+from src.benchmarks.longmemeval import LongMemEvalAdapter
+from src.methods.tag_graph.ingestion.runtime import FourPassCaseRunner
 from tools.longmemeval.raw_loader import load_dataset
 from tests.evaluations.benchmarking.test_ingestion_runner import FakePipeline, FakeStore
 
@@ -42,12 +43,12 @@ class TestLongMemEvalRunnerCharacterization(unittest.TestCase):
         case = cases[0]
         
         # 2. Ingest through the generic runner
-        runner = BenchmarkIngestionRunner(
+        runner = FourPassCaseRunner(
             pipeline_factory=self.p_factory,
             store_factory=self.s_factory
         )
         
-        res = runner.ingest_case(case, output_dir=self.output_dir)
+        res = runner.ingest_case(normalize_benchmark_case(case), output_dir=self.output_dir)
         
         # Verify the sequence of calls matching production ingestion
         self.assertEqual(res.processed_count, len(case.interactions))
@@ -68,14 +69,14 @@ class TestLongMemEvalRunnerCharacterization(unittest.TestCase):
         for session in leg_sorted_sessions:
             s_date_str = session.as_date().isoformat()
             for t_idx in range(0, len(session.turns), 2):
-                day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
-                turn_num = day_counters[s_date_str]
-                
                 u_text = session.turns[t_idx].content.strip()
                 a_text = session.turns[t_idx+1].content.strip() if t_idx + 1 < len(session.turns) else ""
                 
                 if not u_text:
                     continue
+
+                day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
+                turn_num = day_counters[s_date_str]
                     
                 expected_prefixes.append(f"{s_date_str}-{turn_num:03d}-")
                 if prev_u or prev_a:

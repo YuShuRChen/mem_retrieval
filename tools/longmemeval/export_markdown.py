@@ -21,7 +21,9 @@ def main(dataset_path: str = "benchmark/longmemeval/longmemeval_s_cleaned.json")
         return
 
     dataset_name = Path(dataset_path).stem
-    dataset_out_dir = Path(f"data/longmemeval/{dataset_name}/basic")
+    dataset_out_dir = Path(
+        f"data/four_pass_ingestion/longmemeval/{dataset_name}/basic"
+    )
 
     print(f"Loading dataset: {dataset_path}")
     cases = load_dataset(dataset_path)

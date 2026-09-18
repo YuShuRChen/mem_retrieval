@@ -1,0 +1,17 @@
+{
+  "benchmark": "locomo",
+  "ingestion_mode": "four-pass",
+  "rendering_mode": "speaker_caption",
+  "input_modality": "caption-augmented-text",
+  "pipeline_version": "four_pass_hierarchical_v1",
+  "provider": "openai",
+  "model": "gpt-oss",
+  "source": "manifest",
+  "prompt_hashes": {
+    "user": "e311ddd3b0e4d5d4",
+    "assistant": "0189254646369552",
+    "mapping": "1389ffc75a7b7ba0",
+    "pruning": "4bff13a60ea6858a"
+  },
+  "note_identity_version": "compact_v0"
+}

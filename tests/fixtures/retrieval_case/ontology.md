@@ -1,0 +1,26 @@
+- person
+    - caroline
+    - morgan
+    - taylor
+    - jordan
+- event
+    - support_group
+        - attended_lgbtq_support_group
+        - attended_grief_support_group
+        - attended_parent_support_group
+    - concert
+- time
+    - thursday
+    - wednesday
+    - tuesday
+    - monday
+- location
+    - center
+    - hall
+    - office
+    - downtown
+- goal
+    - community
+    - healing
+    - planning
+    - entertainment

@@ -2,16 +2,18 @@ import json
 
 from src.llm.dummy import DummyLLMClient
 from src.methods.tag_graph.ingestion.prompts import (
-    format_concept_mapping_prompt,
-    format_pruning_prompt,
+    format_group_resolution_prompt,
 )
+from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
+from src.methods.tag_graph.prompts import format_concept_mapping_prompt
 
 
 def test_mapping_uses_only_actual_memory_candidate_section():
     prompt = format_concept_mapping_prompt(
         [
-            {"id": "u1", "type": "fact", "content": "internet speed"},
-            {"id": "a1", "type": "recommendation", "content": "networkx"},
+            {"id": "u1", "type": "fact", "category": "what", "content": "internet speed"},
+            {"id": "a1", "type": "recommendation", "category": "what", "content": "networkx"},
+
         ],
         [],
         "user text",
@@ -25,7 +27,7 @@ def test_mapping_uses_only_actual_memory_candidate_section():
     assert all(set(mapping) == {"candidate_id", "tag"} for mapping in mappings)
 
 
-def test_pruning_returns_current_candidate_ids_mapping_schema():
+def test_group_resolution_returns_resolutions_schema():
     proposed = [
         {
             "candidate_id": "u1",
@@ -42,13 +44,12 @@ def test_pruning_returns_current_candidate_ids_mapping_schema():
             "tag": "software/networkx",
         },
     ]
-    prompt = format_pruning_prompt(proposed, [])
+    groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=[])
+    prompt = format_group_resolution_prompt(group=groups[0], proposed_mappings=proposed)
 
     response = DummyLLMClient().generate(prompt)
+    data = json.loads(response.text)
 
-    assert json.loads(response.text) == {
-        "mappings": {
-            "internet/speed": ["u1"],
-            "software/networkx": ["a1"],
-        },
-    }
+    assert "resolutions" in data
+    assert data["resolutions"][0]["candidate_ids"] == ["u1"]
+    assert data["resolutions"][0]["tag"] == "internet/speed"

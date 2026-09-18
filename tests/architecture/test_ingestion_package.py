@@ -4,14 +4,15 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-EVALUATIONS_DIR = REPO_ROOT / "src" / "evaluations"
+SRC_DIR = REPO_ROOT / "src"
 
 
 def test_canonical_ingestion_imports_work_in_fresh_interpreter():
     code = """
-from src.evaluations.ingestion.runtime import ingest_benchmark
-from src.evaluations.ingestion.runner import BenchmarkIngestionRunner
-from src.evaluations.ingestion.pipeline_factory import create_case_ingestion_pipeline
+from src.ingestion.runtime import run_ingestion
+from src.ingestion.registry import IngestionMethodRegistry
+from src.methods.tag_graph.ingestion.runtime import FourPassCaseRunner
+from src.methods.tag_graph.ingestion.pipeline_factory import create_case_ingestion_pipeline
 """
     subprocess.run(
         [sys.executable, "-c", code],
@@ -51,34 +52,35 @@ def test_obsolete_ingestion_import_paths_are_absent():
 def test_ingestion_package_owns_shared_ingestion_modules():
     expected_modules = {
         "__init__.py",
-        "artifacts.py",
-        "builtin_specs.py",
-        "cache.py",
         "concurrent_runtime.py",
-        "diagnostics.py",
+        "contracts.py",
+        "deferred_runtime.py",
         "errors.py",
-        "formatting.py",
-        "locomo_rendering.py",
+        "failure_reporting.py",
+        "llm_clients.py",
         "manifest.py",
-        "metrics.py",
-        "pipeline_factory.py",
-        "protocols.py",
-        "rendering.py",
+        "output.py",
+            "progress.py",
+            "request_limiter.py",
+            "registry.py",
+        "results.py",
         "retry.py",
-        "runner.py",
         "runtime.py",
-        "spec_registry.py",
-        "specs.py",
-        "taggraph_store.py",
+        "terminal_output.py",
+        "work_plan.py",
     }
-    ingestion_dir = EVALUATIONS_DIR / "ingestion"
+    ingestion_dir = SRC_DIR / "ingestion"
+    method_dir = SRC_DIR / "methods" / "tag_graph" / "ingestion"
 
-    assert expected_modules <= {path.name for path in ingestion_dir.glob("*.py")}
-    assert (EVALUATIONS_DIR / "benchmarking" / "note_identity.py").is_file()
+    assert expected_modules == {path.name for path in ingestion_dir.glob("*.py")}
+    assert (method_dir / "metrics.py").is_file()
+    assert (method_dir / "method.py").is_file()
+    assert (SRC_DIR / "benchmarks" / "note_identity.py").is_file()
+    assert not list((SRC_DIR / "evaluations" / "ingestion").rglob("*.py"))
     for runtime_name in (
         "longmemeval_runtime.py",
         "atant_runtime.py",
         "atant_legacy_runtime.py",
         "locomo_runtime.py",
     ):
-        assert (EVALUATIONS_DIR / runtime_name).is_file()
+        assert not (SRC_DIR / "evaluations" / runtime_name).exists()
