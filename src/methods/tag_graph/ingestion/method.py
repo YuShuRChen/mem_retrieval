@@ -23,6 +23,7 @@ from src.methods.tag_graph.ingestion.decision_audit import (
 )
 from src.methods.tag_graph.ingestion.identity import (
     compatible_extraction_prompt_hashes,
+    extraction_policy_versions,
     extraction_prompt_hashes,
 )
 from src.methods.tag_graph.ingestion.failure_policy import classify_case_failure
@@ -86,6 +87,7 @@ class FourPassIngestionRun(IngestionMethodRun):
         self.settings = settings
         self.pipeline_version = pipeline_version
         self.prompt_hashes: Mapping[str, str] = extraction_prompt_hashes()
+        self.policy_versions: Mapping[str, str] = extraction_policy_versions()
         self.compatible_prompt_hashes = (
             compatible_extraction_prompt_hashes()
         )
@@ -146,6 +148,7 @@ class FourPassIngestionRun(IngestionMethodRun):
             method_identity={
                 "pipeline_version": self.pipeline_version,
                 "prompt_hashes": dict(self.prompt_hashes),
+                "policy_versions": dict(self.policy_versions),
             },
         )
 
@@ -175,6 +178,7 @@ class FourPassIngestionRun(IngestionMethodRun):
             model_context_limit=self.settings.model_context_limit,
             model_output_limit=self.settings.model_output_limit,
             compatible_prompt_hashes=self.compatible_prompt_hashes,
+            policy_versions=self.policy_versions,
         )
 
         def pipeline_factory(*, case_dir, log_fn):

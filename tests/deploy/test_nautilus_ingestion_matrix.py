@@ -83,27 +83,37 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
     assert config.ingestion["deferred_max_attempts"] is None
 
 
-def test_longmemeval_run_config_expands_two_sequential_three_model_phases() -> None:
+def test_primary_run_config_expands_cleaned_and_atant_per_model_phases() -> None:
     config = load_run_config(LONGMEMEVAL_CONFIG)
 
     assert [benchmark.name for benchmark in config.selected_benchmarks] == [
         "longmemeval_s_cleaned",
-        "longmemeval_oracle",
+        "atant",
     ]
-    assert all(
-        benchmark.ingestion_benchmark == "longmemeval"
-        for benchmark in config.selected_benchmarks
-    )
+    assert [benchmark.ingestion_benchmark for benchmark in config.selected_benchmarks] == [
+        "longmemeval",
+        "atant",
+    ]
+    atant = config.selected_benchmarks[1]
+    assert atant.dataset_relative_path == "atant-corpus.jsonl"
+    assert atant.limit == 250
     assert [task.task_id for task in config.tasks] == [
         "longmemeval_s_cleaned--gpt-oss",
         "longmemeval_s_cleaned--gemma",
         "longmemeval_s_cleaned--qwen3-small",
-        "longmemeval_oracle--gpt-oss",
-        "longmemeval_oracle--gemma",
-        "longmemeval_oracle--qwen3-small",
+        "atant--gpt-oss",
+        "atant--gemma",
+        "atant--qwen3-small",
     ]
-    assert all(task.ingestion_benchmark == "longmemeval" for task in config.tasks)
-    assert [task.limit for task in config.tasks] == [500] * 6
+    assert [task.ingestion_benchmark for task in config.tasks] == [
+        "longmemeval",
+        "longmemeval",
+        "longmemeval",
+        "atant",
+        "atant",
+        "atant",
+    ]
+    assert [task.limit for task in config.tasks] == [500, 500, 500, 250, 250, 250]
     cleaned_gpt_oss, cleaned_gemma, cleaned_qwen = config.tasks[:3]
     assert cleaned_gpt_oss.provider_workers == 16
     assert cleaned_gpt_oss.request_concurrency_initial_limit == 6

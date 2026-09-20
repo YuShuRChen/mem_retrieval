@@ -162,3 +162,147 @@ def test_prepare_refuses_remote_advance_with_uncommitted_data(tmp_path: Path) ->
     assert result.returncode != 0
     assert "Origin advanced" in result.stdout
     assert local_change.read_text() == "local\n"
+
+
+def test_checkpoint_retries_disappearing_file_race(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    (checkout / "new.txt").write_text("new\n")
+    result = run_helper(environment, """
+stage_calls=0
+git() {
+  case " $* " in
+    *" add -A "*)
+      stage_calls=$((stage_calls + 1))
+      if [ "$stage_calls" -eq 1 ]; then
+        echo "fatal: unable to stat 'cache.json': No such file or directory" >&2
+        return 128
+      fi
+      ;;
+  esac
+  command git "$@"
+}
+repository_checkpoint periodic test
+echo "stage_attempts=$stage_calls"
+""")
+    assert "stage_attempts=2" in result.stdout
+    assert run(["git", "show", "main:new.txt"], cwd=remote).stdout == "new\n"
+
+
+def test_checkpoint_uploads_prior_commits_when_staging_fails(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    (checkout / "committed.txt").write_text("durable\n")
+    run(["git", "add", "."], cwd=checkout)
+    run(["git", "commit", "-m", "unuploaded result"], cwd=checkout)
+    (checkout / "pending.txt").write_text("pending\n")
+    result = run_helper(environment, """
+stage_calls=0
+git() {
+  case " $* " in
+    *" add -A "*)
+      stage_calls=$((stage_calls + 1))
+      echo "fatal: permission denied" >&2
+      return 128
+      ;;
+  esac
+  command git "$@"
+}
+repository_checkpoint periodic test
+result=$?
+echo "stage_attempts=$stage_calls"
+exit "$result"
+""", check=False)
+    assert result.returncode != 0
+    assert "stage_attempts=1" in result.stdout
+    assert "still uploading previously committed data" in result.stdout
+    assert run(["git", "rev-parse", "main"], cwd=remote).stdout == run(
+        ["git", "rev-parse", "HEAD"], cwd=checkout
+    ).stdout
+    assert "pending.txt" in run(["git", "status", "--porcelain"], cwd=checkout).stdout
+
+
+def test_push_batches_backlog_and_shrinks_failed_batches(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    for index in range(25):
+        (checkout / "result.txt").write_text(f"{index}\n")
+        run(["git", "add", "."], cwd=checkout)
+        run(["git", "commit", "-m", f"result {index}"], cwd=checkout)
+    result = run_helper(environment, """
+push_calls=0
+git() {
+  case " $* " in
+    *" push "*)
+      push_calls=$((push_calls + 1))
+      if [ "$push_calls" -eq 1 ]; then return 128; fi
+      ;;
+  esac
+  command git "$@"
+}
+push_repository_commits
+echo "push_calls=$push_calls"
+""")
+    assert "reducing to 5 commit(s)" in result.stdout
+    assert "push_calls=6" in result.stdout
+    assert run(["git", "rev-parse", "main"], cwd=remote).stdout == run(
+        ["git", "rev-parse", "HEAD"], cwd=checkout
+    ).stdout
+
+
+def test_push_keeps_successful_batches_when_later_upload_fails(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    commits = []
+    for index in range(12):
+        (checkout / "result.txt").write_text(f"{index}\n")
+        run(["git", "add", "."], cwd=checkout)
+        run(["git", "commit", "-m", f"result {index}"], cwd=checkout)
+        commits.append(run(["git", "rev-parse", "HEAD"], cwd=checkout).stdout)
+    result = run_helper(environment, """
+push_calls=0
+git() {
+  case " $* " in
+    *" push "*)
+      push_calls=$((push_calls + 1))
+      if [ "$push_calls" -gt 1 ]; then return 128; fi
+      ;;
+  esac
+  command git "$@"
+}
+push_repository_commits
+""", check=False)
+    assert result.returncode != 0
+    assert run(["git", "rev-parse", "main"], cwd=remote).stdout == commits[9]
+    assert run(["git", "rev-parse", "HEAD"], cwd=checkout).stdout == commits[-1]
+
+
+def test_hard_file_limit_does_not_trigger_smaller_batch_retries(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    run(["git", "commit", "--allow-empty", "-m", "unuploaded"], cwd=checkout)
+    result = run_helper(environment, """
+push_calls=0
+git() {
+  case " $* " in
+    *" push "*)
+      push_calls=$((push_calls + 1))
+      echo 'Your push was rejected because it contains too many files.' >&2
+      return 128
+      ;;
+  esac
+  command git "$@"
+}
+push_repository_commits
+result=$?
+echo "push_calls=$push_calls"
+exit "$result"
+""", check=False)
+    assert result.returncode != 0
+    assert "push_calls=1" in result.stdout
+    assert "requires intervention" in result.stdout

@@ -382,7 +382,12 @@ class TestPrompts(unittest.TestCase):
             "{'activity/pottery_relaxing', 'activity/pottery_soothing'}"
         )
 
-        repaired = format_group_resolution_repair_prompt(base_prompt=base_prompt, group=group, error=error)
+        repaired = format_group_resolution_repair_prompt(
+            base_prompt=base_prompt,
+            group=group,
+            error=error,
+            proposed_mappings=proposed,
+        )
 
         # The original prompt is preserved verbatim, with repair feedback appended.
         self.assertTrue(repaired.startswith(base_prompt))
@@ -401,8 +406,49 @@ class TestPrompts(unittest.TestCase):
         expected_proposed = sorted(group.proposed_tags)
         self.assertEqual(
             [line.removeprefix("- ") for line in proposed_block.splitlines() if line.startswith("- ")],
-            expected_proposed,
+            expected_proposed + [
+                "u1: activity/pottery_calming",
+                "u2: activity/pottery_relaxing",
+            ],
         )
+        self.assertIn("Candidate-local proposed paths:", repaired)
+
+    def test_group_resolution_repair_prompt_explains_structured_duplicate(self):
+        from src.methods.tag_graph.ingestion.errors import GroupResolutionValidationError
+        from src.methods.tag_graph.ingestion.tag_grouping import build_tag_resolution_groups
+
+        proposed = [
+            {"candidate_id": "u1", "candidate_content": "monthly price", "candidate_type": "fact", "category": "what", "tag": "price/4_99_usd"},
+            {"candidate_id": "u2", "candidate_content": "one-time price", "candidate_type": "fact", "category": "what", "tag": "price/4_99_usd_once"},
+        ]
+        group = build_tag_resolution_groups(
+            proposed_mappings=proposed,
+            current_tags=["price/4_99_usd"],
+        )[0]
+        base_prompt = format_group_resolution_prompt(
+            group=group,
+            proposed_mappings=proposed,
+        )
+        error = GroupResolutionValidationError(
+            "duplicate_final_path",
+            "Duplicate final tag in resolution response: 'price/4_99_usd'",
+            selected_tag="price/4_99_usd",
+            candidate_ids=["u2"],
+        )
+
+        repaired = format_group_resolution_repair_prompt(
+            base_prompt=base_prompt,
+            group=group,
+            error=error,
+            proposed_mappings=proposed,
+        )
+
+        self.assertIn("Validation issue: duplicate_final_path", repaired)
+        self.assertIn("Merge those candidates into one partition only if", repaired)
+        self.assertIn("Otherwise keep them separate", repaired)
+        self.assertIn('"closed_set_conflict"', repaired)
+        self.assertIn('"candidate_ids": ["u1", "u2"]', repaired)
+        self.assertIn("instead of inventing a path or performing a lossy merge", repaired)
 
     def test_pass3_intermediary_match_includes_bounded_children(self):
         tags = [

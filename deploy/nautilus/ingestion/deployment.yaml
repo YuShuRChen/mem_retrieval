@@ -53,7 +53,7 @@ spec:
             - name: SOURCE_REVISION
               # Immutable source tag for this ingestion launch. The
               # output/resume locations below remain v6.
-              value: "ingestion-v6-all-models-14"
+              value: "ingestion-v6-recovery-15"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
@@ -62,6 +62,10 @@ spec:
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
               value: "four-pass-v6"
+            - name: DATA_REPO_PUBLICATION_LAYOUT
+              value: "split_archives_v1"
+            - name: DATA_REPO_ARTIFACTS_BRANCH
+              value: "four-pass-v6-artifacts"
             - name: DATA_REPO_LOCK_FILE
               value: "/state/.four-pass-ingestion-v6.lock"
             - name: DATA_REPO_MIGRATION_MARKER

@@ -16,3 +16,21 @@ class GroupResolutionError(IngestionInvariantError):
 
 class GroupResolutionCapacityError(GroupResolutionError):
     """A valid group cannot fit the configured Pass-4 request budget."""
+
+
+class GroupResolutionClosedSetConflictError(GroupResolutionError):
+    """Pass 4 reports that the supplied paths cannot encode a faithful result."""
+
+    def __init__(self, message: str, **details):
+        self.code = "closed_set_conflict"
+        self.details = details
+        super().__init__(message)
+
+
+class GroupResolutionValidationError(IngestionResponseError):
+    """Structured validation issue from one model-produced Pass-4 response."""
+
+    def __init__(self, code: str, message: str, **details):
+        self.code = code
+        self.details = details
+        super().__init__(message)

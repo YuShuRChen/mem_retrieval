@@ -1,3 +1,4 @@
+import copy
 import json
 import time
 from typing import Callable, Protocol, Optional
@@ -243,6 +244,7 @@ class IngestionStageRunner:
 
             from src.llm.retry import generate_with_provider_retry
 
+            parsed_snapshot = None
             try:
                 validation_attempt = validation_failures + 1
 
@@ -413,6 +415,10 @@ class IngestionStageRunner:
                         "Provider reported that the output-token limit was reached"
                     )
                 parsed = extract_json_with_key(response.text, expected_keys)
+                # Validators normalize in place.  Preserve the parsed response
+                # as generated so repair code and diagnostics never need to
+                # infer it from a mutated object or a log line.
+                parsed_snapshot = copy.deepcopy(parsed)
 
                 is_final_validation = (
                     validation_failures >= max_validation_retries - 1
@@ -444,6 +450,8 @@ class IngestionStageRunner:
                 LLMResponseParseError,
                 json.JSONDecodeError,
             ) as error:
+                setattr(error, "raw_response", response.text)
+                setattr(error, "parsed_snapshot", parsed_snapshot)
                 try:
                     failed_path = self.artifact_writer.save_failed_response(
                         cache_path=cache_path,
@@ -454,6 +462,7 @@ class IngestionStageRunner:
                         f"  {prefix}[SAVED RAW FAILED RESPONSE] "
                         f"-> {failed_path.name}"
                     )
+                    setattr(error, "artifact_path", str(failed_path))
                 except Exception as write_err:
                     self.log_fn(
                         f"  {prefix}[WARNING] Failed to write raw failure "
@@ -475,6 +484,17 @@ class IngestionStageRunner:
                             f"{error}"
                         )
                     )
+                    if structural_error is not error:
+                        for attribute in (
+                            "raw_response",
+                            "parsed_snapshot",
+                            "artifact_path",
+                        ):
+                            setattr(
+                                structural_error,
+                                attribute,
+                                getattr(error, attribute, None),
+                            )
                     if record_structural_failure:
                         self.structural_failure_tracker.record_structural_failure(
                             stage

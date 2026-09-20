@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import copy
 import hashlib
 import json
@@ -658,6 +659,18 @@ def repair_note_prefix_mismatches_for_resume(
         case_dir = base_out_dir / case.artifact_name
         if not case_dir.exists():
             continue
+        turn_ids = [str(interaction.turn_id) for interaction in case.turns]
+        duplicate_turn_ids = sorted(
+            turn_id
+            for turn_id, count in Counter(turn_ids).items()
+            if count > 1
+        )
+        if duplicate_turn_ids:
+            raise DecisionAuditError(
+                "Cannot repair note-prefix provenance for a case with duplicate "
+                "interaction identities because the interactions share an audit "
+                f"path: case_id={case.case_id!r}, duplicates={duplicate_turn_ids!r}"
+            )
         for interaction in case.turns:
             if interaction.occurred_on is None or interaction.ordinal is None:
                 continue

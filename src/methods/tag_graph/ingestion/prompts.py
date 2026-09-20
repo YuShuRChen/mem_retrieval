@@ -1546,6 +1546,7 @@ def format_group_resolution_repair_prompt(
     base_prompt: str,
     group: TagResolutionGroup,
     error: Exception,
+    proposed_mappings: Sequence[Mapping[str, object]] | None = None,
 ) -> str:
     """Append focused repair feedback to a rejected group-resolution prompt.
 
@@ -1560,9 +1561,58 @@ def format_group_resolution_repair_prompt(
         "The previous response was rejected.",
         "",
         f"Error: {error}",
-        "",
-        "Allowed existing paths:",
     ]
+    issue_code = getattr(error, "code", None)
+    issue_details = getattr(error, "details", {})
+    if issue_code:
+        lines.extend(["", f"Validation issue: {issue_code}"])
+    if issue_code in {"unsupported_existing_path", "unsupported_proposed_path"}:
+        selected = issue_details.get("selected_tag")
+        lines.extend([
+            "",
+            f"The selected path {selected!r} was not copied exactly from the closed set. "
+            "Use the candidate-local and allowed-path lists below verbatim.",
+        ])
+    elif issue_code == "wrong_partition_provenance":
+        lines.extend([
+            "",
+            "The retained path came from a candidate outside its assigned partition. "
+            "Use a path proposed by at least one candidate inside that same partition.",
+        ])
+    elif issue_code == "duplicate_final_path":
+        duplicate = issue_details.get("selected_tag")
+        lines.extend([
+            "",
+            f"The final path {duplicate!r} was assigned to multiple partitions. "
+            "Merge those candidates into one partition only if their meanings are "
+            "semantically equivalent. Otherwise keep them separate and select distinct "
+            "faithful paths from the closed set.",
+            "",
+            "If the candidates are not semantically equivalent and no distinct supplied "
+            "paths can represent them faithfully, report the closed-set conflict instead "
+            "of inventing a path or performing a lossy merge. Use exactly this shape:",
+            json.dumps(
+                {
+                    "resolutions": [],
+                    "closed_set_conflict": {
+                        "candidate_ids": list(group.candidate_ids),
+                        "reason": (
+                            "Explain the incompatible candidate meanings and why the "
+                            "supplied paths cannot preserve them."
+                        ),
+                    },
+                },
+                ensure_ascii=False,
+            ),
+        ])
+    elif issue_code == "incomplete_partition":
+        missing = issue_details.get("missing_candidate_ids", [])
+        lines.extend([
+            "",
+            "The response omitted candidate IDs: "
+            f"{json.dumps(missing, ensure_ascii=False)}. Include every candidate exactly once.",
+        ])
+    lines.extend(["", "Allowed existing paths:"])
     lines.extend(f"- {tag}" for tag in sorted(alt.tag for alt in group.existing_alternatives))
     lines.append("")
     lines.append("Allowed proposed paths:")
@@ -1572,6 +1622,26 @@ def format_group_resolution_repair_prompt(
         "Copy one exact path from the lists above for each candidate partition. "
         "Do not invent, broaden, narrow, or otherwise alter any path."
     )
+    if proposed_mappings:
+        proposed_by_candidate = {
+            str(item.get("candidate_id")): str(item.get("tag"))
+            for item in proposed_mappings
+            if isinstance(item, Mapping)
+            and item.get("candidate_id") is not None
+            and item.get("tag") is not None
+        }
+        lines.extend(["", "Candidate-local proposed paths:"])
+        for candidate_id in group.candidate_ids:
+            tag = proposed_by_candidate.get(candidate_id)
+            if tag is not None:
+                lines.append(f"- {candidate_id}: {tag}")
+        lines.extend([
+            "",
+            "A retained proposed path must originate from a candidate in its "
+            "own partition. If a path is duplicated, correct the partitions only "
+            "when that remains faithful to the candidate meanings; do not merge "
+            "unrelated candidates merely to satisfy uniqueness.",
+        ])
     return "\n".join(lines)
 
 

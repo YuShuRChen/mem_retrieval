@@ -5,6 +5,7 @@
 DATA_REPO_ROOT="${DATA_REPO_ROOT:-/state/four_pass_ingestion-v6}"
 DATA_REPO_URL="${DATA_REPO_URL:-https://huggingface.co/datasets/${HF_DATASET_REPO:-TGMR/four_pass_ingestion}}"
 DATA_REPO_BRANCH="${DATA_REPO_BRANCH:-main}"
+DATA_REPO_ARTIFACTS_BRANCH="${DATA_REPO_ARTIFACTS_BRANCH:-${DATA_REPO_BRANCH}-artifacts}"
 DATA_REPO_LOCK_FILE="${DATA_REPO_LOCK_FILE:-/state/.four-pass-ingestion-git.lock}"
 DATA_REPO_MIGRATION_MARKER="${DATA_REPO_MIGRATION_MARKER:-/state/.four-pass-ingestion-git-migrated}"
 LEGACY_UPLOAD_ROOTS="${LEGACY_UPLOAD_ROOTS:-/state/hf-upload /state/hf-upload-qwen3-small /state/hf-upload-gpt-oss}"
@@ -19,6 +20,29 @@ repository_log() {
   else
     printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
   fi
+}
+
+publication_layout() {
+  local configured
+  configured="${DATA_REPO_PUBLICATION_LAYOUT:-}"
+  if [ -z "${configured}" ]; then
+    configured="$(git -C "${DATA_REPO_ROOT}" config --get ingestion.publicationLayout 2>/dev/null || true)"
+  fi
+  case "${configured}" in
+    ""|legacy) printf '%s' legacy ;;
+    split_archives_v1) printf '%s' split_archives_v1 ;;
+    *) repository_log "[GIT ERROR] Unsupported publication layout." >&2; return 1 ;;
+  esac
+}
+
+split_publication() {
+  local script_dir
+  local lfs_args=()
+  if [ "${DATA_REPO_INSTALL_LFS}" = true ]; then lfs_args=(--git-lfs); fi
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  "${PYTHON:-python3}" "${script_dir}/publish_snapshot.py" \
+    --repo "${DATA_REPO_ROOT}" --primary-branch "${DATA_REPO_BRANCH}" \
+    --artifacts-branch "${DATA_REPO_ARTIFACTS_BRANCH}" "${lfs_args[@]}" "$@"
 }
 
 git_with_hf_auth() {
@@ -83,6 +107,13 @@ clone_repository_checkout() {
 
 refresh_repository_checkout() {
   git_with_hf_auth -C "${DATA_REPO_ROOT}" fetch origin "${DATA_REPO_BRANCH}" || return 1
+  local layout
+  layout="$(publication_layout)" || return 1
+  if [ "${layout}" = split_archives_v1 ] \
+    && git -C "${DATA_REPO_ROOT}" cat-file -e "origin/${DATA_REPO_BRANCH}:publication.json" 2>/dev/null; then
+    split_publication --prepare
+    return $?
+  fi
 
   if [ "$(git -C "${DATA_REPO_ROOT}" rev-parse HEAD)" = \
     "$(git -C "${DATA_REPO_ROOT}" rev-parse "origin/${DATA_REPO_BRANCH}")" ]; then
@@ -134,25 +165,124 @@ migrate_legacy_upload_roots() {
   done
 }
 
+push_repository_commits() {
+  local remote_info
+  local remote_oid
+  local target
+  local pending_text
+  local oid
+  local index=0
+  local batch=10
+  local end
+  local push_log
+  local pending=()
+  remote_info="$(git_with_hf_auth -C "${DATA_REPO_ROOT}" ls-remote --exit-code origin "refs/heads/${DATA_REPO_BRANCH}")" || return 1
+  remote_oid="${remote_info%%[[:space:]]*}"
+  target="$(git -C "${DATA_REPO_ROOT}" rev-parse HEAD)" || return 1
+  if ! git -C "${DATA_REPO_ROOT}" cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
+    git_with_hf_auth -C "${DATA_REPO_ROOT}" fetch origin "${DATA_REPO_BRANCH}" || return 1
+  fi
+  if ! git -C "${DATA_REPO_ROOT}" merge-base --is-ancestor "${remote_oid}" "${target}"; then
+    repository_log "[GIT ERROR] Remote is not an ancestor of local HEAD; refusing to overwrite history."
+    return 1
+  fi
+  pending_text="$(git -C "${DATA_REPO_ROOT}" rev-list --reverse --ancestry-path --first-parent "${remote_oid}..${target}")" || return 1
+  if [ -z "${pending_text}" ]; then
+    repository_log "[GIT] Remote already contains the committed checkpoint."
+    return 0
+  fi
+  while IFS= read -r oid; do pending+=("${oid}"); done <<<"${pending_text}"
+  push_log="$(mktemp)" || return 1
+  # Large four-day backlogs can exceed the HTTP gateway's request deadline.
+  # Each successful fast-forward batch remains uploaded if a later one fails.
+  while [ "${index}" -lt "${#pending[@]}" ]; do
+    end=$((index + batch - 1))
+    if [ "${end}" -ge "${#pending[@]}" ]; then end=$((${#pending[@]} - 1)); fi
+    oid="${pending[${end}]}"
+    repository_log "[GIT] Uploading commits $((index + 1))-$((end + 1))/${#pending[@]}."
+    if git_with_hf_auth -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" push origin "${oid}:refs/heads/${DATA_REPO_BRANCH}" >"${push_log}" 2>&1; then
+      command cat "${push_log}"
+      index=$((end + 1))
+    else
+      command cat "${push_log}" >&2
+      if command grep -q 'Your push was rejected because it contains too many files' "${push_log}"; then
+        repository_log "[GIT ERROR] Hugging Face file-count limit requires intervention; smaller push batches cannot fix it."
+        command rm -f -- "${push_log}"
+        return 1
+      elif [ "${batch}" -gt 1 ]; then
+        batch=$((batch / 2))
+        repository_log "[GIT WARNING] Batch push failed; reducing to ${batch} commit(s)."
+      else
+        repository_log "[GIT ERROR] Single-commit push failed; remaining commits stay on the PVC."
+        command rm -f -- "${push_log}"
+        return 1
+      fi
+    fi
+  done
+  command rm -f -- "${push_log}"
+  return 0
+}
+
 commit_and_push_locked() {
   local phase="$1"
   local scope="$2"
   local commit_message="ingestion ${phase}: ${scope} $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  local layout
+  layout="$(publication_layout)" || return 1
 
-  git -C "${DATA_REPO_ROOT}" add -A || return 1
-  if ! git -C "${DATA_REPO_ROOT}" diff --cached --quiet; then
-    git -C "${DATA_REPO_ROOT}" commit -m "${commit_message}" || return 1
-    repository_log "[GIT] Created checkpoint commit for ${scope}."
-  else
-    repository_log "[GIT] No new files to commit for ${scope}."
+  # Drain durable data before scanning a large, concurrently changing worktree.
+  if [ "${layout}" = legacy ]; then push_repository_commits || return 1; fi
+  local snapshot_status=0
+  local attempt
+  local stage_error
+  local diff_status
+  stage_error="$(mktemp)" || return 1
+  # Workers replace/delete cache files without taking the Git checkpoint lock.
+  # Retry that narrow race, but never hide permission, disk, or index errors.
+  for attempt in 1 2 3; do
+    if LC_ALL=C git -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" add -A 2>"${stage_error}"; then
+      snapshot_status=0
+      break
+    fi
+    snapshot_status=1
+    command cat "${stage_error}" >&2
+    if ! LC_ALL=C command grep -Eq 'unable to stat .*No such file or directory|unable to open .*No such file or directory|disappeared while reading' "${stage_error}"; then
+      break
+    fi
+    repository_log "[GIT WARNING] Files changed during staging; retry ${attempt}/3."
+    if [ "${attempt}" -lt 3 ]; then sleep 1; fi
+  done
+  command rm -f -- "${stage_error}"
+  if [ "${snapshot_status}" -eq 0 ]; then
+    if git -C "${DATA_REPO_ROOT}" diff --cached --quiet; then
+      diff_status=0
+    else
+      diff_status=$?
+    fi
+    case "${diff_status}" in
+      0) repository_log "[GIT] No new files to commit for ${scope}." ;;
+      1)
+        if git -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" commit -m "${commit_message}"; then
+          repository_log "[GIT] Created checkpoint commit for ${scope}."
+        else
+          snapshot_status=1
+        fi
+        ;;
+      *) snapshot_status=1 ;;
+    esac
+  fi
+  if [ "${snapshot_status}" -ne 0 ]; then
+    repository_log "[GIT WARNING] New snapshot failed; still uploading previously committed data."
   fi
 
-  if ! git_with_hf_auth -C "${DATA_REPO_ROOT}" push \
-    origin "HEAD:${DATA_REPO_BRANCH}"; then
+  if [ "${layout}" = split_archives_v1 ]; then
+    split_publication || return 1
+  elif ! push_repository_commits; then
     repository_log "[GIT ERROR] Push was rejected or failed; local commits remain on the PVC."
     return 1
   fi
   repository_log "[GIT] ${phase} checkpoint pushed to ${DATA_REPO_URL}."
+  return "${snapshot_status}"
 }
 
 prepare_data_repository() {

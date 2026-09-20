@@ -5,7 +5,9 @@ import unittest
 from unittest.mock import MagicMock
 
 from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionClosedSetConflictError,
     GroupResolutionError,
+    GroupResolutionValidationError,
     StructuralResponseError,
 )
 from src.methods.tag_graph.ingestion.group_resolution import (
@@ -99,8 +101,13 @@ class TestGroupResolution(unittest.TestCase):
                 }
             ]
         }
-        with self.assertRaises(StructuralResponseError):
+        with self.assertRaises(GroupResolutionValidationError) as invalid_path:
             validate_group_resolution_response(bad_tag_raw, group=g, proposed_mappings=proposed)
+        self.assertEqual(invalid_path.exception.code, "unsupported_existing_path")
+        self.assertEqual(
+            invalid_path.exception.details["selected_tag"],
+            "activity/invented_tag",
+        )
 
         # Incomplete candidate partition -> raises StructuralResponseError
         incomplete_raw = {
@@ -113,8 +120,10 @@ class TestGroupResolution(unittest.TestCase):
                 }
             ]
         }
-        with self.assertRaises(StructuralResponseError):
+        with self.assertRaises(GroupResolutionValidationError) as incomplete:
             validate_group_resolution_response(incomplete_raw, group=g, proposed_mappings=proposed)
+        self.assertEqual(incomplete.exception.code, "incomplete_partition")
+        self.assertEqual(incomplete.exception.details["missing_candidate_ids"], ["u2"])
 
     def test_04_calculate_group_output_budget(self):
         proposed = [
@@ -124,6 +133,39 @@ class TestGroupResolution(unittest.TestCase):
         groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=["activity/pottery_relaxing"])
         budget = calculate_group_output_budget(group=groups[0], proposed_mappings=proposed)
         self.assertGreaterEqual(budget, 4096)
+
+    def test_closed_set_conflict_is_a_structured_terminal_result(self):
+        proposed = [
+            {"candidate_id": "u1", "candidate_content": "delivery is by email", "candidate_type": "fact", "category": "what", "tag": "delivery/method"},
+            {"candidate_id": "u2", "candidate_content": "delivery is by postal mail", "candidate_type": "fact", "category": "what", "tag": "delivery/method"},
+        ]
+        group = build_tag_resolution_groups(
+            proposed_mappings=proposed,
+            current_tags=["delivery/method"],
+        )[0]
+        response = {
+            "resolutions": [],
+            "closed_set_conflict": {
+                "candidate_ids": ["u1", "u2"],
+                "reason": (
+                    "The candidates specify different delivery channels but every "
+                    "supplied path collapses that distinction."
+                ),
+            },
+        }
+
+        with self.assertRaises(GroupResolutionClosedSetConflictError) as conflict:
+            validate_group_resolution_response(
+                response,
+                group=group,
+                proposed_mappings=proposed,
+            )
+
+        self.assertEqual(conflict.exception.code, "closed_set_conflict")
+        self.assertEqual(
+            conflict.exception.details["candidate_ids"],
+            ["u1", "u2"],
+        )
 
     def test_05_resolve_tag_groups_capabilities_and_preflight(self):
         proposed = [

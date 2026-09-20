@@ -292,6 +292,10 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
             "provenance_source": provenance.provenance_source,
             "source_identity": dict(provenance.source_identity),
             "method_identity": dict(provenance.method_identity),
+            "continuation_history": {
+                case_id: list(history)
+                for case_id, history in provenance.continuation_history.items()
+            },
         }
         temp_prov_path = provenance_path.with_suffix(".tmp")
         temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")

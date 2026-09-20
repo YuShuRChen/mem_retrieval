@@ -18,6 +18,7 @@ from src.llm.errors import (
     LLMTimeoutError,
 )
 from src.methods.tag_graph.ingestion.errors import (
+    GroupResolutionClosedSetConflictError,
     GroupResolutionError,
     StructuralResponseError,
 )
@@ -91,6 +92,15 @@ def test_structural_failure_is_deferred_but_not_immediately_transient():
 
 def test_local_group_resolution_invariant_is_terminal_not_deferred():
     error = GroupResolutionError("forged group key")
+
+    assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
+
+
+def test_reported_closed_set_conflict_is_terminal_not_deferred():
+    error = GroupResolutionClosedSetConflictError(
+        "supplied paths cannot preserve both candidate meanings",
+        candidate_ids=["u1", "u2"],
+    )
 
     assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
 

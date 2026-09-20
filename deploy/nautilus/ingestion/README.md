@@ -2,8 +2,10 @@
 
 This directory deploys a CPU-only Kubernetes Job that sends four-pass ingestion
 requests to an existing OpenAI-compatible endpoint. The checked-in deployment
-runs the 500-case `longmemeval_s_cleaned` and `longmemeval_oracle` datasets for
-`gpt-oss`, `gemma`, and `qwen3-small`.
+runs the 500-case `longmemeval_s_cleaned` dataset followed by all 250 `atant`
+stories—the core split and stress rounds 2 through 5—for `gpt-oss`, `gemma`,
+and `qwen3-small`. The oracle workload is
+intentionally excluded because it is operated separately.
 
 The runtime has four boundaries:
 
@@ -34,7 +36,7 @@ Run commands from the source repository root unless a step says otherwise.
 | `OPERATOR_RUNBOOK.md` | Copy-paste, job-invariant launch and monitoring commands | No |
 | `deployment.yaml` | Job, image, source revisions, Secrets, PVC, and resources | Before deployment |
 | `run-config.yaml` | Benchmarks, models, limits, retries, concurrency, output, email/checkpoint intervals | Before a run |
-| `run-config-longmemeval.yaml` | Checked-in LongMemEval-S-cleaned and oracle experiment | Before that run |
+| `run-config-longmemeval.yaml` | Checked-in LongMemEval-S-cleaned and full five-split ATANT experiment | Before that run |
 | `run-config-longmemeval-fast.yaml` | Qwen/Gemma LongMemEval continuation, isolated from GPT-OSS | Before that run |
 | `entrypoint.sh` | Container bootstrap only | Rarely |
 | `prepare_benchmarks.py` | Fetch selected Git or Hugging Face benchmark sources at pinned commits | Rarely |
@@ -42,6 +44,8 @@ Run commands from the source repository root unless a step says otherwise.
 | `run_ingestion.py` | One benchmark/model ingestion worker | Rarely |
 | `progress_state.py` | Atomic operational status schema | No |
 | `repository-sync.sh` | Serialized Hugging Face Git lifecycle | No |
+| `publish_snapshot.py` | Notes/manifests projection and restorable auxiliary archives on separate branches | No |
+| `checkpoint_watchdog.py` | Temporary long-deadline uploader for an already-running older supervisor | No |
 | `send_email.py` | SMTP progress/final notifications | No |
 | `secret.example.yaml` | Credential template without usable secrets | Copy, never fill in-place |
 | `secret.yaml` | Local real provider/SMTP Secret, ignored by Git | Yes; never commit |
@@ -104,6 +108,8 @@ Review these fields before deploying:
 | `HF_DATASET_REPO` | `TGMR/four_pass_ingestion` | Destination dataset identifier |
 | `DATA_REPO_URL` | matching Hugging Face URL | Destination Git remote |
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
+| `DATA_REPO_PUBLICATION_LAYOUT` | `split_archives_v1` | Keep full working data locally; publish a filtered notes/manifests projection |
+| `DATA_REPO_ARTIFACTS_BRANCH` | `four-pass-v6-artifacts` | Checksummed, restorable Git LFS archives of auxiliary data |
 | `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
 | `RUN_CONFIG_PATH` | `run-config-longmemeval-fast.yaml` | Declarative experiment config |
 | `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v6.lock` | Separate dataset-checkout lock |
@@ -137,8 +143,8 @@ selection:
   benchmarks:
     - name: longmemeval_s_cleaned
       limit: 500
-    - name: longmemeval_oracle
-      limit: 500
+    - name: atant
+      limit: 250
   models:
     - gpt-oss
     - gemma

@@ -8,6 +8,7 @@ import threading
 import pytest
 
 from src.ingestion.contracts import FailureDisposition, IngestionCaseResult
+from src.ingestion.output import NullIngestionOutput
 from src.ingestion.errors import (
     DeferredRetryLimitError,
     FatalIngestionRunError,
@@ -88,6 +89,79 @@ def test_deferred_retry_config_defaults_and_numeric_normalization():
         DeferredRetryConfig(initial_wait_seconds=1).initial_wait_seconds,
         float,
     )
+
+
+def test_retry_state_marks_stall_without_changing_retry_eligibility(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    state = DeferredRetryStateStore(tmp_path / "retry-state.json")
+    error = RuntimeError("first failure")
+    assert not state.record(
+        case_id="case-1",
+        fingerprint="first",
+        deferred_attempts=1,
+        error=error,
+        progress_marker="turn=t1;stage=concepts;completed=0",
+        stall_attempt_threshold=2,
+    )
+    # A changed error does not hide the lack of durable progress.
+    assert state.record(
+        case_id="case-1",
+        fingerprint="second",
+        deferred_attempts=2,
+        error=RuntimeError("second failure"),
+        progress_marker="turn=t1;stage=concepts;completed=0",
+        stall_attempt_threshold=2,
+    )
+    # A later durable boundary resets the observation counter.
+    assert not state.record(
+        case_id="case-1",
+        fingerprint="third",
+        deferred_attempts=3,
+        error=RuntimeError("third failure"),
+        progress_marker="turn=t2;stage=mapping;completed=1",
+        stall_attempt_threshold=2,
+    )
+
+
+def test_stage_changes_do_not_reset_no_progress_stall_detection(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    state = DeferredRetryStateStore(tmp_path / "retry-state.json")
+    assert not state.record(
+        case_id="case-1",
+        fingerprint="concepts",
+        deferred_attempts=1,
+        error=RuntimeError("concept failure"),
+        progress_marker="completed_turns=3",
+        blocked_identity="turn=t4;stage=concepts",
+        stall_attempt_threshold=2,
+    )
+    assert state.record(
+        case_id="case-1",
+        fingerprint="mapping",
+        deferred_attempts=2,
+        error=RuntimeError("mapping failure"),
+        progress_marker="completed_turns=3",
+        blocked_identity="turn=t4;stage=mapping",
+        stall_attempt_threshold=2,
+    )
+
+
+def test_same_failure_count_resets_when_a_turn_completes(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    state = DeferredRetryStateStore(tmp_path / "retry-state.json")
+    for attempt, marker in enumerate(("completed_turns=0", "completed_turns=1"), 1):
+        state.record(
+            case_id="case-1",
+            fingerprint="same-error",
+            deferred_attempts=attempt,
+            error=RuntimeError("same error"),
+            progress_marker=marker,
+            blocked_identity="turn=t2;stage=mapping",
+        )
+    assert state._cases["case-1"]["same_fingerprint_attempts"] == 1
 
 
 @pytest.mark.parametrize(
@@ -820,6 +894,47 @@ def test_scheduler_logs_each_successive_case_deferral():
         "(attempt 1) after 0 seconds.",
         "[CASE DEFERRED] case-1 queued for retry "
         "(attempt 2) after 0 seconds.",
+    ]
+
+
+def test_scheduler_warns_when_a_case_stalls_and_reports_no_progress_count():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    class RecordingOutput(NullIngestionOutput):
+        def __init__(self):
+            self.warnings = []
+
+        def warning(self, message: str) -> None:
+            self.warnings.append(message)
+
+    output = RecordingOutput()
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 2:
+            raise LLMTimeoutError("temporary")
+        return _result(case)
+
+    run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        output=output,
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+            stall_attempt_threshold=2,
+        ),
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert output.warnings == [
+        "[CASE STALLED] case-1 has made no durable progress for 2 "
+        "deferred attempts; continuing retries."
     ]
 
 

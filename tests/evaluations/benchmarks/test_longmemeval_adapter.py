@@ -183,6 +183,43 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         self.assertEqual(interactions[1].assistant_text, "")
         self.assertEqual(interactions[1].metadata["turn_num"], 2) # contiguous counter: 1, 2
 
+    def test_repeated_session_ids_receive_distinct_durable_interaction_ids(self):
+        adapter = LongMemEvalAdapter()
+        repeated_session_data = [{
+            "question_id": "case-repeated-session",
+            "haystack_session_ids": ["same-session", "same-session"],
+            "haystack_dates": [
+                "2026/07/21 (Tue) 14:00",
+                "2026/07/22 (Wed) 14:00",
+            ],
+            "haystack_sessions": [
+                [
+                    {"role": "user", "content": "First occurrence"},
+                    {"role": "assistant", "content": "First response"},
+                ],
+                [
+                    {"role": "user", "content": "Second occurrence"},
+                    {"role": "assistant", "content": "Second response"},
+                ],
+            ],
+        }]
+        test_file = self.temp_dir / "repeated-session.json"
+        test_file.write_text(json.dumps(repeated_session_data), encoding="utf-8")
+
+        interactions = adapter.load_cases(test_file)[0].interactions
+
+        self.assertEqual(interactions[0].interaction_id, "same-session:turn-001")
+        self.assertEqual(
+            interactions[1].interaction_id,
+            "same-session:occ-002:turn-001",
+        )
+        self.assertEqual(interactions[0].metadata["session_occurrence"], 1)
+        self.assertEqual(interactions[1].metadata["session_occurrence"], 2)
+        self.assertEqual(
+            {interaction.source_id for interaction in interactions},
+            {"same-session"},
+        )
+
     def test_queries(self):
         adapter = LongMemEvalAdapter()
         

@@ -14,7 +14,9 @@ from src.methods.tag_graph.ingestion.canonical_reuse import (
 )
 from src.methods.tag_graph.ingestion.errors import (
     GroupResolutionCapacityError,
+    GroupResolutionClosedSetConflictError,
     GroupResolutionError,
+    GroupResolutionValidationError,
     StructuralResponseError,
 )
 from src.methods.tag_graph.ingestion.prompts import (
@@ -108,16 +110,63 @@ def validate_group_resolution_response(
     if not isinstance(data, dict):
         raise StructuralResponseError("Response must be a dict")
 
+    expected_ids = list(group.candidate_ids)
+    expected_ids_set = set(expected_ids)
+    candidate_positions = {c_id: i for i, c_id in enumerate(expected_ids)}
+
+    if "closed_set_conflict" in data:
+        if set(data.keys()) != {"resolutions", "closed_set_conflict"}:
+            raise StructuralResponseError(
+                "A closed-set conflict response must contain exactly "
+                "'resolutions' and 'closed_set_conflict'"
+            )
+        if data.get("resolutions") != []:
+            raise StructuralResponseError(
+                "A closed-set conflict response must use an empty resolutions list"
+            )
+        conflict = data.get("closed_set_conflict")
+        if not isinstance(conflict, dict) or set(conflict.keys()) != {
+            "candidate_ids",
+            "reason",
+        }:
+            raise StructuralResponseError(
+                "closed_set_conflict must contain exactly candidate_ids and reason"
+            )
+        conflict_ids = conflict.get("candidate_ids")
+        if conflict_ids != expected_ids:
+            raise StructuralResponseError(
+                "closed_set_conflict candidate_ids must list every group candidate "
+                "exactly once in grounded order"
+            )
+        reason = conflict.get("reason")
+        if (
+            not isinstance(reason, str)
+            or reason != reason.strip()
+            or len(reason) < 20
+            or len(_REASON_TOKEN_RE.findall(reason)) < 4
+        ):
+            raise StructuralResponseError(
+                "closed_set_conflict reason must be a specific explanation with "
+                "at least 20 characters and 4 tokens"
+            )
+        raise GroupResolutionClosedSetConflictError(
+            "Pass 4 reported an irreconcilable closed set for group "
+            f"{group.group_key}: {reason}",
+            group_key=group.group_key,
+            candidate_ids=expected_ids,
+            reason=reason,
+            allowed_existing_tags=sorted(
+                alt.tag for alt in group.existing_alternatives
+            ),
+            allowed_proposed_tags=sorted(group.proposed_tags),
+        )
+
     if set(data.keys()) != {"resolutions"}:
         raise StructuralResponseError("Response must contain exactly the top-level key 'resolutions'")
 
     resolutions = data.get("resolutions")
     if not isinstance(resolutions, list) or not resolutions:
         raise StructuralResponseError("'resolutions' must be a non-empty list")
-
-    expected_ids = list(group.candidate_ids)
-    expected_ids_set = set(expected_ids)
-    candidate_positions = {c_id: i for i, c_id in enumerate(expected_ids)}
 
     prop_map = {
         m["candidate_id"]: m
@@ -172,25 +221,42 @@ def validate_group_resolution_response(
 
         if decision == "reuse_existing":
             if tag not in group_existing_tags:
-                raise StructuralResponseError(
-                    f"reuse_existing selected tag {tag!r} not in group existing alternatives {group_existing_tags!r}"
+                raise GroupResolutionValidationError(
+                    "unsupported_existing_path",
+                    f"reuse_existing selected tag {tag!r} not in group existing alternatives {group_existing_tags!r}",
+                    selected_tag=tag,
+                    allowed_tags=sorted(group_existing_tags),
+                    candidate_ids=list(item_ids),
                 )
         elif decision == "retain_proposed":
             if tag not in group_proposed_tags:
-                raise StructuralResponseError(
-                    f"retain_proposed selected tag {tag!r} not in group proposed tags {group_proposed_tags!r}"
+                raise GroupResolutionValidationError(
+                    "unsupported_proposed_path",
+                    f"retain_proposed selected tag {tag!r} not in group proposed tags {group_proposed_tags!r}",
+                    selected_tag=tag,
+                    allowed_tags=sorted(group_proposed_tags),
+                    candidate_ids=list(item_ids),
                 )
             # Provenance check: tag must originate from a candidate inside THIS partition
             partition_proposed_tags = {
                 prop_map[c_id]["tag"] for c_id in item_ids if c_id in prop_map
             }
             if tag not in partition_proposed_tags:
-                raise StructuralResponseError(
-                    f"retain_proposed tag {tag!r} does not originate from any candidate inside its partition: {item_ids!r}"
+                raise GroupResolutionValidationError(
+                    "wrong_partition_provenance",
+                    f"retain_proposed tag {tag!r} does not originate from any candidate inside its partition: {item_ids!r}",
+                    selected_tag=tag,
+                    allowed_tags=sorted(partition_proposed_tags),
+                    candidate_ids=list(item_ids),
                 )
 
         if tag in seen_final_tags:
-            raise StructuralResponseError(f"Duplicate final tag in resolution response: {tag!r}")
+            raise GroupResolutionValidationError(
+                "duplicate_final_path",
+                f"Duplicate final tag in resolution response: {tag!r}",
+                selected_tag=tag,
+                candidate_ids=list(item_ids),
+            )
         seen_final_tags.add(tag)
 
         reason = validate_resolution_reason(item.get("reason"), decision=decision)
@@ -203,8 +269,11 @@ def validate_group_resolution_response(
         })
 
     if seen_ids != expected_ids_set:
-        raise StructuralResponseError(
-            f"Resolution partition incomplete: got {seen_ids!r}, expected {expected_ids_set!r}"
+        raise GroupResolutionValidationError(
+            "incomplete_partition",
+            f"Resolution partition incomplete: got {seen_ids!r}, expected {expected_ids_set!r}",
+            missing_candidate_ids=sorted(expected_ids_set - seen_ids),
+            unexpected_candidate_ids=sorted(seen_ids - expected_ids_set),
         )
 
     # Order resolution objects by earliest candidate position
@@ -554,6 +623,7 @@ def resolve_tag_groups(
                         base_prompt=base_prompt,
                         group=target_group,
                         error=error,
+                        proposed_mappings=proposed_mappings,
                     )
                 return _repair
 

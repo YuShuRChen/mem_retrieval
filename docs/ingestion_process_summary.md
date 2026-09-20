@@ -53,6 +53,44 @@ The TagGraph ingestion system processes user-assistant conversation turns into s
                              Final Categorized Tag Set (5W+Extra)
 ```
 
+### Known LongMemEval-S-cleaned duplicate-session failures
+
+The pinned `longmemeval_s_cleaned` source contains thirteen cases in which one
+session ID and its conversation content are duplicated at two different
+timestamps:
+
+| Case ID | Duplicate session ID | First timestamp | Second timestamp |
+| :--- | :--- | :--- | :--- |
+| `58bf7951` | `07b7a667_1` | 2023-05-23 23:54 | 2023-05-29 13:56 |
+| `1e043500` | `d5d1f9c4` | 2023-05-21 11:42 | 2023-05-24 06:24 |
+| `001be529` | `sharegpt_SYbLHTK_0` | 2023-05-25 12:40 | 2023-05-30 04:52 |
+| `d23cf73b` | `334ab2f1` | 2023-05-26 12:34 | 2023-05-27 12:59 |
+| `caf03d32` | `sharegpt_YCfhENU_0` | 2023-05-23 05:09 | 2023-05-24 05:53 |
+| `91b15a6e` | `sharegpt_fgnzLtE_0` | 2023-05-21 08:40 | 2023-05-22 00:50 |
+| `078150f1` | `sharegpt_z7Ogy29_0` | 2023-05-22 17:27 | 2023-05-28 07:12 |
+| `gpt4_4929293b` | `sharegpt_81riySf_0` | 2023-04-12 05:52 | 2023-04-30 18:46 |
+| `gpt4_76048e76` | `8fcaf3a9_2` | 2023-03-10 13:21 | 2023-03-10 17:38 |
+| `gpt4_c27434e8_abs` | `8c64ce26_3` | 2023-05-23 05:34 | 2023-05-23 09:46 |
+| `18bc8abd` | `sharegpt_vyHqfrX_0` | 2023-04-10 11:41 | 2023-06-26 16:08 |
+| `c7dc5443` | `6b8e8bb3_1` | 2023-06-10 02:11 | 2023-07-10 19:09 |
+| `1d4da289` | `sharegpt_qktLFWS_21` | 2023-05-20 00:48 | 2023-05-29 02:12 |
+
+The LongMemEval adapter derives a turn identity from the session ID and turn
+number, while the decision-audit sidecar path hashes that turn identity. The
+two occurrences therefore resolve to the same sidecar path even though their
+notes have different date/ordinal prefixes. When the second occurrence is
+reached, strict resume validation reports `Note prefix mismatch` and settles
+the case as a terminal failure. This is a deterministic source-identity
+collision, not an LLM, provider, concurrency, or retrieval-quality failure.
+
+For the current v6 experiment, these thirteen cases are intentionally left failed
+rather than silently deduplicated or assigned new identities mid-run. Results
+should report the raw outcome over all 500 cases and identify these thirteen as
+known source-data failures; an adjusted completeness figure may additionally
+use the 487 unaffected cases as its denominator. Correcting them in a future
+run requires a versioned source-normalization or interaction-identity change,
+followed by selective regeneration of the affected cases.
+
 ---
 
 ## 2. Detailed Breakdown of Pipeline Passes & Components
@@ -86,7 +124,7 @@ The TagGraph ingestion system processes user-assistant conversation turns into s
 ```
 
 #### Post-LLM Processing & Validation
-1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v3`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair.
+1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v5`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair. Known export UI suffixes may form a boundary, but pagination text never forms an artificial boundary inside an alphanumeric token.
 2. **ID Assignment**: Alphanumeric IDs prefixed with `"u"` (e.g. `u1`, `u2`) or `"a"` (e.g. `a1`, `a2`) are programmatically assigned.
 
 
@@ -268,6 +306,10 @@ Pass 4 includes a focused group-resolution sub-stage (`group_resolution.py`) tha
 ### Pipeline version and prompt manifest
 
 The four-pass pipeline runs under version `four_pass_hierarchical_v6`. The manifest records four prompt hashes keyed exactly as `"user"`, `"assistant"`, `"mapping"`, and `"pruning"`. These keys are verified on resume; a mismatching pipeline version or any key mismatch fails pre-mutation before any provider call is made.
+
+### Current v6 continuation policy
+
+The current ingestion continues as the same v6 experiment: its four primary LLM prompt templates, source rendering, provider, and model contract are unchanged. The continuation includes deterministic evidence-validation and recovery fixes. Existing completed notes are retained; manifests record the current validation-policy versions and any earlier policy in `continuation_history`. This provenance describes the current research run and does not require a full re-ingestion solely because a completed case did not exercise a changed validation path.
 
 ### Grouping policy
 

@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -5,10 +6,16 @@ import pytest
 from src.methods.tag_graph.ingestion.cache import CasePromptCache
 from src.llm.errors import LLMTimeoutError
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
-from src.methods.tag_graph.ingestion.extraction import run_grounded_extraction
+from src.methods.tag_graph.ingestion.extraction import (
+    _result_from_cached_envelope,
+    run_grounded_extraction,
+)
 from src.methods.tag_graph.ingestion.extraction_contracts import (
+    EVIDENCE_MATCHER_VERSION,
     EXTRACTION_POLICY_VERSION,
     EXTRACTION_SCHEMA_VERSION,
+    REPAIR_POLICY_VERSION,
+    EvidenceStatus,
     ExtractionFailure,
     ExtractionStatus,
 )
@@ -124,6 +131,46 @@ def test_majority_invalid_gets_complete_retry_and_preserves_valid(tmp_path):
     assert result.diagnostics.full_retry_count == 1
     assert len(runner.artifact_writer.diagnostics) == 1
     assert runner.artifact_writer.diagnostics[0]["kind"] == "recovery"
+
+
+def test_provider_failure_preserves_owning_extraction_pass(tmp_path):
+    runner, _client = _runner(tmp_path, [LLMTimeoutError("temporary")], attempts=1)
+
+    with pytest.raises(LLMTimeoutError) as raised:
+        _run(runner)
+
+    assert raised.value.ingestion_stage == "pass_1_user_concepts"
+
+
+@pytest.mark.parametrize(
+    "pass_identity",
+    ("pass_1_user_concepts", "pass_2_assistant_concepts"),
+)
+def test_provider_failure_during_classification_repair_preserves_pass(
+    tmp_path, pass_identity
+):
+    runner, _client = _runner(tmp_path, [
+        json.dumps({
+            "concepts": [{
+                "category": "what",
+                "content": "I like apples",
+                "evidence": "I like apples",
+            }],
+        }),
+        LLMTimeoutError("temporary"),
+    ], attempts=1)
+
+    with pytest.raises(LLMTimeoutError) as raised:
+        run_grounded_extraction(
+            runner,
+            pass_identity=pass_identity,
+            prompt="base extraction prompt",
+            current_source="I like apples",
+            allowed_types={"fact", "preference", "other"},
+            log_fn=lambda _message: None,
+        )
+
+    assert raised.value.ingestion_stage == pass_identity
 
 
 def test_minority_missing_evidence_uses_one_batched_repair(tmp_path):
@@ -440,6 +487,221 @@ def test_invalid_non_memory_tag_is_retried_until_supported(tmp_path):
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
     assert result.non_memory_tags[0]["tag"] == "request_or_question_only"
     assert result.diagnostics.full_retry_count == 1
+
+
+def test_grounded_non_memory_label_survives_later_failed_retries(tmp_path):
+    source = "Sort the 30 FAQs under 2 categories; for clients and candidates1 / 1"
+    invalid_concept = _candidate(
+        "sort the FAQs",
+        "Sort the 30 FAQs under 2 categories; for clients and candidates",
+    )
+    runner, client = _runner(tmp_path, [
+        _response(
+            invalid_concept,
+            non_memory_tags=[{
+                "tag": "one_off_task_instruction",
+                "evidence": source,
+            }],
+        ),
+        _response(invalid_concept),
+        _response(invalid_concept),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 3
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.non_memory_tags == [{
+        "tag": "one_off_task_instruction",
+        "evidence": source,
+    }]
+    assert result.diagnostics.recovery_outcome == (
+        "grounded_non_memory_classification_preserved"
+    )
+
+
+def test_grounded_non_memory_label_survives_later_structural_failure(tmp_path):
+    source = "finish itShare Prompt"
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate("finish task", "missing quote"),
+            non_memory_tags=[{
+                "tag": "one_off_task_instruction",
+                "evidence": "finish it",
+            }],
+        ),
+        _response(),
+    ], attempts=2)
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.non_memory_tags == [{
+        "tag": "one_off_task_instruction",
+        "evidence": "finish it",
+    }]
+    assert result.diagnostics.recovery_outcome == (
+        "structural_failure_after_grounded_classification"
+    )
+
+
+def test_full_retry_feedback_quotes_rejected_candidate_evidence(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("constraint", "you can only choose one answer")),
+        _non_memory_response("request_or_question_only", "What do you think?"),
+    ], attempts=2)
+
+    result = _run(runner, source="What do you think?")
+
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    retry_prompt = client.calls[1]["prompt"]
+    assert '"you can only choose one answer"' in retry_prompt
+    assert "evidence_not_found" in retry_prompt
+    assert "Do not repeat these quotes" in retry_prompt
+
+
+def test_full_retry_feedback_quotes_rejected_non_memory_evidence(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("generic_greeting", "your intensity"),
+        _non_memory_response("generic_greeting", "hello"),
+    ], attempts=2)
+
+    result = _run(runner, source="hello")
+
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert 'rejected evidence="your intensity"' in client.calls[1]["prompt"]
+
+
+def test_invalid_non_memory_label_preserves_grounded_concept(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate("likes apples", "I like apples"),
+            non_memory_tags=[{
+                "tag": "generic_greeting",
+                "evidence": "Goodbye",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source="I like apples")
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.PARTIAL_SUCCESS
+    assert result.candidates[0]["content"] == "likes apples"
+    assert result.non_memory_tags == []
+    assert result.diagnostics.non_memory_rejected_count == 1
+
+
+def test_cache_reuses_only_the_explicit_legacy_policy_pair():
+    source_hash = hashlib.sha256(b"source").hexdigest()
+    envelope = {
+        "concepts": [{"content": "kept"}],
+        "non_memory_tags": [],
+        "_extraction": {
+            "policy_version": EXTRACTION_POLICY_VERSION,
+            "schema_version": EXTRACTION_SCHEMA_VERSION,
+            "source_hash": source_hash,
+            "status": ExtractionStatus.SUCCESS.value,
+            "evidence_matcher_version": "unknown_future_matcher",
+            "repair_policy_version": "unknown_future_repair",
+            "diagnostics": {},
+        },
+    }
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v4",
+        "repair_policy_version": "pass12_repair_v5",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v3",
+        "repair_policy_version": "pass12_repair_v4",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+
+def test_cached_non_memory_rejection_count_survives_reload():
+    source_hash = hashlib.sha256(b"source").hexdigest()
+    envelope = {
+        "concepts": [{"content": "kept"}],
+        "non_memory_tags": [],
+        "_extraction": {
+            "policy_version": EXTRACTION_POLICY_VERSION,
+            "schema_version": EXTRACTION_SCHEMA_VERSION,
+            "source_hash": source_hash,
+            "status": ExtractionStatus.SUCCESS.value,
+            "evidence_matcher_version": EVIDENCE_MATCHER_VERSION,
+            "repair_policy_version": REPAIR_POLICY_VERSION,
+            "diagnostics": {"non_memory_rejected_count": 7},
+        },
+    }
+    result = _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    )
+    assert result is not None
+    assert result.diagnostics.non_memory_rejected_count == 7
+
+
+def test_cached_non_memory_assessment_details_survive_reload():
+    source_hash = hashlib.sha256(b"source").hexdigest()
+    envelope = {
+        "concepts": [{"content": "kept"}],
+        "non_memory_tags": [],
+        "_extraction": {
+            "policy_version": EXTRACTION_POLICY_VERSION,
+            "schema_version": EXTRACTION_SCHEMA_VERSION,
+            "source_hash": source_hash,
+            "status": ExtractionStatus.SUCCESS.value,
+            "evidence_matcher_version": EVIDENCE_MATCHER_VERSION,
+            "repair_policy_version": REPAIR_POLICY_VERSION,
+            "diagnostics": {
+                "non_memory_rejected_count": 1,
+                "non_memory_assessments": [{
+                    "raw_index": 0,
+                    "extraction_attempt": 2,
+                    "tag": "generic_greeting",
+                    "evidence": "your intensity",
+                    "reason": "non_memory_evidence_not_found",
+                    "evidence_status": "not_found",
+                    "canonical_evidence": "",
+                    "normalizations": [],
+                }],
+            },
+        },
+    }
+
+    result = _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    )
+
+    assert result is not None
+    assessment = result.diagnostics.non_memory_assessments[0]
+    assert assessment.extraction_attempt == 2
+    assert assessment.evidence == "your intensity"
+    assert assessment.reason == "non_memory_evidence_not_found"
+    assert assessment.evidence_match.status is EvidenceStatus.NOT_FOUND
+
+
+def test_structural_failure_is_included_in_next_full_retry_prompt(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(),
+        _response(_candidate("likes apples", "I like apples")),
+    ], attempts=2)
+
+    result = _run(runner, source="I like apples")
+
+    assert result.status is ExtractionStatus.PARTIAL_SUCCESS
+    assert client.call_count == 2
+    assert "failed structural validation" in client.calls[1]["prompt"]
 
 
 def test_clean_success_does_not_create_detailed_diagnostic_artifact(tmp_path):

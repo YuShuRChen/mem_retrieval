@@ -73,7 +73,14 @@ def test_provenance_resolution(tmp_path):
         resolve_corpus_provenance(case_dirs=[case1, case2], benchmark="longmemeval")
 
 
-def _write_v3_manifest(path: Path, *, source_identity=None, method_identity=None, case_id="c1") -> None:
+def _write_v3_manifest(
+    path: Path,
+    *,
+    source_identity=None,
+    method_identity=None,
+    continuation_history=None,
+    case_id="c1",
+) -> None:
     path.write_text(
         json.dumps(
             {
@@ -85,10 +92,40 @@ def _write_v3_manifest(path: Path, *, source_identity=None, method_identity=None
                 "model": "some-model",
                 "source_identity": source_identity if source_identity is not None else {},
                 "method_identity": method_identity if method_identity is not None else {},
+                "continuation_history": continuation_history if continuation_history is not None else [],
             }
         ),
         encoding="utf-8",
     )
+
+
+def test_continuation_history_is_reported_but_not_compatibility_identity(tmp_path):
+    case1 = tmp_path / "case1"
+    case2 = tmp_path / "case2"
+    case1.mkdir()
+    case2.mkdir()
+    identity = {
+        "pipeline_version": "four_pass_hierarchical_v2",
+        "policy_versions": {"evidence_matcher": "v4"},
+    }
+    _write_v3_manifest(
+        case1 / "ingestion_manifest.json", method_identity=identity, case_id="case1"
+    )
+    _write_v3_manifest(
+        case2 / "ingestion_manifest.json",
+        method_identity=identity,
+        continuation_history=[{"policy_versions": {"evidence_matcher": "v3"}}],
+        case_id="case2",
+    )
+
+    provenance = resolve_corpus_provenance(
+        case_dirs=[case1, case2], benchmark="locomo"
+    )
+
+    assert provenance.method_identity == identity
+    assert provenance.continuation_history == {
+        "case2": ({"policy_versions": {"evidence_matcher": "v3"}},),
+    }
 
 
 def test_unknown_identity_keys_survive_uniform_reconciliation(tmp_path):

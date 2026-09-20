@@ -21,6 +21,8 @@ class IngestionManifest:
     model: Optional[str]
     config_fingerprint: Optional[str] = None
     note_identity_version: Optional[str] = None
+    policy_versions: Optional[Mapping[str, str]] = None
+    continuation_history: tuple[Mapping[str, Any], ...] = ()
 
 
 def upgrade_legacy_manifest(
@@ -57,6 +59,15 @@ def upgrade_legacy_manifest(
         model=raw.get("model"),
         config_fingerprint=raw.get("config_fingerprint"),
         note_identity_version=raw.get("note_identity_version"),
+        policy_versions=(
+            dict(raw["policy_versions"])
+            if isinstance(raw.get("policy_versions"), dict)
+            else None
+        ),
+        continuation_history=tuple(
+            dict(item) for item in raw.get("continuation_history", [])
+            if isinstance(item, dict)
+        ),
     )
 
 
@@ -91,6 +102,10 @@ def write_ingestion_manifest(
         "config_fingerprint": manifest.config_fingerprint,
         "note_identity_version": manifest.note_identity_version,
     }
+    if manifest.policy_versions is not None:
+        data["policy_versions"] = dict(manifest.policy_versions)
+    if manifest.continuation_history:
+        data["continuation_history"] = list(manifest.continuation_history)
     content = json.dumps(data, indent=2) + "\n"
     # Atomic write using temporary file replacement
     temp_path = path.with_suffix(".tmp")
@@ -321,6 +336,7 @@ def validate_and_write_ingestion_manifest(
     compatible_prompt_hashes: Optional[
         Iterable[Mapping[str, str]]
     ] = None,
+    policy_versions: Optional[Mapping[str, str]] = None,
 ) -> None:
     """Validate manifest on disk for resume safety and write/overwrite ingestion manifest."""
     for field_name, value in [
@@ -353,6 +369,38 @@ def validate_and_write_ingestion_manifest(
     }
     expected_fingerprint = compute_config_fingerprint(config_data)
 
+    existing_manifest: IngestionManifest | None = None
+    if manifest_path.exists() and not has_notes:
+        try:
+            manifest = read_ingestion_manifest(manifest_path)
+            existing_manifest = manifest
+            if resume:
+                validate_manifest_for_resume(
+                    manifest,
+                    expected_benchmark=benchmark,
+                    expected_mode=ingestion_mode,
+                    expected_case_id=case_id,
+                    expected_provider=provider,
+                    expected_model=model,
+                    expected_pipeline_version=pipeline_version,
+                    expected_hashes=prompt_hashes,
+                    expected_config_fingerprint=expected_fingerprint,
+                    expected_note_identity_version=note_identity_version,
+                    compatible_prompt_hashes=compatible_prompt_hashes,
+                )
+                if manifest.rendering_mode != rendering_mode:
+                    raise ValueError(
+                        f"Resume rejected: case {case_id} has mismatching rendering mode "
+                        f"(existing: {manifest.rendering_mode}, expected: {rendering_mode})"
+                    )
+                if manifest.input_modality != input_modality:
+                    raise ValueError(
+                        f"Resume rejected: case {case_id} has mismatching input modality "
+                        f"(existing: {manifest.input_modality}, expected: {input_modality})"
+                    )
+        except Exception as error:
+            if resume:
+                raise ValueError(f"Resume rejected: {error}") from error
     if has_notes:
         if not manifest_path.exists():
             if resume:
@@ -363,6 +411,7 @@ def validate_and_write_ingestion_manifest(
         else:
             try:
                 manifest = read_ingestion_manifest(manifest_path)
+                existing_manifest = manifest
                 if resume:
                     validate_manifest_for_resume(
                         manifest,
@@ -400,6 +449,24 @@ def validate_and_write_ingestion_manifest(
                         p.unlink(missing_ok=True)
                 manifest_path.unlink(missing_ok=True)
 
+    current_policy_versions = (
+        dict(policy_versions) if policy_versions is not None else None
+    )
+    continuation_history: tuple[Mapping[str, Any], ...] = ()
+    if existing_manifest is not None:
+        continuation_history = existing_manifest.continuation_history
+        previous_policy_versions = existing_manifest.policy_versions
+        if previous_policy_versions != current_policy_versions:
+            previous_entry: Mapping[str, Any] = {
+                "policy_versions": (
+                    dict(previous_policy_versions)
+                    if previous_policy_versions is not None
+                    else {"legacy_policy": "unknown"}
+                )
+            }
+            if not continuation_history or continuation_history[-1] != previous_entry:
+                continuation_history = (*continuation_history, previous_entry)
+
     manifest = IngestionManifest(
         manifest_version=2,
         benchmark=benchmark,
@@ -413,6 +480,8 @@ def validate_and_write_ingestion_manifest(
         model=model,
         config_fingerprint=expected_fingerprint,
         note_identity_version=note_identity_version,
+        policy_versions=current_policy_versions,
+        continuation_history=continuation_history,
     )
     case_dir.mkdir(parents=True, exist_ok=True)
     write_ingestion_manifest(manifest, manifest_path)

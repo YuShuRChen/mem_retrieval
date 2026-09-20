@@ -134,6 +134,72 @@ dataset output root.
 
 ## Check progress from structured status
 
+Periodic checkpoints in the updated supervisor run asynchronously with a
+one-hour deadline. Long uploads therefore do not block model/dataset scheduling
+or progress emails. Checkpoint commands retain the shared Git lock, retry
+disappearing-file staging races at most three times, and still push older
+commits if a new snapshot fails. Automatic Git maintenance is disabled for
+checkpoint operations; schedule maintenance separately from active ingestion.
+Pushes advance the remote in batches of up to ten commits, shrinking failed
+batches down to one commit. Successfully uploaded batches remain on the remote
+if a later batch fails; no force-push or history rewrite is used.
+Hugging Face's hard file-count rejection is a separate blocker: batching cannot
+fix a tree that exceeds the repository limit. The helper reports that condition
+explicitly rather than retrying smaller batches. Reducing the published tree
+(for example, publishing restorable per-case archives for caches/audits and
+diagnostics) requires a deliberate publication-format decision; do not delete
+active PVC files or rewrite the ingestion history to work around it.
+
+The v6 continuation now uses `DATA_REPO_PUBLICATION_LAYOUT=split_archives_v1`:
+
+- `four-pass-v6`: case notes, `ontology.md`, ingestion manifests, and the small
+  `publication.json` linking the immutable source snapshot to its backup.
+- `four-pass-v6-artifacts`: checksummed, deterministic per-case `.tar.gz` parts
+  plus `publication-index.json`; archives include prompt caches, note audits,
+  diagnostics, failed responses, retry state, and other auxiliary files.
+- `main`: unchanged until a separate final-publication decision.
+
+Use Git LFS for artifact archives (`DATA_REPO_INSTALL_LFS=true`, the default).
+The publisher builds temporary Git indexes from committed blobs, not live
+files. Both publication branches fast-forward independently of local ingestion
+HEAD; the full PVC worktree and its original history remain intact. Uploads are
+incremental and unchanged case archives are reused. A primary snapshot is
+marked `artifacts_complete=false` until all archive batches have been verified.
+
+On a fresh clone, bootstrap restores auxiliary files from the exact archive
+commit in `publication.json` before ingestion starts, verifies archive SHA-256
+and per-case Git-content fingerprints, and refuses to overwrite newer local
+files. It refuses to resume a fresh clone from an incomplete backup. An existing
+full PVC continuation is retained, not merged with the filtered publication
+lineage. For a manual restore into an empty directory:
+
+```bash
+python deploy/nautilus/ingestion/publish_snapshot.py \
+  --repo "$DATA_REPO_ROOT" --restore-commit '<artifacts_commit from publication.json>' \
+  --destination '<empty restore directory>'
+```
+
+Fetch that archive commit/branch into the local Git checkout first if necessary.
+For an existing live run, the Git config `ingestion.publicationLayout` can select
+the layout without changing the process environment. New Pods require an
+updated, committed `SOURCE_REVISION` containing `publish_snapshot.py` and the
+corrected checkpoint integration; do not relaunch the older source tag against
+these publication branches.
+
+For an already-running older supervisor, `checkpoint_watchdog.py` provides a
+temporary independent uploader without restarting model workers. Install only
+that file, `publish_snapshot.py`, and the corrected `repository-sync.sh` in the live source directory;
+do not copy unrelated uncommitted ingestion changes. Run it with the exact
+supervisor PID, a status path in the current run directory, and a bounded
+timeout (e.g. `--timeout 7200` for a large recovery backlog). It uses the same
+Git lock, so it cannot push concurrently with supervisor checkpoints, and exits
+when the observed supervisor process exits (including PID reuse). Its
+`checkpoint-status.json` records `last_success_at`, failures, and current state;
+retain its output in `checkpoint-worker.log`. Old supervisor timeout warnings
+can still occur while it waits for this worker's lock; use the worker status
+and the actual remote branch tip to verify backup success. This workaround
+does not survive Pod replacement; the updated supervisor is the permanent fix.
+
 Status JSON, not logs, is the source of truth. This prints compact task
 counters for the chosen run without exposing provider credentials. The `-i`
 passes the small Python program on standard input; it does not reveal container

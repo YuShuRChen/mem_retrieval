@@ -3,6 +3,9 @@
 import hashlib
 
 
+GROUP_RESOLUTION_RECOVERY_POLICY_VERSION = "pass4_recovery_v1"
+
+
 FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS = {
     "user": "5d65f9fe02bf689b",
     "assistant": "3cebe4c8d89215a9",
@@ -67,6 +70,25 @@ def extraction_prompt_hashes() -> dict[str, str]:
         "assistant": _prompt_hash(prompts.ASSISTANT_CONCEPT_PROMPT),
         "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
         "pruning": _prompt_hash(prompts.GROUP_RESOLUTION_PROMPT),
+    }
+
+
+def extraction_policy_versions() -> dict[str, str]:
+    """Versions that govern deterministic validation of four-pass outputs."""
+
+    from src.methods.tag_graph.ingestion.extraction_contracts import (
+        EVIDENCE_MATCHER_VERSION,
+        EXTRACTION_POLICY_VERSION,
+        EXTRACTION_SCHEMA_VERSION,
+        REPAIR_POLICY_VERSION,
+    )
+
+    return {
+        "extraction_policy": EXTRACTION_POLICY_VERSION,
+        "extraction_schema": EXTRACTION_SCHEMA_VERSION,
+        "evidence_matcher": EVIDENCE_MATCHER_VERSION,
+        "repair_policy": REPAIR_POLICY_VERSION,
+        "group_resolution_recovery": GROUP_RESOLUTION_RECOVERY_POLICY_VERSION,
     }
 
 

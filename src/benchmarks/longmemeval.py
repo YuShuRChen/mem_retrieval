@@ -105,6 +105,7 @@ def _load_records(dataset_path: Path) -> list[dict]:
 @dataclass(frozen=True)
 class _NormalizedSession:
     session_id: str
+    session_occurrence: int
     occurred_at: datetime
     raw_date: str
     messages: tuple[Tuple[str, str, int], ...]
@@ -137,7 +138,10 @@ class LongMemEvalAdapter(BenchmarkAdapter):
 
             # Parse and normalize raw sessions
             normalized_sessions = []
+            session_occurrences: dict[str, int] = {}
             for idx, (sid, date_str, turns_raw) in enumerate(zip(sids, dates, sessions_raw)):
+                session_occurrence = session_occurrences.get(sid, 0) + 1
+                session_occurrences[sid] = session_occurrence
                 occurred = _parse_session_datetime(date_str)
                 if not occurred:
                     # Preserve the benchmark's strict date parsing contract.
@@ -158,6 +162,7 @@ class LongMemEvalAdapter(BenchmarkAdapter):
 
                 normalized_sessions.append(_NormalizedSession(
                     session_id=sid,
+                    session_occurrence=session_occurrence,
                     occurred_at=occurred,
                     raw_date=date_str,
                     messages=tuple(paired_turns),
@@ -188,8 +193,17 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                         note_ordinal=turn_num,
                     )
 
+                    # Preserve the historical identity for the first session
+                    # occurrence so completed work remains resumable. Repeated
+                    # source session IDs receive a deterministic occurrence
+                    # component instead of sharing one audit/cache identity.
+                    interaction_prefix = session.session_id
+                    if session.session_occurrence > 1:
+                        interaction_prefix = (
+                            f"{interaction_prefix}:occ-{session.session_occurrence:03d}"
+                        )
                     inter = BenchmarkInteraction(
-                        interaction_id=f"{session.session_id}:turn-{pair_idx + 1:03d}",
+                        interaction_id=f"{interaction_prefix}:turn-{pair_idx + 1:03d}",
                         source_id=session.session_id,
                         session_id=session.session_id,
                         user_text=user_text,
@@ -204,6 +218,7 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                             "raw_session_date": session.raw_date,
                             "session_date_time_raw": session.raw_date,
                             "original_session_index": session.original_index,
+                            "session_occurrence": session.session_occurrence,
                         }
                     )
                     interactions.append(inter)

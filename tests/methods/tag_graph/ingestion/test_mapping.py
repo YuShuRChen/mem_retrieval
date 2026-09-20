@@ -514,6 +514,7 @@ class TestMapping(unittest.TestCase):
             artifact_writer=FakeArtifactWriter(),
             structural_failure_tracker=StructuralFailureTracker(failure_limit=3),
             log_fn=lambda msg: None,
+            sleep_fn=lambda _seconds: None,
         )
 
         result = map_concepts(

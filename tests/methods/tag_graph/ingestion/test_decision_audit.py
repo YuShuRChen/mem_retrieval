@@ -1593,3 +1593,32 @@ def test_retry_resume_repairs_only_a_verified_note_prefix_mismatch(tmp_path: Pat
     )
 
     assert loaded["note_prefix"] == expected_prefix
+
+
+def test_retry_resume_refuses_to_repoint_a_shared_duplicate_interaction_audit(
+    tmp_path: Path,
+):
+    assert repair_note_prefix_mismatches_for_resume is not None
+    case_dir = tmp_path / "case-duplicate"
+    case_dir.mkdir()
+    duplicate_turns = (
+        SimpleNamespace(
+            turn_id="same-session:turn-001",
+            occurred_on=date(2026, 7, 21),
+            ordinal=1,
+        ),
+        SimpleNamespace(
+            turn_id="same-session:turn-001",
+            occurred_on=date(2026, 7, 22),
+            ordinal=1,
+        ),
+    )
+    case = SimpleNamespace(
+        source="longmemeval",
+        case_id="case-duplicate",
+        artifact_name="case-duplicate",
+        turns=duplicate_turns,
+    )
+
+    with pytest.raises(_err_type(), match="duplicate interaction identities"):
+        repair_note_prefix_mismatches_for_resume((case,), tmp_path)

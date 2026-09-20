@@ -813,6 +813,106 @@ def test_checkpoint_timeout_terminates_its_process_group(
     assert supervisor._checkpoint_process is None
 
 
+def test_periodic_checkpoint_is_nonblocking_and_does_not_overlap(tmp_path, monkeypatch):
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    launched = []
+
+    class Checkpoint:
+        pid = 61237
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, *, timeout=None):
+            assert self.returncode is not None, "must not wait on live periodic upload"
+            return self.returncode
+
+    checkpoint = Checkpoint()
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", lambda *a, **k: launched.append(a) or checkpoint)
+    assert supervisor._start_checkpoint("periodic")
+    assert supervisor._start_checkpoint("periodic")
+    supervisor._poll_checkpoint()
+    assert len(launched) == 1
+    assert supervisor._checkpoint_process is checkpoint
+    checkpoint.returncode = 0
+    supervisor._poll_checkpoint()
+    assert supervisor._checkpoint_process is None
+    assert not supervisor.periodic_checkpoint_failed
+    assert supervisor._checkpoint_last_success_at is not None
+    supervisor._write_supervisor_status()
+    state = json.loads(supervisor.supervisor_status_path.read_text())
+    assert state["checkpoint"]["status"] == "succeeded"
+    assert state["checkpoint"]["last_success_at"] is not None
+
+
+def test_periodic_checkpoint_failure_is_reported(tmp_path, monkeypatch):
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+
+    class Checkpoint:
+        pid = 61238
+
+        def poll(self):
+            return 1
+
+        def wait(self, *, timeout=None):
+            return 1
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", lambda *a, **k: Checkpoint())
+    assert supervisor._start_checkpoint("periodic")
+    supervisor._poll_checkpoint()
+    assert supervisor.periodic_checkpoint_failed
+    assert supervisor._checkpoint_process is None
+
+
+def test_periodic_checkpoint_deadline_terminates_upload(tmp_path, monkeypatch):
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    signals = []
+
+    class Checkpoint:
+        pid = 61239
+        terminated = False
+
+        def poll(self):
+            return -15 if self.terminated else None
+
+        def wait(self, *, timeout=None):
+            if not self.terminated:
+                raise subprocess.TimeoutExpired("checkpoint", timeout)
+            return -15
+
+    checkpoint = Checkpoint()
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", lambda *a, **k: checkpoint)
+    monkeypatch.setattr(matrix_module.os, "killpg", lambda pid, sig: signals.append((pid, sig)) or setattr(checkpoint, "terminated", True))
+    monkeypatch.setattr(matrix_module.time, "monotonic", lambda: 0)
+    assert supervisor._start_checkpoint("periodic")
+    monkeypatch.setattr(matrix_module.time, "monotonic", lambda: matrix_module.CHECKPOINT_TIMEOUT_SECONDS)
+    supervisor._poll_checkpoint()
+    assert signals == [(checkpoint.pid, matrix_module.signal.SIGTERM)]
+    assert supervisor.periodic_checkpoint_failed
+    assert supervisor._checkpoint_process is None
+
+
+def test_final_checkpoint_drains_periodic_before_starting_new_upload(tmp_path, monkeypatch):
+    supervisor, _ = _controlled_supervisor(tmp_path, monkeypatch)
+    events = []
+
+    class Checkpoint:
+        pid = 61240
+
+        def poll(self):
+            return 0
+
+        def wait(self, *, timeout=None):
+            events.append("wait")
+            return 0
+
+    monkeypatch.setattr(matrix_module.subprocess, "Popen", lambda *a, **k: events.append("launch") or Checkpoint())
+    assert supervisor._start_checkpoint("periodic")
+    assert supervisor._checkpoint("final")
+    assert events == ["launch", "wait", "launch", "wait"]
+
+
 def test_checkpoint_does_not_block_after_sigkill_reap_timeout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

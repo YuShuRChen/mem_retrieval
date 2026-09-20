@@ -4,9 +4,9 @@ The on-disk manifest format is owned by each ingestion method (for TagGraph,
 see ``src.methods.tag_graph.ingestion.manifest``, which still writes the
 historical flat v1/v2 schema). This module knows how to parse manifest JSON
 into an opaque neutral envelope: identifying fields (``source``, ``case_id``,
-``method``, ``provider``, ``model``) plus two untyped mappings,
-``source_identity`` and ``method_identity``, whose keys this module never
-interprets.
+``method``, ``provider``, ``model``), two untyped identity mappings, and
+optional per-case continuation history. Identity mappings determine corpus
+compatibility; continuation history is report-only provenance.
 
 Two on-disk shapes are supported:
 
@@ -38,6 +38,7 @@ class IngestionManifest:
     model: str | None
     source_identity: Mapping[str, object] = field(default_factory=dict)
     method_identity: Mapping[str, object] = field(default_factory=dict)
+    continuation_history: tuple[Mapping[str, object], ...] = ()
 
 
 def _parse_neutral_envelope(raw: Mapping[str, Any], version: int) -> IngestionManifest:
@@ -51,6 +52,9 @@ def _parse_neutral_envelope(raw: Mapping[str, Any], version: int) -> IngestionMa
     method_identity = raw.get("method_identity", {})
     if not isinstance(method_identity, dict):
         raise ValueError("Manifest method_identity must be an object")
+    continuation_history = raw.get("continuation_history", [])
+    if not isinstance(continuation_history, list):
+        continuation_history = []
 
     return IngestionManifest(
         manifest_version=version,
@@ -61,6 +65,9 @@ def _parse_neutral_envelope(raw: Mapping[str, Any], version: int) -> IngestionMa
         model=raw.get("model"),
         source_identity=source_identity,
         method_identity=method_identity,
+        continuation_history=tuple(
+            item for item in continuation_history if isinstance(item, dict)
+        ),
     )
 
 
@@ -83,6 +90,9 @@ def _parse_legacy_flat_manifest(raw: Mapping[str, Any], version: int) -> Ingesti
         "prompt_hashes": hashes,
         "config_fingerprint": raw.get("config_fingerprint"),
     }
+    continuation_history = raw.get("continuation_history", [])
+    if not isinstance(continuation_history, list):
+        continuation_history = []
 
     return IngestionManifest(
         manifest_version=version,
@@ -93,6 +103,9 @@ def _parse_legacy_flat_manifest(raw: Mapping[str, Any], version: int) -> Ingesti
         model=raw.get("model"),
         source_identity=source_identity,
         method_identity=method_identity,
+        continuation_history=tuple(
+            item for item in continuation_history if isinstance(item, dict)
+        ),
     )
 
 
