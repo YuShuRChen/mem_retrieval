@@ -49,6 +49,11 @@ GENERIC_RESOLUTION_REASON_DENYLIST = frozenset({
 _REASON_TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
 
 
+def _has_same_tag_root(left: str, right: str) -> bool:
+    """Return whether two validated tag paths stay in the same ontology root."""
+    return left.partition("/")[0] == right.partition("/")[0]
+
+
 @dataclass(frozen=True)
 class GroupResolutionResult:
     mappings: list[dict[str, object]]
@@ -176,6 +181,7 @@ def validate_group_resolution_response(
 
     group_existing_tags = {alt.tag for alt in group.existing_alternatives}
     group_proposed_tags = set(group.proposed_tags)
+    closed_set_tags = group_existing_tags | group_proposed_tags
 
     seen_ids: set[str] = set()
     seen_final_tags: set[str] = set()
@@ -220,6 +226,17 @@ def validate_group_resolution_response(
             raise StructuralResponseError(f"Tag {tag!r} must be canonicalized root form {canon_tag!r}")
 
         if decision == "reuse_existing":
+            # The decision and partition are semantic model outputs, but an
+            # exact path copy is only a closed-set serialization detail.  If
+            # the chosen decision has exactly one legal path in the same
+            # ontology root, preserve that decision and deterministically
+            # repair an unsupported string.  Never cross roots or do this
+            # when multiple paths remain because either would require
+            # semantic inference.
+            if tag not in closed_set_tags and len(group_existing_tags) == 1:
+                sole_existing_tag = next(iter(group_existing_tags))
+                if _has_same_tag_root(tag, sole_existing_tag):
+                    tag = sole_existing_tag
             if tag not in group_existing_tags:
                 raise GroupResolutionValidationError(
                     "unsupported_existing_path",
@@ -229,6 +246,21 @@ def validate_group_resolution_response(
                     candidate_ids=list(item_ids),
                 )
         elif decision == "retain_proposed":
+            partition_proposed_tags = {
+                prop_map[c_id]["tag"] for c_id in item_ids if c_id in prop_map
+            }
+            # Only repair a path that is outside the entire group closed set.
+            # An existing path or a path supplied by another candidate must
+            # remain a decision/provenance error rather than being silently
+            # changed; a path from another ontology root must also remain
+            # invalid.
+            if (
+                tag not in closed_set_tags
+                and len(partition_proposed_tags) == 1
+            ):
+                sole_proposed_tag = next(iter(partition_proposed_tags))
+                if _has_same_tag_root(tag, sole_proposed_tag):
+                    tag = sole_proposed_tag
             if tag not in group_proposed_tags:
                 raise GroupResolutionValidationError(
                     "unsupported_proposed_path",
@@ -238,9 +270,6 @@ def validate_group_resolution_response(
                     candidate_ids=list(item_ids),
                 )
             # Provenance check: tag must originate from a candidate inside THIS partition
-            partition_proposed_tags = {
-                prop_map[c_id]["tag"] for c_id in item_ids if c_id in prop_map
-            }
             if tag not in partition_proposed_tags:
                 raise GroupResolutionValidationError(
                     "wrong_partition_provenance",

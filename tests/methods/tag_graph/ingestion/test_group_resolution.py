@@ -90,7 +90,8 @@ class TestGroupResolution(unittest.TestCase):
         self.assertEqual(len(res["resolutions"]), 1)
         self.assertEqual(res["resolutions"][0]["tag"], "activity/pottery_relaxing")
 
-        # Invented tag not in supplied alternatives -> raises StructuralResponseError
+        # The decision has exactly one legal existing path, so an unsupported
+        # copied string is deterministically normalized to that path.
         bad_tag_raw = {
             "resolutions": [
                 {
@@ -101,12 +102,14 @@ class TestGroupResolution(unittest.TestCase):
                 }
             ]
         }
-        with self.assertRaises(GroupResolutionValidationError) as invalid_path:
-            validate_group_resolution_response(bad_tag_raw, group=g, proposed_mappings=proposed)
-        self.assertEqual(invalid_path.exception.code, "unsupported_existing_path")
+        repaired = validate_group_resolution_response(
+            bad_tag_raw,
+            group=g,
+            proposed_mappings=proposed,
+        )
         self.assertEqual(
-            invalid_path.exception.details["selected_tag"],
-            "activity/invented_tag",
+            repaired["resolutions"][0]["tag"],
+            "activity/pottery_relaxing",
         )
 
         # Incomplete candidate partition -> raises StructuralResponseError
@@ -124,6 +127,122 @@ class TestGroupResolution(unittest.TestCase):
             validate_group_resolution_response(incomplete_raw, group=g, proposed_mappings=proposed)
         self.assertEqual(incomplete.exception.code, "incomplete_partition")
         self.assertEqual(incomplete.exception.details["missing_candidate_ids"], ["u2"])
+
+    def test_unique_partition_proposed_path_repairs_copy_error_only_when_unambiguous(self):
+        singleton = [
+            {
+                "candidate_id": "a1",
+                "candidate_content": "assistant suggested a distinctive account name",
+                "candidate_type": "fact",
+                "category": "what",
+                "tag": "recommendation/assistant/name_distinctive_example",
+            }
+        ]
+        singleton_group = build_tag_resolution_groups(
+            proposed_mappings=singleton,
+            current_tags=["recommendation/assistant/name_other_example"],
+        )[0]
+        repaired = validate_group_resolution_response(
+            {
+                "resolutions": [
+                    {
+                        "candidate_ids": ["a1"],
+                        "decision": "retain_proposed",
+                        "reason": "preserve the distinctive suggested account name",
+                        "tag": "recommendation/assistant/name_distinctive_examplified",
+                    }
+                ]
+            },
+            group=singleton_group,
+            proposed_mappings=singleton,
+        )
+        self.assertEqual(
+            repaired["resolutions"][0]["tag"],
+            "recommendation/assistant/name_distinctive_example",
+        )
+
+        # Exact paths from the other decision's closed set are semantic
+        # inconsistencies, not copy errors, even when each decision has only
+        # one legal path.
+        with self.assertRaises(GroupResolutionValidationError) as retain_existing:
+            validate_group_resolution_response(
+                {
+                    "resolutions": [
+                        {
+                            "candidate_ids": ["a1"],
+                            "decision": "retain_proposed",
+                            "reason": "preserve the distinctive suggested account name",
+                            "tag": "recommendation/assistant/name_other_example",
+                        }
+                    ]
+                },
+                group=singleton_group,
+                proposed_mappings=singleton,
+            )
+        self.assertEqual(
+            retain_existing.exception.code,
+            "unsupported_proposed_path",
+        )
+
+        with self.assertRaises(GroupResolutionValidationError) as reuse_proposed:
+            validate_group_resolution_response(
+                {
+                    "resolutions": [
+                        {
+                            "candidate_ids": ["a1"],
+                            "decision": "reuse_existing",
+                            "reason": "reuse the supplied existing account-name path",
+                            "tag": "recommendation/assistant/name_distinctive_example",
+                        }
+                    ]
+                },
+                group=singleton_group,
+                proposed_mappings=singleton,
+            )
+        self.assertEqual(
+            reuse_proposed.exception.code,
+            "unsupported_existing_path",
+        )
+
+        ambiguous = [
+            {
+                "candidate_id": "u1",
+                "candidate_content": "pottery is calming",
+                "candidate_type": "fact",
+                "category": "what",
+                "tag": "activity/pottery_calming",
+            },
+            {
+                "candidate_id": "u2",
+                "candidate_content": "pottery is relaxing",
+                "candidate_type": "fact",
+                "category": "what",
+                "tag": "activity/pottery_relaxing",
+            },
+        ]
+        ambiguous_group = build_tag_resolution_groups(
+            proposed_mappings=ambiguous,
+            current_tags=[],
+        )[0]
+        with self.assertRaises(GroupResolutionValidationError) as invalid_path:
+            validate_group_resolution_response(
+                {
+                    "resolutions": [
+                        {
+                            "candidate_ids": ["u1", "u2"],
+                            "decision": "retain_proposed",
+                            "reason": "preserve one of the distinct pottery meanings",
+                            "tag": "activity/pottery_invented",
+                        }
+                    ]
+                },
+                group=ambiguous_group,
+                proposed_mappings=ambiguous,
+            )
+        self.assertEqual(
+            invalid_path.exception.code,
+            "unsupported_proposed_path",
+        )
 
     def test_04_calculate_group_output_budget(self):
         proposed = [

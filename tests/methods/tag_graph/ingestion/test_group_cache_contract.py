@@ -176,6 +176,45 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         _make_proposed_candidate("u1", "pottery is calming", tag="activity/pottery_calming"),
         _make_proposed_candidate("u2", "pottery is relaxing", tag="activity/pottery_relaxing"),
     ]
+    alternatives = (
+        ExistingGroupAlternative(
+            tag="activity/pottery_relaxing",
+            matches=(
+                ProposedExistingMatch(
+                    proposed_tag="activity/pottery_calming",
+                    score=7000,
+                    reasons=("shared pottery meaning",),
+                ),
+            ),
+        ),
+        ExistingGroupAlternative(
+            tag="activity/pottery_soothing",
+            matches=(
+                ProposedExistingMatch(
+                    proposed_tag="activity/pottery_relaxing",
+                    score=7000,
+                    reasons=("shared pottery meaning",),
+                ),
+            ),
+        ),
+    )
+    group_without_key = TagResolutionGroup(
+        group_key="",
+        candidate_ids=("u1", "u2"),
+        proposed_tags=(
+            "activity/pottery_calming",
+            "activity/pottery_relaxing",
+        ),
+        existing_alternatives=alternatives,
+        deterministic_outcome=None,
+    )
+    group = TagResolutionGroup(
+        group_key=compute_group_key(group_without_key, proposed),
+        candidate_ids=group_without_key.candidate_ids,
+        proposed_tags=group_without_key.proposed_tags,
+        existing_alternatives=group_without_key.existing_alternatives,
+        deterministic_outcome=group_without_key.deterministic_outcome,
+    )
 
     # Invented tag that is neither a supplied existing alternative nor a
     # proposed tag from this group -> rejected by the group validator.
@@ -209,13 +248,13 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         sleep_fn=lambda _: None,
     )
 
-    groups = build_tag_resolution_groups(proposed_mappings=proposed, current_tags=["activity/pottery_relaxing"])
-    assert len(groups) == 1
-
     result = resolve_tag_groups(
-        groups=groups,
+        groups=(group,),
         proposed_mappings=proposed,
-        current_tags=["activity/pottery_relaxing"],
+        current_tags=[
+            "activity/pottery_relaxing",
+            "activity/pottery_soothing",
+        ],
         stage_runner=stage_runner,
         model_context_limit=65536,
         model_output_limit=32768,
@@ -236,6 +275,7 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
     assert "not in group existing alternatives" in repair_prompt
     assert "Allowed existing paths:" in repair_prompt
     assert "- activity/pottery_relaxing" in repair_prompt
+    assert "- activity/pottery_soothing" in repair_prompt
     assert "Allowed proposed paths:" in repair_prompt
     assert "- activity/pottery_calming" in repair_prompt
     assert "- activity/pottery_relaxing" in repair_prompt
@@ -261,14 +301,121 @@ def test_phase7b_invalid_response_receives_repair_feedback_and_only_valid_result
         sleep_fn=lambda _: None,
     )
     result2 = resolve_tag_groups(
-        groups=groups,
+        groups=(group,),
         proposed_mappings=proposed,
-        current_tags=["activity/pottery_relaxing"],
+        current_tags=[
+            "activity/pottery_relaxing",
+            "activity/pottery_soothing",
+        ],
         stage_runner=stage_runner2,
         model_context_limit=65536,
         model_output_limit=32768,
     )
     assert result2.cached is True
+    assert dead_client.call_count == 0
+
+
+def test_phase7b_unique_closed_set_copy_repair_is_cached_as_exact_path(tmp_path: Path):
+    """A copy error with one legal path is normalized before cache write."""
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    prompt_cache = CasePromptCache(
+        cache_dir,
+        provider="openai",
+        model="gpt-4o",
+        pipeline_version=FOUR_PASS_PIPELINE_VERSION,
+        rendering_mode="speaker_caption",
+    )
+    proposed = [
+        _make_proposed_candidate(
+            "a1",
+            "assistant suggested a distinctive account name",
+            tag="recommendation/assistant/name_distinctive_example",
+        )
+    ]
+    group_without_key = TagResolutionGroup(
+        group_key="",
+        candidate_ids=("a1",),
+        proposed_tags=("recommendation/assistant/name_distinctive_example",),
+        existing_alternatives=(
+            ExistingGroupAlternative(
+                tag="recommendation/assistant/name_other_example",
+                matches=(
+                    ProposedExistingMatch(
+                        proposed_tag="recommendation/assistant/name_distinctive_example",
+                        score=7000,
+                        reasons=("both are suggested account names",),
+                    ),
+                ),
+            ),
+        ),
+        deterministic_outcome=None,
+    )
+    group = TagResolutionGroup(
+        group_key=compute_group_key(group_without_key, proposed),
+        candidate_ids=group_without_key.candidate_ids,
+        proposed_tags=group_without_key.proposed_tags,
+        existing_alternatives=group_without_key.existing_alternatives,
+        deterministic_outcome=group_without_key.deterministic_outcome,
+    )
+    groups = (group,)
+
+    copied_inexactly = json.dumps(
+        {
+            "resolutions": [
+                {
+                    "candidate_ids": ["a1"],
+                    "decision": "retain_proposed",
+                    "reason": "preserve the distinctive suggested account name",
+                    "tag": "recommendation/assistant/name_distinctive_examplified",
+                }
+            ]
+        }
+    )
+    client = ScriptedLLMClient([copied_inexactly])
+    stage_runner = IngestionStageRunner(
+        llm=client,
+        cache=prompt_cache,
+        artifact_writer=MagicMock(),
+        structural_failure_tracker=MagicMock(),
+        sleep_fn=lambda _: None,
+    )
+    result = resolve_tag_groups(
+        groups=groups,
+        proposed_mappings=proposed,
+        current_tags=["recommendation/assistant/name_other_example"],
+        stage_runner=stage_runner,
+        model_context_limit=65536,
+        model_output_limit=32768,
+    )
+
+    assert client.call_count == 1
+    assert result.mappings[0]["tag"] == "recommendation/assistant/name_distinctive_example"
+    base_prompt = client.calls[0]["prompt"]
+    cache_path = prompt_cache.path_for(base_prompt, stage="pruning_group")
+    cached_text = json.loads(cache_path.read_text(encoding="utf-8"))["text"]
+    assert json.loads(cached_text)["resolutions"][0]["tag"] == (
+        "recommendation/assistant/name_distinctive_example"
+    )
+
+    dead_client = ScriptedLLMClient([RuntimeError("Provider MUST NOT be called on cache hit!")])
+    replay_runner = IngestionStageRunner(
+        llm=dead_client,
+        cache=prompt_cache,
+        artifact_writer=MagicMock(),
+        structural_failure_tracker=MagicMock(),
+        sleep_fn=lambda _: None,
+    )
+    replay = resolve_tag_groups(
+        groups=groups,
+        proposed_mappings=proposed,
+        current_tags=["recommendation/assistant/name_other_example"],
+        stage_runner=replay_runner,
+        model_context_limit=65536,
+        model_output_limit=32768,
+    )
+    assert replay.cached is True
+    assert replay.mappings[0]["tag"] == "recommendation/assistant/name_distinctive_example"
     assert dead_client.call_count == 0
 
 
@@ -734,11 +881,15 @@ def test_phase7b_live_and_cache_replay_are_byte_equivalent(tmp_path: Path):
             "text": json.dumps({"resolutions": [{"candidate_ids": ["u1", "u2"], "decision": "retain_proposed", "reason": "different concept", "tag": "activity/pottery_calming"}]}),
             "date": "2026-08-20",
         }),
-        # 7. Invented tag not in group
+        # 7. A group-valid proposed path copied from another partition must
+        # still fail provenance validation rather than being normalized.
         json.dumps({
             "stage": "pruning",
             "cache_stage": "pruning_group",
-            "text": json.dumps({"resolutions": [{"candidate_ids": ["u1", "u2"], "decision": "reuse_existing", "reason": "both candidates describe pottery as calming", "tag": "activity/invented_tag"}]}),
+            "text": json.dumps({"resolutions": [
+                {"candidate_ids": ["u1"], "decision": "retain_proposed", "reason": "preserve the first pottery meaning", "tag": "activity/pottery_relaxing"},
+                {"candidate_ids": ["u2"], "decision": "retain_proposed", "reason": "preserve the second pottery meaning", "tag": "activity/pottery_calming"},
+            ]}),
             "date": "2026-08-20",
         }),
         # 8. Unpartitioned candidate ID (u2 omitted)
