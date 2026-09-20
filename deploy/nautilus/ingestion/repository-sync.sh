@@ -49,9 +49,22 @@ git_with_hf_auth() {
   local credential_helper
   credential_helper='!f() { if [ "$1" = get ]; then echo "username=__token__"; echo "password=$HF_TOKEN"; fi; }; f'
   git \
+    -c gc.auto=0 \
+    -c maintenance.auto=false \
     -c credential.helper= \
     -c "credential.helper=${credential_helper}" \
     "$@"
+}
+
+clear_stale_repository_index_lock() {
+  local index_lock="${DATA_REPO_ROOT}/.git/index.lock"
+  if [ ! -e "${index_lock}" ]; then
+    return 0
+  fi
+  # All repository-sync callers hold DATA_REPO_LOCK_FILE. A lock surviving at
+  # startup therefore belongs to a terminated process, not a live checkpoint.
+  repository_log "[GIT WARNING] Removing stale index lock from a terminated process."
+  command rm -f -- "${index_lock}"
 }
 
 validate_repository_checkout() {
@@ -72,6 +85,8 @@ validate_repository_checkout() {
 
   git -C "${DATA_REPO_ROOT}" config user.name "${DATA_REPO_GIT_NAME}" || return 1
   git -C "${DATA_REPO_ROOT}" config user.email "${DATA_REPO_GIT_EMAIL}" || return 1
+  git -C "${DATA_REPO_ROOT}" config gc.auto 0 || return 1
+  git -C "${DATA_REPO_ROOT}" config maintenance.auto false || return 1
   if [ "${DATA_REPO_INSTALL_LFS}" = "true" ]; then
     git -C "${DATA_REPO_ROOT}" lfs install --local >/dev/null || return 1
   fi
@@ -295,6 +310,9 @@ prepare_data_repository() {
 
   if [ ! -d "${DATA_REPO_ROOT}/.git" ]; then
     clone_repository_checkout || prepare_status=$?
+  fi
+  if [ "${prepare_status}" -eq 0 ]; then
+    clear_stale_repository_index_lock || prepare_status=$?
   fi
   if [ "${prepare_status}" -eq 0 ]; then
     validate_repository_checkout || prepare_status=$?
