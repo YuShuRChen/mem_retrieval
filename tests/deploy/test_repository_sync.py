@@ -141,19 +141,25 @@ def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -
     assert not run(["git", "status", "--porcelain"], cwd=checkout).stdout
 
 
-def test_prepare_clears_stale_index_lock_from_terminated_process(
+def test_prepare_clears_stale_git_locks_from_terminated_process(
     tmp_path: Path,
 ) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)
     run_helper(environment, "prepare_data_repository")
     index_lock = checkout / ".git" / "index.lock"
+    head_lock = checkout / ".git" / "HEAD.lock"
+    branch_lock = checkout / ".git" / "refs" / "heads" / "main.lock"
     index_lock.write_text("stale\n")
+    head_lock.write_text("stale\n")
+    branch_lock.write_text("stale\n")
 
     result = run_helper(environment, "prepare_data_repository")
 
-    assert "Removing stale index lock" in result.stdout
+    assert "Removing 3 stale Git lock file(s)" in result.stdout
     assert not index_lock.exists()
+    assert not head_lock.exists()
+    assert not branch_lock.exists()
     assert run(["git", "config", "--get", "gc.auto"], cwd=checkout).stdout == "0\n"
     assert (
         run(["git", "config", "--get", "maintenance.auto"], cwd=checkout).stdout

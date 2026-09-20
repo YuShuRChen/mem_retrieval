@@ -56,15 +56,27 @@ git_with_hf_auth() {
     "$@"
 }
 
-clear_stale_repository_index_lock() {
-  local index_lock="${DATA_REPO_ROOT}/.git/index.lock"
-  if [ ! -e "${index_lock}" ]; then
-    return 0
-  fi
+clear_stale_repository_git_locks() {
+  local git_dir="${DATA_REPO_ROOT}/.git"
+  local lock_path
+  local stale_locks=()
   # All repository-sync callers hold DATA_REPO_LOCK_FILE. A lock surviving at
   # startup therefore belongs to a terminated process, not a live checkpoint.
-  repository_log "[GIT WARNING] Removing stale index lock from a terminated process."
-  command rm -f -- "${index_lock}"
+  while IFS= read -r -d '' lock_path; do
+    stale_locks+=("${lock_path}")
+  done < <(
+    find "${git_dir}" -maxdepth 1 -type f -name '*.lock' -print0
+    for lock_path in "${git_dir}/refs" "${git_dir}/logs"; do
+      if [ -d "${lock_path}" ]; then
+        find "${lock_path}" -type f -name '*.lock' -print0
+      fi
+    done
+  )
+  if [ "${#stale_locks[@]}" -eq 0 ]; then
+    return 0
+  fi
+  repository_log "[GIT WARNING] Removing ${#stale_locks[@]} stale Git lock file(s) from terminated processes."
+  command rm -f -- "${stale_locks[@]}"
 }
 
 validate_repository_checkout() {
@@ -312,7 +324,7 @@ prepare_data_repository() {
     clone_repository_checkout || prepare_status=$?
   fi
   if [ "${prepare_status}" -eq 0 ]; then
-    clear_stale_repository_index_lock || prepare_status=$?
+    clear_stale_repository_git_locks || prepare_status=$?
   fi
   if [ "${prepare_status}" -eq 0 ]; then
     validate_repository_checkout || prepare_status=$?
