@@ -3,6 +3,7 @@ from typing import Any, Mapping, Optional
 
 from src.evaluations.evaluation.protocols import NoteRetriever, NoteRetrieverFactory
 from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
+from src.evaluations.evaluation.retrievers.amem import AmemRetriever
 
 
 def create_retriever_factory(
@@ -15,7 +16,7 @@ def create_retriever_factory(
 
     # ``adaptive_graph`` remains a command-line compatibility alias for the
     # adaptive strategy owned by TagGraph, not a separate storage method.
-    supported = ("tag_graph", "tag_graph_tfidf", "adaptive_graph")
+    supported = ("tag_graph", "tag_graph_tfidf", "adaptive_graph", "amem")
     if method_normalized not in supported:
         raise ValueError(f"Unknown retrieval method: {method}. Supported: {supported}")
 
@@ -44,6 +45,11 @@ def create_retriever_factory(
                 case_dir=case_dir,
                 method_options={"strategy": "adaptive"},
             )
+        elif method_normalized == "amem":
+            options = dict(method_options or {})
+            options.pop("mode", None)
+            options.pop("debug_diagnostics", None)
+            return AmemRetriever(case_dir=case_dir, method_options=options)
         else:
             raise ValueError(f"Unimplemented method factory: {method_normalized}")
 
