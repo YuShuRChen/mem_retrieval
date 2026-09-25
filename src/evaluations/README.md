@@ -8,7 +8,30 @@ LongMemEval, ATANT, and LoCoMo.
 ```bash
 python -m src.commands.ingest_benchmark --help
 python -m src.evaluations.evaluate_benchmark --help
+python -m src.evaluations.evaluate_session_filter --help
+python -m src.evaluations.evaluate_session_ranking --help
+python -m src.evaluations.evaluate_tag_prior --help
 ```
+
+`evaluate_session_filter` is the read-only first stage of the LongMemEval
+retrieval study. It groups frozen v6 Qwen3-small notes by source session,
+compares unordered candidate sets with gold session IDs, and writes a
+retention-versus-candidate-count curve. It excludes cases with substantive
+user turns skipped by the historical positional adapter. See
+[`docs/longmemeval_v6_session_filter_report.md`](../../docs/longmemeval_v6_session_filter_report.md)
+for the preliminary result and reproduction command. Ranking and answer
+generation are outside this command.
+
+`evaluate_session_ranking` applies one fixed session-level body-and-tag IDF
+ranker after each filter and measures gold-session coverage at top-k. See
+[`docs/longmemeval_v6_session_ranking_report.md`](../../docs/longmemeval_v6_session_ranking_report.md)
+for the preliminary comparison.
+
+`evaluate_tag_prior` keeps the body-or-tag candidate union and sweeps a
+tag-match ranking bonus, including a strict tag-first setting. It measures
+MRR and gold-session coverage, and selects a bonus on development all-gold@5. See
+[`docs/longmemeval_v6_tag_prior_report.md`](../../docs/longmemeval_v6_tag_prior_report.md)
+for the preliminary result.
 
 Deprecated ingestion commands and imports have been removed; use
 `ingest_benchmark` for every supported benchmark. The evaluation-only
