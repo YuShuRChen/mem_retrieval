@@ -34,6 +34,9 @@ class CorpusProvenance:
     source_identity: Mapping[str, object] = field(default_factory=dict)
     method_identity: Mapping[str, object] = field(default_factory=dict)
     provenance_source: str = "unknown"
+    continuation_history: Mapping[str, tuple[Mapping[str, object], ...]] = field(
+        default_factory=dict
+    )
 
 
 def _reconcile_identity(
@@ -108,6 +111,12 @@ def resolve_corpus_provenance(
     )
     if resolved_method_identity is None:
         resolved_method_identity = {}
+
+    continuation_history = {
+        m.case_id: m.continuation_history
+        for m in manifests
+        if m.continuation_history
+    }
 
     sources = {m.source for m in manifests}
     methods = {m.method for m in manifests}
@@ -185,5 +194,6 @@ def resolve_corpus_provenance(
         model=resolved_model,
         source_identity=source_identity,
         method_identity=resolved_method_identity,
+        continuation_history=continuation_history,
         provenance_source=provenance_source,
     )

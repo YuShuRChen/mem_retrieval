@@ -19,6 +19,7 @@ from .note_index import NoteSourceIndex, build_note_source_index
 def _resolve_note_identity_version(
     case_dir: Path,
     override: str | None,
+    adapter_version: str | None = None,
 ) -> str:
     manifest_version: str | None = None
     manifest_path = case_dir / "ingestion_manifest.json"
@@ -40,9 +41,9 @@ def _resolve_note_identity_version(
     if manifest_version is not None:
         return manifest_version
 
-    # Every current built-in benchmark can use compact identities when no
-    # manifest is available. The caller can override this for legacy corpora.
-    return "compact_v0"
+    # Without a manifest, use the adapter's current identity when it records
+    # one; otherwise preserve the legacy compact fallback.
+    return adapter_version or "compact_v0"
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,14 @@ def load_retrieval_trace_session(
     resolved_identity = _resolve_note_identity_version(
         case_dir,
         note_identity_version,
+        next(
+            (
+                inter.metadata.get("message_normalization_version")
+                for inter in case.interactions
+                if inter.metadata.get("message_normalization_version")
+            ),
+            None,
+        ),
     )
     source_index = build_note_source_index(
         case,

@@ -13,6 +13,7 @@ from src.benchmarks.ingestion_rendering import (
     InteractionRenderer,
 )
 from src.benchmarks.note_identity import resolve_note_ordinal
+from src.benchmarks.longmemeval import LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION
 from src.ingestion.contracts import (
     IngestionCaseInput,
     IngestionMessage,
@@ -202,7 +203,7 @@ LONGMEMEVAL_PROFILE = BenchmarkIngestionProfile(
     benchmark="longmemeval",
     renderer_factory=lambda mode: DefaultInteractionRenderer(),
     input_modality_resolver=lambda mode: "text",
-    source_normalization_version="reserved_slots_v1",
+    source_normalization_version=LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION,
     default_rendering_mode="default",
     supported_rendering_modes=("default",),
 )

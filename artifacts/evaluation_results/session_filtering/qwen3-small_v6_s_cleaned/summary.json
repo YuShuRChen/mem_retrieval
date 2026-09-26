@@ -1,0 +1,95 @@
+{
+  "status": "preliminary",
+  "evaluated_at_utc": "2026-09-25T05:20:22.307971+00:00",
+  "caveat": "Some LongMemEval session fragments are assistant-first or otherwise non-alternating. The v6 normalization assumed user-first alternating turns, so role attribution and note coverage for those fragments are imperfect. We report the frozen v6 result as preliminary and will provide a role-aware rerun.",
+  "dataset": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/longmemeval/longmemeval_s_cleaned.json",
+  "dataset_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+  "corpus_root": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small",
+  "corpus_git_commit": "3b1da98672154c522427ac27c718672622d9db36",
+  "code_git_commit": "fa0e1ecd5e279f1e7be56db237dd5b9d9595a7de",
+  "code_file_sha256": {
+    "filter": "e1eaf0d4d47a92dd211ad805e888d4cbebb485825b0ecbcf339e63a86c8b87ec",
+    "token_comparison": "dcf4cab5c0c0578bfb2c9845a29ac784759ae906887b532ee75c51b141773344",
+    "v6_session_index": "5458d82ba2837b7d6e11df2100420aafe7edea97cf5a896a1e8f251a5f4c9cba",
+    "evaluation": "a18ab3f3efbfed9f21f316d1980dbc07f4a23302227854ff10fa55873177bd6c"
+  },
+  "target_recall": 0.99,
+  "test_fraction": 0.2,
+  "split_seed": "longmemeval-v6-filter-v1",
+  "max_overlap": 5,
+  "normalization": "exact",
+  "cases_in_source": 500,
+  "excluded_case_ids": [
+    "15745da0",
+    "1c549ce4",
+    "853b0a1d",
+    "affe2881",
+    "dc439ea3",
+    "e56a43b9",
+    "f0853d11",
+    "gpt4_0a05b494",
+    "gpt4_5dcc0aab",
+    "gpt4_8e165409"
+  ],
+  "source_failures": [],
+  "selected": {
+    "mode": "all",
+    "min_overlap": 1
+  },
+  "best_nontrivial": {
+    "mode": "union",
+    "min_overlap": 1
+  },
+  "curve": [
+    {
+      "mode": "all",
+      "min_overlap": 1,
+      "split": "development",
+      "queries": 399,
+      "all_gold_retention": 1.0,
+      "any_gold_retention": 1.0,
+      "mean_candidates": 47.55889724310777,
+      "median_candidates": 47,
+      "p95_candidates": 53,
+      "mean_corpus_reduction": 0.0
+    },
+    {
+      "mode": "all",
+      "min_overlap": 1,
+      "split": "test",
+      "queries": 91,
+      "all_gold_retention": 1.0,
+      "any_gold_retention": 1.0,
+      "mean_candidates": 48.46153846153846,
+      "median_candidates": 48,
+      "p95_candidates": 54,
+      "mean_corpus_reduction": 0.0
+    }
+  ],
+  "best_nontrivial_curve": [
+    {
+      "mode": "union",
+      "min_overlap": 1,
+      "split": "development",
+      "queries": 399,
+      "all_gold_retention": 0.9899749373433584,
+      "any_gold_retention": 1.0,
+      "mean_candidates": 34.26315789473684,
+      "median_candidates": 36,
+      "p95_candidates": 48,
+      "mean_corpus_reduction": 0.27763376691201413
+    },
+    {
+      "mode": "union",
+      "min_overlap": 1,
+      "split": "test",
+      "queries": 91,
+      "all_gold_retention": 0.9560439560439561,
+      "any_gold_retention": 1.0,
+      "mean_candidates": 33.38461538461539,
+      "median_candidates": 35,
+      "p95_candidates": 48,
+      "mean_corpus_reduction": 0.30954690784136957
+    }
+  ]
+}

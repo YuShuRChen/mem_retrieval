@@ -39,7 +39,7 @@ def test_prepare_ingestion_resolves_mode_and_returns_source_identity():
     assert prepared.source_identity == {
         "rendering_mode": "default",
         "input_modality": "text",
-        "note_identity_version": "reserved_slots_v1",
+        "note_identity_version": "role_aware_messages_v2",
     }
 
 

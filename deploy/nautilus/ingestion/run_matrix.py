@@ -41,7 +41,7 @@ WORKER = HERE / "run_ingestion.py"
 COMPONENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*--[a-z0-9][a-z0-9_.-]*$")
 WORKER_TERMINATION_TIMEOUT_SECONDS = 240
-CHECKPOINT_TIMEOUT_SECONDS = 180
+CHECKPOINT_TIMEOUT_SECONDS = 3600
 CHECKPOINT_TERMINATION_TIMEOUT_SECONDS = 10
 CHECKPOINT_KILL_REAP_TIMEOUT_SECONDS = 10
 
@@ -960,6 +960,10 @@ class MatrixSupervisor:
         self.termination_deadline: float | None = None
         self.force_kill_sent = False
         self._checkpoint_process: subprocess.Popen[Any] | None = None
+        self._checkpoint_phase: str | None = None
+        self._checkpoint_started_at: float | None = None
+        self._checkpoint_last_status = "not_started"
+        self._checkpoint_last_success_at: str | None = None
         self.progress_email_failed = False
         self.periodic_checkpoint_failed = False
 
@@ -1139,6 +1143,12 @@ class MatrixSupervisor:
                 "active_provider_requests": self._active_provider_requests(),
                 "provider_worker_cap": self.config.max_total_provider_workers,
                 "benchmark_results": self._benchmark_results(),
+                "checkpoint": {
+                    "status": self._checkpoint_last_status,
+                    "phase": self._checkpoint_phase,
+                    "last_success_at": self._checkpoint_last_success_at,
+                    "failure_observed": self.periodic_checkpoint_failed,
+                },
             },
         )
 
@@ -1295,10 +1305,13 @@ class MatrixSupervisor:
                     self._mark_pending_not_run()
         self._write_supervisor_status()
 
-    def _checkpoint(self, phase: str) -> bool:
+    def _start_checkpoint(self, phase: str) -> bool:
         if self.termination_requested:
             self.log(f"Skipping {phase} checkpoint during termination.")
             return False
+        if self._checkpoint_process is not None:
+            self.log("Checkpoint already in flight; not starting another.")
+            return True
         try:
             process = subprocess.Popen(
                 [
@@ -1312,16 +1325,36 @@ class MatrixSupervisor:
             )
         except OSError as error:
             self.log(f"Could not execute {phase} checkpoint: {error}")
+            self._checkpoint_last_status = "failed"
             return False
         self._checkpoint_process = process
+        self._checkpoint_phase = phase
+        self._checkpoint_started_at = time.monotonic()
+        self._checkpoint_last_status = "running"
+        self.log(f"{phase.capitalize()} Hugging Face checkpoint started.")
+        return True
+
+    def _wait_checkpoint(self, *, timeout: float | None = None) -> bool:
+        process = self._checkpoint_process
+        if process is None:
+            return True
+        phase = self._checkpoint_phase or "periodic"
+        if timeout is None:
+            started = self._checkpoint_started_at
+            elapsed = time.monotonic() - started if started is not None else 0
+            timeout = max(0, CHECKPOINT_TIMEOUT_SECONDS - elapsed)
         try:
             try:
-                return_code = process.wait(timeout=CHECKPOINT_TIMEOUT_SECONDS)
+                return_code = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                self.log(
-                    f"{phase.capitalize()} Hugging Face checkpoint timed out "
-                    f"after {CHECKPOINT_TIMEOUT_SECONDS} seconds; terminating it."
-                )
+                self._checkpoint_last_status = "failed"
+                if self.termination_requested:
+                    self.log("Stopping Hugging Face checkpoint during termination.")
+                else:
+                    self.log(
+                        f"{phase.capitalize()} Hugging Face checkpoint timed out "
+                        f"after {CHECKPOINT_TIMEOUT_SECONDS} seconds; terminating it."
+                    )
                 self._terminate_checkpoint_process(signal.SIGTERM)
                 try:
                     process.wait(timeout=CHECKPOINT_TERMINATION_TIMEOUT_SECONDS)
@@ -1339,11 +1372,37 @@ class MatrixSupervisor:
         finally:
             if self._checkpoint_process is process:
                 self._checkpoint_process = None
+                self._checkpoint_phase = None
+                self._checkpoint_started_at = None
         if return_code != 0:
+            self._checkpoint_last_status = "failed"
             self.log(f"{phase.capitalize()} Hugging Face checkpoint failed.")
             return False
         self.log(f"{phase.capitalize()} Hugging Face checkpoint completed.")
+        self._checkpoint_last_status = "succeeded"
+        self._checkpoint_last_success_at = datetime.now(timezone.utc).isoformat()
         return True
+
+    def _poll_checkpoint(self) -> None:
+        process = self._checkpoint_process
+        if process is None:
+            return
+        started = self._checkpoint_started_at
+        expired = started is not None and time.monotonic() - started >= CHECKPOINT_TIMEOUT_SECONDS
+        if process.poll() is None and not expired:
+            return
+        if not self._wait_checkpoint(timeout=0):
+            self.periodic_checkpoint_failed = True
+
+    def _checkpoint(self, phase: str) -> bool:
+        # At shutdown, drain any periodic upload before taking the final snapshot.
+        if self.termination_requested:
+            self.log(f"Skipping {phase} checkpoint during termination.")
+            return False
+        if self._checkpoint_process is not None:
+            if not self._wait_checkpoint():
+                self.periodic_checkpoint_failed = True
+        return self._start_checkpoint(phase) and self._wait_checkpoint()
 
     def _dashboard(self) -> str:
         status_files = [self._status_file(task) for task in self.config.tasks]
@@ -1428,9 +1487,10 @@ class MatrixSupervisor:
             self._launch_available()
             self._enforce_termination_deadline()
             self._collect_finished()
+            self._poll_checkpoint()
             now = time.monotonic()
             if now >= next_checkpoint and self.active:
-                if not self._checkpoint("periodic"):
+                if not self._start_checkpoint("periodic"):
                     self.periodic_checkpoint_failed = True
                 next_checkpoint = now + self.config.checkpoint_interval_seconds
             if now >= next_email:
@@ -1444,6 +1504,8 @@ class MatrixSupervisor:
                 break
             time.sleep(1)
 
+        if self.termination_requested and self._checkpoint_process is not None:
+            self._wait_checkpoint(timeout=0)
         final_checkpoint_ok = (
             False if self.termination_requested else self._checkpoint("final")
         )

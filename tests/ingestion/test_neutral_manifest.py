@@ -23,6 +23,7 @@ def test_envelope_exposes_only_neutral_fields():
         "model",
         "source_identity",
         "method_identity",
+        "continuation_history",
     }
 
 
@@ -87,6 +88,27 @@ def test_v2_manifest_translates_pipeline_and_prompt_identity(tmp_path: Path):
         "prompt_hashes": {"user": "h1", "mapping": "h2"},
         "config_fingerprint": "abc123",
     }
+
+
+def test_v2_manifest_keeps_policy_versions_out_of_strict_evaluation_identity(tmp_path: Path):
+    path = tmp_path / "ingestion_manifest.json"
+    path.write_text(json.dumps({
+        "manifest_version": 2,
+        "benchmark": "locomo",
+        "case_id": "conv-30",
+        "ingestion_mode": "four-pass",
+        "policy_versions": {"evidence_matcher": "v4"},
+        "continuation_history": [
+            {"policy_versions": {"evidence_matcher": "v3"}},
+        ],
+    }), encoding="utf-8")
+
+    manifest = read_ingestion_manifest(path)
+
+    assert "policy_versions" not in manifest.method_identity
+    assert manifest.continuation_history == (
+        {"policy_versions": {"evidence_matcher": "v3"}},
+    )
 
 
 def test_no_top_level_method_specific_attributes_leak_through():

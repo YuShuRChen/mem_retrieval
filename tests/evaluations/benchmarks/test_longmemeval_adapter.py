@@ -23,6 +23,7 @@ from src.benchmarks.longmemeval import (
     _parse_session_date,
     _parse_session_datetime,
 )
+from src.evaluations.evaluation.note_index import build_note_source_index
 from src.benchmarks.errors import (
     BenchmarkDataError,
     UnsupportedBenchmarkOperation,
@@ -167,21 +168,117 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         cases = adapter.load_cases(test_file)
         interactions = cases[0].interactions
         
-        # Only non-empty user turns are processed
-        self.assertEqual(len(interactions), 2)
+        # Every nonempty source message is retained in its recorded role.
+        self.assertEqual(len(interactions), 3)
         
         # Turn 1
-        self.assertEqual(interactions[0].interaction_id, "s1:turn-001")
+        self.assertEqual(interactions[0].interaction_id, "s1:role-v2:msg-0001")
         self.assertEqual(interactions[0].user_text, "Hello")
         self.assertEqual(interactions[0].assistant_text, "Hi")
         self.assertEqual(interactions[0].metadata["turn_num"], 1)
         
-        # Empty user turn is index 2, so it is skipped without incrementing the day counter!
-        # Turn 3 (index 3 user-assistant pair, original_turn_index = 4)
-        self.assertEqual(interactions[1].interaction_id, "s1:turn-003")
-        self.assertEqual(interactions[1].user_text, "End")
-        self.assertEqual(interactions[1].assistant_text, "")
-        self.assertEqual(interactions[1].metadata["turn_num"], 2) # contiguous counter: 1, 2
+        self.assertEqual(interactions[1].interaction_id, "s1:role-v2:msg-0004")
+        self.assertEqual(interactions[1].user_text, "")
+        self.assertEqual(interactions[1].assistant_text, "Hello?")
+        self.assertEqual(interactions[1].metadata["source_message_indices"], (3,))
+        self.assertEqual(interactions[2].interaction_id, "s1:role-v2:msg-0005")
+        self.assertEqual(interactions[2].user_text, "End")
+        self.assertEqual(interactions[2].assistant_text, "")
+        self.assertEqual(interactions[2].metadata["turn_num"], 3)
+
+    def test_role_aware_pairing_preserves_reversed_and_same_role_messages(self):
+        messages = [
+            {"role": "assistant", "content": "Orphan answer"},
+            {"role": "user", "content": "Question one"},
+            {"role": "user", "content": "Question two"},
+            {"role": "assistant", "content": "Answer two"},
+            {"role": "assistant", "content": "Follow-up answer"},
+            {"role": "assistant", "content": "\u200b"},
+            {"role": "user", "content": "Last question"},
+        ]
+        fixture = [{
+            "question_id": "roles",
+            "haystack_session_ids": ["s"],
+            "haystack_dates": ["2026/07/21 (Tue) 14:00"],
+            "haystack_sessions": [messages],
+        }]
+        path = self.temp_dir / "roles.json"
+        path.write_text(json.dumps(fixture), encoding="utf-8")
+
+        interactions = LongMemEvalAdapter().load_cases(path)[0].interactions
+        self.assertEqual(
+            [(i.user_text, i.assistant_text) for i in interactions],
+            [
+                ("", "Orphan answer"),
+                ("Question one", ""),
+                ("Question two", "Answer two"),
+                ("", "Follow-up answer"),
+                ("Last question", ""),
+            ],
+        )
+        self.assertEqual(
+            [i.metadata["source_message_indices"] for i in interactions],
+            [(0,), (1,), (2, 3), (4,), (6,)],
+        )
+        self.assertEqual(len({i.interaction_id for i in interactions}), len(interactions))
+
+    def test_invalid_role_is_not_guessed_from_position(self):
+        fixture = [{
+            "question_id": "bad-role",
+            "haystack_session_ids": ["s"],
+            "haystack_dates": ["2026/07/21 (Tue) 14:00"],
+            "haystack_sessions": [[{"role": "system", "content": "Do not relabel me"}]],
+        }]
+        path = self.temp_dir / "bad-role.json"
+        path.write_text(json.dumps(fixture), encoding="utf-8")
+        with self.assertRaisesRegex(BenchmarkDataError, "Invalid role"):
+            LongMemEvalAdapter().load_cases(path)
+
+    def test_old_corpus_cannot_be_silently_mapped_with_new_adapter(self):
+        case = LongMemEvalAdapter().load_cases(self.fixture_path)[0]
+        with self.assertRaisesRegex(ValueError, "adapter/corpus identity mismatch"):
+            build_note_source_index(case, note_identity_version="reserved_slots_v1")
+        index = build_note_source_index(
+            case, note_identity_version="role_aware_messages_v2"
+        )
+        self.assertEqual(len(index.entries), len(case.interactions))
+
+    def test_repeated_session_ids_receive_distinct_durable_interaction_ids(self):
+        adapter = LongMemEvalAdapter()
+        repeated_session_data = [{
+            "question_id": "case-repeated-session",
+            "haystack_session_ids": ["same-session", "same-session"],
+            "haystack_dates": [
+                "2026/07/21 (Tue) 14:00",
+                "2026/07/22 (Wed) 14:00",
+            ],
+            "haystack_sessions": [
+                [
+                    {"role": "user", "content": "First occurrence"},
+                    {"role": "assistant", "content": "First response"},
+                ],
+                [
+                    {"role": "user", "content": "Second occurrence"},
+                    {"role": "assistant", "content": "Second response"},
+                ],
+            ],
+        }]
+        test_file = self.temp_dir / "repeated-session.json"
+        test_file.write_text(json.dumps(repeated_session_data), encoding="utf-8")
+
+        interactions = adapter.load_cases(test_file)[0].interactions
+
+        self.assertEqual(interactions[0].interaction_id, "same-session:role-v2:msg-0001")
+        self.assertEqual(
+            interactions[1].interaction_id,
+            "same-session:occ-002:role-v2:msg-0001",
+        )
+        self.assertEqual(interactions[0].metadata["session_occurrence"], 1)
+        self.assertEqual(interactions[1].metadata["session_occurrence"], 2)
+        self.assertEqual(
+            {interaction.source_id for interaction in interactions},
+            {"same-session"},
+        )
 
     def test_queries(self):
         adapter = LongMemEvalAdapter()

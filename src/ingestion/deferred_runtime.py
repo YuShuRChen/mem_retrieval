@@ -63,6 +63,9 @@ class DeferredRetryConfig:
     # None is intentional: a research run configured to complete every case
     # may keep retrying recoverable provider/output failures until cancelled.
     max_attempts: int | None = DEFAULT_DEFERRED_MAX_ATTEMPTS
+    # Observation only: this never changes retry eligibility.  It makes an
+    # unbounded run report cases that are making no durable progress.
+    stall_attempt_threshold: int = 20
 
     def __post_init__(self) -> None:
         initial_wait_seconds = _validate_number(
@@ -91,6 +94,12 @@ class DeferredRetryConfig:
                 raise TypeError("max_attempts must be an integer or None")
             if self.max_attempts < 1:
                 raise ValueError("max_attempts must be at least one")
+        if isinstance(self.stall_attempt_threshold, bool) or not isinstance(
+            self.stall_attempt_threshold, int
+        ):
+            raise TypeError("stall_attempt_threshold must be an integer")
+        if self.stall_attempt_threshold < 1:
+            raise ValueError("stall_attempt_threshold must be at least one")
         object.__setattr__(
             self, "initial_wait_seconds", initial_wait_seconds
         )
@@ -180,6 +189,11 @@ class DeferredRetryStateStore:
         attempts = record.get("deferred_attempts", 0)
         return attempts if isinstance(attempts, int) and attempts > 0 else 0
 
+    def no_progress_attempts_for(self, case_id: str) -> int:
+        record = self._cases.get(case_id, {})
+        attempts = record.get("no_progress_attempts", 0)
+        return attempts if isinstance(attempts, int) and attempts > 0 else 0
+
     def record(
         self,
         *,
@@ -187,14 +201,55 @@ class DeferredRetryStateStore:
         fingerprint: str,
         deferred_attempts: int,
         error: BaseException,
-    ) -> None:
+        progress_marker: str | None = None,
+        blocked_identity: str | None = None,
+        failure_kind: str | None = None,
+        stall_attempt_threshold: int = 20,
+    ) -> bool:
+        previous = self._cases.get(case_id, {})
+        previous_marker = previous.get("progress_marker")
+        now = time.time()
+        # A new durable progress marker resets the no-progress counter.  A
+        # changed error alone deliberately does not, preventing alternating
+        # failures from hiding a stalled case.
+        if progress_marker != previous_marker:
+            no_progress_attempts = 1
+            no_progress_since = now
+        else:
+            no_progress_attempts = int(previous.get("no_progress_attempts", 0)) + 1
+            no_progress_since = previous.get("no_progress_since", now)
+        same_failure_key = (
+            fingerprint,
+            blocked_identity,
+            progress_marker,
+        )
+        previous_failure_key = (
+            previous.get("fingerprint"),
+            previous.get("blocked_identity"),
+            previous.get("progress_marker"),
+        )
+        same_fingerprint_attempts = (
+            int(previous.get("same_fingerprint_attempts", 0)) + 1
+            if previous_failure_key == same_failure_key
+            else 1
+        )
+        was_stalled = bool(previous.get("requires_intervention", False))
+        requires_intervention = no_progress_attempts >= stall_attempt_threshold
         self._cases[case_id] = {
             "deferred_attempts": deferred_attempts,
             "error": str(error),
             "error_type": type(error).__name__,
             "fingerprint": fingerprint,
+            "progress_marker": progress_marker,
+            "blocked_identity": blocked_identity,
+            "failure_kind": failure_kind,
+            "no_progress_attempts": no_progress_attempts,
+            "no_progress_since": no_progress_since,
+            "same_fingerprint_attempts": same_fingerprint_attempts,
+            "requires_intervention": requires_intervention,
         }
         self._write()
+        return requires_intervention and not was_stalled
 
     def clear(self, case_id: str) -> None:
         if self._cases.pop(case_id, None) is not None:
@@ -473,11 +528,15 @@ def run_cases_until_complete(
                         deferred_attempts_by_index[
                             pending_case.original_index
                         ] = deferred_attempt
-                        retry_state.record(
+                        newly_stalled = retry_state.record(
                             case_id=pending_case.case_id,
                             fingerprint=fingerprint,
                             deferred_attempts=deferred_attempt,
                             error=error,
+                            progress_marker=getattr(error, "retry_progress_marker", None),
+                            blocked_identity=getattr(error, "retry_blocked_identity", None),
+                            failure_kind=getattr(error, "retry_failure_kind", None),
+                            stall_attempt_threshold=retry_config.stall_attempt_threshold,
                         )
                         wait_seconds = retry_config.wait_seconds_for_attempt(
                             deferred_attempt
@@ -513,6 +572,18 @@ def run_cases_until_complete(
                                 f"(attempt {deferred_attempt}) after "
                                 f"{wait_seconds:g} seconds."
                             )
+                        if newly_stalled:
+                            stall_message = (
+                                "[CASE STALLED] "
+                                f"{pending_case.case_id} has made no durable "
+                                "progress for "
+                                f"{retry_state.no_progress_attempts_for(pending_case.case_id)} "
+                                "deferred attempts; continuing retries."
+                            )
+                            if log_fn is not None:
+                                log_fn(stall_message)
+                            if output is not None:
+                                output.warning(stall_message)
                         notify_deferred_queue()
                         continue
 

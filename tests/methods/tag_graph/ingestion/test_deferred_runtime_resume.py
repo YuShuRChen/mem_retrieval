@@ -7,6 +7,8 @@ is owned by the TagGraph method implementation, not the neutral scheduler.
 
 from datetime import datetime
 
+import pytest
+
 from src.benchmarks.contracts import (
     BenchmarkCase,
     BenchmarkInteraction,
@@ -126,3 +128,39 @@ def test_partial_case_output_is_reused_after_deferral(tmp_path):
     result = outcome.successful_results[0]
     assert result.processed_count == 2
     assert result.skipped_count == 1
+
+
+def test_case_failure_records_the_active_pipeline_stage(tmp_path):
+    timestamp = datetime(2026, 7, 21, 10, 0)
+    case = BenchmarkCase(
+        benchmark="locomo",
+        case_id="c1",
+        display_name="C1",
+        interactions=(
+            BenchmarkInteraction(
+                interaction_id="t1",
+                source_id="s1",
+                user_text="U1",
+                assistant_text="A1",
+                occurred_at=timestamp,
+                note_date=timestamp.date(),
+            ),
+        ),
+    )
+
+    class FailingPipeline:
+        def process_turn(self, **kwargs):
+            kwargs["status_callback"]("mapping", "running")
+            raise LLMConnectionError("temporary connection failure")
+
+    runner = FourPassCaseRunner(
+        pipeline_factory=lambda **_kwargs: FailingPipeline(),
+        store_factory=FakeStore,
+        config=FourPassIngestionConfig(resume=True),
+        log_fn=lambda _message: None,
+    )
+
+    with pytest.raises(LLMConnectionError) as raised:
+        runner.ingest_case(normalize_benchmark_case(case), output_dir=tmp_path)
+
+    assert raised.value.retry_blocked_identity == "turn=t1;stage=mapping"

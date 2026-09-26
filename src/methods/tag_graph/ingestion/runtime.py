@@ -198,7 +198,7 @@ class FourPassCaseRunner:
                     expected_note_prefix=prefix,
                 )
 
-            if not user_text:
+            if not user_text and not assistant_text:
                 continue
 
             current_tags = store.current_tags()
@@ -209,12 +209,16 @@ class FourPassCaseRunner:
                 history_context=previous_history_entry,
             )
 
+            active_stage = "pipeline"
+
             def turn_status_callback(
                 stage,
                 status,
                 current=None,
                 maximum=None,
             ):
+                nonlocal active_stage
+                active_stage = str(stage)
                 if not self.progress_reporter:
                     return
                 if current is None or maximum is None:
@@ -236,12 +240,45 @@ class FourPassCaseRunner:
                         maximum,
                     )
 
-            turn_result = pipeline.process_turn(
-                turn=turn,
-                current_tags=current_tags,
-                context_log=f"Case {case.case_id} Turn {interaction.turn_id}",
-                status_callback=turn_status_callback,
-            )
+            try:
+                turn_result = pipeline.process_turn(
+                    turn=turn,
+                    current_tags=current_tags,
+                    context_log=f"Case {case.case_id} Turn {interaction.turn_id}",
+                    status_callback=turn_status_callback,
+                )
+            except Exception as error:
+                # Deferred retries persist this marker.  It identifies the
+                # last completed durable boundary (the preceding turn) plus
+                # the blocked interaction/stage, while retaining the original
+                # exception and its retry classification.
+                stage = str(
+                    getattr(
+                        error,
+                        "ingestion_stage",
+                        getattr(error, "stage", active_stage),
+                    )
+                )
+                setattr(
+                    error,
+                    "retry_progress_marker",
+                    f"completed_turns={idx}",
+                )
+                setattr(
+                    error,
+                    "retry_blocked_identity",
+                    f"turn={interaction.turn_id};stage={stage}",
+                )
+                try:
+                    from src.llm.errors import LLMTransientError
+                    failure_kind = (
+                        "provider" if isinstance(error, LLMTransientError)
+                        else "model_output"
+                    )
+                except ImportError:
+                    failure_kind = "unknown"
+                setattr(error, "retry_failure_kind", failure_kind)
+                raise
             self._raise_if_cancelled()
 
             memory_worthy = turn_result.has_memory_worthy_content

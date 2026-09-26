@@ -51,7 +51,7 @@ class FourPassIngestionPipeline:
         """Process one user-assistant turn through all four ingestion passes."""
         self.runner.progress_callback = status_callback
         # Pass 1 User concepts
-        if status_callback:
+        if status_callback and turn.user_text:
             status_callback("user_concepts", "running")
         user_res = extract_user_concepts(
             self.runner,
@@ -60,7 +60,7 @@ class FourPassIngestionPipeline:
             context_log=context_log,
             log_fn=self.log_fn
         )
-        p1_status = "cache" if user_res.cached else "LIVE"
+        p1_status = "skip" if not turn.user_text else ("cache" if user_res.cached else "LIVE")
         if status_callback:
             status_callback("user_concepts", p1_status)
 

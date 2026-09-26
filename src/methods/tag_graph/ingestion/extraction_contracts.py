@@ -9,8 +9,8 @@ from typing import Any, Mapping
 
 EXTRACTION_POLICY_VERSION = "pass12_validation_v6"
 EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v3"
-EVIDENCE_MATCHER_VERSION = "evidence_match_v3"
-REPAIR_POLICY_VERSION = "pass12_repair_v4"
+EVIDENCE_MATCHER_VERSION = "evidence_match_v5"
+REPAIR_POLICY_VERSION = "pass12_repair_v5"
 
 
 
@@ -84,6 +84,53 @@ class CandidateAssessment:
     category_issue: str | None = None
 
 
+@dataclass
+class NonMemoryTagAssessment:
+    """Grounding result for one no-memory classification label."""
+
+    raw_index: int
+    raw: Any
+    extraction_attempt: int = 1
+    tag: str | None = None
+    evidence: str | None = None
+    evidence_match: EvidenceMatch | None = None
+    reason: str | None = None
+
+    @property
+    def valid(self) -> bool:
+        return (
+            self.reason is None
+            and self.tag is not None
+            and self.evidence_match is not None
+            and self.evidence_match.grounded
+        )
+
+    def as_cache_dict(self) -> dict[str, Any]:
+        """Serialize the useful rejection history without caching raw output."""
+
+        evidence_match = self.evidence_match
+        return {
+            "raw_index": self.raw_index,
+            "extraction_attempt": self.extraction_attempt,
+            "tag": self.tag,
+            "evidence": self.evidence,
+            "reason": self.reason,
+            "evidence_status": (
+                evidence_match.status.value if evidence_match is not None else None
+            ),
+            "canonical_evidence": (
+                evidence_match.canonical_evidence
+                if evidence_match is not None
+                else ""
+            ),
+            "normalizations": (
+                list(evidence_match.normalizations)
+                if evidence_match is not None
+                else []
+            ),
+        }
+
+
 
 @dataclass
 class ExtractionDiagnostics:
@@ -98,6 +145,9 @@ class ExtractionDiagnostics:
     rejected_count: int = 0
     recovery_outcome: str | None = None
     assessments: list[CandidateAssessment] = field(default_factory=list)
+    non_memory_assessments: list[NonMemoryTagAssessment] = field(default_factory=list)
+
+    non_memory_rejected_count: int = 0
 
     def as_cache_dict(self) -> dict[str, Any]:
         return {
@@ -111,6 +161,11 @@ class ExtractionDiagnostics:
             "non_memory_labels": list(self.non_memory_labels),
             "rejected_count": self.rejected_count,
             "recovery_outcome": self.recovery_outcome,
+            "non_memory_rejected_count": self.non_memory_rejected_count,
+            "non_memory_assessments": [
+                assessment.as_cache_dict()
+                for assessment in self.non_memory_assessments
+            ],
         }
 
 

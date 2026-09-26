@@ -17,11 +17,13 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
     EVIDENCE_MATCHER_VERSION,
     EXTRACTION_POLICY_VERSION,
     EXTRACTION_SCHEMA_VERSION,
+    EvidenceMatch,
     EvidenceStatus,
     ExtractionDiagnostics,
     ExtractionFailure,
     ExtractionResult,
     ExtractionStatus,
+    NonMemoryTagAssessment,
     REPAIR_POLICY_VERSION,
     RepairQuality,
 )
@@ -437,66 +439,86 @@ def deduplicate_validated(
     return winners
 
 
-def _normalize_non_memory_tags(
+def assess_non_memory_tags(
     data: dict,
     *,
     current_source: str,
-) -> list[dict[str, str]]:
-    """Validate evidence-grounded labels for source text with no concept."""
+    attempt: int = 1,
+) -> tuple[list[dict[str, str]], list[NonMemoryTagAssessment]]:
+    """Assess no-memory labels without discarding otherwise grounded work.
+
+    A malformed top-level response remains structural.  Individual labels are
+    deliberately recoverable: one bad quote must not invalidate valid concept
+    candidates emitted in the same response.
+    """
 
     raw_tags = data.get("non_memory_tags", [])
     if not isinstance(raw_tags, list):
         raise StructuralResponseError("non_memory_tags must be a list")
 
     normalized: list[dict[str, str]] = []
+    assessments: list[NonMemoryTagAssessment] = []
     seen: set[tuple[str, str]] = set()
-    for raw in raw_tags:
+    for index, raw in enumerate(raw_tags):
+        assessment = NonMemoryTagAssessment(
+            raw_index=index,
+            raw=raw,
+            extraction_attempt=attempt,
+        )
         if not isinstance(raw, dict):
-            raise StructuralResponseError(
-                "Each non-memory tag must be an object"
-            )
+            assessment.reason = "non_object_non_memory_tag"
+            assessments.append(assessment)
+            continue
         tag = raw.get("tag")
         evidence = raw.get("evidence")
         if not isinstance(tag, str) or not isinstance(evidence, str):
-            raise StructuralResponseError(
-                "Each non-memory tag requires tag and evidence strings"
-            )
+            assessment.reason = "non_memory_tag_requires_strings"
+            assessments.append(assessment)
+            continue
         tag = tag.strip().lower()
         evidence = evidence.strip()
+        assessment.tag = tag or None
+        assessment.evidence = evidence or None
         if tag not in NON_MEMORY_TAGS:
-            raise StructuralResponseError(
-                f"Unsupported non-memory tag: {tag or '<empty>'}"
-            )
+            assessment.reason = "unsupported_non_memory_tag"
+            assessments.append(assessment)
+            continue
         evidence_match = match_evidence(
             evidence,
             current_source=current_source,
         )
+        assessment.evidence_match = evidence_match
         if not evidence_match.grounded:
-            raise StructuralResponseError(
-                "Non-memory tag evidence must be copied from current source"
-            )
+            assessment.reason = f"non_memory_evidence_{evidence_match.status.value}"
+            assessments.append(assessment)
+            continue
         identity = (tag, evidence_match.canonical_evidence.casefold())
         if identity in seen:
+            assessment.reason = "duplicate_non_memory_tag"
+            assessments.append(assessment)
             continue
         seen.add(identity)
         normalized.append({
             "tag": tag,
             "evidence": evidence_match.canonical_evidence,
         })
-    return normalized
+        assessments.append(assessment)
+    return normalized, assessments
 
 
 def _concepts_response_validator(current_source: str):
     def validator(data: dict, soft: bool = False) -> None:
         del soft
         data["concepts"] = normalize_concepts_container(data)
-        data["non_memory_tags"] = _normalize_non_memory_tags(
-            data,
-            current_source=current_source,
-        )
+        raw_tags = data.get("non_memory_tags", [])
+        if not isinstance(raw_tags, list):
+            raise StructuralResponseError("non_memory_tags must be a list")
+        # Grounding is intentionally deferred until candidate assessment so a
+        # single invalid label cannot erase valid concepts in this response.
+        data["non_memory_tags"] = raw_tags
         if isinstance(data.get("_extraction"), dict):
             return
-        if not data["concepts"] and not data["non_memory_tags"]:
+        if not data["concepts"] and not raw_tags:
             raise StructuralResponseError(
                 "Extraction must classify the current source with concepts "
                 "or evidence-grounded non_memory_tags"
@@ -509,6 +531,8 @@ def _full_retry_prompt(
     base_prompt: str,
     *,
     assessment: ResponseAssessment | None,
+    non_memory_assessments: Iterable[NonMemoryTagAssessment] = (),
+    structural_error: StructuralResponseError | None = None,
 ) -> str:
     reasons: dict[str, int] = {}
     if assessment is not None:
@@ -518,11 +542,51 @@ def _full_retry_prompt(
     feedback = ", ".join(
         f"{reason}={count}" for reason, count in sorted(reasons.items())
     ) or "unusable candidate structure"
+    rejected_evidence: list[str] = []
+    if assessment is not None:
+        for candidate in assessment.repairable + assessment.hard_invalid:
+            raw = candidate.raw
+            evidence = raw.get("evidence") if isinstance(raw, dict) else None
+            if isinstance(evidence, str) and evidence.strip():
+                rejected_evidence.append(
+                    f"candidate {candidate.raw_index + 1} "
+                    f"({candidate.reason or 'unknown'}): "
+                    f"{json.dumps(evidence.strip(), ensure_ascii=False)}"
+                )
+    evidence_feedback = ""
+    if rejected_evidence:
+        evidence_feedback = (
+            " Rejected candidate evidence was: "
+            + "; ".join(rejected_evidence)
+            + ". Do not repeat these quotes unless they occur verbatim in the "
+            "designated current source."
+        )
+    rejected_labels = [
+        item for item in non_memory_assessments if not item.valid
+    ]
+    label_feedback = ""
+    if rejected_labels:
+        details = "; ".join(
+            (
+                f"label {item.raw_index + 1}: {item.reason}; rejected evidence="
+                f"{json.dumps(item.evidence, ensure_ascii=False)}"
+            )
+            for item in rejected_labels
+        )
+        label_feedback = (
+            " The previous non-memory labels were rejected ("
+            f"{details})."
+        )
+    structural_feedback = (
+        f" The previous response failed structural validation: {structural_error}."
+        if structural_error is not None
+        else ""
+    )
     return (
         f"{base_prompt}\n\n"
         "### Validation feedback\n\n"
         "The previous response contained too many unusable candidates "
-        f"({feedback}). Re-extract the complete concept set from the "
+        f"({feedback}).{evidence_feedback}{label_feedback}{structural_feedback} Re-extract the complete concept set from the "
         "designated current source. Copy every evidence value from that "
         "source exactly. Do not copy evidence from context or the other "
         "speaker. Classify source text without a retrieval concept using "
@@ -747,6 +811,7 @@ def _diagnostics_for(
     full_retry_count: int,
     recovery_outcome: str | None,
     non_memory_tags: list[dict[str, str]] | None = None,
+    non_memory_assessments: list[NonMemoryTagAssessment] | None = None,
 ) -> ExtractionDiagnostics:
     non_memory_tags = non_memory_tags or []
     diagnostics = ExtractionDiagnostics(
@@ -775,6 +840,10 @@ def _diagnostics_for(
         non_memory_labels=[item["tag"] for item in non_memory_tags],
         recovery_outcome=recovery_outcome,
         assessments=assessments,
+        non_memory_assessments=list(non_memory_assessments or []),
+        non_memory_rejected_count=sum(
+            not item.valid for item in (non_memory_assessments or [])
+        ),
     )
     diagnostics.rejected_count = diagnostics.hard_invalid_count
     return diagnostics
@@ -915,19 +984,82 @@ def _result_from_cached_envelope(
     if (
         metadata.get("policy_version") != EXTRACTION_POLICY_VERSION
         or metadata.get("schema_version") != EXTRACTION_SCHEMA_VERSION
-        or metadata.get("evidence_matcher_version") != EVIDENCE_MATCHER_VERSION
-        or metadata.get("repair_policy_version") != REPAIR_POLICY_VERSION
         or metadata.get("source_hash") != source_hash
     ):
         return None
     status = ExtractionStatus(metadata["status"])
+    policy_pair = (
+        metadata.get("evidence_matcher_version"),
+        metadata.get("repair_policy_version"),
+    )
+    exact_policy = policy_pair == (
+        EVIDENCE_MATCHER_VERSION,
+        REPAIR_POLICY_VERSION,
+    )
+    # v5 rejects pagination suffixes that split an alphanumeric token. v3 did
+    # not create pagination boundaries, so its successful envelopes remain
+    # safe. v4 envelopes are regenerated because they may contain a now-
+    # rejected partial identifier. Partial and permanent envelopes are always
+    # regenerated because their recovery outcome can change under the policy.
+    reusable_legacy_statuses = {
+        ExtractionStatus.SUCCESS,
+        ExtractionStatus.SUCCESS_EMPTY,
+    }
+    known_legacy_policy = policy_pair == (
+        "evidence_match_v3",
+        "pass12_repair_v4",
+    )
+    if not exact_policy and (
+        not known_legacy_policy or status not in reusable_legacy_statuses
+    ):
+        return None
     diagnostics_data = metadata.get("diagnostics") or {}
-    diagnostics = ExtractionDiagnostics(**{
+    diagnostics_fields = {
         key: value
         for key, value in diagnostics_data.items()
         if key in ExtractionDiagnostics.__dataclass_fields__
-        and key != "assessments"
-    })
+        and key not in {"assessments", "non_memory_assessments"}
+    }
+    serialized_non_memory = diagnostics_data.get("non_memory_assessments", [])
+    restored_non_memory: list[NonMemoryTagAssessment] = []
+    if isinstance(serialized_non_memory, list):
+        for item in serialized_non_memory:
+            if not isinstance(item, dict):
+                continue
+            status_value = item.get("evidence_status")
+            evidence_match = None
+            if isinstance(status_value, str):
+                try:
+                    evidence_match = EvidenceMatch(
+                        status=EvidenceStatus(status_value),
+                        canonical_evidence=str(item.get("canonical_evidence", "")),
+                        normalizations=tuple(
+                            value
+                            for value in item.get("normalizations", [])
+                            if isinstance(value, str)
+                        ),
+                    )
+                except ValueError:
+                    evidence_match = None
+            restored_non_memory.append(NonMemoryTagAssessment(
+                raw_index=int(item.get("raw_index", 0)),
+                raw=None,
+                extraction_attempt=int(item.get("extraction_attempt", 1)),
+                tag=item.get("tag") if isinstance(item.get("tag"), str) else None,
+                evidence=(
+                    item.get("evidence")
+                    if isinstance(item.get("evidence"), str)
+                    else None
+                ),
+                evidence_match=evidence_match,
+                reason=(
+                    item.get("reason")
+                    if isinstance(item.get("reason"), str)
+                    else None
+                ),
+            ))
+    diagnostics_fields["non_memory_assessments"] = restored_non_memory
+    diagnostics = ExtractionDiagnostics(**diagnostics_fields)
     if status is ExtractionStatus.PERMANENT_FAILURE:
         raise ExtractionFailure(
             stage=pass_identity,
@@ -980,11 +1112,24 @@ def run_grounded_extraction(
     preserved: list[CandidateAssessment] = []
     full_retry_count = 0
     non_memory_tags: list[dict[str, str]] = []
+    non_memory_assessments: list[NonMemoryTagAssessment] = []
     recovery_outcome: str | None = None
     last_assessment: ResponseAssessment | None = None
     cached = False
     classification_repairs_attempted: set[str] = set()
     diagnostic_events: list[dict[str, Any]] = []
+    last_structural_error: StructuralResponseError | None = None
+
+    def preserve_non_memory_tags(items: Iterable[dict[str, str]]) -> None:
+        seen = {
+            (item["tag"], item["evidence"].casefold())
+            for item in non_memory_tags
+        }
+        for item in items:
+            identity = (item["tag"], item["evidence"].casefold())
+            if identity not in seen:
+                non_memory_tags.append(item)
+                seen.add(identity)
 
     def finish(status: ExtractionStatus) -> ExtractionResult:
         nonlocal recovery_outcome, preserved
@@ -1065,6 +1210,12 @@ def run_grounded_extraction(
                     status = ExtractionStatus.PARTIAL_SUCCESS
                 else:
                     if isinstance(exc, LLMTransientError):
+                        # Classification repair requests share the runner's
+                        # generic ``concepts`` stage.  Preserve the owning
+                        # Pass 1/Pass 2 identity when this failure must be
+                        # deferred at the case level.
+                        if not hasattr(exc, "ingestion_stage"):
+                            setattr(exc, "ingestion_stage", pass_identity)
                         raise
                     return ExtractionResult(
                         status=ExtractionStatus.PERMANENT_FAILURE,
@@ -1073,6 +1224,7 @@ def run_grounded_extraction(
                             all_assessments,
                             full_retry_count=full_retry_count,
                             non_memory_tags=non_memory_tags,
+                            non_memory_assessments=non_memory_assessments,
                             recovery_outcome=recovery_outcome,
                         ),
                         non_memory_tags=non_memory_tags,
@@ -1085,6 +1237,7 @@ def run_grounded_extraction(
             all_assessments,
             full_retry_count=full_retry_count,
             non_memory_tags=non_memory_tags,
+            non_memory_assessments=non_memory_assessments,
             recovery_outcome=recovery_outcome,
         )
         noteworthy = (
@@ -1133,6 +1286,7 @@ def run_grounded_extraction(
             all_assessments,
             full_retry_count=full_retry_count,
             non_memory_tags=non_memory_tags,
+            non_memory_assessments=non_memory_assessments,
             recovery_outcome=reason,
         )
         _record_diagnostic(
@@ -1173,7 +1327,12 @@ def run_grounded_extraction(
         attempt_prompt = (
             prompt
             if attempt == 1
-            else _full_retry_prompt(prompt, assessment=last_assessment)
+            else _full_retry_prompt(
+                prompt,
+                assessment=last_assessment,
+                non_memory_assessments=non_memory_assessments,
+                structural_error=last_structural_error,
+            )
         )
         run_kwargs = {
             "stage": "concepts",
@@ -1236,22 +1395,49 @@ def run_grounded_extraction(
                     )
                     stage_result = runner.run(use_cache=False, **run_kwargs)
                     cached = False
-        except StructuralResponseError:
+        except StructuralResponseError as error:
+            last_structural_error = error
             recovery_outcome = "structural_output_failure"
+            diagnostic_events.append({
+                "kind": "stage_structural_failure",
+                "attempt": attempt,
+                "error": str(error),
+                "raw_response": getattr(error, "raw_response", None),
+                "parsed_snapshot": getattr(error, "parsed_snapshot", None),
+                "artifact_path": getattr(error, "artifact_path", None),
+            })
             if attempt < attempt_budget:
                 full_retry_count += 1
                 continue
             if preserved:
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            if non_memory_tags:
+                recovery_outcome = "structural_failure_after_grounded_classification"
+                return finish(ExtractionStatus.SUCCESS_EMPTY)
             fail_permanently("received_unusable_output", attempt)
-        except LLMTransientError:
+        except LLMTransientError as error:
+            # StageRunner reports its shared request stage as ``concepts``.
+            # Preserve the owning Pass 1/Pass 2 identity for deferred-retry
+            # diagnostics without changing provider retry behavior.
+            if not hasattr(error, "ingestion_stage"):
+                setattr(error, "ingestion_stage", pass_identity)
             if preserved:
                 recovery_outcome = "provider_failure_during_recovery"
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            if non_memory_tags:
+                recovery_outcome = "provider_failure_after_grounded_classification"
+                return finish(ExtractionStatus.SUCCESS_EMPTY)
             raise
 
+        last_structural_error = None
         raw_entries = normalize_concepts_container(stage_result.parsed)
-        non_memory_tags = list(stage_result.parsed["non_memory_tags"])
+        current_non_memory_tags, current_non_memory_assessments = assess_non_memory_tags(
+            stage_result.parsed,
+            current_source=current_source,
+            attempt=attempt,
+        )
+        preserve_non_memory_tags(current_non_memory_tags)
+        non_memory_assessments.extend(current_non_memory_assessments)
         assessment = assess_response(
             raw_entries,
             attempt=attempt,
@@ -1263,6 +1449,27 @@ def run_grounded_extraction(
         last_assessment = assessment
         all_assessments.extend(assessment.candidates)
         preserved.extend(assessment.valid)
+        rejected_non_memory = [
+            item for item in current_non_memory_assessments if not item.valid
+        ]
+        if rejected_non_memory:
+            diagnostic_events.append({
+                "kind": "non_memory_label_rejection",
+                "attempt": attempt,
+                "labels": [
+                    {
+                        "raw_index": item.raw_index,
+                        "tag": item.tag,
+                        "evidence": item.evidence,
+                        "reason": item.reason,
+                        "evidence_status": (
+                            item.evidence_match.status.value
+                            if item.evidence_match else None
+                        ),
+                    }
+                    for item in rejected_non_memory
+                ],
+            })
         if assessment.repairable or assessment.hard_invalid:
             diagnostic_events.append({
                 "kind": "extraction_response",
@@ -1285,7 +1492,13 @@ def run_grounded_extraction(
             if preserved:
                 recovery_outcome = "full_retry_returned_empty"
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
-            return finish(ExtractionStatus.SUCCESS_EMPTY)
+            if non_memory_tags:
+                return finish(ExtractionStatus.SUCCESS_EMPTY)
+            recovery_outcome = "ungrounded_empty_classification"
+            if attempt < attempt_budget:
+                full_retry_count += 1
+                continue
+            fail_permanently("received_unusable_output", attempt)
 
         if assessment.repairable:
             repairable = list(assessment.repairable)
@@ -1342,6 +1555,9 @@ def run_grounded_extraction(
             if preserved:
                 recovery_outcome = "full_retry_budget_exhausted"
                 return finish(ExtractionStatus.PARTIAL_SUCCESS)
+            if non_memory_tags:
+                recovery_outcome = "grounded_non_memory_classification_preserved"
+                return finish(ExtractionStatus.SUCCESS_EMPTY)
             fail_permanently(
                 "zero_usable_candidates_after_validation",
                 attempt,
@@ -1352,7 +1568,7 @@ def run_grounded_extraction(
         unresolved = any(
             item.disposition is CandidateDisposition.HARD_INVALID
             for item in all_assessments
-        ) or recovery_outcome is not None
+        ) or recovery_outcome is not None or bool(rejected_non_memory)
         return finish(
             ExtractionStatus.PARTIAL_SUCCESS
             if unresolved

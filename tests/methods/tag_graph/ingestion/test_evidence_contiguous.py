@@ -80,6 +80,20 @@ def test_7_whitespace_normalization_remains_safe():
     assert len(match.spans) == 1
 
 
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("The value is 95 / 100", "The value is 9"),
+        ("vitamin B12 / 100", "vitamin B"),
+        ("H0 / 10", "H"),
+        ("define covered transaction1 / 1", "define covered transaction"),
+    ],
+)
+def test_7a_pagination_suffix_cannot_split_an_alphanumeric_token(source, evidence):
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
 def test_8_cannot_skip_intervening_negation_word():
     source = "I do not prefer morning workouts."
     evidence = "I prefer morning workouts"
@@ -155,3 +169,46 @@ def test_12_relevance_gate_receives_one_span():
     assert gated.eligible_facts[0].content == "$95 per month"
 
 
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("finish itShare Prompt", "finish it"),
+        ("Please go ahead\uc9c0\uae08 \ubc88\uc5ed\ud558\uae30", "Please go ahead"),
+        ("define covered transaction / 1", "define covered transaction"),
+        ("\u4ee5\u82f1\u8bed\u542c\u529b\u65b9\u6cd5\u4e3a\u4e3b\u9898\u63d0\u51fa\u51e0\u4e2a\u95ee\u9898", "\u63d0\u51fa\u51e0\u4e2a\u95ee\u9898"),
+    ],
+)
+def test_export_and_cjk_boundaries_ground_exact_source_spans(source, evidence):
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert match.spans[0].text == evidence
+
+
+def test_ordinary_embedded_latin_substring_remains_rejected():
+    match = match_evidence("cat", current_source="concatenate this")
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("Please go ahead任意文本 unrelated text", "Please go ahead"),
+        ("任意文本Please go ahead", "Please go ahead"),
+    ],
+)
+def test_arbitrary_cjk_adjacency_does_not_create_a_latin_boundary(source, evidence):
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "I use catShare Prompting in code",
+        "cat1 / 1 is part of the sentence",
+        "Share Promptcat",
+    ],
+)
+def test_export_markers_only_count_as_complete_turn_suffixes(source):
+    match = match_evidence("cat", current_source=source)
+    assert match.status is EvidenceStatus.NOT_FOUND

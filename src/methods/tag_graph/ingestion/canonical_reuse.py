@@ -10,37 +10,21 @@ import re
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
+from src.methods.tag_graph.token_comparison import (
+    COMPARISON_LEXEME_FAMILIES,
+    GENERIC_ROOT_TOKENS,
+    PLURAL_EXCEPTION_MAP,
+    UNCHANGED_PLURAL_WORDS,
+    _singularize_word,
+    _split_into_raw_tokens,
+    comparison_tokens,
+)
+
 # Safe root aliases for deterministic rewriting.
 # Only unambiguous root aliases proven safe are included here.
 CANONICAL_ROOT_ALIASES: Mapping[str, str] = {
     "time": "temporal",
 }
-
-# Controlled comparison lexeme families for candidate discovery.
-# These map variant words to a canonical family key.
-COMPARISON_LEXEME_FAMILIES: Mapping[str, frozenset[str]] = {
-    "relax": frozenset({
-        "relax", "relaxed", "relaxes", "relaxing", "relaxation",
-        "calm", "calming", "calmness",
-    }),
-    "forest": frozenset({"forest", "forests"}),
-    "make": frozenset({"make", "makes", "made", "making"}),
-}
-
-# Inverted mapping from variant word to family key
-_WORD_TO_FAMILY_KEY: dict[str, str] = {}
-for _fam_key, _words in COMPARISON_LEXEME_FAMILIES.items():
-    for _w in _words:
-        _WORD_TO_FAMILY_KEY[_w] = _fam_key
-
-# Generic concept types and top-level ontology roots that must NOT count as an additional semantic token.
-GENERIC_ROOT_TOKENS: frozenset[str] = frozenset({
-    "entity", "topic", "fact", "constraint", "goal", "reason", "preference",
-    "action", "event", "temporal", "location", "attribute", "recommendation",
-    "solution_step", "explanation", "comparison", "conclusion", "reference",
-    "claim", "activity", "person", "quantity", "state", "time", "object",
-    "concept",
-})
 
 FORBIDDEN_EMPTY_TAGS: frozenset[str] = frozenset({"n/a", "none", "unknown", ""})
 FORBIDDEN_TAG_COMPONENTS: frozenset[str] = frozenset({"n_a", "none", "unknown"})
@@ -89,94 +73,6 @@ def canonicalize_tag_root(tag: str) -> tuple[str, bool]:
         return new_tag, True
 
     return tag, False
-
-
-def _split_into_raw_tokens(text: str) -> list[str]:
-    """Split text on whitespace, slash, underscore, hyphen, and punctuation into casefolded tokens."""
-    tokens = re.findall(r"[^\W_]+", text.casefold())
-    return [t for t in tokens if t]
-
-
-# Explicit documented exception mappings for irregular/ambiguous English plurals.
-PLURAL_EXCEPTION_MAP: Mapping[str, str] = {
-    # -oes -> -o
-    "heroes": "hero",
-    "potatoes": "potato",
-    "tomatoes": "tomato",
-    "echoes": "echo",
-    "torpedoes": "torpedo",
-    "vetoes": "veto",
-    "dominoes": "domino",
-    "volcanoes": "volcano",
-    # -ies -> -ie
-    "movies": "movie",
-    "cookies": "cookie",
-    "selfies": "selfie",
-    "brownies": "brownie",
-    "smoothies": "smoothie",
-    "zombies": "zombie",
-    "rookies": "rookie",
-    "calories": "calorie",
-    # -zzes -> -z
-    "quizzes": "quiz",
-    # -ses / -uses / -ases
-    "statuses": "status",
-    "buses": "bus",
-    "gases": "gas",
-}
-
-UNCHANGED_PLURAL_WORDS: frozenset[str] = frozenset({
-    "series", "species", "chassis", "corps", "means", "status",
-})
-
-
-def _singularize_word(word: str) -> list[str]:
-    """Conservative singular forms generator for comparison tokenization.
-
-    Uses an explicit exception map for ambiguous endings (-oes, -ie plurals, -zzes, irregular -ses),
-    and conservative unambiguous rules for ordinary English plurals (-ies -> -y, -sses/-shes/-ches/-xes -> base,
-    -se/-ce/-e plurals -> drop s, -s -> drop s). Retains only the original token when an ending is ambiguous.
-    """
-    if len(word) <= 3 or word in UNCHANGED_PLURAL_WORDS:
-        return []
-
-    mapped = PLURAL_EXCEPTION_MAP.get(word)
-    if mapped is not None:
-        return [mapped]
-
-    forms: list[str] = []
-    if word.endswith("ies") and len(word) > 4:
-        forms.append(word[:-3] + "y")
-    elif word.endswith("es") and len(word) > 4 and not word.endswith("aes") and not word.endswith("ees"):
-        if word.endswith("sses") or word.endswith("shes") or word.endswith("ches") or word.endswith("xes") or word.endswith("zes"):
-            forms.append(word[:-2])
-        elif word[:-1].endswith("e"):
-            forms.append(word[:-1])
-    elif word.endswith("s") and not word.endswith("ss") and not word.endswith("is") and not word.endswith("us"):
-        forms.append(word[:-1])
-
-    return [f for f in forms if len(f) >= 2]
-
-
-def comparison_tokens(text: str) -> frozenset[str]:
-    """Return conservative comparison tokens/family keys for text."""
-    raw_tokens = _split_into_raw_tokens(text)
-    result: set[str] = set()
-    for tok in raw_tokens:
-        result.add(tok)
-        # Check controlled family
-        fam_key = _WORD_TO_FAMILY_KEY.get(tok)
-        if fam_key:
-            result.add(f"fam:{fam_key}")
-
-        singular_forms = _singularize_word(tok)
-        for sing in singular_forms:
-            result.add(sing)
-            fam_key_sing = _WORD_TO_FAMILY_KEY.get(sing)
-            if fam_key_sing:
-                result.add(f"fam:{fam_key_sing}")
-
-    return frozenset(result)
 
 
 # Pre-compute all comparison tokens derived from generic root words (including multi-token roots like solution_step)

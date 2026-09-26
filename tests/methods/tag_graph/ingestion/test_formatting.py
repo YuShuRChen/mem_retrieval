@@ -68,6 +68,13 @@ def test_default_stored_note_text_omits_empty_assistant_section():
     assert build_stored_note_text(messages, metadata) == "### User\nJust user text"
 
 
+def test_assistant_only_source_keeps_its_role_in_history_and_note():
+    messages = _messages(None, "An orphan assistant message")
+    metadata = {"renderer": "default"}
+    assert build_history_entry(messages, metadata) == "Assistant: An orphan assistant message"
+    assert build_stored_note_text(messages, metadata) == "### Assistant\nAn orphan assistant message"
+
+
 # --- LoCoMo raw_text ---------------------------------------------------------
 
 

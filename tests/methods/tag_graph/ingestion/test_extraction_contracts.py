@@ -8,6 +8,7 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
     ExtractionFailure,
     ExtractionResult,
     ExtractionStatus,
+    NonMemoryTagAssessment,
 )
 
 
@@ -23,7 +24,7 @@ def test_evidence_match_grounding_is_explicit():
     assert leaked.grounded is False
 
 
-def test_diagnostics_cache_value_excludes_raw_assessments():
+def test_diagnostics_cache_value_excludes_raw_candidate_assessments():
     diagnostics = ExtractionDiagnostics(
         raw_count=2,
         hard_invalid_count=1,
@@ -45,10 +46,41 @@ def test_diagnostics_cache_value_excludes_raw_assessments():
         "hard_invalid_count": 1,
         "full_retry_count": 0,
         "non_memory_tag_count": 0,
-        "non_memory_labels": [],
-        "rejected_count": 0,
+            "non_memory_labels": [],
+            "non_memory_rejected_count": 0,
+            "rejected_count": 0,
         "recovery_outcome": None,
+        "non_memory_assessments": [],
     }
+
+
+def test_diagnostics_cache_preserves_sanitized_non_memory_assessments():
+    diagnostics = ExtractionDiagnostics(
+        non_memory_rejected_count=1,
+        non_memory_assessments=[NonMemoryTagAssessment(
+            raw_index=2,
+            raw={"private": "raw model response is not persisted here"},
+            extraction_attempt=3,
+            tag="generic_greeting",
+            evidence="your intensity",
+            evidence_match=EvidenceMatch(status=EvidenceStatus.NOT_FOUND),
+            reason="non_memory_evidence_not_found",
+        )],
+    )
+
+    cached = diagnostics.as_cache_dict()
+
+    assert cached["non_memory_assessments"] == [{
+        "raw_index": 2,
+        "extraction_attempt": 3,
+        "tag": "generic_greeting",
+        "evidence": "your intensity",
+        "reason": "non_memory_evidence_not_found",
+        "evidence_status": "not_found",
+        "canonical_evidence": "",
+        "normalizations": [],
+    }]
+    assert "private" not in str(cached)
 
 
 def test_extraction_result_and_failure_encode_scheduler_semantics():
