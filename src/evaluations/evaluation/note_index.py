@@ -50,6 +50,21 @@ def build_note_source_index(
     note_identity_version: Optional[str] = None,
 ) -> NoteSourceIndex:
     """Builds a NoteSourceIndex from a canonical BenchmarkCase."""
+    if case.benchmark == "longmemeval" and note_identity_version is not None:
+        adapter_version = next(
+            (
+                inter.metadata.get("message_normalization_version")
+                for inter in case.interactions
+                if inter.metadata.get("message_normalization_version")
+            ),
+            None,
+        )
+        if adapter_version is not None and adapter_version != note_identity_version:
+            raise ValueError(
+                "LongMemEval adapter/corpus identity mismatch: "
+                f"adapter={adapter_version!r}, corpus={note_identity_version!r}. "
+                "Use a freshly ingested role-aware corpus."
+            )
     counters = {}
     entries = []
     seen_prefixes = set()

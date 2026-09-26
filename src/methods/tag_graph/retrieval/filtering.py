@@ -37,6 +37,7 @@ class SessionFeatures:
     tag_tokens: frozenset[str]
     note_count: int
     tag_paths: frozenset[str] = frozenset()
+    faceted_tag_paths: frozenset[str] = frozenset()
 
 
 class SessionFilter:

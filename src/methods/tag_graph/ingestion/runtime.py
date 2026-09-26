@@ -198,7 +198,7 @@ class FourPassCaseRunner:
                     expected_note_prefix=prefix,
                 )
 
-            if not user_text:
+            if not user_text and not assistant_text:
                 continue
 
             current_tags = store.current_tags()

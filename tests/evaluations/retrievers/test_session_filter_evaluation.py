@@ -57,6 +57,7 @@ def test_evaluation_selects_on_development_and_scores_held_out(tmp_path: Path) -
     assert "dog" in features[0].lexical_tokens
     assert "dog" in features[0].tag_tokens
     assert "pet/dog" in features[0].tag_paths
+    assert "what:pet/dog" in features[0].faceted_tag_paths
 
     result = evaluate(
         records=records,

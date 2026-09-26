@@ -72,6 +72,7 @@ def load_v6_session_features(
     lexical: dict[str, set[str]] = defaultdict(set)
     tags: dict[str, set[str]] = defaultdict(set)
     paths: dict[str, set[str]] = defaultdict(set)
+    faceted_paths: dict[str, set[str]] = defaultdict(set)
     note_counts: dict[str, int] = defaultdict(int)
 
     for path in case_dir.glob("*.md"):
@@ -83,8 +84,13 @@ def load_v6_session_features(
         session_id = prefix_to_session[match.group(1)]
         first_line, _, body = path.read_text(encoding="utf-8").partition("\n")
         lexical[session_id].update(filter_tokens(body))
-        tag_paths = {match.group(2) for match in TAG_PATTERN.finditer(first_line)}
+        tag_matches = tuple(TAG_PATTERN.finditer(first_line))
+        tag_paths = {match.group(2) for match in tag_matches}
         paths[session_id].update(tag_paths)
+        faceted_paths[session_id].update(
+            f"{match.group(1) or 'extra'}:{match.group(2)}"
+            for match in tag_matches
+        )
         tags[session_id].update(
             filter_tokens(" ".join(tag_paths).replace("/", " ").replace("_", " "))
         )
@@ -97,6 +103,7 @@ def load_v6_session_features(
             tag_tokens=frozenset(tags[session_id]),
             note_count=note_counts[session_id],
             tag_paths=frozenset(paths[session_id]),
+            faceted_tag_paths=frozenset(faceted_paths[session_id]),
         )
         for session_id in sorted(note_counts)
     )

@@ -22,6 +22,7 @@ from src.benchmarks.errors import (
 )
 
 _LONGMEMEVAL_DATETIME_FORMAT = "%Y/%m/%d (%a) %H:%M"
+LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION = "role_aware_messages_v2"
 
 
 def remove_format_characters(text: str) -> str:
@@ -108,8 +109,53 @@ class _NormalizedSession:
     session_occurrence: int
     occurred_at: datetime
     raw_date: str
-    messages: tuple[Tuple[str, str, int], ...]
+    messages: tuple[Tuple[str, str, int, int | None], ...]
     original_index: int
+
+
+def _parse_session_messages(
+    turns_raw: Sequence[Mapping[str, Any]], *, case_id: str, session_id: str
+) -> tuple[Tuple[str, str, int, int | None], ...]:
+    """Pair adjacent nonempty user/assistant messages without changing their roles.
+
+    A message without an adjacent counterpart remains a one-speaker interaction.
+    Raw indices are retained so every nonempty source message can be audited.
+    """
+    messages: list[tuple[int, str, str]] = []
+    for raw_index, turn in enumerate(turns_raw):
+        if not isinstance(turn, Mapping):
+            raise BenchmarkDataError(
+                f"Invalid message in case {case_id}, session {session_id}, index {raw_index}"
+            )
+        role = turn.get("role")
+        if role not in ("user", "assistant"):
+            raise BenchmarkDataError(
+                f"Invalid role {role!r} in case {case_id}, session {session_id}, index {raw_index}"
+            )
+        content = turn.get("content", "")
+        if not isinstance(content, str):
+            raise BenchmarkDataError(
+                f"Invalid content in case {case_id}, session {session_id}, index {raw_index}"
+            )
+        text = remove_format_characters(content).strip()
+        if text:
+            messages.append((raw_index, role, text))
+
+    paired: list[Tuple[str, str, int, int | None]] = []
+    index = 0
+    while index < len(messages):
+        raw_index, role, content = messages[index]
+        if role == "user":
+            if index + 1 < len(messages) and messages[index + 1][1] == "assistant":
+                assistant_index, _, assistant_text = messages[index + 1]
+                paired.append((content, assistant_text, raw_index, assistant_index))
+                index += 2
+                continue
+            paired.append((content, "", raw_index, None))
+        else:
+            paired.append(("", content, raw_index, raw_index))
+        index += 1
+    return tuple(paired)
 
 
 class LongMemEvalAdapter(BenchmarkAdapter):
@@ -147,18 +193,9 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                     # Preserve the benchmark's strict date parsing contract.
                     raise ValueError(f"Could not parse date '{date_str}' for session {sid}")
 
-                # Pair session turns
-                paired_turns = []
-                for t_idx in range(0, len(turns_raw), 2):
-                    user_turn = turns_raw[t_idx]
-                    assistant_turn = turns_raw[t_idx + 1] if t_idx + 1 < len(turns_raw) else None
-                    
-                    user_text = remove_format_characters(user_turn.get("content", "")).strip()
-                    assistant_text = (
-                        remove_format_characters(assistant_turn.get("content", "")).strip()
-                        if assistant_turn else ""
-                    )
-                    paired_turns.append((user_text, assistant_text, t_idx))
+                paired_turns = _parse_session_messages(
+                    turns_raw, case_id=case_id, session_id=sid
+                )
 
                 normalized_sessions.append(_NormalizedSession(
                     session_id=sid,
@@ -180,11 +217,7 @@ class LongMemEvalAdapter(BenchmarkAdapter):
             day_counters = {}
             for session in sorted_sessions:
                 s_date_str = session.occurred_at.date().isoformat()
-                for pair_idx, (user_text, assistant_text, orig_t_idx) in enumerate(session.messages):
-                    if not user_text:
-                        # Skip empty user turn before incrementing day counter
-                        continue
-
+                for pair_idx, (user_text, assistant_text, orig_t_idx, assistant_idx) in enumerate(session.messages):
                     day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
                     turn_num = day_counters[s_date_str]
 
@@ -193,17 +226,15 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                         note_ordinal=turn_num,
                     )
 
-                    # Preserve the historical identity for the first session
-                    # occurrence so completed work remains resumable. Repeated
-                    # source session IDs receive a deterministic occurrence
-                    # component instead of sharing one audit/cache identity.
+                    # Message-based, versioned IDs prevent legacy positional
+                    # notes and audits from being reused under corrected roles.
                     interaction_prefix = session.session_id
                     if session.session_occurrence > 1:
                         interaction_prefix = (
                             f"{interaction_prefix}:occ-{session.session_occurrence:03d}"
                         )
                     inter = BenchmarkInteraction(
-                        interaction_id=f"{interaction_prefix}:turn-{pair_idx + 1:03d}",
+                        interaction_id=f"{interaction_prefix}:role-v2:msg-{orig_t_idx + 1:04d}",
                         source_id=session.session_id,
                         session_id=session.session_id,
                         user_text=user_text,
@@ -215,6 +246,13 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                             "turn_index": pair_idx + 1,
                             "turn_num": turn_num,
                             "original_turn_index": orig_t_idx,
+                            "original_assistant_index": assistant_idx,
+                            "source_message_indices": (
+                                (orig_t_idx, assistant_idx)
+                                if user_text and assistant_idx is not None
+                                else (orig_t_idx,)
+                            ),
+                            "message_normalization_version": LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION,
                             "raw_session_date": session.raw_date,
                             "session_date_time_raw": session.raw_date,
                             "original_session_index": session.original_index,

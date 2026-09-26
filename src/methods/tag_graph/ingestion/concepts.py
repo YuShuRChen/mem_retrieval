@@ -87,6 +87,13 @@ def validate_concepts(
 def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, history_context: str, cache_dir=None,
                           context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 1: Extract, validate, and ID user concepts."""
+    if not user_text:
+        return ConceptStageResult(
+            concepts=[],
+            cached=True,
+            extraction_status=ExtractionStatus.SUCCESS_EMPTY,
+            diagnostics=ExtractionDiagnostics(),
+        )
     prompt = format_user_concept_prompt(user_text, history_context)
 
     result = run_grounded_extraction(

@@ -11,6 +11,7 @@ python -m src.evaluations.evaluate_benchmark --help
 python -m src.evaluations.evaluate_session_filter --help
 python -m src.evaluations.evaluate_session_ranking --help
 python -m src.evaluations.evaluate_tag_prior --help
+python -m src.evaluations.evaluate_tag_candidates --help
 ```
 
 `evaluate_session_filter` is the read-only first stage of the LongMemEval
@@ -32,6 +33,13 @@ tag-match ranking bonus, including a strict tag-first setting. It measures
 MRR and gold-session coverage, and selects a bonus on development all-gold@5. See
 [`docs/longmemeval_v6_tag_prior_report.md`](../../docs/longmemeval_v6_tag_prior_report.md)
 for the preliminary result.
+
+`evaluate_tag_candidates` separates query-to-tag selection from expansion to
+sessions. It compares fixed-depth, full-path, deepest-backoff, mixed-depth,
+specificity, and branch-diverse strategies across tag budgets, then evaluates
+a soft bonus for sessions reached through selected tags. See
+[`docs/longmemeval_v6_tag_candidate_report.md`](../../docs/longmemeval_v6_tag_candidate_report.md)
+for the exploratory comparison.
 
 Deprecated ingestion commands and imports have been removed; use
 `ingest_benchmark` for every supported benchmark. The evaluation-only

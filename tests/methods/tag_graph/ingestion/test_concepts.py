@@ -54,6 +54,15 @@ class FakeCache:
 
 
 class TestConcepts(unittest.TestCase):
+    def test_empty_user_source_skips_pass_one_without_provider_call(self):
+        runner = FakeRunner('{"concepts": []}')
+        result = extract_user_concepts(
+            runner=runner, user_text="", history_context=""
+        )
+        self.assertEqual(result.concepts, [])
+        self.assertIs(result.extraction_status, ExtractionStatus.SUCCESS_EMPTY)
+        self.assertEqual(runner.calls, [])
+
     def test_candidate_id_generation(self):
         # Empty list
         self.assertEqual(add_candidate_ids([], "u"), [])

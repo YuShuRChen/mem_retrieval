@@ -398,12 +398,19 @@ class BenchmarkEvaluationRunner:
 
         resolved_version = note_identity_version or manifest_version
         if case.benchmark == "longmemeval" and resolved_version is None:
-            resolved_version = "compact_v0"
+            resolved_version = next(
+                (
+                    inter.metadata.get("message_normalization_version")
+                    for inter in case.interactions
+                    if inter.metadata.get("message_normalization_version")
+                ),
+                "compact_v0",
+            )
 
-        if resolved_version is not None and resolved_version not in ("compact_v0", "reserved_slots_v1"):
+        if resolved_version is not None and resolved_version not in ("compact_v0", "reserved_slots_v1", "role_aware_messages_v2"):
             raise ValueError(
                 f"Unsupported note-identity version '{resolved_version}' for case {case.case_id}. "
-                f"Allowed values are 'compact_v0', 'reserved_slots_v1'."
+                f"Allowed values are 'compact_v0', 'reserved_slots_v1', 'role_aware_messages_v2'."
             )
 
         source_index = build_note_source_index(case, note_identity_version=resolved_version)

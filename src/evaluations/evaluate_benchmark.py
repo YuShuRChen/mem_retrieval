@@ -55,7 +55,7 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
                         help="Explicit override for corpus ingestion mode provenance")
     parser.add_argument("--rendering-mode", default=None, help="Explicit override for corpus rendering mode provenance")
-    parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1"],
+    parser.add_argument("--note-identity-version", default=None, choices=["compact_v0", "reserved_slots_v1", "role_aware_messages_v2"],
                         help="Explicit override for corpus note numbering identity policy")
     parser.add_argument("--retrieval-mode", default="baseline",
                         choices=["baseline", "no_recency", "no_siblings", "token_idf_match", "complete_tag_idf", "max_per_branch", "full_specificity"],

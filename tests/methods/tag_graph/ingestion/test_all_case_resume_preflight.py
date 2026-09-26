@@ -13,6 +13,7 @@ from src.benchmarks.note_identity import format_note_prefix
 from src.benchmarks.atant import AtantAdapter
 from src.benchmarks.locomo import LocomoAdapter
 from src.benchmarks.longmemeval import LongMemEvalAdapter
+from src.benchmarks.ingestion_profiles import LONGMEMEVAL_PROFILE
 from src.methods.tag_graph.ingestion.decision_audit import (
     DecisionAuditError,
     build_decision_audit,
@@ -169,7 +170,7 @@ def _get_benchmark_manifest_metadata(benchmark: str) -> tuple[str, str, str]:
     elif benchmark == "atant":
         return ("default", "text", "compact_v0")
     elif benchmark == "longmemeval":
-        return ("default", "text", "reserved_slots_v1")
+        return ("default", "text", LONGMEMEVAL_PROFILE.source_normalization_version)
     else:
         raise ValueError(f"Unknown benchmark {benchmark}")
 

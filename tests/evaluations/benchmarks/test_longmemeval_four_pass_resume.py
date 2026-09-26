@@ -108,6 +108,43 @@ def _make_runner(client) -> FourPassCaseRunner:
     )
 
 
+def test_assistant_only_message_is_ingested_without_a_user_pass():
+    temp_dir = Path(tempfile.mkdtemp())
+    try:
+        case = BenchmarkCase(
+            "longmemeval", "assistant-only", "assistant-only",
+            (
+                BenchmarkInteraction(
+                    interaction_id="s:role-v2:msg-0001",
+                    source_id="s",
+                    session_id="s",
+                    user_text="",
+                    assistant_text="Hello there.",
+                    occurred_at=datetime(2026, 7, 21, 10, 0),
+                    note_date=date(2026, 7, 21),
+                    note_ordinal=1,
+                ),
+            ),
+        )
+        normalized = LONGMEMEVAL_PROFILE.to_ingestion_inputs(
+            (case,), rendering_mode=None, artifact_name_for=lambda c: c.case_id,
+        )[0]
+        client = FakeRunner([
+            '{"concepts": [], "non_memory_tags": [{"tag": "generic_encouragement", "evidence": "Hello there."}]}',
+        ])
+        result = _make_runner(client).ingest_case(
+            normalized, output_dir=temp_dir / case.case_id,
+        )
+        assert result.processed_count == 1
+        assert result.interactions[0].stage_status["user_concepts"] == "skip"
+        assert len(client.calls) == 1
+        assert "Hello there." in client.calls[0]["prompt"]
+        note = next((temp_dir / case.case_id).glob("2026-07-21-001-*.md"))
+        assert "### Assistant\nHello there." in note.read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(temp_dir)
+
+
 def test_resumed_run_reconstructs_committed_turn_history_and_skips_it():
     """Replacement for test_e2e_ingestion.py::test_resume_and_partial_failure's
     core, previously-unique assertion: after turn 1 commits and turn 2 crashes

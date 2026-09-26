@@ -24,6 +24,8 @@ def build_history_context(
     previous_assistant_text: str,
 ) -> str:
     """Construct previous turn conversation history context."""
+    if not previous_user_text and previous_assistant_text:
+        return f"Assistant: {previous_assistant_text}"
     if previous_user_text or previous_assistant_text:
         return f"User: {previous_user_text}\nAssistant: {previous_assistant_text}"
     return "None"
@@ -34,6 +36,8 @@ def build_conversation_text(
     assistant_text: str,
 ) -> str:
     """Format turn text to markdown for TagGraph saving."""
+    if not user_text:
+        return f"### Assistant\n{assistant_text}" if assistant_text else ""
     out = f"### User\n{user_text}"
     if assistant_text:
         out += f"\n\n---\n\n### Assistant\n{assistant_text}"
