@@ -1,6 +1,10 @@
 import unittest
 import json
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError, IngestionResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    IngestionResponseError,
+    MappingValidationError,
+    StructuralResponseError,
+)
 from src.methods.tag_graph.ingestion.validation import (
     check_evidence_in_source,
     validate_concept_response_generator,
@@ -642,6 +646,7 @@ class TestValidation(unittest.TestCase):
             "original_tag": "time/yesterday",
             "reserved_preference_prefix_recovered": False,
             "canonical_root_rewritten": True,
+            "clock_separator_normalized": False,
         })
 
         m2 = raw_data["mappings"][1]
@@ -650,6 +655,7 @@ class TestValidation(unittest.TestCase):
             "original_tag": "activity/time_management",
             "reserved_preference_prefix_recovered": False,
             "canonical_root_rewritten": False,
+            "clock_separator_normalized": False,
         })
 
         m3 = raw_data["mappings"][2]
@@ -658,6 +664,7 @@ class TestValidation(unittest.TestCase):
             "original_tag": "preference/time/yesterday",
             "reserved_preference_prefix_recovered": True,
             "canonical_root_rewritten": True,
+            "clock_separator_normalized": False,
         })
 
         self.assertEqual(raw_data["_metrics"]["canonical_root_rewrites"], 2)
@@ -667,6 +674,139 @@ class TestValidation(unittest.TestCase):
         cached_data = copy.deepcopy(raw_data)
         validator(cached_data)
         self.assertEqual(cached_data, raw_data)
+
+    def test_phase3_normalizes_only_valid_whole_clock_components(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "temporal",
+                "category": "when",
+                "content": "appointment at 12:30 PM",
+            }
+        ]
+        validator = validate_mapping_response_generator(candidates)
+        data = {
+            "mappings": [
+                {"candidate_id": "u1", "tag": "schedule/12:30_pm"}
+            ]
+        }
+
+        validator(data)
+
+        self.assertEqual(data["mappings"][0]["tag"], "schedule/12_30_pm")
+        self.assertTrue(
+            data["mappings"][0]["normalization"][
+                "clock_separator_normalized"
+            ]
+        )
+        self.assertEqual(data["_metrics"]["clock_separator_normalizations"], 1)
+
+    def test_phase3_does_not_treat_category_prefix_as_clock_syntax(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "what", "content": "a fact"}
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        with self.assertRaises(MappingValidationError) as raised:
+            validator(
+                {
+                    "mappings": [
+                        {"candidate_id": "u1", "tag": "what:activity/running"}
+                    ]
+                }
+            )
+
+        self.assertEqual(raised.exception.code, "illegal_category_prefix")
+        self.assertEqual(raised.exception.candidate_id, "u1")
+        self.assertEqual(
+            raised.exception.rejected_tag, "what:activity/running"
+        )
+
+    def test_phase3_overdeep_and_brace_paths_have_structured_issues(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "what", "content": "a fact"}
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        with self.assertRaises(MappingValidationError) as overdeep:
+            validator(
+                {
+                    "mappings": [
+                        {"candidate_id": "u1", "tag": "a/b/c/d/e/f/g"}
+                    ]
+                }
+            )
+        self.assertEqual(overdeep.exception.code, "path_too_deep")
+        self.assertEqual(overdeep.exception.details["component_count"], 7)
+
+        with self.assertRaises(MappingValidationError) as placeholder:
+            validator(
+                {
+                    "mappings": [
+                        {"candidate_id": "u1", "tag": "activity/{name}"}
+                    ]
+                }
+            )
+        self.assertEqual(placeholder.exception.code, "placeholder_syntax")
+
+    def test_phase3_candidate_coverage_failures_have_structured_issues(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "what", "content": "one"},
+            {"id": "u2", "type": "fact", "category": "what", "content": "two"},
+        ]
+        validator = validate_mapping_response_generator(candidates)
+
+        with self.assertRaises(MappingValidationError) as raised:
+            validator(
+                {
+                    "mappings": [
+                        {"candidate_id": "u1", "tag": "number/one"}
+                    ]
+                }
+            )
+
+        self.assertEqual(
+            raised.exception.code, "incomplete_candidate_coverage"
+        )
+        self.assertEqual(
+            raised.exception.details["missing_candidate_ids"], ["u2"]
+        )
+
+    def test_phase3_reuses_legacy_success_cache_without_clock_flag(self):
+        candidates = [
+            {"id": "u1", "type": "fact", "category": "what", "content": "running"}
+        ]
+        validator = validate_mapping_response_generator(candidates)
+        cached = {
+            "mappings": [
+                {
+                    "candidate_id": "u1",
+                    "category": "what",
+                    "tag": "activity/running",
+                    "normalization": {
+                        "original_tag": "activity/running",
+                        "reserved_preference_prefix_recovered": False,
+                        "canonical_root_rewritten": False,
+                    },
+                }
+            ],
+            "_metrics": {
+                "proposed": 1,
+                "retained": 1,
+                "discarded": 0,
+                "expected_candidates": 1,
+                "lost_candidates": 0,
+                "lost_candidate_ids": [],
+            },
+        }
+
+        validator(cached)
+
+        self.assertFalse(
+            cached["mappings"][0]["normalization"][
+                "clock_separator_normalized"
+            ]
+        )
 
     def test_phase3_v1_cached_mapping_rejected(self):
         candidates = [{"id": "u1", "type": "fact", "category": "when", "content": "yesterday"}]

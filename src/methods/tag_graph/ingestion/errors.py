@@ -34,3 +34,22 @@ class GroupResolutionValidationError(IngestionResponseError):
         self.code = code
         self.details = details
         super().__init__(message)
+
+
+class MappingValidationError(IngestionResponseError):
+    """Structured validation issue from one model-produced Pass-3 mapping."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        candidate_id: str | None = None,
+        rejected_tag: object = None,
+        **details,
+    ):
+        self.code = code
+        self.candidate_id = candidate_id
+        self.rejected_tag = rejected_tag
+        self.details = details
+        super().__init__(message)

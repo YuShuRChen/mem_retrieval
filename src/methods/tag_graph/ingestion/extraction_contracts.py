@@ -10,7 +10,7 @@ from typing import Any, Mapping
 EXTRACTION_POLICY_VERSION = "pass12_validation_v6"
 EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v3"
 EVIDENCE_MATCHER_VERSION = "evidence_match_v5"
-REPAIR_POLICY_VERSION = "pass12_repair_v5"
+REPAIR_POLICY_VERSION = "pass12_repair_v6"
 
 
 

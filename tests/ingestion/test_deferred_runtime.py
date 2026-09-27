@@ -10,6 +10,7 @@ import pytest
 from src.ingestion.contracts import FailureDisposition, IngestionCaseResult
 from src.ingestion.output import NullIngestionOutput
 from src.ingestion.errors import (
+    CaseNeedsInterventionError,
     DeferredRetryLimitError,
     FatalIngestionRunError,
     is_fatal_ingestion_exception,
@@ -91,7 +92,7 @@ def test_deferred_retry_config_defaults_and_numeric_normalization():
     )
 
 
-def test_retry_state_marks_stall_without_changing_retry_eligibility(tmp_path):
+def test_retry_state_marks_stall_and_resets_after_durable_progress(tmp_path):
     from src.ingestion.deferred_runtime import DeferredRetryStateStore
 
     state = DeferredRetryStateStore(tmp_path / "retry-state.json")
@@ -122,6 +123,121 @@ def test_retry_state_marks_stall_without_changing_retry_eligibility(tmp_path):
         progress_marker="turn=t2;stage=mapping;completed=1",
         stall_attempt_threshold=2,
     )
+
+
+def test_provider_failures_do_not_consume_or_reset_model_stall_budget(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    state = DeferredRetryStateStore(tmp_path / "retry-state.json")
+    assert not state.record(
+        case_id="case-1",
+        fingerprint="model-1",
+        deferred_attempts=1,
+        error=RuntimeError("invalid output"),
+        progress_marker="completed_turns=3",
+        failure_kind="model_output",
+        stall_attempt_threshold=2,
+        counts_toward_stall=True,
+    )
+    for attempt in range(2, 12):
+        assert not state.record(
+            case_id="case-1",
+            fingerprint=f"provider-{attempt}",
+            deferred_attempts=attempt,
+            error=RuntimeError("provider unavailable"),
+            progress_marker="completed_turns=3",
+            failure_kind="provider",
+            stall_attempt_threshold=2,
+            counts_toward_stall=False,
+        )
+        assert state.no_progress_attempts_for("case-1") == 1
+        assert not state.requires_intervention_for("case-1")
+
+    assert state.record(
+        case_id="case-1",
+        fingerprint="model-2",
+        deferred_attempts=12,
+        error=RuntimeError("invalid output again"),
+        progress_marker="completed_turns=3",
+        failure_kind="model_output",
+        stall_attempt_threshold=2,
+        counts_toward_stall=True,
+    )
+
+
+def test_provider_failure_after_durable_progress_resets_model_stall_budget(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    state = DeferredRetryStateStore(tmp_path / "retry-state.json")
+    state.record(
+        case_id="case-1",
+        fingerprint="model-1",
+        deferred_attempts=1,
+        error=RuntimeError("invalid output"),
+        progress_marker="completed_turns=3",
+        failure_kind="model_output",
+        counts_toward_stall=True,
+    )
+    state.record(
+        case_id="case-1",
+        fingerprint="provider-1",
+        deferred_attempts=2,
+        error=RuntimeError("provider unavailable"),
+        progress_marker="completed_turns=4",
+        failure_kind="provider",
+        counts_toward_stall=False,
+    )
+
+    assert state.no_progress_attempts_for("case-1") == 0
+    assert not state.requires_intervention_for("case-1")
+
+
+def test_retry_state_policy_version_starts_a_fresh_budget(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+
+    path = tmp_path / "retry-state.json"
+    old_state = DeferredRetryStateStore(
+        path,
+        retry_policy_version="old-policy",
+    )
+    assert not old_state.record(
+        case_id="case-1",
+        fingerprint="old-failure",
+        deferred_attempts=399,
+        error=RuntimeError("old failure"),
+        progress_marker="completed_turns=10",
+        failure_kind="model_output",
+        stall_attempt_threshold=2,
+    )
+    assert old_state.record(
+        case_id="case-1",
+        fingerprint="old-failure",
+        deferred_attempts=400,
+        error=RuntimeError("old failure"),
+        progress_marker="completed_turns=10",
+        failure_kind="model_output",
+        stall_attempt_threshold=2,
+    )
+
+    new_state = DeferredRetryStateStore(
+        path,
+        retry_policy_version="new-policy",
+    )
+    assert new_state.attempts_for("case-1") == 0
+    assert new_state.no_progress_attempts_for("case-1") == 0
+    assert not new_state.requires_intervention_for("case-1")
+
+    assert not new_state.record(
+        case_id="case-1",
+        fingerprint="new-failure",
+        deferred_attempts=1,
+        error=RuntimeError("new failure"),
+        progress_marker="completed_turns=10",
+        failure_kind="model_output",
+        stall_attempt_threshold=2,
+    )
+    assert new_state.attempts_for("case-1") == 1
+    assert new_state.no_progress_attempts_for("case-1") == 1
 
 
 def test_stage_changes_do_not_reset_no_progress_stall_detection(tmp_path):
@@ -211,6 +327,16 @@ def test_same_failure_count_resets_when_a_turn_completes(tmp_path):
             {"max_attempts": True},
             TypeError,
             "max_attempts must be an integer",
+        ),
+        (
+            {"retry_policy_version": ""},
+            ValueError,
+            "retry_policy_version must be a non-empty string",
+        ),
+        (
+            {"actionable_stall_failure_kinds": {"model_output"}},
+            TypeError,
+            "actionable_stall_failure_kinds must be a frozenset",
         ),
     ],
 )
@@ -443,6 +569,87 @@ def test_zero_progress_round_does_not_abort():
 
     assert attempts == 3
     assert outcome.summary.succeeded_cases == 1
+
+
+def test_model_output_stall_becomes_needs_intervention_terminal_failure():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+    messages = []
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        error = LLMTimeoutError("response did not satisfy the schema")
+        error.retry_failure_kind = "model_output"
+        error.retry_progress_marker = "completed_turns=12"
+        error.retry_blocked_identity = "turn=t13;stage=mapping"
+        raise error
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+            max_attempts=None,
+            stall_attempt_threshold=2,
+        ),
+        sleep_fn=lambda _seconds: None,
+        log_fn=messages.append,
+    )
+
+    assert attempts == 2
+    assert outcome.summary.succeeded_cases == 0
+    assert outcome.summary.failed_case_ids == ("case-1",)
+    assert outcome.summary.metrics["deferred_case_attempts"] == 2
+    assert outcome.summary.metrics["needs_intervention_failures"] == 1
+    failure = outcome.case_failures[0].error
+    assert isinstance(failure, CaseNeedsInterventionError)
+    assert failure.no_progress_attempts == 2
+    assert failure.progress_marker == "completed_turns=12"
+    assert failure.blocked_identity == "turn=t13;stage=mapping"
+    assert messages[-1] == (
+        "[CASE NEEDS INTERVENTION] case-1 made no durable progress for 2 "
+        "model_output deferred attempts; stopping automatic retries for "
+        "this case."
+    )
+
+
+def test_provider_stall_remains_retryable_after_stall_threshold():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 3:
+            error = LLMConnectionError("provider unavailable")
+            error.retry_failure_kind = "provider"
+            error.retry_progress_marker = "completed_turns=12"
+            raise error
+        return _result(case)
+
+    outcome = run_cases_until_complete(
+        ["case-1"],
+        run_case=run_case,
+        max_workers=1,
+        metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0,
+            backoff_multiplier=1,
+            max_wait_seconds=0,
+            max_attempts=None,
+            stall_attempt_threshold=2,
+        ),
+        sleep_fn=lambda _seconds: None,
+    )
+
+    assert attempts == 4
+    assert outcome.summary.succeeded_cases == 1
+    assert "needs_intervention_failures" not in outcome.summary.metrics
 
 
 def test_deferred_case_keeps_original_index_and_total():
@@ -897,7 +1104,7 @@ def test_scheduler_logs_each_successive_case_deferral():
     ]
 
 
-def test_scheduler_warns_when_a_case_stalls_and_reports_no_progress_count():
+def test_provider_failures_do_not_emit_model_output_stall_warning():
     DeferredRetryConfig, run_cases_until_complete = _runtime_api()
     attempts = 0
 
@@ -914,7 +1121,9 @@ def test_scheduler_warns_when_a_case_stalls_and_reports_no_progress_count():
         nonlocal attempts
         attempts += 1
         if attempts <= 2:
-            raise LLMTimeoutError("temporary")
+            error = LLMTimeoutError("temporary")
+            error.retry_failure_kind = "provider"
+            raise error
         return _result(case)
 
     run_cases_until_complete(
@@ -932,10 +1141,7 @@ def test_scheduler_warns_when_a_case_stalls_and_reports_no_progress_count():
         sleep_fn=lambda _seconds: None,
     )
 
-    assert output.warnings == [
-        "[CASE STALLED] case-1 has made no durable progress for 2 "
-        "deferred attempts; continuing retries."
-    ]
+    assert output.warnings == []
 
 
 def test_empty_input_reports_zero_scheduler_metrics():

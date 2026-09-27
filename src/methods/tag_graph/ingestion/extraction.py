@@ -321,8 +321,7 @@ def assess_candidate(
                 assessment.candidate = _partial_candidate(content=str(content))
                 return assessment
 
-            assessment.disposition = CandidateDisposition.HARD_INVALID
-            assessment.reason = {
+            reason = {
                 EvidenceStatus.PREVIOUS_CONTEXT: "previous_context_leak",
                 EvidenceStatus.WRONG_SPEAKER: "wrong_speaker_leak",
                 EvidenceStatus.MALFORMED: "malformed_evidence",
@@ -331,6 +330,14 @@ def assess_candidate(
                 evidence_match.status if evidence_match else None,
                 "evidence_not_found",
             )
+            assessment.reason = reason
+            if reason == "evidence_not_found":
+                assessment.disposition = CandidateDisposition.LLM_REPAIRABLE
+                assessment.candidate = _partial_candidate(
+                    content=str(content),
+                )
+            else:
+                assessment.disposition = CandidateDisposition.HARD_INVALID
             return assessment
 
     assessment.candidate = _partial_candidate(
@@ -606,15 +613,27 @@ def _repair_prompt(
             if candidate.reason == "ambiguous_content"
             else "evidence"
         )
-        payload.append({
+        entry = {
             "repair_id": candidate.temporary_id,
             "requested_field": requested_field,
+            "validation_reason": candidate.reason,
             **(candidate.candidate or {}),
-        })
+        }
+        raw_evidence = (
+            candidate.raw.get("evidence")
+            if isinstance(candidate.raw, dict)
+            else None
+        )
+        if requested_field == "evidence" and isinstance(raw_evidence, str):
+            entry["rejected_evidence"] = raw_evidence
+        payload.append(entry)
     return (
         "Repair only the requested field for every supplied candidate. "
         "Do not add, remove, merge, or rewrite any frozen field. Evidence "
-        "must be copied exactly from the designated current source. Return "
+        "must be one exact contiguous span copied from the designated current "
+        "source below. A rejected_evidence value is diagnostic context only; "
+        "do not repeat it unless that exact text occurs in the current source. "
+        "Return "
         "strict JSON with one result per repair_id using either "
         "{\"repair_id\":\"r1\",\"status\":\"repaired\","
         "\"evidence\":\"exact quote\"} (or content when requested) or "
@@ -770,7 +789,6 @@ def _apply_repairs(
         repair = by_id[original.temporary_id]
         if repair["status"] == "unsupported":
             original.disposition = CandidateDisposition.HARD_INVALID
-            original.reason = "repair_unsupported"
             continue
         raw = dict(original.candidate or {})
         field = "content" if original.reason == "ambiguous_content" else "evidence"
@@ -800,8 +818,10 @@ def _apply_repairs(
             original.reason = "llm_repaired"
             recovered.append(original)
         else:
+            original.raw = raw
+            original.evidence_match = repaired.evidence_match
             original.disposition = CandidateDisposition.HARD_INVALID
-            original.reason = "invalid_llm_repair"
+            original.reason = repaired.reason or "invalid_llm_repair"
     return recovered
 
 
@@ -998,17 +1018,19 @@ def _result_from_cached_envelope(
     )
     # v5 rejects pagination suffixes that split an alphanumeric token. v3 did
     # not create pagination boundaries, so its successful envelopes remain
-    # safe. v4 envelopes are regenerated because they may contain a now-
-    # rejected partial identifier. Partial and permanent envelopes are always
-    # regenerated because their recovery outcome can change under the policy.
+    # safe. Repair-policy v5 success also remains safe under v6: v6 only gives
+    # previously rejected evidence one focused recovery attempt. Partial and
+    # permanent envelopes are regenerated because their recovery outcome can
+    # change under the policy. Evidence-matcher v4 envelopes remain invalid
+    # because they may contain a now-rejected partial identifier.
     reusable_legacy_statuses = {
         ExtractionStatus.SUCCESS,
         ExtractionStatus.SUCCESS_EMPTY,
     }
-    known_legacy_policy = policy_pair == (
-        "evidence_match_v3",
-        "pass12_repair_v4",
-    )
+    known_legacy_policy = policy_pair in {
+        ("evidence_match_v3", "pass12_repair_v4"),
+        ("evidence_match_v5", "pass12_repair_v5"),
+    }
     if not exact_policy and (
         not known_legacy_policy or status not in reusable_legacy_statuses
     ):
@@ -1117,6 +1139,7 @@ def run_grounded_extraction(
     last_assessment: ResponseAssessment | None = None
     cached = False
     classification_repairs_attempted: set[str] = set()
+    evidence_not_found_repair_attempted = False
     diagnostic_events: list[dict[str, Any]] = []
     last_structural_error: StructuralResponseError | None = None
 
@@ -1358,7 +1381,6 @@ def run_grounded_extraction(
             )
             cached = stage_result.cached
             if cached:
-                regenerated_permanent_cache = False
                 try:
                     cached_result = _result_from_cached_envelope(
                         stage_result.parsed,
@@ -1366,35 +1388,23 @@ def run_grounded_extraction(
                         source_hash=source_hash,
                     )
                 except ExtractionFailure:
-                    # A permanent envelope is normally a valid cache result:
-                    # it prevents an ordinary resume from paying for the same
-                    # known-bad response again.  A run that explicitly asks
-                    # for failed cases to be retried is different: discard
-                    # only this stage's terminal envelope and regenerate it.
-                    if not runner.retry_permanent_extraction_failures:
-                        raise
-                    _safe_call_cache(
-                        runner.cache.delete,
-                        prompt,
-                        stage=cache_stage,
-                    )
-                    stage_result = runner.run(use_cache=False, **run_kwargs)
-                    cached = False
-                    cached_result = None
-                    regenerated_permanent_cache = True
+                    # An exhausted envelope is authoritative for its exact
+                    # recovery policy. Deferred retries must not pay for the
+                    # same generation again. A policy-version mismatch returns
+                    # None instead and receives one fresh recovery budget.
+                    raise
                 if cached_result is not None:
                     return cached_result
 
                 # A raw or differently versioned cache entry is not a hit for
                 # this policy, even in legacy caches whose filename omits stage.
-                if not regenerated_permanent_cache:
-                    _safe_call_cache(
-                        runner.cache.delete,
-                        prompt,
-                        stage=cache_stage,
-                    )
-                    stage_result = runner.run(use_cache=False, **run_kwargs)
-                    cached = False
+                _safe_call_cache(
+                    runner.cache.delete,
+                    prompt,
+                    stage=cache_stage,
+                )
+                stage_result = runner.run(use_cache=False, **run_kwargs)
+                cached = False
         except StructuralResponseError as error:
             last_structural_error = error
             recovery_outcome = "structural_output_failure"
@@ -1500,8 +1510,24 @@ def run_grounded_extraction(
                 continue
             fail_permanently("received_unusable_output", attempt)
 
+        repairable: list[CandidateAssessment] = []
         if assessment.repairable:
-            repairable = list(assessment.repairable)
+            for item in assessment.repairable:
+                if item.reason != "evidence_not_found":
+                    repairable.append(item)
+                    continue
+                if evidence_not_found_repair_attempted:
+                    item.disposition = CandidateDisposition.HARD_INVALID
+                    item.reason = "evidence_repair_budget_exhausted"
+                    continue
+                repairable.append(item)
+            if any(
+                item.reason == "evidence_not_found"
+                for item in repairable
+            ):
+                evidence_not_found_repair_attempted = True
+
+        if repairable:
             requested = {
                 item.temporary_id: (
                     "content" if item.reason == "ambiguous_content" else "evidence"

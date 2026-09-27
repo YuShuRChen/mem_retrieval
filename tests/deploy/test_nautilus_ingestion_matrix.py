@@ -33,6 +33,7 @@ from deploy.nautilus.ingestion.run_matrix import (
 )
 from src.benchmarks.contracts import BenchmarkCase
 from src.ingestion.results import CaseRunSummary
+from src.ingestion.errors import CaseNeedsInterventionError
 from src.ingestion.progress import StandardIngestionProgressReporter
 
 
@@ -41,6 +42,9 @@ DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
 DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
 LONGMEMEVAL_CONFIG = DEPLOY_ROOT / "run-config-longmemeval.yaml"
 LONGMEMEVAL_FAST_CONFIG = DEPLOY_ROOT / "run-config-longmemeval-fast.yaml"
+LONGMEMEVAL_ROLE_AWARE_CONFIG = (
+    DEPLOY_ROOT / "run-config-longmemeval-role-aware.yaml"
+)
 
 
 def _mutated_config(tmp_path: Path, mutate) -> Path:
@@ -537,6 +541,42 @@ def test_structured_output_uses_exact_lifecycle_events_and_completion_guard(
     assert final["failed"] == 1
 
 
+def test_structured_output_reports_cases_that_need_intervention(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "task.json"
+    store = TaskStatusStore(
+        path,
+        run_id="run-1",
+        task_id="longmemeval_s_cleaned--gemma",
+        benchmark="longmemeval_s_cleaned",
+        provider="openai",
+        model="gemma",
+    )
+    output = StructuredIngestionOutput(store)
+    output.run_started(
+        source="longmemeval_s_cleaned",
+        total_cases=1,
+        workers=1,
+    )
+    output.case_started(case_id="case-1")
+    error = CaseNeedsInterventionError(
+        case_id="case-1",
+        no_progress_attempts=8,
+        progress_marker="completed_turns=12",
+        blocked_identity="turn=t13;stage=mapping",
+        last_error=RuntimeError("invalid model output"),
+    )
+    output.case_failed(case_id="case-1", error=error)
+    output.case_settled(case_id="case-1", succeeded=False)
+    output.close()
+
+    state = read_status(path)
+    assert state["failed"] == 1
+    assert state["needs_intervention"] == 1
+    assert state["needs_intervention_case_ids"] == ["case-1"]
+
+
 def test_runtime_reporter_deduplicates_case_start_across_retries(
     tmp_path: Path,
 ) -> None:
@@ -634,6 +674,7 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
     )
     store.deferred_queue_updated(23)
     store.case_settled(case_id="case-1", succeeded=False)
+    store.case_needs_intervention(case_id="case-1")
 
     dashboard = render_dashboard(
         run_id="run-1",
@@ -662,6 +703,7 @@ def test_dashboard_reads_structured_status_files(tmp_path: Path) -> None:
     assert "Request limiter details:" in dashboard
     assert "8/8" in dashboard
     assert "32000/91750" in dashboard
+    assert "needs intervention: 1 case(s) (case-1)" in dashboard
 
     lines = dashboard.splitlines()
     header = next(line for line in lines if line.startswith("TASK "))
@@ -717,7 +759,17 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
 
     assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
     assert "RUN_CONFIG_PATH" in deployment
-    assert "run-config-longmemeval.yaml" in deployment
+    assert "run-config-longmemeval-role-aware.yaml" in deployment
+    role_aware_config = load_run_config(LONGMEMEVAL_ROLE_AWARE_CONFIG)
+    assert role_aware_config.output_relative_base == "role_aware_messages_v2"
+    assert {task.model for task in role_aware_config.tasks} == {
+        "gpt-oss",
+        "gemma",
+        "qwen3-small",
+    }
+    assert {
+        task.benchmark for task in role_aware_config.tasks
+    } == {"longmemeval_s_cleaned"}
     assert "memory: 12Gi" in deployment
     assert "memory: 14Gi" in deployment
     assert "multi-model-runner.sh" not in deployment

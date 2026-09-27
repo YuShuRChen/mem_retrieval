@@ -749,7 +749,10 @@ class TestGroupResolution(unittest.TestCase):
             self.assertGreaterEqual(len(alt.matches), 1)
             self.assertIsInstance(alt.matches[0], ProposedExistingMatch)
             self.assertIn("same_root", alt.matches[0].reasons)
-            self.assertIn("high_jaccard", alt.matches[0].reasons)
+            # Progressive bases intentionally distinguish `existing` through
+            # its `exist` token, so these synthetic alternatives remain
+            # related but do not cross the high-Jaccard threshold.
+            self.assertNotIn("high_jaccard", alt.matches[0].reasons)
 
         p_64_32_32 = [
             {

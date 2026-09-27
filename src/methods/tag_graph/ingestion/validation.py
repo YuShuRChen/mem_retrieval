@@ -2,7 +2,10 @@ import re
 import json
 import unicodedata
 from typing import Union, List, Tuple, Callable, Sequence, Iterable
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    MappingValidationError,
+    StructuralResponseError,
+)
 from src.methods.tag_graph.canonical import normalize_tag
 from src.methods.tag_graph.preference import PREFERENCE_TAG_ROOT, strip_preference_tag_prefix
 from src.methods.tag_graph.ingestion.canonical_reuse import canonicalize_tag_root
@@ -11,6 +14,9 @@ ALLOWED_CATEGORIES = {"who", "what", "when", "where", "why", "extra"}
 FORBIDDEN_EMPTY_TAGS = {"n/a", "none", "unknown", ""}
 FORBIDDEN_TAG_COMPONENTS = {"n_a", "none", "unknown"}
 _TAG_COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+_CLOCK_COMPONENT_RE = re.compile(
+    r"^(?P<hour>\d{1,2}):(?P<minute>\d{2})(?P<meridiem>_(?:am|pm))?$"
+)
 
 USER_CONCEPT_TYPES = frozenset({
     "entity", "topic", "fact", "constraint", "goal", "reason",
@@ -62,7 +68,77 @@ def _recover_reserved_preference_tag(tag: str) -> tuple[str, bool]:
     return base_tag, True
 
 
-def _validate_ordinary_pass3_tag(tag: str) -> None:
+def _normalize_unambiguous_pass3_syntax(tag: str) -> tuple[str, bool]:
+    """Normalize only syntax whose meaning is mechanically unambiguous.
+
+    A colon is rewritten only when an entire path component is a valid clock
+    value. Category prefixes and arbitrary colon-bearing text remain errors.
+    """
+
+    normalized = []
+    changed = False
+    for component in tag.split("/"):
+        match = _CLOCK_COMPONENT_RE.fullmatch(component)
+        if match is None:
+            normalized.append(component)
+            continue
+        hour = int(match.group("hour"))
+        minute = int(match.group("minute"))
+        meridiem = match.group("meridiem")
+        valid_hour = 1 <= hour <= 12 if meridiem else 0 <= hour <= 23
+        if not valid_hour or not 0 <= minute <= 59:
+            normalized.append(component)
+            continue
+        normalized.append(component.replace(":", "_", 1))
+        changed = True
+    return "/".join(normalized), changed
+
+
+def _mapping_validation_error(
+    *,
+    code: str,
+    candidate_id: str,
+    candidate: dict,
+    rejected_tag,
+    message: str,
+    **details,
+) -> MappingValidationError:
+    return MappingValidationError(
+        code,
+        f"Candidate {candidate_id} {message}",
+        candidate_id=candidate_id,
+        rejected_tag=rejected_tag,
+        candidate_content=str(candidate.get("content", "")),
+        candidate_type=str(candidate.get("type", "")),
+        candidate_category=str(candidate.get("category", "")),
+        **details,
+    )
+
+
+def _mapping_response_error(
+    code: str,
+    message: str,
+    *,
+    candidate_id: str | None = None,
+    rejected_tag=None,
+    **details,
+) -> MappingValidationError:
+    return MappingValidationError(
+        code,
+        message,
+        candidate_id=candidate_id,
+        rejected_tag=rejected_tag,
+        **details,
+    )
+
+
+def _validate_ordinary_pass3_tag(
+    tag: str,
+    *,
+    candidate_id: str,
+    candidate: dict,
+    rejected_tag,
+) -> None:
     """Enforce the complete Pass 3 tag-shape contract on every normalized tag.
 
     Every tag Pass 3 emits -- recovered from a preference/ prefix or not --
@@ -74,16 +150,92 @@ def _validate_ordinary_pass3_tag(tag: str) -> None:
     cannot apply only part of it (e.g. a doubled "preference/preference/x"
     surviving a single strip as "preference/x" must still be rejected here).
     """
-    validate_tag_path(tag)
+    error_kwargs = {
+        "candidate_id": candidate_id,
+        "candidate": candidate,
+        "rejected_tag": rejected_tag,
+    }
+    if not tag:
+        raise _mapping_validation_error(
+            code="empty_tag", message="returned an empty tag", **error_kwargs
+        )
+    if tag.lower() in FORBIDDEN_EMPTY_TAGS:
+        raise _mapping_validation_error(
+            code="empty_placeholder_tag",
+            message=f"returned an empty placeholder tag: {tag!r}",
+            **error_kwargs,
+        )
+    if tag.startswith("/") or tag.endswith("/"):
+        raise _mapping_validation_error(
+            code="invalid_path_boundary",
+            message=f"returned a path that starts or ends with '/': {tag!r}",
+            **error_kwargs,
+        )
+    if "//" in tag:
+        raise _mapping_validation_error(
+            code="empty_path_component",
+            message=f"returned an empty path component: {tag!r}",
+            **error_kwargs,
+        )
+    if tag.startswith("#") or re.match(r"^[a-z]+:", tag):
+        raise _mapping_validation_error(
+            code="illegal_category_prefix",
+            message=f"returned a category-prefixed tag: {tag!r}",
+            **error_kwargs,
+        )
     parts = tag.split("/")
-    if not (2 <= len(parts) <= 6):
-        raise StructuralResponseError(
-            f"tag must have 2-6 components, got {len(parts)}: {tag!r}"
+    if len(parts) < 2:
+        raise _mapping_validation_error(
+            code="path_too_shallow",
+            message=f"returned {len(parts)} path component; 2-6 are required: {tag!r}",
+            component_count=len(parts),
+            **error_kwargs,
+        )
+    if len(parts) > 6:
+        raise _mapping_validation_error(
+            code="path_too_deep",
+            message=f"returned {len(parts)} path components; 2-6 are required: {tag!r}",
+            component_count=len(parts),
+            **error_kwargs,
         )
     if parts[0] == PREFERENCE_TAG_ROOT:
-        raise StructuralResponseError(
-            f"tag must not begin with the reserved preference/ prefix: {tag!r}"
+        raise _mapping_validation_error(
+            code="reserved_preference_prefix",
+            message=f"used the reserved preference/ prefix: {tag!r}",
+            **error_kwargs,
         )
+    if any(part in FORBIDDEN_TAG_COMPONENTS for part in parts) or (
+        len(parts) >= 2 and parts[-2:] == ["n", "a"]
+    ):
+        raise _mapping_validation_error(
+            code="reserved_placeholder_component",
+            message=f"used a reserved empty placeholder component: {tag!r}",
+            **error_kwargs,
+        )
+    if any("{" in part or "}" in part for part in parts):
+        raise _mapping_validation_error(
+            code="placeholder_syntax",
+            message=f"returned brace placeholder syntax instead of a literal path: {tag!r}",
+            **error_kwargs,
+        )
+    for part in parts:
+        if not _TAG_COMPONENT_RE.fullmatch(part):
+            raise _mapping_validation_error(
+                code="invalid_component_syntax",
+                message=f"returned invalid tag path syntax: {tag!r}",
+                invalid_component=part,
+                **error_kwargs,
+            )
+        if part.endswith(".") or ".." in part:
+            raise _mapping_validation_error(
+                code="invalid_period_placement",
+                message=f"returned invalid period placement: {tag!r}",
+                invalid_component=part,
+                **error_kwargs,
+            )
+
+    # Defensive lockstep check with the shared persisted-tag contract.
+    validate_tag_path(tag)
 
 
 
@@ -388,6 +540,45 @@ def transliterate_tag(tag: str) -> str:
     return "/".join(segments)
 
 
+def _normalize_pass3_mapping_tag(
+    original_tag: str,
+    *,
+    candidate_id: str,
+    candidate: dict,
+) -> tuple[str, bool, bool, bool]:
+    """Normalize one Pass-3 tag and return its auditable rewrite flags."""
+
+    transliterated = transliterate_tag(original_tag)
+    syntax_normalized, clock_separator_normalized = (
+        _normalize_unambiguous_pass3_syntax(transliterated)
+    )
+    try:
+        ordinary_tag, recovered = _recover_reserved_preference_tag(
+            syntax_normalized
+        )
+    except StructuralResponseError as error:
+        raise _mapping_validation_error(
+            code="reserved_preference_prefix",
+            candidate_id=candidate_id,
+            candidate=candidate,
+            rejected_tag=original_tag,
+            message=str(error),
+        ) from error
+    canonical_tag, root_rewritten = canonicalize_tag_root(ordinary_tag)
+    _validate_ordinary_pass3_tag(
+        canonical_tag,
+        candidate_id=candidate_id,
+        candidate=candidate,
+        rejected_tag=original_tag,
+    )
+    return (
+        canonical_tag,
+        bool(recovered),
+        bool(root_rewritten),
+        bool(clock_separator_normalized),
+    )
+
+
 def validate_concept_response_generator(
     source_text: str,
     history_context: str,
@@ -456,7 +647,10 @@ def validate_mapping_response_generator(candidates: list):
     def validator(data: dict, soft: bool = False) -> None:
         del soft
         if not isinstance(data, dict):
-            raise StructuralResponseError("Mapping response must be an object")
+            raise _mapping_response_error(
+                "invalid_response_shape",
+                "Mapping response must be an object",
+            )
 
         raw_val = data.get("mappings")
         if isinstance(raw_val, str):
@@ -465,8 +659,9 @@ def validate_mapping_response_generator(candidates: list):
                 if isinstance(parsed_val, (dict, list)):
                     raw_val = parsed_val
             except json.JSONDecodeError as error:
-                raise StructuralResponseError(
-                    "Mapping response is not valid JSON"
+                raise _mapping_response_error(
+                    "invalid_mappings_json",
+                    "Mapping response is not valid JSON",
                 ) from error
 
         if isinstance(raw_val, dict):
@@ -474,7 +669,10 @@ def validate_mapping_response_generator(candidates: list):
         elif isinstance(raw_val, list):
             raw_mappings = raw_val
         else:
-            raise StructuralResponseError("Mapping response requires a mappings list")
+            raise _mapping_response_error(
+                "missing_mappings_list",
+                "Mapping response requires a mappings list",
+            )
 
         candidate_by_id = {
             str(candidate["id"]): candidate
@@ -503,21 +701,33 @@ def validate_mapping_response_generator(candidates: list):
             is_cached = False
 
         if not is_cached and "_metrics" in data:
-            raise StructuralResponseError(
-                "Cached mapping missing normalization provenance record"
+            raise _mapping_response_error(
+                "unexpected_normalization_metrics",
+                "Cached mapping missing normalization provenance record",
             )
 
         mappings_by_candidate_id = {}
 
         for mapping_entry in raw_mappings:
             if not isinstance(mapping_entry, dict):
-                raise StructuralResponseError("Mapping entry must be a dictionary")
+                raise _mapping_response_error(
+                    "mapping_entry_not_object",
+                    "Mapping entry must be a dictionary",
+                )
 
             c_id = str(mapping_entry.get("candidate_id", "")).strip()
             if c_id not in expected_ids:
-                raise StructuralResponseError(f"Unknown candidate ID: {c_id!r}")
+                raise _mapping_response_error(
+                    "unknown_candidate_id",
+                    f"Unknown candidate ID: {c_id!r}",
+                    candidate_id=c_id or None,
+                )
             if c_id in mappings_by_candidate_id:
-                raise StructuralResponseError(f"Duplicate candidate ID: {c_id!r}")
+                raise _mapping_response_error(
+                    "duplicate_candidate_id",
+                    f"Duplicate candidate ID: {c_id!r}",
+                    candidate_id=c_id,
+                )
 
             cand = candidate_by_id[c_id]
             category = normalize_category_strict(cand.get("category"))
@@ -545,13 +755,24 @@ def validate_mapping_response_generator(candidates: list):
                         "canonical_root_rewritten must be a boolean"
                     )
 
-                tag1 = transliterate_tag(original_tag)
-                try:
-                    tag2, recovered = _recover_reserved_preference_tag(tag1)
-                    canon_tag, root_rewritten = canonicalize_tag_root(tag2)
-                    _validate_ordinary_pass3_tag(canon_tag)
-                except StructuralResponseError as exc:
-                    raise StructuralResponseError(f"Candidate {c_id} {exc}") from exc
+                stored_clock_normalized = norm.get(
+                    "clock_separator_normalized", False
+                )
+                if not isinstance(stored_clock_normalized, bool):
+                    raise StructuralResponseError(
+                        "clock_separator_normalized must be a boolean"
+                    )
+
+                (
+                    canon_tag,
+                    recovered,
+                    root_rewritten,
+                    clock_separator_normalized,
+                ) = _normalize_pass3_mapping_tag(
+                    original_tag,
+                    candidate_id=c_id,
+                    candidate=cand,
+                )
 
                 stored_tag = mapping_entry.get("tag")
                 if stored_tag != canon_tag:
@@ -566,11 +787,18 @@ def validate_mapping_response_generator(candidates: list):
                     raise StructuralResponseError(
                         "Inconsistent canonical root rewrite flag"
                     )
+                if stored_clock_normalized != bool(clock_separator_normalized):
+                    raise StructuralResponseError(
+                        "Inconsistent clock separator normalization flag"
+                    )
 
                 norm_record = {
                     "original_tag": original_tag,
                     "reserved_preference_prefix_recovered": bool(recovered),
                     "canonical_root_rewritten": bool(root_rewritten),
+                    "clock_separator_normalized": bool(
+                        clock_separator_normalized
+                    ),
                 }
 
                 out_entry = {
@@ -582,21 +810,33 @@ def validate_mapping_response_generator(candidates: list):
             else:
                 raw_tag = mapping_entry.get("tag")
                 if not isinstance(raw_tag, str):
-                    raise StructuralResponseError("Tag must be a string")
+                    raise _mapping_validation_error(
+                        code="tag_not_string",
+                        candidate_id=c_id,
+                        candidate=cand,
+                        rejected_tag=raw_tag,
+                        message="returned a tag that is not a string",
+                    )
 
                 original_tag = raw_tag
-                tag1 = transliterate_tag(raw_tag)
-                try:
-                    tag2, recovered = _recover_reserved_preference_tag(tag1)
-                    canon_tag, root_rewritten = canonicalize_tag_root(tag2)
-                    _validate_ordinary_pass3_tag(canon_tag)
-                except StructuralResponseError as exc:
-                    raise StructuralResponseError(f"Candidate {c_id} {exc}") from exc
+                (
+                    canon_tag,
+                    recovered,
+                    root_rewritten,
+                    clock_separator_normalized,
+                ) = _normalize_pass3_mapping_tag(
+                    original_tag,
+                    candidate_id=c_id,
+                    candidate=cand,
+                )
 
                 norm_record = {
                     "original_tag": original_tag,
                     "reserved_preference_prefix_recovered": bool(recovered),
                     "canonical_root_rewritten": bool(root_rewritten),
+                    "clock_separator_normalized": bool(
+                        clock_separator_normalized
+                    ),
                 }
 
                 out_entry = {
@@ -609,8 +849,11 @@ def validate_mapping_response_generator(candidates: list):
             mappings_by_candidate_id[c_id] = out_entry
 
         if set(mappings_by_candidate_id.keys()) != expected_ids or len(mappings_by_candidate_id) != len(expected_ids):
-            raise StructuralResponseError(
-                "Mapping response does not cover all candidates exactly once"
+            missing_ids = sorted(expected_ids - set(mappings_by_candidate_id))
+            raise _mapping_response_error(
+                "incomplete_candidate_coverage",
+                "Mapping response does not cover all candidates exactly once",
+                missing_candidate_ids=missing_ids,
             )
 
         normalized_mappings = [
@@ -623,6 +866,11 @@ def validate_mapping_response_generator(candidates: list):
         )
         canonical_root_rewrites = sum(
             1 for m in normalized_mappings if m["normalization"]["canonical_root_rewritten"]
+        )
+        clock_separator_normalizations = sum(
+            1
+            for m in normalized_mappings
+            if m["normalization"]["clock_separator_normalized"]
         )
 
         metrics = {
@@ -637,6 +885,10 @@ def validate_mapping_response_generator(candidates: list):
             metrics["recovered_reserved_preference_prefixes"] = recovered_reserved_prefixes
         if canonical_root_rewrites:
             metrics["canonical_root_rewrites"] = canonical_root_rewrites
+        if clock_separator_normalizations:
+            metrics["clock_separator_normalizations"] = (
+                clock_separator_normalizations
+            )
 
         normalized_result = {
             "mappings": normalized_mappings,

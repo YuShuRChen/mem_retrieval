@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from src.ingestion.contracts import FailureDisposition
 from src.ingestion.errors import (
+    CaseNeedsInterventionError,
     DeferredRetryLimitError,
     is_fatal_ingestion_exception,
 )
@@ -25,7 +26,10 @@ def classify_case_failure(
 
     if is_fatal_ingestion_exception(error) or isinstance(error, FatalRunError):
         return FailureDisposition.FATAL_RUN
-    if isinstance(error, DeferredRetryLimitError):
+    if isinstance(
+        error,
+        (CaseNeedsInterventionError, DeferredRetryLimitError),
+    ):
         return FailureDisposition.TERMINAL_CASE
     if isinstance(error, ExtractionFailure):
         # An exhausted extraction response is not a local-data error.  When a

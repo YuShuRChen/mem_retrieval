@@ -118,7 +118,6 @@ class IngestionStageRunner:
             log_fn: Callable[[str], None] = print,
             provider_attempts: int = 3,
             validation_attempts: int = 3,
-            retry_permanent_extraction_failures: bool = False,
             sleep_fn: Callable[[float], None] = None,
             progress_callback: Callable[..., None] | None = None,
     ):
@@ -129,9 +128,6 @@ class IngestionStageRunner:
         self.log_fn = log_fn
         self.provider_attempts = provider_attempts
         self.validation_attempts = validation_attempts
-        self.retry_permanent_extraction_failures = (
-            retry_permanent_extraction_failures
-        )
         self.sleep_fn = sleep_fn or time.sleep
         self.progress_callback = progress_callback
 

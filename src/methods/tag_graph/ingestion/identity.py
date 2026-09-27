@@ -4,6 +4,8 @@ import hashlib
 
 
 GROUP_RESOLUTION_RECOVERY_POLICY_VERSION = "pass4_recovery_v1"
+MAPPING_RECOVERY_POLICY_VERSION = "pass3_mapping_recovery_v1"
+MAPPING_ONTOLOGY_SELECTION_VERSION = "mapping_ontology_selection_v2"
 
 
 FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS = {
@@ -88,6 +90,8 @@ def extraction_policy_versions() -> dict[str, str]:
         "extraction_schema": EXTRACTION_SCHEMA_VERSION,
         "evidence_matcher": EVIDENCE_MATCHER_VERSION,
         "repair_policy": REPAIR_POLICY_VERSION,
+        "mapping_recovery": MAPPING_RECOVERY_POLICY_VERSION,
+        "mapping_ontology_selection": MAPPING_ONTOLOGY_SELECTION_VERSION,
         "group_resolution_recovery": GROUP_RESOLUTION_RECOVERY_POLICY_VERSION,
     }
 

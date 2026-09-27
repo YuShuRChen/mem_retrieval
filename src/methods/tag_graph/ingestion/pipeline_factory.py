@@ -71,7 +71,6 @@ def create_case_ingestion_pipeline(
     refresh_cache: bool = False,
     provider_attempts: int = 3,
     validation_attempts: int = 3,
-    retry_permanent_extraction_failures: bool = False,
     provider: Optional[str] = None,
     model: Optional[str] = None,
     pipeline_version: Optional[str] = FOUR_PASS_PIPELINE_VERSION,
@@ -101,7 +100,6 @@ def create_case_ingestion_pipeline(
         log_fn=log_fn,
         provider_attempts=provider_attempts,
         validation_attempts=validation_attempts,
-        retry_permanent_extraction_failures=retry_permanent_extraction_failures,
         sleep_fn=sleep_fn
     )
     return FourPassIngestionPipeline(

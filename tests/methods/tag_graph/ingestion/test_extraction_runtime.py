@@ -50,7 +50,7 @@ class _Artifacts:
         return self.root / "diagnostic.json"
 
 
-def _runner(tmp_path, responses, *, attempts=3, retry_permanent_failures=False):
+def _runner(tmp_path, responses, *, attempts=3):
     client = ScriptedLLMClient(responses)
     runner = IngestionStageRunner(
         llm=client,
@@ -67,7 +67,6 @@ def _runner(tmp_path, responses, *, attempts=3, retry_permanent_failures=False):
         log_fn=lambda _message: None,
         provider_attempts=1,
         validation_attempts=attempts,
-        retry_permanent_extraction_failures=retry_permanent_failures,
         sleep_fn=lambda _seconds: None,
     )
     return runner, client
@@ -95,6 +94,15 @@ def _non_memory_response(tag, evidence):
     return _response(non_memory_tags=[{"tag": tag, "evidence": evidence}])
 
 
+def _unsupported_repairs(*repair_ids):
+    return json.dumps({
+        "repairs": [
+            {"repair_id": repair_id, "status": "unsupported"}
+            for repair_id in repair_ids
+        ],
+    })
+
+
 def _run(runner, source="I like apples and tea."):
     return run_grounded_extraction(
         runner,
@@ -114,6 +122,7 @@ def test_majority_invalid_gets_complete_retry_and_preserves_valid(tmp_path):
             _candidate("likes grapes", "I like grapes"),
             _candidate("likes pears", "I like pears"),
         ),
+        _unsupported_repairs("a1_r3"),
         _response(
             _candidate("I like apples", "I like apples"),
             _candidate("tea", "tea"),
@@ -122,7 +131,7 @@ def test_majority_invalid_gets_complete_retry_and_preserves_valid(tmp_path):
 
     result = _run(runner)
 
-    assert client.call_count == 2
+    assert client.call_count == 3
     assert [item["content"] for item in result.candidates] == [
         "I like apples",
         "tea",
@@ -197,6 +206,58 @@ def test_minority_missing_evidence_uses_one_batched_repair(tmp_path):
     assert len(runner.artifact_writer.diagnostics) == 1
 
 
+def test_evidence_not_found_gets_one_strict_evidence_only_repair(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate("likes apples", "I like apples"),
+            _candidate("likes tea", "the tea preference"),
+        ),
+        json.dumps({
+            "repairs": [{
+                "repair_id": "a1_r2",
+                "status": "repaired",
+                "evidence": "I like tea",
+            }],
+        }),
+    ])
+
+    result = _run(runner, source="I like apples and I like tea.")
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS
+    assert [candidate["content"] for candidate in result.candidates] == [
+        "likes apples",
+        "likes tea",
+    ]
+    assert result.candidates[1]["evidence"] == "I like tea"
+    repair_prompt = client.calls[1]["prompt"]
+    assert '"rejected_evidence": "the tea preference"' in repair_prompt
+    assert "Current source:\nI like apples and I like tea." in repair_prompt
+    assert "one exact contiguous span" in repair_prompt
+
+
+def test_evidence_repair_is_revalidated_and_attempted_only_once(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("likes tea", "first invented quote")),
+        json.dumps({
+            "repairs": [{
+                "repair_id": "a1_r1",
+                "status": "repaired",
+                "evidence": "second invented quote",
+            }],
+        }),
+        _response(_candidate("likes tea", "third invented quote")),
+    ], attempts=2)
+
+    with pytest.raises(ExtractionFailure) as failure:
+        _run(runner, source="I like tea.")
+
+    assert failure.value.reason == "zero_usable_candidates_after_validation"
+    assert client.call_count == 3
+    assert "Repair only the requested field" in client.calls[1]["prompt"]
+    assert "Repair only the requested field" not in client.calls[2]["prompt"]
+
+
 def test_provider_failure_during_optional_repair_is_partial_success(tmp_path):
     runner, _client = _runner(tmp_path, [
         _response(
@@ -228,6 +289,7 @@ def test_provider_failure_during_full_retry_preserves_existing_work(tmp_path):
             _candidate("likes grapes", "I like grapes"),
             _candidate("likes pears", "I like pears"),
         ),
+        _unsupported_repairs("a1_r3"),
         LLMTimeoutError("timed out"),
     ])
 
@@ -250,6 +312,7 @@ def test_retry_empty_keeps_candidates_already_preserved(tmp_path):
             _candidate("likes grapes", "I like grapes"),
             _candidate("likes pears", "I like pears"),
         ),
+        _unsupported_repairs("a1_r3"),
         _non_memory_response("generic_greeting", "Hello"),
     ])
 
@@ -264,6 +327,7 @@ def test_retry_empty_keeps_candidates_already_preserved(tmp_path):
 def test_retry_empty_can_correct_an_all_invalid_response(tmp_path):
     runner, _client = _runner(tmp_path, [
         _response(_candidate("likes pears", "I like pears")),
+        _unsupported_repairs("a1_r1"),
         _non_memory_response("generic_greeting", "Hello"),
     ])
 
@@ -276,6 +340,7 @@ def test_retry_empty_can_correct_an_all_invalid_response(tmp_path):
 def test_permanent_failure_is_cached_and_not_requested_again(tmp_path):
     runner, client = _runner(tmp_path, [
         _response(_candidate("likes pears", "I like pears")),
+        _unsupported_repairs("a1_r1"),
         _response(_candidate("likes bananas", "I like bananas")),
     ], attempts=2)
 
@@ -283,7 +348,7 @@ def test_permanent_failure_is_cached_and_not_requested_again(tmp_path):
         _run(runner)
     assert first.value.retryable is False
     assert first.value.cacheable is True
-    assert client.call_count == 2
+    assert client.call_count == 3
 
     second_runner, second_client = _runner(tmp_path, [], attempts=2)
     with pytest.raises(ExtractionFailure):
@@ -291,28 +356,22 @@ def test_permanent_failure_is_cached_and_not_requested_again(tmp_path):
     assert second_client.call_count == 0
 
 
-def test_retry_until_complete_regenerates_a_cached_permanent_failure(tmp_path):
+def test_retry_until_complete_reuses_same_policy_permanent_failure(tmp_path):
     runner, client = _runner(tmp_path, [
         _response(_candidate("likes pears", "I like pears")),
+        _unsupported_repairs("a1_r1"),
         _response(_candidate("likes bananas", "I like bananas")),
     ], attempts=2)
 
     with pytest.raises(ExtractionFailure):
         _run(runner)
-    assert client.call_count == 2
+    assert client.call_count == 3
 
-    retry_runner, retry_client = _runner(
-        tmp_path,
-        [_response(_candidate("I like apples", "I like apples"))],
-        attempts=2,
-        retry_permanent_failures=True,
-    )
-    result = _run(retry_runner)
+    retry_runner, retry_client = _runner(tmp_path, [], attempts=2)
+    with pytest.raises(ExtractionFailure):
+        _run(retry_runner)
 
-    assert retry_client.call_count == 1
-    assert [candidate["content"] for candidate in result.candidates] == [
-        "I like apples"
-    ]
+    assert retry_client.call_count == 0
 
 
 def test_internal_malformed_attempts_do_not_trip_shared_circuit_breaker(tmp_path):
@@ -503,13 +562,14 @@ def test_grounded_non_memory_label_survives_later_failed_retries(tmp_path):
                 "evidence": source,
             }],
         ),
+        _unsupported_repairs("a1_r1"),
         _response(invalid_concept),
         _response(invalid_concept),
     ])
 
     result = _run(runner, source=source)
 
-    assert client.call_count == 3
+    assert client.call_count == 4
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
     assert result.non_memory_tags == [{
         "tag": "one_off_task_instruction",
@@ -530,12 +590,13 @@ def test_grounded_non_memory_label_survives_later_structural_failure(tmp_path):
                 "evidence": "finish it",
             }],
         ),
+        _unsupported_repairs("a1_r1"),
         _response(),
     ], attempts=2)
 
     result = _run(runner, source=source)
 
-    assert client.call_count == 2
+    assert client.call_count == 3
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
     assert result.non_memory_tags == [{
         "tag": "one_off_task_instruction",
@@ -549,13 +610,14 @@ def test_grounded_non_memory_label_survives_later_structural_failure(tmp_path):
 def test_full_retry_feedback_quotes_rejected_candidate_evidence(tmp_path):
     runner, client = _runner(tmp_path, [
         _response(_candidate("constraint", "you can only choose one answer")),
+        _unsupported_repairs("a1_r1"),
         _non_memory_response("request_or_question_only", "What do you think?"),
     ], attempts=2)
 
     result = _run(runner, source="What do you think?")
 
     assert result.status is ExtractionStatus.SUCCESS_EMPTY
-    retry_prompt = client.calls[1]["prompt"]
+    retry_prompt = client.calls[2]["prompt"]
     assert '"you can only choose one answer"' in retry_prompt
     assert "evidence_not_found" in retry_prompt
     assert "Do not repeat these quotes" in retry_prompt
@@ -593,7 +655,7 @@ def test_invalid_non_memory_label_preserves_grounded_concept(tmp_path):
     assert result.diagnostics.non_memory_rejected_count == 1
 
 
-def test_cache_reuses_only_the_explicit_legacy_policy_pair():
+def test_cache_reuses_only_explicit_legacy_policy_pairs():
     source_hash = hashlib.sha256(b"source").hexdigest()
     envelope = {
         "concepts": [{"content": "kept"}],
@@ -613,6 +675,14 @@ def test_cache_reuses_only_the_explicit_legacy_policy_pair():
     ) is None
 
     envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v5",
+        "repair_policy_version": "pass12_repair_v5",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+    envelope["_extraction"].update({
         "evidence_matcher_version": "evidence_match_v4",
         "repair_policy_version": "pass12_repair_v5",
     })
@@ -627,6 +697,51 @@ def test_cache_reuses_only_the_explicit_legacy_policy_pair():
     assert _result_from_cached_envelope(
         envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
     ) is not None
+
+
+def test_old_policy_permanent_failure_gets_one_fresh_policy_budget(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("I like apples", "I like apples")),
+    ])
+    source = "I like apples and tea."
+    source_hash = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    cache_stage = (
+        "concepts:pass_1_user_concepts:"
+        f"{EXTRACTION_POLICY_VERSION}:{EXTRACTION_SCHEMA_VERSION}:"
+        "max_tokens=4096:temperature=0"
+    )
+    runner.cache.put(
+        "base extraction prompt",
+        text=json.dumps({
+            "concepts": [],
+            "non_memory_tags": [],
+            "_extraction": {
+                "status": ExtractionStatus.PERMANENT_FAILURE.value,
+                "policy_version": EXTRACTION_POLICY_VERSION,
+                "schema_version": EXTRACTION_SCHEMA_VERSION,
+                "evidence_matcher_version": EVIDENCE_MATCHER_VERSION,
+                "repair_policy_version": "pass12_repair_v5",
+                "source_hash": source_hash,
+                "reason": "zero_usable_candidates_after_validation",
+                "attempts": 3,
+                "diagnostics": {},
+            },
+        }),
+        date="old",
+        prompt_tokens=1,
+        completion_tokens=1,
+        stage=cache_stage,
+    )
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+
+    resumed_runner, resumed_client = _runner(tmp_path, [])
+    resumed = _run(resumed_runner, source=source)
+    assert resumed.cached is True
+    assert resumed_client.call_count == 0
 
 
 def test_cached_non_memory_rejection_count_survives_reload():
@@ -750,6 +865,7 @@ def test_classification_repair_ids_are_unique_across_full_retries(tmp_path):
                 _candidate("likes pears", "I like pears"),
             ],
         }),
+        _unsupported_repairs("a1_r3"),
         json.dumps({
             "concepts": [{
                 "category": "what",
@@ -767,7 +883,7 @@ def test_classification_repair_ids_are_unique_across_full_retries(tmp_path):
 
     result = _run(runner)
 
-    assert client.call_count == 3
+    assert client.call_count == 4
     assert [candidate["type"] for candidate in result.candidates] == [
         "preference",
         "fact",
@@ -844,6 +960,7 @@ def test_cap_is_applied_after_preserved_then_retry_candidates_are_merged(tmp_pat
             _candidate("bad b", "missing b"),
             _candidate("bad c", "missing c"),
         ),
+        _unsupported_repairs("a1_r3", "a1_r4", "a1_r5"),
         _response(
             _candidate("three", "three"),
             _candidate("four", "four"),

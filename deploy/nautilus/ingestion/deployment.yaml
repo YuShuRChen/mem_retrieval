@@ -53,7 +53,7 @@ spec:
             - name: SOURCE_REVISION
               # Immutable source tag for this ingestion launch. The
               # output/resume locations below remain v6.
-              value: "ingestion-v6-recovery-18"
+              value: "ingestion-v6-role-aware-19"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
@@ -61,11 +61,11 @@ spec:
             - name: DATA_REPO_URL
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
-              value: "four-pass-v6"
+              value: "four-pass-v6-role-aware-v2"
             - name: DATA_REPO_PUBLICATION_LAYOUT
               value: "split_archives_v1"
             - name: DATA_REPO_ARTIFACTS_BRANCH
-              value: "four-pass-v6-artifacts"
+              value: "four-pass-v6-role-aware-v2-artifacts"
             - name: DATA_REPO_LOCK_FILE
               value: "/state/.four-pass-ingestion-v6.lock"
             - name: DATA_REPO_MIGRATION_MARKER
@@ -78,7 +78,7 @@ spec:
             - name: API_URL
               value: ""
             - name: RUN_CONFIG_PATH
-              value: "deploy/nautilus/ingestion/run-config-longmemeval.yaml"
+              value: "deploy/nautilus/ingestion/run-config-longmemeval-role-aware.yaml"
             - name: INGESTION_RUNS_ROOT
               value: "/state/ingestion-runs-v6"
             - name: JOB_NAME

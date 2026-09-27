@@ -1645,8 +1645,15 @@ def format_group_resolution_repair_prompt(
     return "\n".join(lines)
 
 
-def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
+def format_mapping_repair_prompt(
+    *,
+    base_prompt: str,
+    error: Exception,
+    candidates: Sequence[Mapping] = (),
+) -> str:
     """Append focused repair feedback to a rejected Pass 3 mapping prompt."""
+    from src.methods.tag_graph.ingestion.errors import MappingValidationError
+
     lines = [
         base_prompt,
         "",
@@ -1655,7 +1662,90 @@ def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
         "",
         f"Error: {error}",
     ]
-    if "empty placeholder" in str(error).casefold():
+    issue_code = getattr(error, "code", None)
+    candidate_id = getattr(error, "candidate_id", None)
+    rejected_tag = getattr(error, "rejected_tag", None)
+    details = getattr(error, "details", {})
+    candidate = next(
+        (
+            item
+            for item in candidates
+            if str(item.get("id", "")) == str(candidate_id)
+        ),
+        None,
+    )
+
+    if isinstance(error, MappingValidationError):
+        lines.extend(["", f"Issue code: {issue_code}"])
+        if candidate_id is not None:
+            lines.append(f"Rejected candidate ID: {candidate_id}")
+        if rejected_tag is not None:
+            lines.append(
+                "Rejected path: "
+                + json.dumps(rejected_tag, ensure_ascii=False)
+            )
+        if candidate is not None:
+            lines.extend(
+                [
+                    "Candidate to repair:",
+                    json.dumps(
+                        {
+                            "id": candidate.get("id"),
+                            "type": candidate.get("type"),
+                            "category": candidate.get("category"),
+                            "content": candidate.get("content"),
+                        },
+                        ensure_ascii=False,
+                    ),
+                ]
+            )
+
+    if issue_code in {"path_too_deep", "path_too_shallow"}:
+        lines.extend(
+            [
+                "",
+                "Recompose this candidate's path as 2-6 substantive components. "
+                "Do not mechanically truncate the rejected path: preserve every "
+                "retrieval-relevant participant, relationship, condition, quantity, "
+                "time, and outcome stated by the candidate.",
+            ]
+        )
+    elif issue_code == "reserved_preference_prefix":
+        lines.extend(
+            [
+                "",
+                "Return an ordinary semantic path with 2-6 components. Do not "
+                "begin the model-produced path with `preference/`; preference "
+                "indexing is derived later by deterministic code.",
+            ]
+        )
+    elif issue_code in {
+        "placeholder_syntax",
+        "invalid_component_syntax",
+        "invalid_period_placement",
+        "illegal_category_prefix",
+    }:
+        invalid_component = details.get("invalid_component")
+        component_suffix = (
+            f" The invalid component was {invalid_component!r}."
+            if invalid_component
+            else ""
+        )
+        lines.extend(
+            [
+                "",
+                "Return a literal lowercase slash-separated ontology path. Do not "
+                "use braces, template variables, a category prefix, or other "
+                "placeholder syntax." + component_suffix,
+            ]
+        )
+
+    if issue_code in {
+        "empty_placeholder_tag",
+        "reserved_placeholder_component",
+    } or (
+        issue_code is None and "empty placeholder" in str(error).casefold()
+    ):
         lines.extend(
             [
                 "",
@@ -1665,6 +1755,14 @@ def format_mapping_repair_prompt(*, base_prompt: str, error: Exception) -> str:
                 "uncertainty using a substantive relationship, including any "
                 "relevant participant and temporal detail. Do not infer negation "
                 "or uncertainty when the candidate does not state it.",
+            ]
+        )
+    if isinstance(error, MappingValidationError):
+        lines.extend(
+            [
+                "",
+                "Return the complete `mappings` list for every candidate exactly "
+                "once, changing only what is needed to satisfy the contract.",
             ]
         )
     return "\n".join(lines)

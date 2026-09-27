@@ -32,6 +32,36 @@ class DeferredRetryLimitError(RuntimeError):
         )
 
 
+class CaseNeedsInterventionError(RuntimeError):
+    """Raised when repeated model-output failures make no durable progress."""
+
+    def __init__(
+        self,
+        *,
+        case_id: str,
+        no_progress_attempts: int,
+        progress_marker: str | None,
+        blocked_identity: str | None,
+        last_error: BaseException,
+    ) -> None:
+        self.case_id = case_id
+        self.no_progress_attempts = no_progress_attempts
+        self.progress_marker = progress_marker
+        self.blocked_identity = blocked_identity
+        self.last_error = last_error
+        location = (
+            blocked_identity
+            or progress_marker
+            or "unknown durable boundary"
+        )
+        super().__init__(
+            f"Case {case_id!r} needs intervention after "
+            f"{no_progress_attempts} model-output retries without durable "
+            f"progress at {location}; last error: "
+            f"{type(last_error).__name__}: {last_error}"
+        )
+
+
 def is_fatal_ingestion_exception(error: BaseException) -> bool:
     """Classify exceptions that must terminate the entire ingestion run."""
 

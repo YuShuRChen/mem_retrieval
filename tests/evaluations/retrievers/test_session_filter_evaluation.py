@@ -29,12 +29,19 @@ def _record(case_id: str, *, blank_assistant: bool = False) -> dict:
     }
 
 
-def _write_case(root: Path, case_id: str) -> None:
+def _write_case(
+    root: Path,
+    case_id: str,
+    *,
+    note_identity_version: str = "reserved_slots_v1",
+    model: str = "qwen3-small",
+) -> None:
     case_dir = root / case_id
     case_dir.mkdir()
     (case_dir / "ingestion_manifest.json").write_text(
         '{"pipeline_version":"four_pass_hierarchical_v6",'
-        '"note_identity_version":"reserved_slots_v1","model":"qwen3-small"}'
+        f'"note_identity_version":"{note_identity_version}",'
+        f'"model":"{model}"}}'
     )
     (case_dir / "2023-05-20-001-maya-pet.md").write_text(
         "#who:maya #what:pet/dog\n\nMaya adopted a dog\n"
@@ -125,3 +132,56 @@ def test_evaluation_can_compare_exact_and_shared_morphology(tmp_path: Path) -> N
 
     assert tag_row("exact")["all_gold_kept"] is False
     assert tag_row("morphological")["all_gold_kept"] is True
+
+
+def test_role_aware_corpus_supports_any_explicit_model_and_keeps_recovered_case(
+    tmp_path: Path,
+) -> None:
+    record = _record("role-aware", blank_assistant=True)
+    _write_case(
+        tmp_path,
+        "role-aware",
+        note_identity_version="role_aware_messages_v2",
+        model="gemma",
+    )
+    (tmp_path / "role-aware" / "2023-05-20-002-later-user.md").write_text(
+        "#what:message/later\n\nA later user message\n"
+    )
+
+    result = evaluate(
+        records=[record],
+        corpus_root=tmp_path,
+        target_recall=1.0,
+        test_fraction=1e-9,
+        seed="test",
+        max_overlap=1,
+        expected_model="gemma",
+        expected_note_identity_version="role_aware_messages_v2",
+    )
+
+    assert result["excluded_case_ids"] == []
+    assert result["corpus_identity"] == {
+        "pipeline_version": "four_pass_hierarchical_v6",
+        "note_identity_version": "role_aware_messages_v2",
+        "model": "gemma",
+    }
+
+
+def test_evaluation_rejects_mixed_models_even_when_model_is_inferred(
+    tmp_path: Path,
+) -> None:
+    records = [_record("case-a"), _record("case-b")]
+    _write_case(tmp_path, "case-a", model="gemma")
+    _write_case(tmp_path, "case-b", model="gpt-oss")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="Mixed evaluation corpus identities"):
+        evaluate(
+            records=records,
+            corpus_root=tmp_path,
+            target_recall=1.0,
+            test_fraction=0.5,
+            seed="test",
+            max_overlap=1,
+        )
