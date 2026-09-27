@@ -47,6 +47,30 @@ def publish(repo, **kwargs):
     return publisher.publish_snapshot(repo, "four-pass-v6", "four-pass-v6-artifacts", **kwargs)
 
 
+def test_empty_publication_is_allowed_only_when_explicitly_requested(tmp_path):
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "source"
+    command("init", "--bare", "--initial-branch=main", str(remote))
+    command("init", "--initial-branch=main", str(repo))
+    command("config", "user.name", "test", cwd=repo)
+    command("config", "user.email", "test@example.com", cwd=repo)
+    command("commit", "--allow-empty", "-m", "empty branch", cwd=repo)
+    command("remote", "add", "origin", str(remote), cwd=repo)
+    command("push", "origin", "HEAD:four-pass-v6", cwd=repo)
+
+    with pytest.raises(ValueError, match="refusing empty publication"):
+        publish(repo)
+
+    result = publish(repo, allow_empty=True)
+    assert result == {
+        "empty": True,
+        "source_snapshot": command("rev-parse", "HEAD", cwd=repo),
+    }
+    assert command("rev-parse", "four-pass-v6", cwd=remote) == command(
+        "rev-parse", "HEAD", cwd=repo
+    )
+
+
 def test_split_preserves_source_and_main_and_restores_exact_artifacts(snapshot, tmp_path):
     repo, remote, case, main = snapshot
     source_head = command("rev-parse", "HEAD", cwd=repo)

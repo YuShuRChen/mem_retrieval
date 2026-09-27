@@ -53,7 +53,7 @@ spec:
             - name: SOURCE_REVISION
               # Immutable source tag for this ingestion launch. The
               # output/resume locations below remain v6.
-              value: "ingestion-v6-role-aware-20"
+              value: "ingestion-v6-role-aware-21"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
