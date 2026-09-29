@@ -72,6 +72,7 @@ class TaskConfig:
     output_limit: int
     output_relative_root: str
     provider_workers: int
+    case_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,7 @@ class SelectedBenchmarkConfig:
     dataset_relative_path: str
     output_name: str
     source: BenchmarkSourceConfig
+    case_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -425,11 +427,14 @@ def load_run_config(path: Path) -> MatrixConfig:
     selected_benchmark_names: set[str] = set()
     for index, item in enumerate(selected_benchmarks_raw):
         selected = _mapping(item, f"selection.benchmarks[{index}]")
-        _exact_keys(
-            selected,
-            f"selection.benchmarks[{index}]",
-            {"name", "limit"},
-        )
+        allowed_selection_keys = {"name", "limit", "case_ids"}
+        unexpected_selection_keys = set(selected) - allowed_selection_keys
+        if "name" not in selected or unexpected_selection_keys:
+            raise RunConfigError(
+                f"selection.benchmarks[{index}] has invalid keys; "
+                f"missing={[] if 'name' in selected else ['name']}, "
+                f"unexpected={sorted(unexpected_selection_keys)}"
+            )
         name = _component_id(
             selected["name"],
             f"selection.benchmarks[{index}].name",
@@ -440,18 +445,49 @@ def load_run_config(path: Path) -> MatrixConfig:
             raise RunConfigError(f"Selected benchmark is not in the catalog: {name}")
         selected_benchmark_names.add(name)
         catalog_entry = benchmark_catalog[name]
+        raw_case_ids = selected.get("case_ids", [])
+        if not isinstance(raw_case_ids, list):
+            raise RunConfigError(
+                f"selection.benchmarks[{index}].case_ids must be a list"
+            )
+        case_ids = tuple(
+            _string(
+                case_id,
+                f"selection.benchmarks[{index}].case_ids",
+            )
+            for case_id in raw_case_ids
+        )
+        if len(case_ids) != len(set(case_ids)):
+            raise RunConfigError(
+                f"selection.benchmarks[{index}].case_ids must be unique"
+            )
+        if case_ids and "limit" in selected:
+            raise RunConfigError(
+                f"selection.benchmarks[{index}] must use either limit or "
+                "case_ids, not both"
+            )
+        if not case_ids and "limit" not in selected:
+            raise RunConfigError(
+                f"selection.benchmarks[{index}] requires limit or case_ids"
+            )
+        selected_limit = (
+            len(case_ids)
+            if case_ids
+            else _positive_int(
+                selected["limit"],
+                f"selection.benchmarks[{index}].limit",
+            )
+        )
         selected_benchmarks.append(
             SelectedBenchmarkConfig(
                 name=name,
                 ingestion_benchmark=benchmark_catalog[name]["ingestion_benchmark"],
-                limit=_positive_int(
-                    selected["limit"],
-                    f"selection.benchmarks[{index}].limit",
-                ),
+                limit=selected_limit,
                 dataset=catalog_entry["dataset"],
                 dataset_relative_path=catalog_entry["dataset_relative_path"],
                 output_name=catalog_entry["output_name"],
                 source=catalog_entry["source"],
+                case_ids=case_ids,
             )
         )
 
@@ -673,6 +709,7 @@ def load_run_config(path: Path) -> MatrixConfig:
                     output_limit=model["output_limit"],
                     output_relative_root=output_relative_root,
                     provider_workers=model["provider_workers"],
+                    case_ids=benchmark.case_ids,
                 )
             )
 
@@ -748,6 +785,18 @@ def write_resolved_config(
         run_id: str,
         data_repo_root: Path,
 ) -> None:
+    selected_benchmark_payloads = []
+    for benchmark in config.selected_benchmarks:
+        item = asdict(benchmark)
+        if not item.get("case_ids"):
+            item.pop("case_ids", None)
+        selected_benchmark_payloads.append(item)
+    task_payloads = []
+    for task in config.tasks:
+        item = asdict(task)
+        if not item.get("case_ids"):
+            item.pop("case_ids", None)
+        task_payloads.append(item)
     payload = {
         "schema_version": 1,
         "run_id": run_id,
@@ -765,10 +814,8 @@ def write_resolved_config(
             "email_required": config.email_required,
         },
         "ingestion": dict(config.ingestion),
-        "selected_benchmarks": [
-            asdict(benchmark) for benchmark in config.selected_benchmarks
-        ],
-        "tasks": [asdict(task) for task in config.tasks],
+        "selected_benchmarks": selected_benchmark_payloads,
+        "tasks": task_payloads,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
@@ -785,6 +832,7 @@ def load_resolved_task(path: Path, task_id: str) -> tuple[dict[str, Any], TaskCo
         raise RunConfigError(f"Resolved task {task_id!r} was not found exactly once")
     task = dict(matches[0])
     task["api_key_slots"] = tuple(task["api_key_slots"])
+    task["case_ids"] = tuple(task.get("case_ids", ()))
     return payload, TaskConfig(**task)
 
 

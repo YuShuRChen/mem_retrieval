@@ -783,6 +783,20 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
     assert "OPENAI_API_KEY" not in DEFAULT_CONFIG.read_text(encoding="utf-8")
 
 
+def test_relation_hierarchy_pilot_uses_explicit_cases_and_spare_keys() -> None:
+    pilot_path = DEPLOY_ROOT / "run-config-relation-hierarchy-pilot.yaml"
+    config = load_run_config(pilot_path)
+
+    assert len(config.tasks) == 1
+    task = config.tasks[0]
+    assert task.model == "qwen3-small"
+    assert task.api_key_slots == (7, 8)
+    assert task.limit == 16
+    assert len(task.case_ids) == 16
+    assert len(set(task.case_ids)) == 16
+    assert config.selected_benchmarks[0].case_ids == task.case_ids
+
+
 def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):
     source = tmp_path / "source"
     subprocess.run(

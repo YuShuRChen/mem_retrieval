@@ -68,10 +68,8 @@ def extraction_prompt_hashes() -> dict[str, str]:
     from src.methods.tag_graph.ingestion import prompts
 
     return {
-        "user": _prompt_hash(prompts.USER_CONCEPT_PROMPT),
-        "assistant": _prompt_hash(prompts.ASSISTANT_CONCEPT_PROMPT),
-        "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
-        "pruning": _prompt_hash(prompts.GROUP_RESOLUTION_PROMPT),
+        name: _prompt_hash(prompt)
+        for name, prompt in prompts.selected_prompt_bundle().items()
     }
 
 
@@ -98,6 +96,13 @@ def extraction_policy_versions() -> dict[str, str]:
 
 def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
     """Known four-pass prompt contracts that can safely resume."""
+
+    from src.methods.tag_graph.ingestion import prompts
+
+    # Experimental prompt policies must never resume from a production prompt
+    # allowlist merely because they share the same pipeline implementation.
+    if prompts.selected_prompt_policy() != prompts.DEFAULT_PROMPT_POLICY:
+        return ()
 
     return (
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS),

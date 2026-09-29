@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: relation-hierarchy-pilot-claim
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: relation-hierarchy-pilot
+    app.kubernetes.io/component: evaluation-ingestion
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 25Gi
+  storageClassName: rook-ceph-block

@@ -174,7 +174,10 @@ def build_options(
         dataset_path=Path(task.dataset),
         output_root=data_repo_root / task.output_relative_root,
         split=None,
-        selection=CaseSelection(limit=task.limit),
+        selection=CaseSelection(
+            limit=None if task.case_ids else task.limit,
+            case_ids=task.case_ids,
+        ),
         provider=task.provider,
         model=task.model,
         workers=task.workers_per_key,

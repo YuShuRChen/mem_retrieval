@@ -208,6 +208,12 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
     parser.add_argument("--limit", type=int, default=None, help="Limit number of cases to process")
     parser.add_argument("--start-index", type=int, default=None, help="Slicing start index")
     parser.add_argument("--end-index", type=int, default=None, help="Slicing end index")
+    parser.add_argument(
+        "--case-id",
+        action="append",
+        default=[],
+        help="Select one exact case ID; repeat to preserve an explicit pilot order",
+    )
     parser.add_argument("--provider", required=True, choices=SUPPORTED_PROVIDERS,
                         help="LLM provider name")
     parser.add_argument("--model", default=None, help="LLM model name")
@@ -653,6 +659,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> int:
             start_index=args.start_index,
             end_index=args.end_index,
             limit=args.limit,
+            case_ids=tuple(args.case_id),
         )
 
         # Resolve model defaults by provider instead of benchmark
