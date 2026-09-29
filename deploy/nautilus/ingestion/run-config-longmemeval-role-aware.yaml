@@ -4,7 +4,7 @@ version: 7
 # role-aware message identities from mixing with the historical positional-v6
 # corpus while preserving the usual benchmark/model subtree below it.
 run:
-  output_relative_base: "role_aware_messages_v2"
+  output_relative_base: "role_aware_messages_v3"
   max_parallel_runs: 3
   max_total_provider_workers: null
   benchmark_execution: per_model_sequential

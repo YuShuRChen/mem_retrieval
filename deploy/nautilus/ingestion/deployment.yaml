@@ -53,23 +53,23 @@ spec:
             - name: SOURCE_REVISION
               # Immutable source tag for this ingestion launch. The
               # output/resume locations below remain v6.
-              value: "ingestion-v6-role-aware-21"
+              value: "ingestion-v6-role-aware-22"
             - name: HF_DATASET_REPO
               value: "TGMR/four_pass_ingestion"
             - name: DATA_REPO_ROOT
-              value: "/state/four_pass_ingestion-role-aware-v2"
+              value: "/state/four_pass_ingestion-role-aware-v3"
             - name: DATA_REPO_URL
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
-              value: "four-pass-v6-role-aware-v2"
+              value: "four-pass-v6-role-aware-v3"
             - name: DATA_REPO_PUBLICATION_LAYOUT
               value: "split_archives_v1"
             - name: DATA_REPO_ARTIFACTS_BRANCH
-              value: "four-pass-v6-role-aware-v2-artifacts"
+              value: "four-pass-v6-role-aware-v3-artifacts"
             - name: DATA_REPO_LOCK_FILE
-              value: "/state/.four-pass-ingestion-role-aware-v2.lock"
+              value: "/state/.four-pass-ingestion-role-aware-v3.lock"
             - name: DATA_REPO_MIGRATION_MARKER
-              value: "/state/.four-pass-ingestion-role-aware-v2-migrated"
+              value: "/state/.four-pass-ingestion-role-aware-v3-migrated"
             # Never merge historical PVC upload roots into the clean v6 branch.
             - name: MIGRATE_LEGACY_UPLOAD_ROOTS
               value: "false"
@@ -80,7 +80,7 @@ spec:
             - name: RUN_CONFIG_PATH
               value: "deploy/nautilus/ingestion/run-config-longmemeval-role-aware.yaml"
             - name: INGESTION_RUNS_ROOT
-              value: "/state/ingestion-runs-role-aware-v2"
+              value: "/state/ingestion-runs-role-aware-v3"
             - name: JOB_NAME
               value: "tree-ingestion-v6"
             - name: POD_NAME

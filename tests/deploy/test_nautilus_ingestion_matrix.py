@@ -761,7 +761,9 @@ def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
     assert "RUN_CONFIG_PATH" in deployment
     assert "run-config-longmemeval-role-aware.yaml" in deployment
     role_aware_config = load_run_config(LONGMEMEVAL_ROLE_AWARE_CONFIG)
-    assert role_aware_config.output_relative_base == "role_aware_messages_v2"
+    assert role_aware_config.output_relative_base == "role_aware_messages_v3"
+    assert "four-pass-v6-role-aware-v3" in deployment
+    assert "four-pass-v6-role-aware-v3-artifacts" in deployment
     assert {task.model for task in role_aware_config.tasks} == {
         "gpt-oss",
         "gemma",
