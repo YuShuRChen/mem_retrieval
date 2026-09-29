@@ -4,7 +4,9 @@ from tests.methods.tag_graph.ingestion.test_helpers import ScriptedLLMClient
 from src.llm.retry import (
     generate_with_provider_retry,
     classify_provider_exception,
+    is_empty_body_403,
 )
+from src.ingestion.errors import is_fatal_ingestion_exception
 from src.llm.errors import (
     LLMAuthenticationError,
     LLMTransientError,
@@ -288,3 +290,52 @@ class TestLLMRetry(unittest.TestCase):
         # 6. Unsupported generic exception passes through as non-retryable
         unsupported = RuntimeError("Some unknown internal client exception")
         self.assertEqual(classify_provider_exception(unsupported), "non_retryable")
+
+    def test_empty_body_403_is_transient_but_explicit_403_is_not(self):
+        class Response:
+            status_code = 403
+            text = ""
+
+        class Empty403Error(Exception):
+            status_code = 403
+            body = None
+            response = Response()
+
+        empty = Empty403Error("403 body=''")
+        self.assertTrue(is_empty_body_403(empty))
+        self.assertEqual(classify_provider_exception(empty), "transient")
+
+        explicit = Empty403Error("403 forbidden")
+        explicit.body = {"error": "forbidden"}
+        self.assertFalse(is_empty_body_403(explicit))
+        self.assertEqual(classify_provider_exception(explicit), "non_retryable")
+
+    def test_exhausted_empty_body_403_remains_nonfatal_transient(self):
+        class Response:
+            status_code = 403
+            text = ""
+
+        class Empty403Error(Exception):
+            status_code = 403
+            body = None
+            response = Response()
+
+        client = ScriptedLLMClient([
+            Empty403Error("403 body=''"),
+            Empty403Error("403 body=''"),
+        ])
+        with self.assertRaises(LLMTransientError) as raised:
+            generate_with_provider_retry(
+                client,
+                prompt="test",
+                max_attempts=2,
+                sleep_fn=self.fake_sleep,
+                random_fn=lambda: 0.0,
+            )
+        self.assertFalse(is_fatal_ingestion_exception(raised.exception))
+        self.assertEqual(client.call_count, 2)
+
+    def test_explicit_403_remains_fatal(self):
+        self.assertTrue(
+            is_fatal_ingestion_exception(RuntimeError("403 forbidden"))
+        )
