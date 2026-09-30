@@ -46,3 +46,8 @@ python tools/compare_relation_hierarchy_pilot.py \
 The script writes paired per-case results and a quantitative threshold summary.
 Passing that threshold still requires a manual semantic review of the changed
 notes and tags before adopting the prompt policy for a full corpus.
+
+The paper-scale corpus retains the strict Pass 3 validator. Any manual
+syntax-only artifact correction is disclosed separately in
+[`ingestion_interventions.md`](ingestion_interventions.md) and in the
+published Hugging Face dataset branch.
