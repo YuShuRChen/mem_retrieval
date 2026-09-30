@@ -1,0 +1,108 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: paper-relation-hierarchy-v1
+  namespace: ecepxie
+  labels:
+    app.kubernetes.io/name: paper-relation-hierarchy-v1
+    app.kubernetes.io/component: evaluation-ingestion
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: paper-relation-hierarchy-v1
+        app.kubernetes.io/component: evaluation-ingestion
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 300
+      containers:
+        - name: ingestion-runner
+          image: python:3.11
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -lc
+          args:
+            - |
+              set -euo pipefail
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates git git-lfs util-linux
+              rm -rf /var/lib/apt/lists/*
+              git config --global credential.helper '!f() { if [ "$1" = get ]; then echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; fi; }; f'
+              git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
+              git config --global --unset-all credential.helper
+              cd /workspace/repo
+              exec bash deploy/nautilus/ingestion/entrypoint.sh
+          envFrom:
+            - secretRef:
+                name: tree-ingestion-secrets
+          env:
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-huggingface
+                  key: HF_TOKEN
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: tree-ingestion-github
+                  key: GITHUB_TOKEN
+            - name: SOURCE_REPOSITORY
+              value: "https://github.com/YuShuRChen/mem_retrieval.git"
+            - name: SOURCE_REVISION
+              value: "ingestion-paper-relation-hierarchy-1"
+            - name: TAGGRAPH_INGESTION_PROMPT_POLICY
+              value: "relation_hierarchy_pilot_v1"
+            - name: HF_DATASET_REPO
+              value: "TGMR/four_pass_ingestion"
+            - name: DATA_REPO_ROOT
+              value: "/state/four_pass_ingestion-paper-relation-hierarchy-v1"
+            - name: DATA_REPO_URL
+              value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
+            - name: DATA_REPO_BRANCH
+              value: "four-pass-v6-paper-relation-hierarchy-v1"
+            - name: DATA_REPO_PUBLICATION_LAYOUT
+              value: "split_archives_v1"
+            - name: DATA_REPO_ARTIFACTS_BRANCH
+              value: "four-pass-v6-paper-relation-hierarchy-v1-artifacts"
+            - name: DATA_REPO_LOCK_FILE
+              value: "/state/.four-pass-ingestion-paper-relation-hierarchy-v1.lock"
+            - name: DATA_REPO_MIGRATION_MARKER
+              value: "/state/.four-pass-ingestion-paper-relation-hierarchy-v1-migrated"
+            - name: MIGRATE_LEGACY_UPLOAD_ROOTS
+              value: "false"
+            - name: API_URL
+              value: ""
+            - name: RUN_CONFIG_PATH
+              value: "deploy/nautilus/ingestion/run-config-paper-relation-hierarchy.yaml"
+            - name: INGESTION_RUNS_ROOT
+              value: "/state/ingestion-runs-paper-relation-hierarchy-v1"
+            - name: JOB_NAME
+              value: "paper-relation-hierarchy-v1"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+          resources:
+            requests:
+              cpu: "3"
+              memory: 12Gi
+            limits:
+              cpu: "3600m"
+              memory: 14Gi
+          volumeMounts:
+            - mountPath: /state
+              name: ingestion-state
+      volumes:
+        - name: ingestion-state
+          persistentVolumeClaim:
+            claimName: ysc-storage-claim

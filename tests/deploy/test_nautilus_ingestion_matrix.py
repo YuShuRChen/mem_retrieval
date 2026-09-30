@@ -797,6 +797,33 @@ def test_relation_hierarchy_pilot_uses_explicit_cases_and_spare_keys() -> None:
     assert config.selected_benchmarks[0].case_ids == task.case_ids
 
 
+def test_paper_relation_hierarchy_matrix_order_and_scope() -> None:
+    config = load_run_config(
+        DEPLOY_ROOT / "run-config-paper-relation-hierarchy.yaml"
+    )
+
+    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
+        "longmemeval_oracle",
+        "locomo",
+        "atant",
+        "longmemeval_s_cleaned",
+    ]
+    assert [benchmark.limit for benchmark in config.selected_benchmarks] == [
+        500,
+        10,
+        250,
+        500,
+    ]
+    assert tuple(
+        task.model
+        for task in config.tasks
+        if task.benchmark == "longmemeval_oracle"
+    ) == ("gpt-oss", "gemma", "qwen3-small")
+    assert config.benchmark_execution == "per_model_sequential"
+    assert config.max_parallel_runs == 3
+    assert len(config.tasks) == 12
+
+
 def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):
     source = tmp_path / "source"
     subprocess.run(
