@@ -824,6 +824,26 @@ def test_paper_relation_hierarchy_matrix_order_and_scope() -> None:
     assert len(config.tasks) == 12
 
 
+def test_paper_relation_hierarchy_s_cleaned_resume_scope() -> None:
+    config = load_run_config(
+        DEPLOY_ROOT
+        / "run-config-paper-relation-hierarchy-s-cleaned.yaml"
+    )
+
+    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
+        "longmemeval_s_cleaned",
+    ]
+    assert [benchmark.limit for benchmark in config.selected_benchmarks] == [
+        500,
+    ]
+    assert tuple(task.model for task in config.tasks) == (
+        "gpt-oss",
+        "gemma",
+        "qwen3-small",
+    )
+    assert config.output_relative_base == "relation_hierarchy_v1"
+
+
 def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):
     source = tmp_path / "source"
     subprocess.run(

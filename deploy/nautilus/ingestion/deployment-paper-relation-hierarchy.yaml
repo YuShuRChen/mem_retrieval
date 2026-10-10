@@ -51,7 +51,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-1"
+              value: "ingestion-paper-relation-hierarchy-2"
             - name: TAGGRAPH_INGESTION_PROMPT_POLICY
               value: "relation_hierarchy_pilot_v1"
             - name: HF_DATASET_REPO
@@ -75,7 +75,7 @@ spec:
             - name: API_URL
               value: ""
             - name: RUN_CONFIG_PATH
-              value: "deploy/nautilus/ingestion/run-config-paper-relation-hierarchy.yaml"
+              value: "deploy/nautilus/ingestion/run-config-paper-relation-hierarchy-s-cleaned.yaml"
             - name: INGESTION_RUNS_ROOT
               value: "/state/ingestion-runs-paper-relation-hierarchy-v1"
             - name: JOB_NAME

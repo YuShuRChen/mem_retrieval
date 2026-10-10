@@ -29,6 +29,18 @@ class TestExceptionBoundaries(unittest.TestCase):
         self.assertTrue(is_transient_exception(LLMTimeoutError("timeout exceeded")))
         self.assertTrue(is_transient_exception(LLMConnectionError("connection error failed")))
         self.assertTrue(is_transient_exception(IOError("io failure connection error")))
+        self.assertTrue(
+            is_transient_exception(
+                RuntimeError(
+                    '408 body="<h1>408 Request Time-out</h1>"'
+                )
+            )
+        )
+
+    def test_transient_status_code_matching_uses_numeric_boundaries(self):
+        self.assertFalse(
+            is_transient_exception(RuntimeError("candidate 1408 was rejected"))
+        )
 
     def test_semantic_failures_not_transient(self):
         # Semantic mapping/pruning validation errors are not transient
