@@ -142,6 +142,31 @@ def test_prepare_allows_fresh_empty_split_publication_branch(tmp_path: Path) -> 
     assert (checkout / ".git").is_dir()
 
 
+def test_split_publication_can_be_deferred_at_startup_only(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, _checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_PUBLISH_ON_STARTUP": "false",
+        }
+    )
+
+    result = run_helper(environment, """
+split_calls=0
+split_publication() {
+  split_calls=$((split_calls + 1))
+}
+commit_and_push_locked startup test
+commit_and_push_locked periodic test
+echo "split_calls=$split_calls"
+""")
+
+    assert "Startup split publication deferred" in result.stdout
+    assert "split_calls=1" in result.stdout
+
+
 def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)

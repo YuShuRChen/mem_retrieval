@@ -13,6 +13,7 @@ MIGRATE_LEGACY_UPLOAD_ROOTS="${MIGRATE_LEGACY_UPLOAD_ROOTS:-true}"
 DATA_REPO_GIT_NAME="${DATA_REPO_GIT_NAME:-Nautilus ingestion}"
 DATA_REPO_GIT_EMAIL="${DATA_REPO_GIT_EMAIL:-noreply@nrp-nautilus.io}"
 DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
+DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
 
 repository_log() {
   if declare -F log >/dev/null 2>&1; then
@@ -303,7 +304,10 @@ commit_and_push_locked() {
   fi
 
   if [ "${layout}" = split_archives_v1 ]; then
-    if [ "${phase}" = startup ]; then
+    if [ "${phase}" = startup ] \
+      && [ "${DATA_REPO_PUBLISH_ON_STARTUP}" = false ]; then
+      repository_log "[GIT] Startup split publication deferred to the periodic checkpoint."
+    elif [ "${phase}" = startup ]; then
       split_publication --allow-empty || return 1
     else
       split_publication || return 1
