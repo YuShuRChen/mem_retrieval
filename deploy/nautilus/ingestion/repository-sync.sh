@@ -14,6 +14,7 @@ DATA_REPO_GIT_NAME="${DATA_REPO_GIT_NAME:-Nautilus ingestion}"
 DATA_REPO_GIT_EMAIL="${DATA_REPO_GIT_EMAIL:-noreply@nrp-nautilus.io}"
 DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
 DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
+DATA_REPO_DIRTY_ROOT="${DATA_REPO_DIRTY_ROOT:-${DATA_REPO_ROOT}.dirty}"
 
 repository_log() {
   if declare -F log >/dev/null 2>&1; then
@@ -275,11 +276,51 @@ commit_and_push_locked() {
   local attempt
   local stage_error
   local diff_status
+  local dirty_snapshot=""
+  local dirty_paths=()
+  local incremental_checkpoint=false
+  local journal_state="uninitialized"
+  if [ "${layout}" = split_archives_v1 ] && [ "${phase}" = periodic ]; then
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+    journal_state="$(
+      "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" state \
+        --root "${DATA_REPO_DIRTY_ROOT}"
+    )" || return 1
+    if [ "${journal_state}" = initialized ]; then
+      incremental_checkpoint=true
+      dirty_snapshot="$(mktemp)" || return 1
+      "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" snapshot \
+        --root "${DATA_REPO_DIRTY_ROOT}" --output "${dirty_snapshot}" || return 1
+      while IFS= read -r dirty_path; do
+        [ -n "${dirty_path}" ] && dirty_paths+=("${dirty_path}")
+      done < <(
+        "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" paths \
+          --snapshot "${dirty_snapshot}"
+      )
+    elif [ "${journal_state}" != uninitialized ]; then
+      repository_log "[GIT ERROR] Invalid dirty-journal state: ${journal_state}"
+      return 1
+    else
+      repository_log "[GIT] Running one full checkpoint to initialize incremental tracking."
+    fi
+  elif [ "${layout}" = split_archives_v1 ]; then
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  fi
   stage_error="$(mktemp)" || return 1
   # Workers replace/delete cache files without taking the Git checkpoint lock.
   # Retry that narrow race, but never hide permission, disk, or index errors.
   for attempt in 1 2 3; do
-    if LC_ALL=C git -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" add -A 2>"${stage_error}"; then
+    if [ "${incremental_checkpoint}" = true ] && [ "${#dirty_paths[@]}" -eq 0 ]; then
+      repository_log "[GIT] No dirty case paths require staging."
+      snapshot_status=0
+      break
+    fi
+    local stage_command=(git -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" add -A)
+    if [ "${incremental_checkpoint}" = true ]; then
+      stage_command+=(-- "${dirty_paths[@]}")
+    fi
+    if LC_ALL=C "${stage_command[@]}" 2>"${stage_error}"; then
       snapshot_status=0
       break
     fi
@@ -317,6 +358,8 @@ commit_and_push_locked() {
   if [ "${layout}" = split_archives_v1 ]; then
     if [ "${phase}" = startup ]; then
       split_publication --allow-empty || return 1
+    elif [ "${incremental_checkpoint}" = true ]; then
+      split_publication --changed-paths-file "${dirty_snapshot}" || return 1
     else
       split_publication || return 1
     fi
@@ -324,6 +367,18 @@ commit_and_push_locked() {
     repository_log "[GIT ERROR] Push was rejected or failed; local commits remain on the PVC."
     return 1
   fi
+  if [ "${snapshot_status}" -eq 0 ] \
+    && [ "${layout}" = split_archives_v1 ] \
+    && [ "${incremental_checkpoint}" = false ]; then
+    "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" initialize \
+      --root "${DATA_REPO_DIRTY_ROOT}" || return 1
+  fi
+  if [ -n "${dirty_snapshot}" ] && [ "${snapshot_status}" -eq 0 ]; then
+    "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" clear \
+      --root "${DATA_REPO_DIRTY_ROOT}" --snapshot "${dirty_snapshot}" >/dev/null \
+      || return 1
+  fi
+  [ -z "${dirty_snapshot}" ] || command rm -f -- "${dirty_snapshot}"
   repository_log "[GIT] ${phase} checkpoint pushed to ${DATA_REPO_URL}."
   return "${snapshot_status}"
 }

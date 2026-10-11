@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Sequence
 
 from src.commands import ingest_benchmark as ingestion_api
@@ -17,6 +17,7 @@ from src.ingestion.contracts import CacheMode
 from src.ingestion.errors import CaseNeedsInterventionError
 from src.ingestion.request_limiter import RequestLimiterSnapshot
 from src.ingestion.terminal_output import TerminalIngestionOutput
+from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
 
 try:
     from .progress_state import TaskStatusStore
@@ -207,11 +208,21 @@ def build_options(
         ),
         deferred_max_attempts=ingestion["deferred_max_attempts"],
     )
+    journal_root = Path(
+        os.environ.get("DATA_REPO_DIRTY_ROOT", f"{data_repo_root}.dirty")
+    )
+    journal = DirtyPathJournal(journal_root)
+
+    def mark_case_dirty(case, active: bool) -> None:
+        relative = PurePosixPath(task.output_relative_root) / case.artifact_name
+        journal.mark(relative.as_posix(), active=active)
+
     runtime_options = {
         "api_key": options.api_key,
         "url": os.environ.get("API_URL") or None,
         "no_json_mode": False,
         "request_timeout_seconds": ingestion["request_timeout_seconds"],
+        "_mark_case_dirty": mark_case_dirty,
     }
     return options, runtime_options
 

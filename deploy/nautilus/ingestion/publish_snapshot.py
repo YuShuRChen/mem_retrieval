@@ -131,8 +131,11 @@ class Index:
         return self.git.text("write-tree", env=self.env)
 
 
-def tree_records(git, snapshot):
-    process = subprocess.Popen(git.command("ls-tree", "-r", "-z", snapshot), stdout=subprocess.PIPE)
+def tree_records(git, snapshot, paths=None):
+    arguments = ["ls-tree", "-r", "-z", snapshot]
+    if paths:
+        arguments.extend(["--", *paths])
+    process = subprocess.Popen(git.command(*arguments), stdout=subprocess.PIPE)
     buffer = b""
     try:
         while chunk := process.stdout.read(1024 * 1024):
@@ -153,13 +156,13 @@ def tree_records(git, snapshot):
         process.wait()
 
 
-def inventory(git, snapshot, directory):
+def inventory(git, snapshot, directory, paths=None):
     primary = []
     groups = {}
     output = None
     active = None
     try:
-        for mode, oid, name in tree_records(git, snapshot):
+        for mode, oid, name in tree_records(git, snapshot, paths=paths):
             if name in (PRIMARY_INDEX, ARTIFACT_INDEX):
                 continue  # Publication metadata is regenerated, not ingestion work.
             if is_primary(name):
@@ -184,6 +187,53 @@ def inventory(git, snapshot, directory):
     for info in groups.values():
         info["digest"] = info.pop("hash").hexdigest()
     return primary, groups
+
+
+def changed_case_groups(snapshot_path):
+    """Return safe case-group paths captured by a dirty-journal snapshot."""
+
+    if snapshot_path is None:
+        return set()
+    payload = json.loads(Path(snapshot_path).read_text(encoding="utf-8"))
+    if payload.get("schema_version") != 1 or not isinstance(payload.get("entries"), list):
+        raise ValueError("Invalid dirty-path snapshot")
+    groups = set()
+    for entry in payload["entries"]:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid dirty-path snapshot entry")
+        name = safe_path(str(entry.get("path", "")))
+        parts = PurePosixPath(name).parts
+        if "tag_graph" not in parts:
+            continue
+        index = parts.index("tag_graph")
+        if len(parts) < index + 4:
+            continue
+        groups.add("/".join(parts[:index + 4]))
+    return groups
+
+
+def changed_groups_since(git, earlier, later):
+    """Return changed case groups and whether other tracked paths changed."""
+
+    if not earlier or earlier == later:
+        return set(), False
+    result = git.run("diff", "--name-only", "-z", earlier, later)
+    groups = set()
+    other_changes = False
+    for raw_name in result.split(b"\0"):
+        if not raw_name:
+            continue
+        name = safe_path(raw_name.decode())
+        parts = PurePosixPath(name).parts
+        if "tag_graph" not in parts:
+            other_changes = True
+            continue
+        index = parts.index("tag_graph")
+        if len(parts) >= index + 5:
+            groups.add("/".join(parts[:index + 4]))
+        else:
+            other_changes = True
+    return groups, other_changes
 
 
 class Blobs:
@@ -271,6 +321,136 @@ def make_archives(git, blobs, group, info, directory, chunk_bytes=CHUNK_BYTES, u
     return {"digest": info["digest"], "files": info["files"], "parts": parts}
 
 
+def publish_incremental_snapshot(
+    *,
+    git,
+    source,
+    primary_branch,
+    artifacts_branch,
+    primary_parent,
+    artifacts_parent,
+    prior_primary,
+    previous,
+    groups_to_update,
+    directory,
+    chunk_bytes,
+    use_lfs,
+):
+    """Update only case groups known to have changed since publication."""
+
+    selected = sorted(groups_to_update)
+    if selected:
+        primary_entries, groups = inventory(
+            git, source, directory, paths=selected
+        )
+        old_primary = [
+            entry
+            for entry in tree_records(git, primary_parent, paths=selected)
+            if is_primary(entry[2])
+        ]
+    else:
+        primary_entries, groups, old_primary = [], {}, []
+    primary_index = Index(git, directory / "primary-index", primary_parent)
+    primary_index.add(("0", "0" * 40, name) for _mode, _oid, name in old_primary)
+    primary_index.add(primary_entries)
+    primary_count = (
+        int(prior_primary.get("primary_files", 0))
+        - len(old_primary)
+        + len(primary_entries)
+    )
+    metadata = {
+        "layout": LAYOUT,
+        "source_snapshot": source,
+        "primary_branch": primary_branch,
+        "artifacts_branch": artifacts_branch,
+        "primary_files": primary_count,
+        "artifacts_complete": False,
+        "archive_storage": "lfs" if use_lfs else "git",
+        "artifacts_commit": artifacts_parent,
+    }
+    primary_index.json(PRIMARY_INDEX, metadata)
+    primary_parent = git.publish(
+        primary_branch,
+        primary_index.tree(),
+        primary_parent,
+        f"Incrementally publish v6 notes from {source}",
+    )
+
+    artifact_index = Index(
+        git, directory / "artifact-index", artifacts_parent
+    )
+    published_groups = dict(previous.get("groups", {}))
+    pending_entries = []
+    pending_count = 0
+    blobs = Blobs(git)
+    finished = False
+
+    def flush(complete):
+        nonlocal artifacts_parent, pending_count
+        artifact_index.add(pending_entries)
+        pending_entries.clear()
+        artifact_index.json(
+            ARTIFACT_INDEX,
+            {
+                "layout": LAYOUT,
+                "source_snapshot": source,
+                "complete": complete,
+                "groups": published_groups,
+            },
+        )
+        artifacts_parent = git.publish(
+            artifacts_branch,
+            artifact_index.tree(),
+            artifacts_parent,
+            f"Incrementally archive v6 artifacts from {source}; complete={complete}",
+        )
+        pending_count = 0
+
+    try:
+        for group in selected:
+            old = published_groups.get(group)
+            info = groups.get(group)
+            if old and info and old.get("digest") == info["digest"]:
+                continue
+            for part in (old or {}).get("parts", []):
+                pending_entries.append(("0", "0" * 40, safe_path(part["path"])))
+            if info is None:
+                published_groups.pop(group, None)
+            else:
+                log(f"Incrementally archiving {group}: {info['files']} files")
+                result = make_archives(
+                    git,
+                    blobs,
+                    group,
+                    info,
+                    directory,
+                    chunk_bytes,
+                    use_lfs=use_lfs,
+                )
+                for part in result["parts"]:
+                    pending_entries.append(
+                        ("100644", part["blob_oid"], part["path"])
+                    )
+                published_groups[group] = result
+                pending_count += len(result["parts"])
+            if pending_count >= UPLOAD_BATCH:
+                flush(False)
+        flush(True)
+        finished = True
+    finally:
+        blobs.close(check=finished)
+
+    metadata.update(artifacts_complete=True, artifacts_commit=artifacts_parent)
+    primary_index.json(PRIMARY_INDEX, metadata)
+    git.publish(
+        primary_branch,
+        primary_index.tree(),
+        primary_parent,
+        f"Verify incremental v6 artifact backup from {source}",
+    )
+    return metadata
+
+
 def publish_snapshot(
     repo,
     primary_branch,
@@ -278,6 +458,7 @@ def publish_snapshot(
     chunk_bytes=CHUNK_BYTES,
     use_lfs=False,
     allow_empty=False,
+    changed_paths_file=None,
 ):
     git = Git(Path(repo))
     for branch in (primary_branch, artifacts_branch):
@@ -301,6 +482,54 @@ def publish_snapshot(
         return prior_primary
     with tempfile.TemporaryDirectory(prefix="ingestion-publication-") as temporary:
         directory = Path(temporary)
+        journal_groups = changed_case_groups(changed_paths_file)
+        historical_groups, other_historical_changes = changed_groups_since(
+            git,
+            (prior_primary or {}).get("source_snapshot"),
+            source,
+        )
+        incremental_groups = journal_groups | historical_groups
+        can_increment = bool(
+            changed_paths_file
+            and primary_parent
+            and artifacts_parent
+            and prior_primary
+            and previous
+            and previous.get("layout") == LAYOUT
+            and previous.get("complete") is True
+            and prior_primary.get("artifacts_complete") is True
+            and prior_primary.get("artifacts_commit") == artifacts_parent
+            and previous.get("source_snapshot")
+            == prior_primary.get("source_snapshot")
+            and prior_primary.get("archive_storage")
+            == ("lfs" if use_lfs else "git")
+            and not other_historical_changes
+        )
+        if can_increment:
+            log(
+                f"Incremental snapshot {source[:12]}: "
+                f"{len(incremental_groups)} changed case group(s)"
+            )
+            metadata = publish_incremental_snapshot(
+                git=git,
+                source=source,
+                primary_branch=primary_branch,
+                artifacts_branch=artifacts_branch,
+                primary_parent=primary_parent,
+                artifacts_parent=artifacts_parent,
+                prior_primary=prior_primary,
+                previous=previous,
+                groups_to_update=incremental_groups,
+                directory=directory,
+                chunk_bytes=chunk_bytes,
+                use_lfs=use_lfs,
+            )
+            if git.text("rev-parse", "HEAD") != source:
+                raise RuntimeError(
+                    "Source HEAD changed during publication; checkpoint lock was not held"
+                )
+            log("Incremental branches verified; source HEAD and working files unchanged")
+            return metadata
         primary_entries, groups = inventory(git, source, directory)
         if not primary_entries and allow_empty:
             log("No case notes, ontologies, or manifests yet; skipping empty publication")
@@ -483,6 +712,7 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--git-lfs", action="store_true")
     parser.add_argument("--allow-empty", action="store_true")
+    parser.add_argument("--changed-paths-file", type=Path)
     parser.add_argument("--restore-commit")
     parser.add_argument("--destination", type=Path)
     args = parser.parse_args()
@@ -500,6 +730,7 @@ def main():
             args.artifacts_branch,
             use_lfs=args.git_lfs,
             allow_empty=args.allow_empty,
+            changed_paths_file=args.changed_paths_file,
         )
 
 

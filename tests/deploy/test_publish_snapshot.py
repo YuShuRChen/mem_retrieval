@@ -114,6 +114,101 @@ def test_publication_is_idempotent_and_reuses_unchanged_case_archives(snapshot, 
     assert second["artifacts_commit"] != first["artifacts_commit"]  # New source identity, same archive blobs.
 
 
+def test_incremental_publication_updates_only_dirty_case_group(snapshot, tmp_path, monkeypatch):
+    repo, remote, case, _ = snapshot
+    first = publish(repo)
+    first_index = publisher.Git(repo).load_json(
+        first["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    root_before = first_index["groups"]["_root"]
+
+    (case / "note.md").write_text("incremental note")
+    cache = case / ("a" * 40 + ".json")
+    cache.write_text("incremental cache")
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "incremental case update", cwd=repo)
+    relative_case = case.relative_to(repo).as_posix()
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text(
+        '{"schema_version":1,"entries":['
+        f'{{"path":"{relative_case}","generation":"g","active":false}}'
+        "]}\n"
+    )
+
+    original = publisher.tree_records
+
+    def scoped_records(git, snapshot, paths=None):
+        assert paths, "incremental publication must not inventory the full tree"
+        return original(git, snapshot, paths=paths)
+
+    monkeypatch.setattr(publisher, "tree_records", scoped_records)
+    second = publish(repo, changed_paths_file=dirty)
+
+    assert command(
+        "show",
+        "four-pass-v6:" + str((case / "note.md").relative_to(repo)),
+        cwd=remote,
+    ) == "incremental note"
+    second_index = publisher.Git(repo).load_json(
+        second["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    assert second_index["groups"]["_root"] == root_before
+    assert second_index["groups"][publisher.case_group(str(cache.relative_to(repo)))][
+        "digest"
+    ] != first_index["groups"][publisher.case_group(str(cache.relative_to(repo)))][
+        "digest"
+    ]
+
+
+def test_incremental_publication_falls_back_for_non_case_changes(
+    snapshot, tmp_path, monkeypatch
+):
+    repo, remote, _case, _ = snapshot
+    publish(repo)
+    (repo / "run-state.json").write_text('{"retry":2}')
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "operational state update", cwd=repo)
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text('{"schema_version":1,"entries":[]}\n')
+    calls = []
+    original = publisher.inventory
+
+    def record_inventory(git, source, directory, paths=None):
+        calls.append(paths)
+        return original(git, source, directory, paths=paths)
+
+    monkeypatch.setattr(publisher, "inventory", record_inventory)
+    metadata = publish(repo, changed_paths_file=dirty)
+
+    assert calls == [None]
+    index = publisher.Git(repo).load_json(
+        metadata["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    restored = tmp_path / "restored-root"
+    publisher.restore_artifacts(repo, metadata["artifacts_commit"], restored)
+    assert (restored / "run-state.json").read_text() == '{"retry":2}'
+    assert index["source_snapshot"] == command("rev-parse", "HEAD", cwd=repo)
+
+
+def test_incremental_empty_commit_does_not_inventory_full_tree(
+    snapshot, tmp_path, monkeypatch
+):
+    repo, _remote, _case, _ = snapshot
+    publish(repo)
+    command("commit", "--allow-empty", "-m", "metadata-only checkpoint", cwd=repo)
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text('{"schema_version":1,"entries":[]}\n')
+
+    monkeypatch.setattr(
+        publisher,
+        "tree_records",
+        lambda *_args, **_kwargs: pytest.fail("must not inventory an empty delta"),
+    )
+
+    metadata = publish(repo, changed_paths_file=dirty)
+    assert metadata["source_snapshot"] == command("rev-parse", "HEAD", cwd=repo)
+
+
 def test_fresh_single_branch_clone_restores_resume_files(snapshot, tmp_path):
     repo, remote, case, _ = snapshot
     metadata = publish(repo)

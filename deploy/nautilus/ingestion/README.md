@@ -498,6 +498,16 @@ signal, and time out after three minutes so a stalled Git lock or push cannot
 hold the Job indefinitely. A post-`SIGKILL` reap is also bounded, so even an
 uninterruptible child cannot hold the supervisor indefinitely.
 
+For `split_archives_v1`, each case has a crash-safe dirty marker outside the
+Git worktree. Periodic checkpoints stage and rebuild only marked case
+directories; an active case remains marked across checkpoints, and a marker is
+cleared only after both publication branches succeed. The first periodic
+checkpoint after adopting this mechanism performs one full reconciliation to
+cover older, unjournaled work. Final checkpoints also perform a full
+reconciliation, including run-level retry state. The initialization marker and
+dirty journal live beside `DATA_REPO_ROOT`, so ordinary Pod restarts do not
+repeat the migration scan.
+
 ## Success, retry, and resume
 
 Wait for completion:

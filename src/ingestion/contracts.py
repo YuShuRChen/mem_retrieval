@@ -117,6 +117,7 @@ class IngestionRunConfig:
     deferred_retry_config: Any
     create_worker_client: Callable[[int], Any]
     output: Any
+    mark_case_dirty: Callable[[IngestionCaseInput, bool], None] | None = None
 
 
 @dataclass(frozen=True)

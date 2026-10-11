@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
+
 
 REPOSITORY_SYNC = (
     Path(__file__).resolve().parents[2]
@@ -168,13 +170,15 @@ git() {
 commit_and_push_locked startup test
 echo "startup_stage_calls=$stage_calls"
 commit_and_push_locked periodic test
+commit_and_push_locked periodic test
 echo "split_calls=$split_calls"
 echo "total_stage_calls=$stage_calls"
 """)
 
     assert "Startup checkpoint deferred" in result.stdout
     assert "startup_stage_calls=0" in result.stdout
-    assert "split_calls=1" in result.stdout
+    assert "split_calls=2" in result.stdout
+    assert "Running one full checkpoint" in result.stdout
     assert "total_stage_calls=1" in result.stdout
 
 
@@ -193,6 +197,109 @@ def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -
     run(["git", "clone", str(remote), str(verification)])
     assert (verification / "locomo/locomo10/tag_graph/openai/gpt-oss/new.md").is_file()
     assert not run(["git", "status", "--porcelain"], cwd=checkout).stdout
+
+
+def test_split_checkpoint_stages_only_journaled_case_paths(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    dirty_root = tmp_path / "dirty"
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(dirty_root),
+        }
+    )
+    relative_case = "run/benchmark/tag_graph/openai/model/case-1"
+    case_file = checkout / relative_case / "note.md"
+    case_file.parent.mkdir(parents=True)
+    case_file.write_text("case update\n")
+    unrelated = checkout / "unrelated.tmp"
+    unrelated.write_text("must remain untracked\n")
+    DirtyPathJournal(dirty_root).mark(relative_case, active=False)
+    DirtyPathJournal(dirty_root).initialize()
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { echo "split_args=$*"; }
+repository_checkpoint periodic test
+""",
+    )
+
+    assert "--changed-paths-file" in result.stdout
+    assert run(["git", "show", f"HEAD:{relative_case}/note.md"], cwd=checkout).stdout == "case update\n"
+    assert "?? unrelated.tmp" in run(["git", "status", "--porcelain"], cwd=checkout).stdout
+    assert DirtyPathJournal(dirty_root).snapshot() == []
+
+
+def test_failed_incremental_stage_keeps_dirty_marker(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    dirty_root = tmp_path / "dirty"
+    relative_case = "run/benchmark/tag_graph/openai/model/case-1"
+    case_file = checkout / relative_case / "note.md"
+    case_file.parent.mkdir(parents=True)
+    case_file.write_text("case update\n")
+    DirtyPathJournal(dirty_root).mark(relative_case, active=False)
+    DirtyPathJournal(dirty_root).initialize()
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(dirty_root),
+        }
+    )
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { return 0; }
+git() {
+  case " $* " in
+    *" add -A "*) return 128 ;;
+  esac
+  command git "$@"
+}
+repository_checkpoint periodic test
+""",
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert len(DirtyPathJournal(dirty_root).snapshot()) == 1
+
+
+def test_final_split_checkpoint_reconciles_unjournaled_files(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    dirty_root = tmp_path / "dirty"
+    DirtyPathJournal(dirty_root).initialize()
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(dirty_root),
+        }
+    )
+    unjournaled = checkout / "run-state.json"
+    unjournaled.write_text('{"complete":true}\n')
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { echo "split_args=$*"; }
+repository_checkpoint final matrix
+""",
+    )
+
+    assert "--changed-paths-file" not in result.stdout
+    assert run(["git", "show", "HEAD:run-state.json"], cwd=checkout).stdout == (
+        '{"complete":true}\n'
+    )
 
 
 def test_prepare_clears_stale_git_locks_from_terminated_process(

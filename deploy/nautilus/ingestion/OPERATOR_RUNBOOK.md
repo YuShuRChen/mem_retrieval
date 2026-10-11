@@ -140,6 +140,11 @@ or progress emails. Checkpoint commands retain the shared Git lock, retry
 disappearing-file staging races at most three times, and still push older
 commits if a new snapshot fails. Automatic Git maintenance is disabled for
 checkpoint operations; schedule maintenance separately from active ingestion.
+With `split_archives_v1`, periodic checkpoints use the persistent dirty-case
+journal at `${DATA_REPO_ROOT}.dirty` and avoid a full worktree scan after one
+bootstrap reconciliation. Active-case markers survive successful checkpoints;
+settled-case markers are removed only after both Hugging Face branches verify.
+The final checkpoint deliberately scans and reconciles the full worktree.
 Pushes advance the remote in batches of up to ten commits, shrinking failed
 batches down to one commit. Successfully uploaded batches remain on the remote
 if a later batch fails; no force-push or history rewrite is used.

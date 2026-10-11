@@ -591,6 +591,7 @@ def run_ingestion(
         deferred_retry_config=deferred_config,
         create_worker_client=worker_llms.get,
         output=output,
+        mark_case_dirty=runtime_options.get("_mark_case_dirty"),
     )
     return run_normalized_ingestion(run_config, method=method)
 
