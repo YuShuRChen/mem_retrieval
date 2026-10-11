@@ -155,16 +155,27 @@ def test_split_publication_can_be_deferred_at_startup_only(tmp_path: Path) -> No
 
     result = run_helper(environment, """
 split_calls=0
+stage_calls=0
 split_publication() {
   split_calls=$((split_calls + 1))
 }
+git() {
+  case " $* " in
+    *" add -A "*) stage_calls=$((stage_calls + 1)) ;;
+  esac
+  command git "$@"
+}
 commit_and_push_locked startup test
+echo "startup_stage_calls=$stage_calls"
 commit_and_push_locked periodic test
 echo "split_calls=$split_calls"
+echo "total_stage_calls=$stage_calls"
 """)
 
-    assert "Startup split publication deferred" in result.stdout
+    assert "Startup checkpoint deferred" in result.stdout
+    assert "startup_stage_calls=0" in result.stdout
     assert "split_calls=1" in result.stdout
+    assert "total_stage_calls=1" in result.stdout
 
 
 def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -> None:

@@ -258,6 +258,17 @@ commit_and_push_locked() {
   local layout
   layout="$(publication_layout)" || return 1
 
+  # The persistent PVC is already the authoritative live working copy. When
+  # split publication is explicitly deferred at startup, do not scan and
+  # commit the entire worktree merely to create another snapshot on that same
+  # PVC. Periodic/final checkpoints still commit and publish normally.
+  if [ "${layout}" = split_archives_v1 ] \
+    && [ "${phase}" = startup ] \
+    && [ "${DATA_REPO_PUBLISH_ON_STARTUP}" = false ]; then
+    repository_log "[GIT] Startup checkpoint deferred to the periodic checkpoint."
+    return 0
+  fi
+
   # Drain durable data before scanning a large, concurrently changing worktree.
   if [ "${layout}" = legacy ]; then push_repository_commits || return 1; fi
   local snapshot_status=0
@@ -304,10 +315,7 @@ commit_and_push_locked() {
   fi
 
   if [ "${layout}" = split_archives_v1 ]; then
-    if [ "${phase}" = startup ] \
-      && [ "${DATA_REPO_PUBLISH_ON_STARTUP}" = false ]; then
-      repository_log "[GIT] Startup split publication deferred to the periodic checkpoint."
-    elif [ "${phase}" = startup ]; then
+    if [ "${phase}" = startup ]; then
       split_publication --allow-empty || return 1
     else
       split_publication || return 1
