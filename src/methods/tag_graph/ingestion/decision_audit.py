@@ -34,11 +34,31 @@ CANONICAL_ROOT_ALIASES: Mapping[str, str] = {
     "time": "temporal",
 }
 _GROUP_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
+_NOTE_FILENAME_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}-\d{3}-)")
 
 
 class DecisionAuditError(ValueError):
     """Raised when an audit record or file fails validation or integrity checks."""
     pass
+
+
+def _note_paths_by_prefix(case_dir: Path) -> dict[str, list[Path]]:
+    """Index committed notes with one directory scan.
+
+    Resume validation used to issue one glob per interaction. LongMemEval
+    cases contain hundreds of interactions, so repeatedly listing the same
+    network-backed directory made preflight quadratic in the case size.
+    """
+
+    indexed: dict[str, list[Path]] = {}
+    for path in case_dir.glob("*.md"):
+        if not path.is_file() or path.name == "ontology.md":
+            continue
+        match = _NOTE_FILENAME_PREFIX_RE.match(path.name)
+        if match is None:
+            continue
+        indexed.setdefault(match.group(1), []).append(path)
+    return indexed
 
 
 def _validate_tag_path(tag: Any, field_name: str) -> None:
@@ -672,6 +692,7 @@ def repair_note_prefix_mismatches_for_resume(
                 "interaction identities because the interactions share an audit "
                 f"path: case_id={case.case_id!r}, duplicates={duplicate_turn_ids!r}"
             )
+        note_paths_by_prefix = _note_paths_by_prefix(case_dir)
         for interaction in case.turns:
             if interaction.occurred_on is None or interaction.ordinal is None:
                 continue
@@ -679,10 +700,7 @@ def repair_note_prefix_mismatches_for_resume(
                 f"{interaction.occurred_on.isoformat()}-"
                 f"{interaction.ordinal:03d}-"
             )
-            matching_notes = [
-                path for path in case_dir.glob(f"{note_prefix}*.md")
-                if path.is_file() and path.name != "ontology.md"
-            ]
+            matching_notes = note_paths_by_prefix.get(note_prefix, ())
             if len(matching_notes) != 1:
                 continue
             path = decision_audit_path(case_dir, interaction.turn_id)
@@ -786,6 +804,7 @@ def validate_sidecars_for_resume(
         if not case_dir.exists():
             continue
 
+        note_paths_by_prefix = _note_paths_by_prefix(case_dir)
         for interaction in case.turns:
             if interaction.occurred_on is None or interaction.ordinal is None:
                 raise ValueError(
@@ -795,10 +814,7 @@ def validate_sidecars_for_resume(
                 f"{interaction.occurred_on.isoformat()}-"
                 f"{interaction.ordinal:03d}-"
             )
-            matching_notes = [
-                p for p in case_dir.glob(f"{note_prefix}*.md")
-                if p.is_file() and p.name != "ontology.md"
-            ]
+            matching_notes = note_paths_by_prefix.get(note_prefix, ())
 
             if len(matching_notes) > 1:
                 raise RuntimeError(
