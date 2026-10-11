@@ -33,6 +33,10 @@ from src.methods.tag_graph.ingestion.runtime_protocols import (
 )
 from src.methods.tag_graph.ingestion.store import find_existing_note
 from src.methods.tag_graph.ingestion.contracts import TurnInput
+from src.methods.tag_graph.ingestion.evidence import (
+    LONGMEMEVAL_EXPORT_SOURCE_FORMAT,
+    PLAIN_SOURCE_FORMAT,
+)
 
 
 @dataclass(frozen=True)
@@ -207,6 +211,11 @@ class FourPassCaseRunner:
                 user_text=user_text,
                 assistant_text=assistant_text,
                 history_context=previous_history_entry,
+                evidence_source_format=(
+                    LONGMEMEVAL_EXPORT_SOURCE_FORMAT
+                    if case.source == "longmemeval"
+                    else PLAIN_SOURCE_FORMAT
+                ),
             )
 
             active_stage = "pipeline"

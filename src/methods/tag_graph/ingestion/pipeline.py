@@ -57,6 +57,7 @@ class FourPassIngestionPipeline:
             self.runner,
             user_text=turn.user_text,
             history_context=turn.history_context,
+            source_format=turn.evidence_source_format,
             context_log=context_log,
             log_fn=self.log_fn
         )
@@ -71,6 +72,7 @@ class FourPassIngestionPipeline:
                 self.runner,
                 user_text=turn.user_text,
                 assistant_text="",
+                source_format=turn.evidence_source_format,
                 context_log=context_log,
                 log_fn=self.log_fn,
             )
@@ -84,6 +86,7 @@ class FourPassIngestionPipeline:
                 self.runner,
                 user_text=turn.user_text,
                 assistant_text=turn.assistant_text,
+                source_format=turn.evidence_source_format,
                 context_log=context_log,
                 log_fn=self.log_fn
             )

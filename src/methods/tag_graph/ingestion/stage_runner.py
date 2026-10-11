@@ -407,9 +407,11 @@ class IngestionStageRunner:
 
             try:
                 if _response_hit_output_token_limit(response):
-                    raise StructuralResponseError(
+                    output_limit_error = StructuralResponseError(
                         "Provider reported that the output-token limit was reached"
                     )
+                    setattr(output_limit_error, "output_token_limit_reached", True)
+                    raise output_limit_error
                 parsed = extract_json_with_key(response.text, expected_keys)
                 # Validators normalize in place.  Preserve the parsed response
                 # as generated so repair code and diagnostics never need to

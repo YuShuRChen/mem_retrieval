@@ -125,6 +125,30 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(result.stage_status.pruning, "skip")
         self.assertEqual(result.tags["what"], [])
 
+        self.assertEqual(
+            mock_user.call_args.kwargs["source_format"],
+            "plain",
+        )
+
+    @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
+    def test_evidence_source_format_is_forwarded_to_extraction(self, mock_user):
+        mock_user.return_value = ConceptStageResult(concepts=[], cached=True)
+
+        self.pipeline.process_turn(
+            turn=TurnInput(
+                user_text="hi1 / 1",
+                assistant_text="",
+                history_context="None",
+                evidence_source_format="longmemeval_export_v1",
+            ),
+            current_tags=[],
+        )
+
+        self.assertEqual(
+            mock_user.call_args.kwargs["source_format"],
+            "longmemeval_export_v1",
+        )
+
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_user_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.extract_assistant_concepts")
     @patch("src.methods.tag_graph.ingestion.pipeline.map_concepts")

@@ -2,7 +2,10 @@
 
 import pytest
 from src.methods.tag_graph.ingestion.contracts import TurnInput
-from src.methods.tag_graph.ingestion.evidence import match_evidence
+from src.methods.tag_graph.ingestion.evidence import (
+    LONGMEMEVAL_EXPORT_SOURCE_FORMAT,
+    match_evidence,
+)
 from src.methods.tag_graph.ingestion.extraction import assess_candidate
 from src.methods.tag_graph.ingestion.extraction_contracts import (
     CandidateAssessment,
@@ -212,3 +215,82 @@ def test_arbitrary_cjk_adjacency_does_not_create_a_latin_boundary(source, eviden
 def test_export_markers_only_count_as_complete_turn_suffixes(source):
     match = match_evidence("cat", current_source=source)
     assert match.status is EvidenceStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("hi1 / 1", "hi"),
+        ("keep the normalization until 5NF1 / 1지금 번역하기", "keep the normalization until 5NF"),
+        ("give a creative out of the box solution1 / 1", "give a creative out of the box solution"),
+        (
+            "Please answer the question지금 번역하기CopyCopy HTMLRead Aloud⏹️ Stop7 chars | 2 words",
+            "Please answer the question",
+        ),
+    ],
+)
+def test_longmemeval_export_scope_recovers_documented_suffixes(source, evidence):
+    unscoped = match_evidence(evidence, current_source=source)
+    assert unscoped.status is EvidenceStatus.NOT_FOUND
+
+    scoped = match_evidence(
+        evidence,
+        current_source=source,
+        source_format=LONGMEMEVAL_EXPORT_SOURCE_FORMAT,
+    )
+    assert scoped.status is EvidenceStatus.CURRENT_SOURCE
+    assert scoped.canonical_evidence == evidence
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("vitamin B12 / 100", "vitamin B"),
+        ("H0 / 10", "H"),
+    ],
+)
+def test_longmemeval_export_scope_does_not_relax_arbitrary_identifiers(
+    source, evidence
+):
+    match = match_evidence(
+        evidence,
+        current_source=source,
+        source_format=LONGMEMEVAL_EXPORT_SOURCE_FORMAT,
+    )
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
+def test_markdown_escape_normalization_returns_original_source_span():
+    source = "* styling\\_tip: Wear the shirt.\nsearch\\_query: black boots"
+    evidence = "styling_tip: Wear the shirt. search_query: black boots"
+
+    match = match_evidence(evidence, current_source=source)
+
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert match.canonical_evidence == (
+        "styling\\_tip: Wear the shirt.\nsearch\\_query: black boots"
+    )
+    assert match.spans[0].text == match.canonical_evidence
+    assert "whitespace" in match.normalizations
+    assert "markdown_escape" in match.normalizations
+
+
+def test_literal_ellipses_survive_whitespace_normalization_without_wildcards():
+    source = (
+        '1. "What do you think about..."\n'
+        '2. "Can you tell me more about..."'
+    )
+    evidence = (
+        '1. "What do you think about..." '
+        '2. "Can you tell me more about..."'
+    )
+
+    match = match_evidence(evidence, current_source=source)
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert match.canonical_evidence == source
+
+    omitted = match_evidence(
+        '1. "What do you think about..." 2. "another phrase..."',
+        current_source=source,
+    )
+    assert omitted.status is EvidenceStatus.NONCONTIGUOUS

@@ -5,6 +5,7 @@ import pytest
 
 from src.methods.tag_graph.ingestion.cache import CasePromptCache
 from src.llm.errors import LLMTimeoutError
+from src.llm.base import LLMResponse
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.methods.tag_graph.ingestion.extraction import (
     _result_from_cached_envelope,
@@ -94,6 +95,15 @@ def _non_memory_response(tag, evidence):
     return _response(non_memory_tags=[{"tag": tag, "evidence": evidence}])
 
 
+def _length_limited_response(text):
+    return LLMResponse(
+        prompt="base extraction prompt",
+        text=text,
+        date="2026-10-11",
+        extra_info={"choices": [{"finish_reason": "length"}]},
+    )
+
+
 def _unsupported_repairs(*repair_ids):
     return json.dumps({
         "repairs": [
@@ -103,13 +113,14 @@ def _unsupported_repairs(*repair_ids):
     })
 
 
-def _run(runner, source="I like apples and tea."):
+def _run(runner, source="I like apples and tea.", *, source_format="plain"):
     return run_grounded_extraction(
         runner,
         pass_identity="pass_1_user_concepts",
         prompt="base extraction prompt",
         current_source=source,
         previous_context="I like grapes.",
+        source_format=source_format,
         allowed_types={"fact", "preference", "other"},
         log_fn=lambda _message: None,
     )
@@ -149,6 +160,111 @@ def test_provider_failure_preserves_owning_extraction_pass(tmp_path):
         _run(runner)
 
     assert raised.value.ingestion_stage == "pass_1_user_concepts"
+
+
+def test_output_limit_salvages_completed_grounded_non_memory_label(tmp_path):
+    truncated = (
+        '{"concepts": [], "non_memory_tags": ['
+        '{"tag": "request_or_question_only", '
+        '"evidence": "Where did I start pasting?"}, '
+        '{"tag": "closing_or_filler", "evidence": "lolololol'
+    )
+    runner, client = _runner(tmp_path, [
+        _length_limited_response(truncated),
+    ])
+
+    result = _run(
+        runner,
+        source="Where did I start pasting? lololololololol",
+    )
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": "Where did I start pasting?",
+    }]
+    assert (
+        result.diagnostics.recovery_outcome
+        == "salvaged_truncated_empty_extraction"
+    )
+
+
+def test_longmemeval_export_label_is_grounded_without_prompt_retry(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("generic_greeting", "hi"),
+    ])
+
+    result = _run(
+        runner,
+        source="hi1 / 1",
+        source_format="longmemeval_export_v1",
+    )
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.non_memory_tags == [{
+        "tag": "generic_greeting",
+        "evidence": "hi",
+    }]
+
+
+def test_rendered_markdown_evidence_is_canonicalized_to_raw_source(tmp_path):
+    source = "styling\\_tip: Wear boots.\nsearch\\_query: black boots"
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "wear boots and search for black boots",
+            "styling_tip: Wear boots. search_query: black boots",
+        )),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["evidence"] == source
+
+
+@pytest.mark.parametrize(
+    "truncated,source",
+    [
+        (
+            '{"concepts": [{"type": "fact"}], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "Question?"}',
+            "Question?",
+        ),
+        (
+            '{"concepts": [{"type": "fact", "content": "unfinished',
+            "Question?",
+        ),
+        (
+            '{"concepts": [], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "invented"}, '
+            '{"tag": "closing_or_filler", "evidence": "unfinished',
+            "Question?",
+        ),
+        (
+            '{"concepts": [], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "unfinished',
+            "Question?",
+        ),
+    ],
+)
+def test_output_limit_salvage_refuses_unsafe_partial_responses(
+    tmp_path, truncated, source
+):
+    fallback = _non_memory_response("request_or_question_only", source)
+    runner, client = _runner(tmp_path, [
+        _length_limited_response(truncated),
+        fallback,
+    ], attempts=2)
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.diagnostics.full_retry_count == 1
 
 
 @pytest.mark.parametrize(

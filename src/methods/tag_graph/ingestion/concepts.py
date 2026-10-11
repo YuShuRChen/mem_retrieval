@@ -85,7 +85,8 @@ def validate_concepts(
 
 
 def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, history_context: str, cache_dir=None,
-                          context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
+                          source_format: str = "plain", context_log: str = "",
+                          log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 1: Extract, validate, and ID user concepts."""
     if not user_text:
         return ConceptStageResult(
@@ -102,6 +103,7 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
         prompt=prompt,
         current_source=user_text,
         previous_context=history_context,
+        source_format=source_format,
         allowed_types=USER_CONCEPT_TYPES,
         max_tokens=4096,
         context_log=context_log,
@@ -118,7 +120,8 @@ def extract_user_concepts(runner: IngestionStageRunner, *, user_text: str, histo
 
 
 def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, assistant_text: str, cache_dir=None,
-                               context_log: str = "", log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
+                               source_format: str = "plain", context_log: str = "",
+                               log_fn: Callable[[str], None] = print, ) -> ConceptStageResult:
     """Pass 2: Extract, validate, and ID assistant concepts."""
     if not assistant_text:
         return ConceptStageResult(
@@ -136,6 +139,7 @@ def extract_assistant_concepts(runner: IngestionStageRunner, *, user_text: str, 
         prompt=prompt,
         current_source=assistant_text,
         wrong_speaker_source=user_text,
+        source_format=source_format,
         allowed_types=ASSISTANT_CONCEPT_TYPES,
         max_tokens=ASSISTANT_CONCEPT_MAX_TOKENS,
         context_log=context_log,

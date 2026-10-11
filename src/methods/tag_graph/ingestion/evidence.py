@@ -17,6 +17,22 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
 _WORD_RE = re.compile(r"\w+", flags=re.UNICODE)
 _ELLIPSIS_RE = re.compile(r"(?:\.{3,}|\u2026)")
 _EXPORT_SUFFIXES = ("share prompt", "\uC9C0\uAE08 \uBC88\uC5ED\uD558\uAE30")
+PLAIN_SOURCE_FORMAT = "plain"
+LONGMEMEVAL_EXPORT_SOURCE_FORMAT = "longmemeval_export_v1"
+_MARKDOWN_ESCAPABLE = frozenset("\\`*_{}[]<>()#+-.!|")
+_LONGMEMEVAL_EXPORT_SUFFIX_RE = re.compile(
+    r"(?:"
+    r"1\s*/\s*1"
+    r"(?:\s*지금\s*번역하기"
+    r"(?:(?:Copy){1,2}\s*HTML\s*Read\s+Aloud\s*⏹️?\s*Stop"
+    r"\s*\d+\s*chars?\s*\|\s*\d+\s*words?)?"
+    r")?"
+    r"|지금\s*번역하기"
+    r"(?:(?:Copy){1,2}\s*HTML\s*Read\s+Aloud\s*⏹️?\s*Stop"
+    r"\s*\d+\s*chars?\s*\|\s*\d+\s*words?)?"
+    r")\s*$",
+    flags=re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +40,13 @@ class _Token:
     normalized: str
     start: int
     end: int
+
+
+@dataclass(frozen=True)
+class _RenderedView:
+    text: str
+    starts: tuple[int, ...]
+    ends: tuple[int, ...]
 
 
 def _normalize_token(token: str) -> str:
@@ -36,6 +59,112 @@ def _markdown_url_ranges(text: str) -> tuple[tuple[int, int], ...]:
         label_end = match.start(1) + len(match.group(1))
         ranges.append((label_end, match.end()))
     return tuple(ranges)
+
+
+def _longmemeval_export_content_end(text: str) -> int:
+    match = _LONGMEMEVAL_EXPORT_SUFFIX_RE.search(text)
+    return match.start() if match is not None else len(text)
+
+
+def _rendered_view(
+    text: str,
+    *,
+    source_format: str = PLAIN_SOURCE_FORMAT,
+) -> _RenderedView:
+    """Return a display-equivalent view with offsets into the original text."""
+
+    content_end = (
+        _longmemeval_export_content_end(text)
+        if source_format == LONGMEMEVAL_EXPORT_SOURCE_FORMAT
+        else len(text)
+    )
+    rendered: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    index = 0
+    while index < content_end:
+        character = text[index]
+        if (
+            character == "\\"
+            and index + 1 < content_end
+            and text[index + 1] in _MARKDOWN_ESCAPABLE
+        ):
+            index += 1
+            character = text[index]
+        if character.isspace():
+            whitespace_start = index
+            while index + 1 < content_end and text[index + 1].isspace():
+                index += 1
+            if rendered and rendered[-1] != " ":
+                rendered.append(" ")
+                starts.append(whitespace_start)
+                ends.append(index + 1)
+        else:
+            rendered.append(character)
+            starts.append(index)
+            ends.append(index + 1)
+        index += 1
+
+    if rendered and rendered[-1] == " ":
+        rendered.pop()
+        starts.pop()
+        ends.pop()
+    return _RenderedView(
+        text="".join(rendered),
+        starts=tuple(starts),
+        ends=tuple(ends),
+    )
+
+
+def _find_rendered_literal_in_source(
+    evidence: str,
+    source: str,
+    *,
+    source_format: str,
+) -> tuple[EvidenceSpan, ...]:
+    evidence_view = _rendered_view(evidence.strip())
+    literal = evidence_view.text
+    if not literal:
+        return ()
+    source_view = _rendered_view(source, source_format=source_format)
+    excluded = _markdown_url_ranges(source)
+    position = 0
+    while True:
+        start_in_view = source_view.text.find(literal, position)
+        if start_in_view < 0:
+            return ()
+        end_in_view = start_in_view + len(literal)
+        left_boundary_ok = not (
+            literal[0].isalnum()
+            and start_in_view > 0
+            and (
+                source_view.text[start_in_view - 1].isalnum()
+                or source_view.text[start_in_view - 1] == "_"
+            )
+        )
+        right_boundary_ok = not (
+            literal[-1].isalnum()
+            and end_in_view < len(source_view.text)
+            and (
+                source_view.text[end_in_view].isalnum()
+                or source_view.text[end_in_view] == "_"
+            )
+        )
+        original_start = source_view.starts[start_in_view]
+        original_end = source_view.ends[end_in_view - 1]
+        outside_excluded_ranges = not any(
+            original_start < range_end and original_end > range_start
+            for range_start, range_end in excluded
+        )
+        if left_boundary_ok and right_boundary_ok and outside_excluded_ranges:
+            return (
+                EvidenceSpan(
+                    original_start,
+                    original_end,
+                    source[original_start:original_end],
+                ),
+            )
+        position = start_in_view + 1
 
 
 def _tokenize(text: str) -> list[_Token]:
@@ -150,6 +279,8 @@ def _is_cjk(character: str) -> bool:
 def _match_contiguous(
     evidence: str,
     source: str,
+    *,
+    source_format: str = PLAIN_SOURCE_FORMAT,
 ) -> tuple[EvidenceSpan, ...]:
     if not evidence or not source:
         return ()
@@ -157,6 +288,14 @@ def _match_contiguous(
     literal = _find_literal_in_source(evidence, source)
     if literal:
         return literal
+
+    rendered_literal = _find_rendered_literal_in_source(
+        evidence,
+        source,
+        source_format=source_format,
+    )
+    if rendered_literal:
+        return rendered_literal
 
     # Non-literal ellipsis cannot be normalized away
     if _ELLIPSIS_RE.search(evidence):
@@ -173,8 +312,19 @@ def _normalization_kinds(
         return ()
 
     kinds = []
-    if re.sub(r"\s+", " ", evidence).strip() != evidence.strip():
+    collapsed_evidence = re.sub(r"\s+", " ", evidence).strip()
+    collapsed_canonical = re.sub(r"\s+", " ", canonical_evidence).strip()
+    if (
+        collapsed_evidence != evidence.strip()
+        or collapsed_canonical != canonical_evidence.strip()
+    ):
         kinds.append("whitespace")
+    if (
+        _rendered_view(evidence.strip()).text
+        == _rendered_view(canonical_evidence).text
+        and "\\" in canonical_evidence
+    ):
+        kinds.append("markdown_escape")
     if evidence.casefold() == canonical_evidence.casefold():
         kinds.append("case")
     if any(character in evidence for character in "\u2018\u2019\u201c\u201d"):
@@ -190,13 +340,18 @@ def match_evidence(
     current_source: str,
     previous_context: str = "",
     wrong_speaker_source: str = "",
+    source_format: str = PLAIN_SOURCE_FORMAT,
 ) -> EvidenceMatch:
     """Ground evidence in the designated source before diagnosing leaks."""
 
     if not isinstance(evidence, str) or not evidence.strip():
         return EvidenceMatch(status=EvidenceStatus.MALFORMED)
 
-    current_spans = _match_contiguous(evidence, current_source)
+    current_spans = _match_contiguous(
+        evidence,
+        current_source,
+        source_format=source_format,
+    )
     if current_spans:
         canonical = current_spans[0].text
         return EvidenceMatch(
@@ -209,7 +364,11 @@ def match_evidence(
     if previous_context and _match_contiguous(evidence, previous_context):
         return EvidenceMatch(status=EvidenceStatus.PREVIOUS_CONTEXT)
 
-    if wrong_speaker_source and _match_contiguous(evidence, wrong_speaker_source):
+    if wrong_speaker_source and _match_contiguous(
+        evidence,
+        wrong_speaker_source,
+        source_format=source_format,
+    ):
         return EvidenceMatch(status=EvidenceStatus.WRONG_SPEAKER)
 
     if _ELLIPSIS_RE.search(evidence):
@@ -218,4 +377,9 @@ def match_evidence(
     return EvidenceMatch(status=EvidenceStatus.NOT_FOUND)
 
 
-__all__ = ["EVIDENCE_MATCHER_VERSION", "match_evidence"]
+__all__ = [
+    "EVIDENCE_MATCHER_VERSION",
+    "LONGMEMEVAL_EXPORT_SOURCE_FORMAT",
+    "PLAIN_SOURCE_FORMAT",
+    "match_evidence",
+]

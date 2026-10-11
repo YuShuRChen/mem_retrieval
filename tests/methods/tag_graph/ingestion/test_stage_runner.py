@@ -166,6 +166,37 @@ class TestStageRunner(unittest.TestCase):
         self.assertEqual(result.parsed, {"concepts": []})
         self.assertEqual(len(self.artifact_writer.failures), 1)
 
+    def test_output_token_limit_error_is_marked_for_stage_specific_recovery(self):
+        client = ScriptedLLMClient([
+            LLMResponse(
+                prompt="test",
+                text='{"concepts": []}',
+                date="2026-07-21",
+                extra_info={"choices": [{"finish_reason": "length"}]},
+            ),
+        ])
+        runner = IngestionStageRunner(
+            llm=client,
+            cache=self.cache,
+            artifact_writer=self.artifact_writer,
+            structural_failure_tracker=self.tracker,
+            log_fn=self.log_fn,
+            provider_attempts=1,
+            validation_attempts=1,
+            sleep_fn=lambda _seconds: None,
+        )
+
+        with self.assertRaises(StructuralResponseError) as raised:
+            runner.run(
+                stage="concepts",
+                prompt="output-limit-marker",
+                expected_keys="concepts",
+                validator=None,
+            )
+
+        self.assertTrue(raised.exception.output_token_limit_reached)
+        self.assertEqual(raised.exception.raw_response, '{"concepts": []}')
+
     def test_compatibility_validator_salvages_minority_invalid_entry(self):
         client = ScriptedLLMClient([
             json.dumps({
