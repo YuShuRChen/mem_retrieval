@@ -15,10 +15,17 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from src.evaluations.evaluate_session_filter import V6_CAVEAT, _git_head, _sha256_file, _split
+from src.evaluations.evaluate_session_filter import (
+    _corpus_caveat,
+    _git_head,
+    _sha256_file,
+    _split,
+)
 from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+    HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY,
     cases_with_skipped_user_messages,
-    load_v6_session_features,
+    load_longmemeval_session_features,
+    validate_evaluation_manifest,
 )
 from src.methods.tag_graph.retrieval.filtering import SessionFilter
 from src.methods.tag_graph.retrieval.ranking import SessionRanker
@@ -32,6 +39,8 @@ def evaluate(
     cutoffs: tuple[int, ...] = (1, 3, 5, 10),
     seed: str = "longmemeval-v6-filter-v1",
     test_fraction: float = 0.2,
+    expected_model: str | None = None,
+    expected_note_identity_version: str | None = None,
 ) -> dict[str, Any]:
     """Sweep tag bonuses; select only from development all-gold@5."""
     if not bonuses or any(not math.isfinite(value) or value < 0 for value in bonuses):
@@ -40,27 +49,50 @@ def evaluate(
         raise ValueError("cutoffs must be positive and include 5")
     bonuses = tuple(sorted(set(bonuses)))
     cutoffs = tuple(sorted(set(cutoffs)))
-    excluded = set(cases_with_skipped_user_messages(records))
+    legacy_exclusions = set(cases_with_skipped_user_messages(records))
+    excluded: set[str] = set()
+    corpus_identity = None
     failures: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
 
     for record in records:
         case_id = str(record["question_id"])
-        if case_id in excluded:
+        known_note_identity = (
+            corpus_identity.note_identity_version
+            if corpus_identity is not None
+            else expected_note_identity_version
+        )
+        if (
+            known_note_identity == HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY
+            and case_id in legacy_exclusions
+        ):
+            excluded.add(case_id)
             continue
         case_dir = corpus_root / case_id
         if not case_dir.is_dir():
             failures.append({"case_id": case_id, "reason": "case directory absent"})
             continue
         manifest = json.loads((case_dir / "ingestion_manifest.json").read_text(encoding="utf-8"))
+        corpus_identity = validate_evaluation_manifest(
+            manifest,
+            case_id=case_id,
+            expected_model=expected_model,
+            expected_note_identity_version=expected_note_identity_version,
+            observed_identity=corpus_identity,
+        )
         if (
-            manifest.get("pipeline_version") != "four_pass_hierarchical_v6"
-            or manifest.get("note_identity_version") != "reserved_slots_v1"
-            or manifest.get("model") != "qwen3-small"
+            corpus_identity.note_identity_version
+            == HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY
+            and case_id in legacy_exclusions
         ):
-            raise ValueError(f"Case {case_id} is not the expected Qwen3-small v6 corpus")
+            excluded.add(case_id)
+            continue
 
-        sessions = load_v6_session_features(record, case_dir)
+        sessions = load_longmemeval_session_features(
+            record,
+            case_dir,
+            note_identity_version=corpus_identity.note_identity_version,
+        )
         indexed = {session.session_id for session in sessions}
         gold = frozenset(str(item) for item in record.get("answer_session_ids") or [])
         if not gold or gold - indexed:
@@ -160,6 +192,9 @@ def evaluate(
         "cases_in_source": len(records),
         "bonuses": bonuses,
         "cutoffs": cutoffs,
+        "corpus_identity": (
+            corpus_identity.as_dict() if corpus_identity is not None else None
+        ),
     }
 
 
@@ -183,6 +218,8 @@ def main() -> None:
     parser.add_argument("--cutoffs", type=int, nargs="+", default=(1, 3, 5, 10))
     parser.add_argument("--seed", default="longmemeval-v6-filter-v1")
     parser.add_argument("--test-fraction", type=float, default=0.2)
+    parser.add_argument("--model")
+    parser.add_argument("--note-identity-version")
     args = parser.parse_args()
     if not 0 < args.test_fraction < 1:
         parser.error("--test-fraction must be in (0, 1)")
@@ -195,6 +232,8 @@ def main() -> None:
         cutoffs=tuple(args.cutoffs),
         seed=args.seed,
         test_fraction=args.test_fraction,
+        expected_model=args.model,
+        expected_note_identity_version=args.note_identity_version,
     )
     output = args.output_dir
     output.mkdir(parents=True, exist_ok=True)
@@ -215,7 +254,7 @@ def main() -> None:
     metadata = {
         "status": "preliminary",
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "caveat": V6_CAVEAT,
+        "caveat": _corpus_caveat(result["corpus_identity"]),
         "dataset": str(args.dataset.resolve()),
         "dataset_sha256": _sha256_file(args.dataset),
         "corpus_root": str(args.corpus_root.resolve()),
@@ -239,6 +278,7 @@ def main() -> None:
         "cutoffs": list(result["cutoffs"]),
         "test_fraction": args.test_fraction,
         "split_seed": args.seed,
+        "corpus_identity": result["corpus_identity"],
         "cases_in_source": result["cases_in_source"],
         "excluded_case_ids": result["excluded_case_ids"],
         "source_failures": result["source_failures"],

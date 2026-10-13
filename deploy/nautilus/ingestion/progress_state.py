@@ -79,6 +79,8 @@ class TaskStatusStore:
             "in_progress": 0,
             "active_workers": [],
             "deferred": 0,
+            "needs_intervention": 0,
+            "needs_intervention_case_ids": [],
             "request_limiter": None,
             "finished": 0,
             "failed_case_ids": [],
@@ -90,6 +92,7 @@ class TaskStatusStore:
         self._started_case_ids: set[str] = set()
         self._succeeded_case_ids: set[str] = set()
         self._failed_case_ids: set[str] = set()
+        self._needs_intervention_case_ids: set[str] = set()
         self._request_limiter_sequence: int | None = None
         self._write_locked()
 
@@ -118,6 +121,12 @@ class TaskStatusStore:
                 ],
                 "started": len(self._started_case_ids),
                 "failed_case_ids": sorted(self._failed_case_ids),
+                "needs_intervention": len(
+                    self._needs_intervention_case_ids
+                ),
+                "needs_intervention_case_ids": sorted(
+                    self._needs_intervention_case_ids
+                ),
             }
         )
 
@@ -222,9 +231,16 @@ class TaskStatusStore:
             if succeeded:
                 self._succeeded_case_ids.add(case_id)
                 self._failed_case_ids.discard(case_id)
+                self._needs_intervention_case_ids.discard(case_id)
             else:
                 self._failed_case_ids.add(case_id)
                 self._succeeded_case_ids.discard(case_id)
+            self._refresh_counts_locked()
+            self._write_locked()
+
+    def case_needs_intervention(self, *, case_id: str) -> None:
+        with self._lock:
+            self._needs_intervention_case_ids.add(case_id)
             self._refresh_counts_locked()
             self._write_locked()
 

@@ -7,6 +7,7 @@ from src.methods.tag_graph.ingestion.failure_policy import (
     classify_case_failure,
 )
 from src.ingestion.errors import (
+    CaseNeedsInterventionError,
     DeferredRetryLimitError,
     FatalIngestionRunError,
     LLMClientCreationError,
@@ -118,6 +119,18 @@ def test_deferred_retry_limit_is_terminal_even_for_transient_last_error():
         case_id="case-1",
         max_attempts=3,
         last_error=LLMConnectionError("service unavailable"),
+    )
+
+    assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE
+
+
+def test_needs_intervention_is_terminal_even_for_transient_last_error():
+    error = CaseNeedsInterventionError(
+        case_id="case-1",
+        no_progress_attempts=8,
+        progress_marker="completed_turns=12",
+        blocked_identity="turn=t13;stage=mapping",
+        last_error=LLMTimeoutError("unusable response"),
     )
 
     assert classify_case_failure(error) is FailureDisposition.TERMINAL_CASE

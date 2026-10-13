@@ -14,6 +14,7 @@ from src.ingestion.results import CaseRunSummary
 from src.benchmarks.selection import CaseSelection
 from src.commands.ingestion_options import IngestionOptions
 from src.ingestion.contracts import CacheMode
+from src.ingestion.errors import CaseNeedsInterventionError
 from src.ingestion.request_limiter import RequestLimiterSnapshot
 from src.ingestion.terminal_output import TerminalIngestionOutput
 
@@ -120,6 +121,8 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
             fatal=fatal,
             include_traceback=include_traceback,
         )
+        if isinstance(error, CaseNeedsInterventionError):
+            self.store.case_needs_intervention(case_id=case_id)
 
     def case_settled(self, *, case_id: str, succeeded: bool) -> None:
         super().case_settled(case_id=case_id, succeeded=succeeded)

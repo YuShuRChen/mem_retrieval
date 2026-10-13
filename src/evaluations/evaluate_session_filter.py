@@ -16,8 +16,10 @@ from statistics import mean, median
 from typing import Any
 
 from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+    HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY,
     cases_with_skipped_user_messages,
-    load_v6_session_features,
+    load_longmemeval_session_features,
+    validate_evaluation_manifest,
 )
 from src.methods.tag_graph.retrieval.filtering import SessionFilter, TokenNormalization
 
@@ -29,6 +31,16 @@ V6_CAVEAT = (
     "imperfect. We report the frozen v6 result as preliminary and will "
     "provide a role-aware rerun."
 )
+
+
+def _corpus_caveat(identity: dict[str, str] | None) -> str | None:
+    if (
+        identity is not None
+        and identity.get("note_identity_version")
+        == HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY
+    ):
+        return V6_CAVEAT
+    return None
 
 
 def _git_head(directory: Path) -> str | None:
@@ -90,16 +102,29 @@ def evaluate(
     seed: str,
     max_overlap: int,
     normalization: TokenNormalization = "morphological",
+    expected_model: str | None = None,
+    expected_note_identity_version: str | None = None,
 ) -> dict[str, Any]:
     """Run the candidate-set sweep; gold IDs are used only after filtering."""
-    excluded = set(cases_with_skipped_user_messages(records))
+    legacy_exclusions = set(cases_with_skipped_user_messages(records))
+    excluded: set[str] = set()
+    corpus_identity = None
     configs = _configurations(max_overlap)
     observations: list[dict[str, Any]] = []
     source_failures: list[dict[str, Any]] = []
 
     for record in records:
         case_id = str(record["question_id"])
-        if case_id in excluded:
+        known_note_identity = (
+            corpus_identity.note_identity_version
+            if corpus_identity is not None
+            else expected_note_identity_version
+        )
+        if (
+            known_note_identity == HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY
+            and case_id in legacy_exclusions
+        ):
+            excluded.add(case_id)
             continue
         case_dir = corpus_root / case_id
         if not case_dir.is_dir():
@@ -107,14 +132,26 @@ def evaluate(
             continue
         manifest_path = case_dir / "ingestion_manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        corpus_identity = validate_evaluation_manifest(
+            manifest,
+            case_id=case_id,
+            expected_model=expected_model,
+            expected_note_identity_version=expected_note_identity_version,
+            observed_identity=corpus_identity,
+        )
         if (
-            manifest.get("pipeline_version") != "four_pass_hierarchical_v6"
-            or manifest.get("note_identity_version") != "reserved_slots_v1"
-            or manifest.get("model") != "qwen3-small"
+            corpus_identity.note_identity_version
+            == HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY
+            and case_id in legacy_exclusions
         ):
-            raise ValueError(f"Case {case_id} is not the expected Qwen3-small v6 corpus")
+            excluded.add(case_id)
+            continue
 
-        sessions = load_v6_session_features(record, case_dir)
+        sessions = load_longmemeval_session_features(
+            record,
+            case_dir,
+            note_identity_version=corpus_identity.note_identity_version,
+        )
         indexed_ids = {session.session_id for session in sessions}
         gold = frozenset(str(item) for item in record.get("answer_session_ids") or [])
         missing = sorted(gold - indexed_ids)
@@ -220,6 +257,9 @@ def evaluate(
         "all_rows": observations,
         "cases_in_source": len(records),
         "normalization": normalization,
+        "corpus_identity": (
+            corpus_identity.as_dict() if corpus_identity is not None else None
+        ),
     }
 
 
@@ -245,6 +285,8 @@ def main() -> None:
     parser.add_argument("--test-fraction", type=float, default=0.2)
     parser.add_argument("--seed", default="longmemeval-v6-filter-v1")
     parser.add_argument("--max-overlap", type=int, default=5)
+    parser.add_argument("--model")
+    parser.add_argument("--note-identity-version")
     parser.add_argument(
         "--normalization", choices=("exact", "morphological"),
         default="morphological",
@@ -266,6 +308,8 @@ def main() -> None:
         seed=args.seed,
         max_overlap=args.max_overlap,
         normalization=args.normalization,
+        expected_model=args.model,
+        expected_note_identity_version=args.note_identity_version,
     )
     output = args.output_dir
     output.mkdir(parents=True, exist_ok=True)
@@ -294,7 +338,7 @@ def main() -> None:
     metadata = {
         "status": "preliminary",
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "caveat": V6_CAVEAT,
+        "caveat": _corpus_caveat(result["corpus_identity"]),
         "dataset": str(args.dataset.resolve()),
         "dataset_sha256": _sha256_file(args.dataset),
         "corpus_root": str(args.corpus_root.resolve()),
@@ -317,6 +361,7 @@ def main() -> None:
         "split_seed": args.seed,
         "max_overlap": args.max_overlap,
         "normalization": args.normalization,
+        "corpus_identity": result["corpus_identity"],
         "cases_in_source": result["cases_in_source"],
         "excluded_case_ids": result["excluded_case_ids"],
         "source_failures": result["source_failures"],

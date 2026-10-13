@@ -2,6 +2,11 @@ from src.methods.tag_graph.ingestion.manifest import (
     read_ingestion_manifest,
     validate_and_write_ingestion_manifest,
 )
+from src.methods.tag_graph.ingestion.identity import (
+    MAPPING_ONTOLOGY_SELECTION_VERSION,
+    MAPPING_RECOVERY_POLICY_VERSION,
+    extraction_policy_versions,
+)
 
 
 def _write_manifest(case_dir, policy_versions):
@@ -46,4 +51,16 @@ def test_policy_history_survives_before_the_first_note(tmp_path):
     manifest = read_ingestion_manifest(case_dir / "ingestion_manifest.json")
     assert manifest.continuation_history == (
         {"policy_versions": {"evidence_matcher": "v3"}},
+    )
+
+
+def test_mapping_recovery_policy_has_separate_manifest_identity():
+    assert extraction_policy_versions()["mapping_recovery"] == (
+        MAPPING_RECOVERY_POLICY_VERSION
+    )
+
+
+def test_mapping_ontology_selection_has_separate_manifest_identity():
+    assert extraction_policy_versions()["mapping_ontology_selection"] == (
+        MAPPING_ONTOLOGY_SELECTION_VERSION
     )

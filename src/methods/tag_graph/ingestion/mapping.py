@@ -53,6 +53,11 @@ def _add_mapping_metrics(target: Dict[str, Any], batch: Dict[str, Any]) -> None:
             target.get("recovered_reserved_preference_prefixes", 0)
             + batch.get("recovered_reserved_preference_prefixes", 0)
         )
+    if "clock_separator_normalizations" in batch:
+        target["clock_separator_normalizations"] = (
+            target.get("clock_separator_normalizations", 0)
+            + batch.get("clock_separator_normalizations", 0)
+        )
 
 
 def map_concepts(
@@ -114,7 +119,9 @@ def map_concepts(
             ),
             soft_final_validation=False,
             repair_prompt_builder=lambda base_prompt, error: format_mapping_repair_prompt(
-                base_prompt=base_prompt, error=error
+                base_prompt=base_prompt,
+                error=error,
+                candidates=batch,
             ),
         )
         all_cached = all_cached and result.cached

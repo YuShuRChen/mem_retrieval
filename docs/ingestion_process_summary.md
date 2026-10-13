@@ -75,21 +75,15 @@ timestamps:
 | `c7dc5443` | `6b8e8bb3_1` | 2023-06-10 02:11 | 2023-07-10 19:09 |
 | `1d4da289` | `sharegpt_qktLFWS_21` | 2023-05-20 00:48 | 2023-05-29 02:12 |
 
-The LongMemEval adapter derives a turn identity from the session ID and turn
-number, while the decision-audit sidecar path hashes that turn identity. The
-two occurrences therefore resolve to the same sidecar path even though their
-notes have different date/ordinal prefixes. When the second occurrence is
-reached, strict resume validation reports `Note prefix mismatch` and settles
-the case as a terminal failure. This is a deterministic source-identity
-collision, not an LLM, provider, concurrency, or retrieval-quality failure.
+The historical positional-v6 adapter derived a turn identity from only the
+session ID and turn number. Both occurrences therefore resolved to the same
+decision-audit sidecar even though their notes had different date/ordinal
+prefixes, producing deterministic `Note prefix mismatch` failures.
 
-For the current v6 experiment, these thirteen cases are intentionally left failed
-rather than silently deduplicated or assigned new identities mid-run. Results
-should report the raw outcome over all 500 cases and identify these thirteen as
-known source-data failures; an adjusted completeness figure may additionally
-use the 487 unaffected cases as its denominator. Correcting them in a future
-run requires a versioned source-normalization or interaction-identity change,
-followed by selective regeneration of the affected cases.
+The corrected `role_aware_messages_v2` adapter preserves recorded message
+roles and assigns occurrence-aware durable interaction identities. Corrected
+runs use a separate output root and regenerate all 500 cases; they must not be
+mixed with the historical positional corpus.
 
 ---
 
@@ -184,6 +178,7 @@ followed by selective regeneration of the affected cases.
 * **Prompt Template**: `CONCEPT_MAPPING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L539)
 * **Candidate Batching**: Input candidates are split into independent batches of up to 8 (`MAPPING_BATCH_SIZE = 8`) to maintain high precision and prevent context overflow.
 * **Variables Provided**: `batch` candidates (evidence omitted to focus model), filtered existing ontology tags (up to 48 tags max), `user_text`, `assistant_text`.
+* **Ontology Selection Identity**: Existing-path selection uses the shared tag comparison tokenizer. Progressive comparison forms are intentionally available during ingestion (for example, `existing` contributes both `existing` and `exist`). Therefore retrieval-token refactors are not assumed to be orthogonal to ingestion. This accepted behavior is recorded as `mapping_ontology_selection_v2` in the ingestion manifest policy versions.
 
 #### Expected Output Schema
 ```json

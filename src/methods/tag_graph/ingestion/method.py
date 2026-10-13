@@ -191,9 +191,6 @@ class FourPassIngestionRun(IngestionMethodRun):
                 refresh_cache=self.settings.cache_mode is CacheMode.REFRESH,
                 provider_attempts=self.settings.provider_attempts,
                 validation_attempts=self.settings.validation_attempts,
-                retry_permanent_extraction_failures=(
-                    self.config.retry_failed_cases_until_complete
-                ),
                 provider=self.settings.provider,
                 model=self.settings.model,
                 pipeline_version=self.pipeline_version,

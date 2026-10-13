@@ -124,6 +124,24 @@ def test_prepare_migrates_into_git_checkout_and_pushes(tmp_path: Path) -> None:
     assert (verification / "locomo/locomo10/tag_graph/openai/qwen3-small/note.md").is_file()
 
 
+def test_prepare_allows_fresh_empty_split_publication_branch(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "MIGRATE_LEGACY_UPLOAD_ROOTS": "false",
+        }
+    )
+
+    result = run_helper(environment, "prepare_data_repository")
+
+    assert result.returncode == 0
+    assert "skipping empty publication" in result.stdout
+    assert (checkout / ".git").is_dir()
+
+
 def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)

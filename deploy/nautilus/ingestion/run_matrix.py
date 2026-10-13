@@ -846,6 +846,18 @@ def render_dashboard(
             f"{status['in_progress']:<11} {status['deferred']:<8} "
             f"{status['finished']:<8}"
         )
+        needs_intervention = status.get("needs_intervention", 0)
+        if type(needs_intervention) is int and needs_intervention > 0:
+            case_ids = status.get("needs_intervention_case_ids", [])
+            rendered_ids = (
+                ", ".join(str(case_id) for case_id in case_ids)
+                if isinstance(case_ids, list)
+                else "unavailable"
+            )
+            lines.append(
+                f"  needs intervention: {needs_intervention} case(s)"
+                f" ({rendered_ids})"
+            )
         task_id = str(status["task_id"])
         active_workers = status.get("active_workers")
         if isinstance(active_workers, list):

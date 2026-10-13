@@ -308,6 +308,7 @@ class TestMapping(unittest.TestCase):
             "lost_candidate_ids": ["u3", "u4"],
             "canonical_root_rewrites": 2,
             "recovered_reserved_preference_prefixes": 1,
+            "clock_separator_normalizations": 3,
         }
 
         _add_mapping_metrics(target, batch)
@@ -316,6 +317,7 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(target["lost_candidate_ids"], ["u1", "u2", "u3", "u4"])
         self.assertEqual(target["canonical_root_rewrites"], 2)
         self.assertEqual(target["recovered_reserved_preference_prefixes"], 1)
+        self.assertEqual(target["clock_separator_normalizations"], 3)
 
     def test_phase3_batch_failure_commits_no_data_or_mutation(self):
         from src.methods.tag_graph.ingestion.errors import StructuralResponseError

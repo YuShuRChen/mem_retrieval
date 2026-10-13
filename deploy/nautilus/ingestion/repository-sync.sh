@@ -303,7 +303,11 @@ commit_and_push_locked() {
   fi
 
   if [ "${layout}" = split_archives_v1 ]; then
-    split_publication || return 1
+    if [ "${phase}" = startup ]; then
+      split_publication --allow-empty || return 1
+    else
+      split_publication || return 1
+    fi
   elif ! push_repository_commits; then
     repository_log "[GIT ERROR] Push was rejected or failed; local commits remain on the PVC."
     return 1

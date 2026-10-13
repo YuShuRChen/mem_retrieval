@@ -24,6 +24,7 @@ from src.ingestion.concurrent_runtime import (
     FatalClassifier,
 )
 from src.ingestion.errors import (
+    CaseNeedsInterventionError,
     CooperativeCancellationError,
     DeferredRetryLimitError,
     FatalIngestionRunError,
@@ -40,6 +41,8 @@ DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS = 120.0
 DEFAULT_DEFERRED_BACKOFF_MULTIPLIER = 2.0
 DEFAULT_DEFERRED_MAX_WAIT_SECONDS = 600.0
 DEFAULT_DEFERRED_MAX_ATTEMPTS = 3
+DEFERRED_RETRY_POLICY_VERSION = "model_output_stall_terminal_v2"
+DEFAULT_STALL_ATTEMPT_THRESHOLD = 8
 
 
 def _terminal_failure(_error: Exception) -> FailureDisposition:
@@ -63,9 +66,12 @@ class DeferredRetryConfig:
     # None is intentional: a research run configured to complete every case
     # may keep retrying recoverable provider/output failures until cancelled.
     max_attempts: int | None = DEFAULT_DEFERRED_MAX_ATTEMPTS
-    # Observation only: this never changes retry eligibility.  It makes an
-    # unbounded run report cases that are making no durable progress.
-    stall_attempt_threshold: int = 20
+    # Model-output failures become needs-intervention after this many
+    # deferred attempts without crossing a durable progress boundary.
+    # Provider failures remain eligible for retry.
+    stall_attempt_threshold: int = DEFAULT_STALL_ATTEMPT_THRESHOLD
+    retry_policy_version: str = DEFERRED_RETRY_POLICY_VERSION
+    actionable_stall_failure_kinds: frozenset[str] = frozenset({"model_output"})
 
     def __post_init__(self) -> None:
         initial_wait_seconds = _validate_number(
@@ -100,6 +106,20 @@ class DeferredRetryConfig:
             raise TypeError("stall_attempt_threshold must be an integer")
         if self.stall_attempt_threshold < 1:
             raise ValueError("stall_attempt_threshold must be at least one")
+        if (
+            not isinstance(self.retry_policy_version, str)
+            or not self.retry_policy_version.strip()
+        ):
+            raise ValueError("retry_policy_version must be a non-empty string")
+        if not isinstance(self.actionable_stall_failure_kinds, frozenset):
+            raise TypeError("actionable_stall_failure_kinds must be a frozenset")
+        if any(
+            not isinstance(kind, str) or not kind.strip()
+            for kind in self.actionable_stall_failure_kinds
+        ):
+            raise ValueError(
+                "actionable_stall_failure_kinds must contain non-empty strings"
+            )
         object.__setattr__(
             self, "initial_wait_seconds", initial_wait_seconds
         )
@@ -148,9 +168,21 @@ def _failure_fingerprint(error: BaseException) -> str:
 class DeferredRetryStateStore:
     """Persist per-case deferred attempts across pod restarts."""
 
-    def __init__(self, path: Path | None) -> None:
+    def __init__(
+        self,
+        path: Path | None,
+        *,
+        retry_policy_version: str = DEFERRED_RETRY_POLICY_VERSION,
+    ) -> None:
         self.path = path
+        self.retry_policy_version = retry_policy_version
         self._cases = self._read_cases()
+
+    def _current_record(self, case_id: str) -> dict[str, Any]:
+        record = self._cases.get(case_id, {})
+        if record.get("retry_policy_version") != self.retry_policy_version:
+            return {}
+        return record
 
     def _read_cases(self) -> dict[str, dict[str, Any]]:
         if self.path is None or not self.path.exists():
@@ -185,14 +217,22 @@ class DeferredRetryStateStore:
         temporary_path.replace(self.path)
 
     def attempts_for(self, case_id: str) -> int:
-        record = self._cases.get(case_id, {})
+        record = self._current_record(case_id)
         attempts = record.get("deferred_attempts", 0)
         return attempts if isinstance(attempts, int) and attempts > 0 else 0
 
     def no_progress_attempts_for(self, case_id: str) -> int:
-        record = self._cases.get(case_id, {})
+        record = self._current_record(case_id)
         attempts = record.get("no_progress_attempts", 0)
         return attempts if isinstance(attempts, int) and attempts > 0 else 0
+
+    def requires_intervention_for(self, case_id: str) -> bool:
+        return bool(
+            self._current_record(case_id).get(
+                "requires_intervention",
+                False,
+            )
+        )
 
     def record(
         self,
@@ -205,19 +245,25 @@ class DeferredRetryStateStore:
         blocked_identity: str | None = None,
         failure_kind: str | None = None,
         stall_attempt_threshold: int = 20,
+        counts_toward_stall: bool = True,
     ) -> bool:
-        previous = self._cases.get(case_id, {})
+        previous = self._current_record(case_id)
         previous_marker = previous.get("progress_marker")
         now = time.time()
-        # A new durable progress marker resets the no-progress counter.  A
-        # changed error alone deliberately does not, preventing alternating
-        # failures from hiding a stalled case.
+        # A new durable progress marker resets the model-output counter. A
+        # changed model error alone deliberately does not. Provider failures
+        # at the same durable marker are recorded for telemetry without
+        # changing the counter; any new durable marker resets the counter.
+        # Thus an outage cannot consume a model-repair budget.
         if progress_marker != previous_marker:
-            no_progress_attempts = 1
-            no_progress_since = now
-        else:
+            no_progress_attempts = 1 if counts_toward_stall else 0
+            no_progress_since = now if counts_toward_stall else None
+        elif counts_toward_stall:
             no_progress_attempts = int(previous.get("no_progress_attempts", 0)) + 1
-            no_progress_since = previous.get("no_progress_since", now)
+            no_progress_since = previous.get("no_progress_since") or now
+        else:
+            no_progress_attempts = int(previous.get("no_progress_attempts", 0))
+            no_progress_since = previous.get("no_progress_since")
         same_failure_key = (
             fingerprint,
             blocked_identity,
@@ -234,8 +280,12 @@ class DeferredRetryStateStore:
             else 1
         )
         was_stalled = bool(previous.get("requires_intervention", False))
-        requires_intervention = no_progress_attempts >= stall_attempt_threshold
+        requires_intervention = (
+            counts_toward_stall
+            and no_progress_attempts >= stall_attempt_threshold
+        )
         self._cases[case_id] = {
+            "retry_policy_version": self.retry_policy_version,
             "deferred_attempts": deferred_attempts,
             "error": str(error),
             "error_type": type(error).__name__,
@@ -325,7 +375,10 @@ def run_cases_until_complete(
         raise ValueError("max_workers must be at least one")
 
     retry_config = retry_config or DeferredRetryConfig()
-    retry_state = DeferredRetryStateStore(retry_state_path)
+    retry_state = DeferredRetryStateStore(
+        retry_state_path,
+        retry_policy_version=retry_config.retry_policy_version,
+    )
     original_total = len(cases)
     ready = deque(
         _PendingCase(original_index=index, case=case)
@@ -338,6 +391,7 @@ def run_cases_until_complete(
     deferred_case_attempts = 0
     unique_deferred_original_indexes: set[int] = set()
     deferred_retry_limit_failures = 0
+    needs_intervention_failures = 0
 
     successes: list[tuple[int, IngestionCaseResult]] = []
     terminal_failures: list[CaseExecutionFailure[CaseT]] = []
@@ -478,6 +532,11 @@ def run_cases_until_complete(
 
                     if disposition is FailureDisposition.DEFER_CASE:
                         fingerprint = _failure_fingerprint(error)
+                        failure_kind = getattr(
+                            error,
+                            "retry_failure_kind",
+                            None,
+                        )
                         in_memory_attempts = deferred_attempts_by_index.get(
                             pending_case.original_index,
                             0,
@@ -528,16 +587,98 @@ def run_cases_until_complete(
                         deferred_attempts_by_index[
                             pending_case.original_index
                         ] = deferred_attempt
-                        newly_stalled = retry_state.record(
+                        retry_state.record(
                             case_id=pending_case.case_id,
                             fingerprint=fingerprint,
                             deferred_attempts=deferred_attempt,
                             error=error,
-                            progress_marker=getattr(error, "retry_progress_marker", None),
-                            blocked_identity=getattr(error, "retry_blocked_identity", None),
-                            failure_kind=getattr(error, "retry_failure_kind", None),
-                            stall_attempt_threshold=retry_config.stall_attempt_threshold,
+                            progress_marker=getattr(
+                                error,
+                                "retry_progress_marker",
+                                None,
+                            ),
+                            blocked_identity=getattr(
+                                error,
+                                "retry_blocked_identity",
+                                None,
+                            ),
+                            failure_kind=getattr(
+                                error,
+                                "retry_failure_kind",
+                                None,
+                            ),
+                            stall_attempt_threshold=(
+                                retry_config.stall_attempt_threshold
+                            ),
+                            counts_toward_stall=(
+                                failure_kind
+                                in retry_config.actionable_stall_failure_kinds
+                            ),
                         )
+                        no_progress_attempts = retry_state.no_progress_attempts_for(
+                            pending_case.case_id
+                        )
+                        deferred_case_attempts += 1
+                        deferred_rounds_completed = max(
+                            deferred_rounds_completed,
+                            deferred_attempt,
+                        )
+                        unique_deferred_original_indexes.add(
+                            pending_case.original_index
+                        )
+                        actionable_stall = (
+                            retry_state.requires_intervention_for(
+                                pending_case.case_id
+                            )
+                            and failure_kind
+                            in retry_config.actionable_stall_failure_kinds
+                        )
+                        if actionable_stall:
+                            intervention_error = CaseNeedsInterventionError(
+                                case_id=pending_case.case_id,
+                                no_progress_attempts=no_progress_attempts,
+                                progress_marker=getattr(
+                                    error,
+                                    "retry_progress_marker",
+                                    None,
+                                ),
+                                blocked_identity=getattr(
+                                    error,
+                                    "retry_blocked_identity",
+                                    None,
+                                ),
+                                last_error=error,
+                            )
+                            needs_intervention_failures += 1
+                            settled_count += 1
+                            terminal_failures.append(
+                                CaseExecutionFailure(
+                                    input_index=pending_case.original_index,
+                                    case_id=pending_case.case_id,
+                                    case=pending_case.case,
+                                    error=intervention_error,
+                                )
+                            )
+                            if on_case_failure is not None:
+                                on_case_failure(
+                                    pending_case.case,
+                                    intervention_error,
+                                    settled_count,
+                                    concurrent,
+                                )
+                            intervention_message = (
+                                "[CASE NEEDS INTERVENTION] "
+                                f"{pending_case.case_id} made no durable "
+                                f"progress for {no_progress_attempts} "
+                                f"{failure_kind} deferred attempts; stopping "
+                                "automatic retries for this case."
+                            )
+                            if log_fn is not None:
+                                log_fn(intervention_message)
+                            if output is not None:
+                                output.warning(intervention_message)
+                            continue
+
                         wait_seconds = retry_config.wait_seconds_for_attempt(
                             deferred_attempt
                         )
@@ -549,14 +690,6 @@ def run_cases_until_complete(
                                 deferred_sequence,
                                 pending_case,
                             ),
-                        )
-                        deferred_case_attempts += 1
-                        deferred_rounds_completed = max(
-                            deferred_rounds_completed,
-                            deferred_attempt,
-                        )
-                        unique_deferred_original_indexes.add(
-                            pending_case.original_index
                         )
                         if on_case_failure is not None:
                             on_case_failure(
@@ -572,18 +705,6 @@ def run_cases_until_complete(
                                 f"(attempt {deferred_attempt}) after "
                                 f"{wait_seconds:g} seconds."
                             )
-                        if newly_stalled:
-                            stall_message = (
-                                "[CASE STALLED] "
-                                f"{pending_case.case_id} has made no durable "
-                                "progress for "
-                                f"{retry_state.no_progress_attempts_for(pending_case.case_id)} "
-                                "deferred attempts; continuing retries."
-                            )
-                            if log_fn is not None:
-                                log_fn(stall_message)
-                            if output is not None:
-                                output.warning(stall_message)
                         notify_deferred_queue()
                         continue
 
@@ -635,6 +756,10 @@ def run_cases_until_complete(
     if deferred_retry_limit_failures:
         final_metrics["deferred_retry_limit_failures"] = (
             deferred_retry_limit_failures
+        )
+    if needs_intervention_failures:
+        final_metrics["needs_intervention_failures"] = (
+            needs_intervention_failures
         )
     summary = CaseRunSummary(
         total_cases=original_total,

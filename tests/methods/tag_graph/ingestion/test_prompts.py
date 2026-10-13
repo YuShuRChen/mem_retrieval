@@ -24,7 +24,10 @@ from src.methods.tag_graph.ingestion.prompts import (
     MAPPING_CHILDREN_PER_PARENT,
 )
 from src.methods.tag_graph.ingestion.canonical_reuse import ExistingTagMatch
-from src.methods.tag_graph.ingestion.errors import StructuralResponseError
+from src.methods.tag_graph.ingestion.errors import (
+    MappingValidationError,
+    StructuralResponseError,
+)
 
 # Compatibility facade import for testing
 from src.methods.tag_graph.prompts import (
@@ -135,6 +138,65 @@ class TestPrompts(unittest.TestCase):
             error=StructuralResponseError("Candidate u1 Tag must have depth 2-6: role"),
         )
         self.assertNotIn("reserved placeholder component", unrelated.lower())
+
+    def test_mapping_structured_repair_is_candidate_local_and_never_truncates(self):
+        candidates = [
+            {
+                "id": "u1",
+                "type": "event",
+                "category": "what",
+                "content": "Ari walks the dog every morning for one hour",
+            },
+            {
+                "id": "u2",
+                "type": "fact",
+                "category": "what",
+                "content": "unrelated candidate",
+            },
+        ]
+        error = MappingValidationError(
+            "path_too_deep",
+            "Candidate u1 returned 7 path components",
+            candidate_id="u1",
+            rejected_tag="activity/ari/dog/walk/every/morning/one_hour",
+            component_count=7,
+        )
+
+        prompt = format_mapping_repair_prompt(
+            base_prompt="base",
+            error=error,
+            candidates=candidates,
+        )
+
+        self.assertIn("Issue code: path_too_deep", prompt)
+        self.assertIn("Rejected candidate ID: u1", prompt)
+        self.assertIn("activity/ari/dog/walk/every/morning/one_hour", prompt)
+        self.assertIn("Ari walks the dog every morning for one hour", prompt)
+        self.assertNotIn("unrelated candidate", prompt)
+        self.assertIn("Do not mechanically truncate", prompt)
+
+    def test_mapping_brace_repair_requests_literal_path(self):
+        prompt = format_mapping_repair_prompt(
+            base_prompt="base",
+            error=MappingValidationError(
+                "placeholder_syntax",
+                "Candidate u1 used braces",
+                candidate_id="u1",
+                rejected_tag="activity/{person}",
+            ),
+            candidates=[
+                {
+                    "id": "u1",
+                    "type": "activity",
+                    "category": "what",
+                    "content": "Sam runs",
+                }
+            ],
+        )
+
+        self.assertIn("Issue code: placeholder_syntax", prompt)
+        self.assertIn("literal lowercase slash-separated ontology path", prompt)
+        self.assertIn("Do not use braces", prompt)
 
     def test_pass3_normalization_contrast_examples_present(self):
         """Gate 3 / R2 (recommendation-6): Pass 3's mapping prompt must teach

@@ -17,6 +17,7 @@ from src.ingestion.contracts import (
 )
 from src.ingestion.deferred_runtime import run_cases_until_complete
 from src.ingestion.errors import (
+    CaseNeedsInterventionError,
     DeferredRetryLimitError,
     FatalIngestionRunError,
 )
@@ -130,7 +131,10 @@ def run_ingestion(
         output.case_settled(case_id=result.case_id, succeeded=True)
 
     def on_case_failure(case, error, _completed=None, concurrent=False):
-        if isinstance(error, DeferredRetryLimitError):
+        if isinstance(
+            error,
+            (CaseNeedsInterventionError, DeferredRetryLimitError),
+        ):
             disposition = FailureDisposition.TERMINAL_CASE
         else:
             disposition = method_run.classify_failure(error)

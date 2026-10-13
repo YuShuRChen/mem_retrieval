@@ -271,7 +271,14 @@ def make_archives(git, blobs, group, info, directory, chunk_bytes=CHUNK_BYTES, u
     return {"digest": info["digest"], "files": info["files"], "parts": parts}
 
 
-def publish_snapshot(repo, primary_branch, artifacts_branch, chunk_bytes=CHUNK_BYTES, use_lfs=False):
+def publish_snapshot(
+    repo,
+    primary_branch,
+    artifacts_branch,
+    chunk_bytes=CHUNK_BYTES,
+    use_lfs=False,
+    allow_empty=False,
+):
     git = Git(Path(repo))
     for branch in (primary_branch, artifacts_branch):
         git.run("check-ref-format", f"refs/heads/{branch}")
@@ -295,6 +302,9 @@ def publish_snapshot(repo, primary_branch, artifacts_branch, chunk_bytes=CHUNK_B
     with tempfile.TemporaryDirectory(prefix="ingestion-publication-") as temporary:
         directory = Path(temporary)
         primary_entries, groups = inventory(git, source, directory)
+        if not primary_entries and allow_empty:
+            log("No case notes, ontologies, or manifests yet; skipping empty publication")
+            return {"empty": True, "source_snapshot": source}
         if not primary_entries:
             raise ValueError("No case notes, ontologies, or manifests found; refusing empty publication")
         if len(primary_entries) >= 1_000_000:
@@ -472,6 +482,7 @@ def main():
     parser.add_argument("--artifacts-branch")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--git-lfs", action="store_true")
+    parser.add_argument("--allow-empty", action="store_true")
     parser.add_argument("--restore-commit")
     parser.add_argument("--destination", type=Path)
     args = parser.parse_args()
@@ -483,7 +494,13 @@ def main():
     elif args.prepare:
         prepare_source(args.repo, args.primary_branch, args.artifacts_branch)
     else:
-        publish_snapshot(args.repo, args.primary_branch, args.artifacts_branch, use_lfs=args.git_lfs)
+        publish_snapshot(
+            args.repo,
+            args.primary_branch,
+            args.artifacts_branch,
+            use_lfs=args.git_lfs,
+            allow_empty=args.allow_empty,
+        )
 
 
 if __name__ == "__main__":

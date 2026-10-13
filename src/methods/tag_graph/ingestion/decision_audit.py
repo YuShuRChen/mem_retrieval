@@ -244,6 +244,7 @@ def _validate_audit_dict(
         opt_mapping_keys = {
             "canonical_root_rewrites",
             "recovered_reserved_preference_prefixes",
+            "clock_separator_normalizations",
         }
         actual_mapping_keys = set(mapping_stage.keys())
 
