@@ -24,6 +24,11 @@ dependencies = [
 dev = [
     "pytest>=8",
 ]
+semantic-ranking = [
+    "en-core-web-sm",
+    "sentence-transformers>=3.4,<6",
+    "spacy>=3.8,<4",
+]
 
 [project.scripts]
 memory-backend = "src.main:main"
@@ -37,3 +42,6 @@ exclude = ["src.methods.A-mem-sys*"]
 
 [tool.setuptools.package-data]
 "src.methods.openclaw" = ["*.ts", "host/*.ts"]
+
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }

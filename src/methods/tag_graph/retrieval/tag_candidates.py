@@ -87,6 +87,7 @@ def _query_forms(query: str) -> dict[str, frozenset[str]]:
 
 
 def _query_facets(query: str) -> frozenset[str]:
+    """Preserve the Experiment 2 facet bonus used by tag scoring."""
     words = frozenset(re.findall(r"[a-z]+", query.casefold()))
     facets = words & {"who", "when", "where", "why"}
     if words & {"what", "which", "how"}:

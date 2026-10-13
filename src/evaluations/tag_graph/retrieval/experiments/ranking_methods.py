@@ -1,0 +1,654 @@
+"""Run Experiment 6: note-level graph ranking and fusion."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from src.evaluations.tag_graph.retrieval.experiments.baselines import (
+    ATANT_SPLITS,
+    BENCHMARKS,
+    BenchmarkPaths,
+    FixedDate,
+    _catalog,
+    _load_condition,
+)
+from src.evaluations.tag_graph.retrieval.experiments.query_normalization import (
+    _git_head,
+    _gold_units,
+    _manifest_identity,
+    _sha256,
+)
+from src.evaluations.tag_graph.retrieval.experiments.ranking import (
+    DETERMINISTIC_WEIGHTS,
+    DEFAULT_CORPUS_VERSION,
+    DEFAULT_TOKEN_BUDGETS,
+    _budget_metrics,
+    _cached_model_revision,
+    _filter_case_query,
+    _gold_notes,
+    _load_note_case,
+    _note_provenance,
+    _ranking_metrics,
+    _session_metrics,
+)
+from src.evaluations.tag_graph.retrieval.experiments.ranking_features import _split
+from src.evaluations.tag_graph.retrieval.experiments.ranking_methods_session import (
+    GRAPH_METHODS,
+    GraphMethod,
+    _graph_score_map,
+)
+from src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion import _pipe
+from src.methods.tag_graph.graph import TagGraph
+from src.methods.tag_graph.retrieval.features import build_session_features
+from src.methods.tag_graph.retrieval.filtering import SessionFilter
+from src.methods.tag_graph.retrieval.method_ranking import (
+    positive_candidates,
+    rank_score_map,
+    reciprocal_rank_fusion,
+    weighted_score_fusion,
+)
+from src.methods.tag_graph.retrieval.neural_ranking import (
+    DEFAULT_EMBEDDING_MODELS,
+    DEFAULT_MODEL_CACHE,
+    MultiFieldEmbeddingRanker,
+    minmax_normalize,
+)
+from src.methods.tag_graph.retrieval.note_ranking import add_session_prior
+from src.methods.tag_graph.retrieval.ranking_signals import (
+    RankingSignalExtractor,
+    normalize_signals,
+    weighted_scores,
+)
+from src.methods.tag_graph.retrieval.tag_candidates import build_tag_nodes
+
+
+ROOT = Path(__file__).resolve().parents[5]
+DEFAULT_OUTPUT_DIR = (
+    ROOT
+    / "artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_methods"
+)
+GRAPH_WEIGHTS = (.05, .10, .25, .50)
+
+
+@dataclass(frozen=True)
+class GraphCondition:
+    name: str
+    family: str
+    graph_method: str | None = None
+    graph_weight: float = 0.0
+    fusion: str = "baseline"
+
+
+def build_conditions() -> tuple[GraphCondition, ...]:
+    conditions = [GraphCondition("experiment5_selected", "baseline")]
+    for method in GRAPH_METHODS:
+        conditions.append(GraphCondition(
+            method.name,
+            method.family,
+            graph_method=method.name,
+            graph_weight=1.0,
+            fusion="graph_only",
+        ))
+        for weight in GRAPH_WEIGHTS:
+            conditions.append(GraphCondition(
+                f"experiment5_plus_{method.name}_{int(weight * 100):02d}",
+                "weighted_graph_fusion",
+                graph_method=method.name,
+                graph_weight=weight,
+                fusion="weighted",
+            ))
+        conditions.append(GraphCondition(
+            f"rrf_experiment5_{method.name}",
+            "reciprocal_rank_fusion",
+            graph_method=method.name,
+            fusion="rrf",
+        ))
+    return tuple(conditions)
+
+
+def _mean(values: Iterable[float | int | bool | None]) -> float | None:
+    clean = [float(value) for value in values if value is not None]
+    return statistics.fmean(clean) if clean else None
+
+
+def _write_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not rows:
+        path.write_text("", encoding="utf-8")
+        return
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        import csv
+
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _score_condition(
+    condition: GraphCondition,
+    baseline: Mapping[str, float],
+    graph_scores: Mapping[str, Mapping[str, float]],
+) -> dict[str, float]:
+    if condition.graph_method is None:
+        return dict(baseline)
+    secondary = graph_scores[condition.graph_method]
+    if condition.fusion == "graph_only":
+        return dict(secondary)
+    if condition.fusion == "weighted":
+        return weighted_score_fusion(
+            baseline, secondary, secondary_weight=condition.graph_weight
+        )
+    if condition.fusion == "rrf":
+        return reciprocal_rank_fusion((baseline, secondary))
+    raise ValueError(f"unknown graph fusion: {condition.fusion}")
+
+
+def run_benchmark(
+    *,
+    benchmark: str,
+    split: str | None,
+    paths: BenchmarkPaths,
+    ranker: MultiFieldEmbeddingRanker,
+    conditions: Sequence[GraphCondition],
+    budgets: Sequence[int],
+    case_limit: int | None,
+    query_limit: int | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Any]:
+    loaded_condition = _load_condition(
+        benchmark=benchmark,
+        split=split,
+        paths=paths,
+        case_limit=case_limit,
+        query_limit=query_limit,
+    )
+    rows: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
+    graph_methods = {
+        method.name: method
+        for method in GRAPH_METHODS
+        if any(condition.graph_method == method.name for condition in conditions)
+    }
+
+    for case in loaded_condition.cases:
+        note_case = _load_note_case(condition=loaded_condition, case=case)
+        document_by_id = {
+            document.unit_id: document for document in note_case.documents
+        }
+        ranker.index(note_case.documents)
+        token_counts = {
+            note_id: ranker.token_count(
+                f"Tags: {' | '.join(sorted(document.tag_paths))}\n"
+                f"Note: {document.body_text}"
+            )
+            for note_id, document in document_by_id.items()
+        }
+        features = build_session_features(note_case.session_units.units)
+        nodes = build_tag_nodes(features)
+        body_filter = SessionFilter(features, normalization="morphological")
+        extractor = RankingSignalExtractor(note_case.documents)
+
+        graph = TagGraph(
+            storage_dir=loaded_condition.case_dirs[case.case_id], llm=None
+        )
+        graph._refresh_engine()
+        unit_files = {
+            note.filename: (note.path,)
+            for note in note_case.notes
+        }
+        if case.interactions:
+            FixedDate.current = max(
+                interaction.note_date for interaction in case.interactions
+            )
+            import src.methods.tag_graph.retrieval as retrieval_package
+
+            retrieval_package.date = FixedDate
+
+        for query in loaded_condition.queries_by_case.get(case.case_id, ()):
+            gold_notes, note_status, note_details = _gold_notes(
+                benchmark=benchmark,
+                query=query,
+                case=note_case,
+                adapter=loaded_condition.adapter,
+            )
+            gold_sessions, session_status, session_details = _gold_units(
+                benchmark=benchmark,
+                query=query,
+                loaded=note_case.session_units,
+                adapter=loaded_condition.adapter,
+            )
+            shared_started = time.perf_counter()
+            fused = _filter_case_query(
+                query.question,
+                features=features,
+                nodes=nodes,
+                body_filter=body_filter,
+            )
+            candidate_ids = tuple(sorted(
+                note_id
+                for session_id in fused.candidate_ids
+                for note_id in note_case.notes_by_session.get(session_id, ())
+            ))
+            provenance = _note_provenance(
+                candidate_ids, note_case.note_sessions, fused.provenance
+            )
+            raw = extractor.score_query(query.question, provenance)
+            deterministic_all = weighted_scores(
+                normalize_signals(raw), DETERMINISTIC_WEIGHTS
+            )
+            deterministic = minmax_normalize({
+                note_id: deterministic_all[note_id] for note_id in candidate_ids
+            })
+            timed_fields = ranker.score_fields(query.question, candidate_ids)
+            embedding = minmax_normalize(timed_fields.scores["combined"])
+            base = {
+                note_id: .50 * deterministic[note_id] + .50 * embedding[note_id]
+                for note_id in candidate_ids
+            }
+            baseline_scores = add_session_prior(
+                base, note_case.note_sessions, weight=.50, mode="max"
+            )
+            shared_seconds = time.perf_counter() - shared_started
+
+            graph_scores: dict[str, dict[str, float]] = {}
+            graph_seconds: dict[str, float] = {}
+            for name, method in graph_methods.items():
+                started = time.perf_counter()
+                all_scores, method_diagnostics = _graph_score_map(
+                    graph=graph,
+                    query=query.question,
+                    method=method,
+                    unit_files=unit_files,
+                    file_count=len(note_case.notes),
+                )
+                graph_seconds[name] = time.perf_counter() - started
+                graph_scores[name] = {
+                    note_id: all_scores.get(note_id, 0.0)
+                    for note_id in candidate_ids
+                }
+                positive = positive_candidates(graph_scores[name])
+                diagnostics.append({
+                    "benchmark": benchmark,
+                    "benchmark_split": split or "all",
+                    "evaluation_split": _split(
+                        benchmark, split or "all", case.case_id, query.query_id
+                    ),
+                    "case_id": case.case_id,
+                    "query_id": query.query_id,
+                    "question_type": query.question_type,
+                    "method": name,
+                    "candidate_notes": len(candidate_ids),
+                    "positive_candidate_notes": len(positive),
+                    "positive_fraction": (
+                        len(positive) / len(candidate_ids) if candidate_ids else 0.0
+                    ),
+                    "positive_any_gold": (
+                        bool(positive & gold_notes)
+                        if note_status == "evaluable" else None
+                    ),
+                    "maximum_score": max(graph_scores[name].values(), default=0.0),
+                    "graph_seconds": graph_seconds[name],
+                    **method_diagnostics,
+                })
+
+            evaluable = note_status == "evaluable"
+            session_evaluable = session_status == "evaluable"
+            for condition in conditions:
+                started = time.perf_counter()
+                scores = _score_condition(condition, baseline_scores, graph_scores)
+                ranked = rank_score_map(scores, candidate_ids) if scores else ()
+                ranking_seconds = time.perf_counter() - started
+                metrics = _ranking_metrics(ranked, gold_notes) if evaluable else {
+                    "first_gold_note_rank": None,
+                    "note_mrr_at_20": None,
+                    **{
+                        f"note_hit_at_{cutoff}": None
+                        for cutoff in (1, 3, 5, 10, 20)
+                    },
+                    **{
+                        f"note_recall_at_{cutoff}": None
+                        for cutoff in (1, 3, 5, 10, 20)
+                    },
+                }
+                session_metrics = _session_metrics(
+                    ranked, note_case.note_sessions, gold_sessions
+                ) if session_evaluable else {
+                    "first_gold_session_rank": None,
+                    "session_mrr_at_5": None,
+                    "session_hit_at_5": None,
+                }
+                budget_metrics = _budget_metrics(
+                    ranked,
+                    gold_notes,
+                    note_case.note_sessions,
+                    token_counts,
+                    budgets,
+                ) if evaluable else {
+                    key: None
+                    for budget in budgets
+                    for key in (
+                        f"hit_tokens_{budget}",
+                        f"recall_tokens_{budget}",
+                        f"notes_tokens_{budget}",
+                        f"sessions_tokens_{budget}",
+                        f"used_tokens_{budget}",
+                    )
+                }
+                graph_elapsed = (
+                    graph_seconds[condition.graph_method]
+                    if condition.graph_method is not None else 0.0
+                )
+                rows.append({
+                    "benchmark": benchmark,
+                    "benchmark_split": split or "all",
+                    "evaluation_split": _split(
+                        benchmark, split or "all", case.case_id, query.query_id
+                    ),
+                    "condition": condition.name,
+                    "family": condition.family,
+                    "graph_method": condition.graph_method or "none",
+                    "graph_weight": condition.graph_weight,
+                    "fusion": condition.fusion,
+                    "case_id": case.case_id,
+                    "query_id": query.query_id,
+                    "question_type": query.question_type,
+                    "question": query.question,
+                    "annotation_status": note_status,
+                    "annotation_details": _pipe((*note_details, *session_details)),
+                    "evaluable": evaluable,
+                    "candidate_notes": len(candidate_ids),
+                    "candidate_sessions": len(fused.candidate_ids),
+                    "candidate_any_gold_note": (
+                        bool(set(candidate_ids) & gold_notes) if evaluable else None
+                    ),
+                    "candidate_all_gold_notes": (
+                        gold_notes <= set(candidate_ids) if evaluable else None
+                    ),
+                    "gold_notes": len(gold_notes) if evaluable else None,
+                    "gold_note_ids": _pipe(gold_notes),
+                    "gold_session_ids": _pipe(gold_sessions),
+                    "top_20_note_ids": "|".join(ranked[:20]),
+                    **metrics,
+                    **session_metrics,
+                    **budget_metrics,
+                    "shared_seconds": shared_seconds,
+                    "embedding_seconds": timed_fields.elapsed_seconds,
+                    "graph_seconds": graph_elapsed,
+                    "ranking_seconds": ranking_seconds,
+                    "total_seconds": shared_seconds + graph_elapsed + ranking_seconds,
+                })
+        print(
+            f"completed graph ranking {benchmark}:{split or 'all'} "
+            f"case={case.case_id}",
+            flush=True,
+        )
+    return rows, diagnostics, loaded_condition
+
+
+def summarize(
+    rows: Sequence[Mapping[str, Any]], budgets: Sequence[int]
+) -> list[dict[str, Any]]:
+    groups: dict[tuple[str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    for row in rows:
+        for evaluation_split in (str(row["evaluation_split"]), "all"):
+            groups[(
+                str(row["benchmark"]),
+                str(row["condition"]),
+                evaluation_split,
+            )].append(row)
+    output = []
+    for (benchmark, condition, evaluation_split), group in sorted(groups.items()):
+        evaluable = [row for row in group if row["evaluable"]]
+        first = group[0]
+        summary = {
+            "benchmark": benchmark,
+            "condition": condition,
+            "family": first["family"],
+            "graph_method": first["graph_method"],
+            "graph_weight": first["graph_weight"],
+            "fusion": first["fusion"],
+            "evaluation_split": evaluation_split,
+            "queries": len(group),
+            "evaluable_queries": len(evaluable),
+            "candidate_any_gold_note": _mean(
+                row["candidate_any_gold_note"] for row in evaluable
+            ),
+            "candidate_all_gold_notes": _mean(
+                row["candidate_all_gold_notes"] for row in evaluable
+            ),
+            "mean_candidate_notes": _mean(
+                row["candidate_notes"] for row in evaluable
+            ),
+            "mean_candidate_sessions": _mean(
+                row["candidate_sessions"] for row in evaluable
+            ),
+            "note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in evaluable),
+            "session_mrr_at_5": _mean(row["session_mrr_at_5"] for row in evaluable),
+            "mean_shared_seconds": _mean(row["shared_seconds"] for row in evaluable),
+            "mean_embedding_seconds": _mean(
+                row["embedding_seconds"] for row in evaluable
+            ),
+            "mean_graph_seconds": _mean(row["graph_seconds"] for row in evaluable),
+            "mean_ranking_seconds": _mean(row["ranking_seconds"] for row in evaluable),
+            "mean_total_seconds": _mean(row["total_seconds"] for row in evaluable),
+        }
+        for cutoff in (1, 3, 5, 10, 20):
+            summary[f"note_hit_at_{cutoff}"] = _mean(
+                row[f"note_hit_at_{cutoff}"] for row in evaluable
+            )
+            summary[f"note_recall_at_{cutoff}"] = _mean(
+                row[f"note_recall_at_{cutoff}"] for row in evaluable
+            )
+        for budget in budgets:
+            for prefix in ("hit", "recall", "notes", "sessions", "used"):
+                key = f"{prefix}_tokens_{budget}"
+                summary[key] = _mean(row[key] for row in evaluable)
+        output.append(summary)
+    return output
+
+
+def select_condition(
+    summaries: Sequence[Mapping[str, Any]],
+) -> tuple[str, list[dict[str, Any]]]:
+    development = [
+        row for row in summaries if row["evaluation_split"] == "development"
+    ]
+    if not development:
+        development = [row for row in summaries if row["evaluation_split"] == "all"]
+    grouped: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in development:
+        grouped[str(row["condition"])].append(row)
+    macro = [{
+        "condition": condition,
+        "benchmarks": len(group),
+        "macro_hit_tokens_2048": _mean(
+            row["hit_tokens_2048"] for row in group
+        ),
+        "macro_recall_tokens_2048": _mean(
+            row["recall_tokens_2048"] for row in group
+        ),
+        "macro_note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in group),
+        "macro_note_hit_at_5": _mean(row["note_hit_at_5"] for row in group),
+    } for condition, group in sorted(grouped.items())]
+    if not macro:
+        raise ValueError("development split produced no results")
+    selected = max(macro, key=lambda row: (
+        row["macro_hit_tokens_2048"] or 0.0,
+        row["macro_recall_tokens_2048"] or 0.0,
+        row["macro_note_mrr_at_20"] or 0.0,
+        row["macro_note_hit_at_5"] or 0.0,
+        row["condition"],
+    ))
+    return str(selected["condition"]), macro
+
+
+def _write_report(
+    path: Path,
+    summaries: Sequence[Mapping[str, Any]],
+    selected: str,
+) -> None:
+    keep = {"experiment5_selected", selected}
+    keep.update(method.name for method in GRAPH_METHODS)
+    rows = [
+        row for row in summaries
+        if row["evaluation_split"] == "evaluation"
+        and row["condition"] in keep
+    ]
+    lines = [
+        "# Experiment 6: note-level graph ranking",
+        "",
+        f"Development-selected condition: `{selected}`.",
+        "",
+        "| Benchmark | Condition | MRR@20 | Hit@5 | Hit@20 | Hit@2048 tokens | Hit@4096 tokens |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in rows:
+        lines.append(
+            f"| {row['benchmark']} | {row['condition']} | "
+            f"{float(row['note_mrr_at_20']):.4f} | "
+            f"{float(row['note_hit_at_5']):.4f} | "
+            f"{float(row['note_hit_at_20']):.4f} | "
+            f"{float(row['hit_tokens_2048']):.4f} | "
+            f"{float(row['hit_tokens_4096']):.4f} |"
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--benchmark", action="append", choices=BENCHMARKS)
+    parser.add_argument("--condition", action="append")
+    parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
+    parser.add_argument("--corpus-root", type=Path)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--model", default=DEFAULT_EMBEDDING_MODELS[0])
+    parser.add_argument("--model-cache", type=Path, default=DEFAULT_MODEL_CACHE)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--allow-download", action="store_true")
+    parser.add_argument("--token-budget", action="append", type=int)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--query-limit", type=int)
+    parser.add_argument("--smoke", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    all_conditions = build_conditions()
+    chosen = frozenset(args.condition or ())
+    unknown = chosen - {condition.name for condition in all_conditions}
+    if unknown:
+        raise SystemExit(f"unknown conditions: {', '.join(sorted(unknown))}")
+    conditions = tuple(
+        condition for condition in all_conditions
+        if not chosen or condition.name in chosen
+    )
+    budgets = tuple(sorted(set(args.token_budget or DEFAULT_TOKEN_BUDGETS)))
+    if 2048 not in budgets:
+        raise SystemExit("selection requires the 2048-token budget")
+    benchmarks = tuple(args.benchmark or BENCHMARKS)
+    case_limit = 1 if args.smoke else args.limit
+    query_limit = 5 if args.smoke else args.query_limit
+    catalog = _catalog(args.corpus_version, args.corpus_root)
+    ranker = MultiFieldEmbeddingRanker(
+        args.model,
+        fields=("combined",),
+        device=args.device,
+        cache_dir=args.model_cache,
+        local_files_only=not args.allow_download,
+    )
+
+    rows: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
+    identities: dict[str, Any] = {}
+    datasets: dict[str, str] = {}
+    for benchmark in benchmarks:
+        datasets[benchmark] = _sha256(catalog[benchmark].dataset)
+        splits: tuple[str | None, ...] = ATANT_SPLITS if benchmark == "atant" else (None,)
+        case_dirs: list[Path] = []
+        for split in splits:
+            benchmark_rows, benchmark_diagnostics, loaded = run_benchmark(
+                benchmark=benchmark,
+                split=split,
+                paths=catalog[benchmark],
+                ranker=ranker,
+                conditions=conditions,
+                budgets=budgets,
+                case_limit=case_limit,
+                query_limit=query_limit,
+            )
+            rows.extend(benchmark_rows)
+            diagnostics.extend(benchmark_diagnostics)
+            case_dirs.extend(loaded.case_dirs.values())
+        identities[benchmark] = _manifest_identity(case_dirs)
+
+    summaries = summarize(rows, budgets)
+    selected, development = select_condition(summaries)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    for stale_name in ("development_macro.csv", "diagnostics.csv", "conditions.csv"):
+        (args.output_dir / stale_name).unlink(missing_ok=True)
+    bulky = {"question", "annotation_details", "gold_note_ids", "gold_session_ids", "top_20_note_ids"}
+    graph_only = {method.name for method in GRAPH_METHODS}
+    compact_rows = [
+        {key: value for key, value in row.items() if key not in bulky}
+        for row in rows
+        if row["evaluation_split"] == "development"
+        or row["condition"] in {"experiment5_selected", selected, *graph_only}
+    ]
+    _write_csv(args.output_dir / "per_query.csv", compact_rows)
+    _write_csv(
+        args.output_dir / "selected_per_query.csv",
+        [row for row in rows if row["condition"] == selected],
+    )
+    _write_csv(args.output_dir / "summary.csv", summaries)
+    _write_csv(args.output_dir / "development_selection.csv", development)
+    _write_csv(args.output_dir / "graph_diagnostics.csv", diagnostics)
+    _write_report(args.output_dir / "summary.md", summaries, selected)
+    selected_condition = next(
+        condition for condition in conditions if condition.name == selected
+    )
+    (args.output_dir / "selected.json").write_text(json.dumps({
+        "condition": selected,
+        "configuration": selected_condition.__dict__,
+        "selection_rule": [
+            "macro_hit_tokens_2048",
+            "macro_recall_tokens_2048",
+            "macro_note_mrr_at_20",
+            "macro_note_hit_at_5",
+        ],
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (args.output_dir / "run.json").write_text(json.dumps({
+        "experiment": "ranking_methods",
+        "retrieval_unit": "note",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "git_head": _git_head(),
+        "corpus_version": args.corpus_version,
+        "benchmarks": benchmarks,
+        "dataset_sha256": datasets,
+        "manifest_identity": identities,
+        "model": args.model,
+        "model_parameter_count": ranker.parameter_count,
+        "model_revision": _cached_model_revision(args.model, args.model_cache),
+        "model_cache": str(args.model_cache.resolve()),
+        "device": args.device,
+        "local_files_only": not args.allow_download,
+        "max_sequence_length": ranker.max_sequence_length,
+        "token_budgets": budgets,
+        "conditions": [condition.__dict__ for condition in conditions],
+        "selected_condition": selected,
+        "case_limit": case_limit,
+        "query_limit": query_limit,
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"selected {selected}")
+    print(f"wrote {args.output_dir}")
+
+
+if __name__ == "__main__":
+    main()

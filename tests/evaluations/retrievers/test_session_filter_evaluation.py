@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from src.evaluations.evaluate_session_filter import evaluate
-from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+from src.evaluations.tag_graph.retrieval.filtering.longmemeval_v6 import (
     cases_with_skipped_user_messages,
     load_v6_session_features,
     v6_note_session_index,

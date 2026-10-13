@@ -1,0 +1,586 @@
+"""Audit whether benchmark gold evidence is present in a TagGraph corpus.
+
+This experiment does not retrieve or rank notes. It separates invalid or
+missing benchmark annotations, source interactions that produced no indexed
+note, and content markers that fail only because exact string matching is too
+strict.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import subprocess
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from src.benchmarks.bootstrap import get_builtin_adapter, register_builtin_adapters
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
+from src.benchmarks.selection import CaseSelection, select_cases
+from src.evaluations.evaluation.note_index import build_note_source_index
+from src.evaluations.evaluation.protocols import RawRetrievedItem
+from src.evaluations.evaluation.runner import materialize_retrieved_note
+from src.evaluations.evaluation.runtime import resolve_case_directory
+from src.methods.tag_graph.token_comparison import comparison_tokens
+
+
+ROOT = Path(__file__).resolve().parents[5]
+DEFAULT_CORPUS_VERSION = "relation_hierarchy_v1"
+DEFAULT_OUTPUT_DIR = (
+    ROOT
+    / "artifacts/evaluation_results/relation_hierarchy_v1/experiments/source_coverage"
+)
+BENCHMARKS = (
+    "atant",
+    "locomo",
+    "longmemeval",
+    "longmemeval_s_cleaned",
+)
+ATANT_SPLITS = (
+    "core",
+    "stress_round_2",
+    "stress_round_3",
+    "stress_round_4",
+    "stress_round_5",
+)
+NOTE_IDENTITY_VERSIONS = {
+    "atant": "compact_v0",
+    "locomo": "compact_v0",
+    "longmemeval": "role_aware_messages_v2",
+    "longmemeval_s_cleaned": "role_aware_messages_v2",
+}
+NUMBER_WORDS = {
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+}
+
+
+@dataclass(frozen=True)
+class BenchmarkPaths:
+    dataset: Path
+    corpus: Path
+
+
+def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, BenchmarkPaths]:
+    base = corpus_root or ROOT / "data/four_pass_ingestion" / corpus_version
+    return {
+        "atant": BenchmarkPaths(
+            dataset=ROOT / "benchmark/ATANT/atant-corpus.jsonl",
+            corpus=base / "atant/tag_graph/openai/qwen3-small",
+        ),
+        "locomo": BenchmarkPaths(
+            dataset=ROOT / "benchmark/locomo/data/locomo10.json",
+            corpus=base / "locomo/locomo10/tag_graph/openai/qwen3-small",
+        ),
+        "longmemeval": BenchmarkPaths(
+            dataset=ROOT / "benchmark/longmemeval/longmemeval_oracle.json",
+            corpus=(
+                base
+                / "longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small"
+            ),
+        ),
+        "longmemeval_s_cleaned": BenchmarkPaths(
+            dataset=ROOT / "benchmark/longmemeval/longmemeval_s_cleaned.json",
+            corpus=(
+                base
+                / "longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+            ),
+        ),
+    }
+
+
+def _adapter_benchmark(benchmark: str) -> str:
+    if benchmark == "longmemeval_s_cleaned":
+        return "longmemeval"
+    return benchmark
+
+
+def _case_is_complete(
+    benchmark: str,
+    case: BenchmarkCase,
+    case_dir: Path,
+) -> bool:
+    if benchmark != "longmemeval_s_cleaned":
+        return True
+    return len(_note_paths(case_dir)) == len(case.interactions)
+
+
+def _note_paths(case_dir: Path) -> tuple[Path, ...]:
+    return tuple(
+        sorted(
+            path
+            for path in case_dir.glob("*.md")
+            if path.name != "ontology.md"
+            and not path.name.lower().startswith("readme")
+        )
+    )
+
+
+def _normalized_tokens(text: str) -> frozenset[str]:
+    tokens = set(comparison_tokens(text))
+    for word, number in NUMBER_WORDS.items():
+        if word in tokens:
+            tokens.add(number)
+    return frozenset(tokens)
+
+
+def _tokens_cover(markers: Iterable[str], text: str) -> bool:
+    text_tokens = _normalized_tokens(text)
+    for marker in markers:
+        raw_tokens = re.findall(r"[^\W_]+", marker.casefold())
+        if not raw_tokens:
+            return False
+        for raw_token in raw_tokens:
+            forms = set(comparison_tokens(raw_token))
+            number = NUMBER_WORDS.get(raw_token)
+            if number is not None:
+                forms.add(number)
+            if not forms & text_tokens:
+                return False
+    return True
+
+
+def _pipe(values: Iterable[str]) -> str:
+    return "|".join(sorted(set(values)))
+
+
+def _gold_source_ids(query: BenchmarkQuery) -> frozenset[str]:
+    values = query.relevance.source_ids or query.relevance.evidence_ids
+    return frozenset(str(value) for value in values if str(value))
+
+
+def _gold_session_ids(query: BenchmarkQuery) -> frozenset[str]:
+    if query.benchmark == "longmemeval":
+        return frozenset(query.relevance.source_ids)
+    if query.benchmark == "locomo":
+        return frozenset(
+            str(value) for value in query.metadata.get("session_references", ())
+        )
+    return frozenset()
+
+
+def _classify_issue(
+    *,
+    gold_source_ids: frozenset[str],
+    invalid_source_ids: frozenset[str],
+    missing_indexed_source_ids: frozenset[str],
+    gold_count: int | None,
+    strict_content_match: bool | None,
+    normalized_content_match: bool | None,
+) -> str:
+    if gold_count == 0:
+        return "no_gold_annotation"
+    if invalid_source_ids:
+        return "invalid_gold_source_id"
+    if missing_indexed_source_ids:
+        return "gold_source_not_indexed"
+    if gold_source_ids:
+        return "covered"
+    if strict_content_match:
+        return "covered"
+    if normalized_content_match:
+        return "exact_marker_mismatch"
+    return "semantic_review_required"
+
+
+def _audit_case(
+    *,
+    benchmark: str,
+    split: str | None,
+    adapter: Any,
+    case: BenchmarkCase,
+    queries: Sequence[BenchmarkQuery],
+    case_dir: Path,
+) -> list[dict[str, Any]]:
+    source_index = build_note_source_index(
+        case,
+        note_identity_version=NOTE_IDENTITY_VERSIONS[benchmark],
+    )
+    paths = _note_paths(case_dir)
+    notes = tuple(
+        materialize_retrieved_note(
+            RawRetrievedItem(filename=path.name, path=path, score=0.0),
+            case_dir=case_dir,
+            source_index=source_index,
+            rank=rank,
+        )
+        for rank, path in enumerate(paths, start=1)
+    )
+    note_texts = tuple(note.text for note in notes)
+    source_ids_in_dataset = frozenset(
+        interaction.source_id for interaction in case.interactions
+    )
+    indexed_source_ids = frozenset(
+        note.source_id for note in notes if note.source_id is not None
+    )
+    sessions_by_source: dict[str, set[str]] = defaultdict(set)
+    for entry in source_index.entries:
+        if entry.session_id is not None:
+            sessions_by_source[entry.source_id].add(entry.session_id)
+    indexed_session_ids = frozenset(
+        session_id
+        for source_id in indexed_source_ids
+        for session_id in sessions_by_source.get(source_id, ())
+    )
+
+    rows = []
+    for query in queries:
+        gold_sources = _gold_source_ids(query)
+        valid_sources = gold_sources & source_ids_in_dataset
+        invalid_sources = gold_sources - source_ids_in_dataset
+        indexed_gold_sources = valid_sources & indexed_source_ids
+        missing_indexed_sources = valid_sources - indexed_source_ids
+        gold_sessions = _gold_session_ids(query)
+        indexed_gold_sessions = gold_sessions & indexed_session_ids
+        gold_count = adapter.gold_relevance_count(query)
+
+        if query.relevance.expected_substrings:
+            strict_content_match: bool | None = any(
+                adapter.is_relevant(query, note) for note in notes
+            )
+            normalized_content_match: bool | None = any(
+                _tokens_cover(query.relevance.expected_substrings, text)
+                for text in note_texts
+            )
+            normalized_answer_match: bool | None = any(
+                _tokens_cover((query.gold_answer,), text) for text in note_texts
+            )
+        else:
+            strict_content_match = None
+            normalized_content_match = None
+            normalized_answer_match = None
+
+        issue = _classify_issue(
+            gold_source_ids=gold_sources,
+            invalid_source_ids=invalid_sources,
+            missing_indexed_source_ids=missing_indexed_sources,
+            gold_count=gold_count,
+            strict_content_match=strict_content_match,
+            normalized_content_match=normalized_content_match,
+        )
+        rows.append(
+            {
+                "benchmark": benchmark,
+                "split": split or "all",
+                "case_id": case.case_id,
+                "query_id": query.query_id,
+                "question_type": query.question_type,
+                "question": query.question,
+                "gold_answer": query.gold_answer,
+                "indexed_notes": len(notes),
+                "gold_source_count": gold_count,
+                "gold_source_ids": _pipe(gold_sources),
+                "valid_gold_source_ids": _pipe(valid_sources),
+                "invalid_gold_source_ids": _pipe(invalid_sources),
+                "indexed_gold_source_ids": _pipe(indexed_gold_sources),
+                "missing_indexed_gold_source_ids": _pipe(missing_indexed_sources),
+                "all_gold_source_ids_valid": (
+                    not invalid_sources if gold_sources else None
+                ),
+                "any_gold_source_indexed": (
+                    bool(indexed_gold_sources) if gold_sources else None
+                ),
+                "all_valid_gold_sources_indexed": (
+                    valid_sources <= indexed_source_ids if valid_sources else None
+                ),
+                "gold_session_ids": _pipe(gold_sessions),
+                "indexed_gold_session_ids": _pipe(indexed_gold_sessions),
+                "all_gold_sessions_indexed": (
+                    gold_sessions <= indexed_session_ids if gold_sessions else None
+                ),
+                "strict_content_marker_match": strict_content_match,
+                "normalized_content_marker_match": normalized_content_match,
+                "normalized_gold_answer_match": normalized_answer_match,
+                "issue": issue,
+            }
+        )
+    return rows
+
+
+def evaluate(
+    *,
+    benchmarks: tuple[str, ...],
+    corpus_version: str,
+    corpus_root: Path | None,
+    case_limit: int | None,
+    query_limit: int | None,
+) -> tuple[list[dict[str, Any]], dict[str, BenchmarkPaths]]:
+    register_builtin_adapters()
+    catalog = _catalog(corpus_version, corpus_root)
+    rows = []
+    for benchmark in benchmarks:
+        paths = catalog[benchmark]
+        if not paths.dataset.is_file():
+            raise FileNotFoundError(f"Dataset is missing: {paths.dataset}")
+        if not paths.corpus.is_dir():
+            raise FileNotFoundError(f"Corpus is missing: {paths.corpus}")
+        adapter = get_builtin_adapter(_adapter_benchmark(benchmark))
+        splits: tuple[str | None, ...] = (
+            ATANT_SPLITS if benchmark == "atant" else (None,)
+        )
+        for split in splits:
+            cases = tuple(
+                select_cases(
+                    adapter.load_cases(paths.dataset, split=split),
+                    CaseSelection(split=split, limit=case_limit),
+                )
+            )
+            selected = {case.case_id for case in cases}
+            queries = [
+                query
+                for query in adapter.load_queries(paths.dataset, split=split)
+                if query.case_id in selected
+            ]
+            if query_limit is not None:
+                queries = queries[:query_limit]
+            by_case: dict[str, list[BenchmarkQuery]] = defaultdict(list)
+            for query in queries:
+                by_case[query.case_id].append(query)
+            for case in cases:
+                case_queries = by_case.get(case.case_id, ())
+                if not case_queries:
+                    continue
+                case_dir = resolve_case_directory(paths.corpus, case, adapter)
+                if not case_dir.is_dir():
+                    raise FileNotFoundError(
+                        f"Corpus case directory is missing: {case_dir}"
+                    )
+                if not _case_is_complete(benchmark, case, case_dir):
+                    continue
+                rows.extend(
+                    _audit_case(
+                        benchmark=benchmark,
+                        split=split,
+                        adapter=adapter,
+                        case=case,
+                        queries=case_queries,
+                        case_dir=case_dir,
+                    )
+                )
+    rows.sort(
+        key=lambda row: (
+            row["benchmark"], row["split"], row["case_id"], row["query_id"]
+        )
+    )
+    return rows, catalog
+
+
+def _mean_boolean(values: Iterable[bool | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    if not present:
+        return None
+    return sum(bool(value) for value in present) / len(present)
+
+
+def _summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[(str(row["benchmark"]), str(row["split"]))].append(row)
+    summaries = []
+    for (benchmark, split), group in sorted(grouped.items()):
+        issues = Counter(str(row["issue"]) for row in group)
+        summaries.append(
+            {
+                "benchmark": benchmark,
+                "split": split,
+                "queries": len(group),
+                "queries_with_gold_source_ids": sum(
+                    bool(row["gold_source_ids"]) for row in group
+                ),
+                "all_gold_source_ids_valid": _mean_boolean(
+                    row["all_gold_source_ids_valid"] for row in group
+                ),
+                "any_gold_source_indexed": _mean_boolean(
+                    row["any_gold_source_indexed"] for row in group
+                ),
+                "all_valid_gold_sources_indexed": _mean_boolean(
+                    row["all_valid_gold_sources_indexed"] for row in group
+                ),
+                "all_gold_sessions_indexed": _mean_boolean(
+                    row["all_gold_sessions_indexed"] for row in group
+                ),
+                "strict_content_marker_match": _mean_boolean(
+                    row["strict_content_marker_match"] for row in group
+                ),
+                "normalized_content_marker_match": _mean_boolean(
+                    row["normalized_content_marker_match"] for row in group
+                ),
+                "covered": issues["covered"],
+                "invalid_gold_source_id": issues["invalid_gold_source_id"],
+                "gold_source_not_indexed": issues["gold_source_not_indexed"],
+                "exact_marker_mismatch": issues["exact_marker_mismatch"],
+                "semantic_review_required": issues["semantic_review_required"],
+                "no_gold_annotation": issues["no_gold_annotation"],
+            }
+        )
+    return summaries
+
+
+def _write_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not rows:
+        path.write_text("", encoding="utf-8")
+        return
+    columns: list[str] = []
+    for row in rows:
+        for key in row:
+            if key not in columns:
+                columns.append(key)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with temporary.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    temporary.replace(path)
+
+
+def _format(value: Any) -> str:
+    if value is None or value == "":
+        return "—"
+    if isinstance(value, float):
+        return f"{value:.4f}"
+    return str(value)
+
+
+def _write_summary(path: Path, summaries: Sequence[Mapping[str, Any]]) -> None:
+    columns = (
+        "benchmark",
+        "split",
+        "queries",
+        "all_gold_source_ids_valid",
+        "all_valid_gold_sources_indexed",
+        "all_gold_sessions_indexed",
+        "strict_content_marker_match",
+        "normalized_content_marker_match",
+        "invalid_gold_source_id",
+        "gold_source_not_indexed",
+        "exact_marker_mismatch",
+        "semantic_review_required",
+        "no_gold_annotation",
+    )
+    lines = [
+        "# Gold-source and answer-presence audit",
+        "",
+        "This experiment performs no retrieval or ranking.",
+        "",
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    lines.extend(
+        "| " + " | ".join(_format(row.get(column)) for column in columns) + " |"
+        for row in summaries
+    )
+    lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _git_head() -> str | None:
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--benchmark",
+        action="append",
+        choices=BENCHMARKS,
+        help="Repeat to select benchmarks; defaults to all three.",
+    )
+    parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
+    parser.add_argument("--corpus-root", type=Path)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--query-limit", type=int)
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Audit one case and at most five queries per benchmark condition.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    if args.limit is not None and args.limit < 1:
+        raise SystemExit("--limit must be positive")
+    if args.query_limit is not None and args.query_limit < 1:
+        raise SystemExit("--query-limit must be positive")
+    benchmarks = tuple(args.benchmark or BENCHMARKS)
+    rows, catalog = evaluate(
+        benchmarks=benchmarks,
+        corpus_version=args.corpus_version,
+        corpus_root=args.corpus_root,
+        case_limit=1 if args.smoke else args.limit,
+        query_limit=5 if args.smoke else args.query_limit,
+    )
+    summaries = _summarize(rows)
+    issues = [row for row in rows if row["issue"] != "covered"]
+    output = args.output_dir
+    output.mkdir(parents=True, exist_ok=True)
+    _write_csv(output / "summary.csv", summaries)
+    _write_csv(output / "per_query.csv", rows)
+    _write_csv(output / "issues.csv", issues)
+    _write_summary(output / "summary.md", summaries)
+    manifest = {
+        "status": "smoke" if args.smoke else "complete",
+        "experiment": "taggraph_source_coverage_v1",
+        "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": _git_head(),
+        "implementation_sha256": _sha256(Path(__file__).resolve()),
+        "corpus_version": args.corpus_version,
+        "benchmarks": benchmarks,
+        "queries": len(rows),
+        "issues": len(issues),
+        "datasets": {
+            benchmark: {
+                "path": str(catalog[benchmark].dataset),
+                "sha256": _sha256(catalog[benchmark].dataset),
+                "corpus": str(catalog[benchmark].corpus),
+            }
+            for benchmark in benchmarks
+        },
+        "summary": summaries,
+    }
+    (output / "run.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        json.dumps(
+            {"queries": len(rows), "issues": len(issues), "output": str(output)},
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -31,7 +31,7 @@ class NoteSourceIndex:
         if (
             name_lower == "ontology.md"
             or name_lower.startswith("readme")
-            or "manifest" in name_lower
+            or name_lower in {"manifest.md", "ingestion_manifest.md"}
             or filename.startswith(".")
             or not filename.endswith(".md")
         ):

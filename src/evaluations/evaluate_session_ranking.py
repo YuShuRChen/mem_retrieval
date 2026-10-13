@@ -20,7 +20,7 @@ from src.evaluations.evaluate_session_filter import (
     _sha256_file,
     _split,
 )
-from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+from src.evaluations.tag_graph.retrieval.filtering.longmemeval_v6 import (
     HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY,
     cases_with_skipped_user_messages,
     load_longmemeval_session_features,

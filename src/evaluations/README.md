@@ -3,6 +3,25 @@
 This package runs benchmark ingestion and retrieval/answer evaluation for
 LongMemEval, ATANT, and LoCoMo.
 
+The planned component experiments for the Qwen3-small
+`relation_hierarchy_v1` corpora are cataloged in
+[`tag_graph/retrieval/EXPERIMENTS.md`](tag_graph/retrieval/EXPERIMENTS.md). The
+catalog treats the experimental questions equally and does not assume the
+organization of the current paper draft. Its
+`tag_graph/retrieval/experiments/` modules are method-specific experiments;
+the catalog records which commands have been implemented.
+
+The first relation-hierarchy experiment is the read-only gold-source and
+answer-presence audit. The second evaluates normalization and query-to-tag
+matching with tag-only candidates across the three completed Qwen3-small
+benchmarks. Neither experiment performs ranking. Each public runner has a
+same-name Markdown report beside it:
+
+```bash
+python -m src.evaluations.tag_graph.retrieval.experiments.source_coverage --help
+python -m src.evaluations.tag_graph.retrieval.experiments.query_to_tag_matching --help
+```
+
 ## Public commands
 
 ```bash
