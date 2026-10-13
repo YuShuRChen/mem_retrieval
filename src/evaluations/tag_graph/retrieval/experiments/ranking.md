@@ -1,6 +1,9 @@
 # Experiment 5: ranking units, representations, signals, and weights
 
-> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires the independent Qwen3-small and Gemma rerun, includes only complete cases, and saves each model under its own output directory. See `../EXPERIMENTS.md` for the canonical command and metric definitions.
+> **Result status:** Verified Qwen3-small result on the frozen paper corpus.
+> The complete run includes all 490 completed LongMemEval-S-cleaned cases.
+> Gemma remains pending and will be reported as a separate model condition.
+> See `../EXPERIMENTS.md` for the canonical command and metric definitions.
 
 
 Report date: 2026-10-12
@@ -9,6 +12,16 @@ Report date: 2026-10-12
 
 **Status:** Complete on the frozen `relation_hierarchy_v1` Qwen3-small ATANT,
 LoCoMo, LongMemEval-oracle, and completed LongMemEval-S-cleaned corpora.
+
+## Result verification
+
+The saved complete run and a separate saved run over ATANT, LoCoMo, and
+LongMemEval oracle have identical dataset hashes, ingestion manifest
+identities, query populations, 93 ranking configurations, MiniLM revision,
+token budgets, selected configuration, and retrieval metrics on every
+overlapping benchmark. Only measured wall-clock times differ. Experiments
+1–4 also reproduce the same frozen-corpus behavior. The complete run is
+therefore the accepted Qwen3-small paper result.
 
 ## Question
 

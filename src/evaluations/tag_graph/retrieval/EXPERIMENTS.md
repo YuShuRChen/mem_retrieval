@@ -78,21 +78,21 @@ that same model's `ranking/selected.json` and measures graph-only ranking and
 graph fusion without changing the candidate filter. The same grids, split
 rule, primary metric, and tie breakers are used for both models.
 
-The numerical paragraphs below are preserved as historical Qwen-only context.
-They are not final paper values because they omit the new Gemma sweep and, in
-some cases, LongMemEval-S-cleaned. Replace them only from the fresh, pinned
-two-model outputs.
+The canonical Experiment 5 report contains the verified Qwen3-small result on
+all four benchmarks, including all 490 completed LongMemEval-S-cleaned cases.
+Gemma is an independent model condition and remains pending. Historical
+supporting-runner paragraphs are labeled explicitly and should not be confused
+with the canonical Experiment 5 result.
 
 ### Paper-use status
 
 The experimental design through Experiment 6 is frozen for the current paper:
 questions, conditions, metrics, denominators, selection rules, commands, and
-output contracts are ready to cite. Experiments 1–4 now have their final
-two-model results. Final numerical tables, selected weights, and result
-interpretations for Experiments 5–6 are still pending the gated Qwen3-small and
-Gemma reruns.
-Until those reruns finish, do not copy their historical preliminary numbers in
-this file into the paper as final results.
+output contracts are ready to cite. Experiments 1–4 have their final two-model
+results. Experiment 5 has a verified Qwen3-small result; its Gemma condition is
+pending. Experiment 6 has verified Qwen3-small ATANT, LoCoMo, and LongMemEval
+oracle shards, but its Qwen3-small S-cleaned shard and independent Gemma sweep
+remain pending. Do not treat the incomplete Experiment 6 selection as final.
 
 ## Experiment index
 
@@ -102,8 +102,8 @@ this file into the paper as final results.
 | 2. Query-to-tag matching | Complete; final two-model result | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Complete; final two-model result | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Complete; final two-model result | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
-| 5. Ranking units, representations, signals, and weights | Implemented | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
-| 6. Graph ranking methods | Implemented; included in current paper | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
+| 5. Ranking units, representations, signals, and weights | Qwen3-small verified; Gemma pending | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
+| 6. Graph ranking methods | Qwen3-small ATANT/LoCoMo/oracle verified; S-cleaned and Gemma pending | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
 | 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |
 | 9. Robustness and generalization | Planned | [`robustness.py`](experiments/robustness.py) | `robustness.md` |
@@ -739,7 +739,7 @@ exceeded MiniLM's 256-token window, so the embedding condition saw no note
 body. These results are retained as explicit session and tag-semantics
 diagnostics. They are not the final semantic ranking result.
 
-### Experiment 5D: retrieval unit and embedding representation — implemented; joint rerun pending
+### Experiment 5D: retrieval unit and embedding representation — Qwen3-small verified; Gemma pending
 
 This phase is implemented in the canonical `ranking.py` runner and reported
 in `ranking.md`.

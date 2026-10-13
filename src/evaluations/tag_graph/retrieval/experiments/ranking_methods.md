@@ -1,16 +1,22 @@
 # Experiment 6: note-level graph ranking methods
 
-> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires independent Qwen3-small and Gemma reruns using each model's Experiment 5 selection.
+> **Result status:** The checked-in Qwen3-small ATANT, LoCoMo, and LongMemEval
+> oracle results are verified on the frozen paper corpus. Qwen3-small
+> LongMemEval-S-cleaned and the independent Gemma condition remain pending, so
+> the cross-benchmark graph selection is not yet final.
 
 
 Report date: 2026-10-13
 
 **Runner:** `ranking_methods.py`
 
-**Historical result coverage:** The checked-in tables cover Qwen3-small ATANT,
-LoCoMo, and LongMemEval oracle. The current paper rerun also includes every
-completed LongMemEval-S-cleaned case for each ingestion model. The earlier
-synthetic-session experiment is preserved in `ranking_methods_session.py` and
+**Verified result coverage:** The checked-in tables cover Qwen3-small ATANT,
+LoCoMo, and LongMemEval oracle. Their dataset hashes and ingestion identities
+match the verified Experiment 5 run. These three shards do not need to be
+rerun. The remaining Qwen3-small S-cleaned shard must be added before the
+development selection is recomputed across all four benchmarks. Gemma then
+uses its own Experiment 5 selection and graph sweep. The earlier synthetic
+session experiment is preserved in `ranking_methods_session.py` and
 `ranking_methods_session.md` as a historical diagnostic.
 
 ## Question
