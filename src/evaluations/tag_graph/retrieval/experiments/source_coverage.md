@@ -22,9 +22,11 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.source_coverage \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
+  --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/source_coverage
+  artifacts/evaluation_results/reviewer_full/qwen3-small/source_coverage
 ```
 
 The command writes `summary.csv`, `summary.md`, `per_query.csv`, `issues.csv`,

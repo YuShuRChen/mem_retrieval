@@ -27,9 +27,11 @@ report:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.query_to_tag_matching \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
+  --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/query_to_tag_matching
+  artifacts/evaluation_results/reviewer_full/qwen3-small/query_to_tag_matching
 ```
 
 For a quick interface check, add `--smoke` and use a temporary output

@@ -87,9 +87,11 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
+  --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/tag_text_fusion
+  artifacts/evaluation_results/reviewer_full/qwen3-small/tag_text_fusion
 ```
 
 Add `--smoke` for one case and at most five queries per benchmark condition.

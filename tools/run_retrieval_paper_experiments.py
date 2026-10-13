@@ -18,8 +18,9 @@ EXPERIMENTS = {
     3: ("tag_text_fusion", "tag_text_fusion"),
     4: ("hierarchy_expansion", "hierarchy_expansion"),
     5: ("ranking", "ranking"),
+    6: ("ranking_methods", "ranking_methods"),
 }
-NEURAL_EXPERIMENTS = {5}
+NEURAL_EXPERIMENTS = {5, 6}
 INGESTION_MODELS = ("qwen3-small", "gemma")
 
 
@@ -56,6 +57,10 @@ def build_command(
             str(output),
         ]
     )
+    if experiment == 6:
+        command.extend(
+            ["--experiment5-selection", str(model_root / "ranking/selected.json")]
+        )
     for benchmark in benchmarks:
         command.extend(["--benchmark", benchmark])
     if smoke:
@@ -72,7 +77,7 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
         type=int,
         nargs="+",
         choices=tuple(EXPERIMENTS),
-        default=list(range(1, 6)),
+        default=list(range(1, 7)),
     )
     parser.add_argument(
         "--ingestion-model",
@@ -103,8 +108,10 @@ def main(argv: Iterable[str] | None = None) -> int:
     output_root = (args.output_root or default_output_root()).resolve()
     benchmarks = tuple(args.benchmark or ())
     models = tuple(args.ingestion_model or INGESTION_MODELS)
-    for ingestion_model in models:
-        for experiment in args.experiments:
+    # Finish both corpus conditions for one experiment before moving to the
+    # next stage. This makes each numbered experiment a reviewable checkpoint.
+    for experiment in args.experiments:
+        for ingestion_model in models:
             command = build_command(
                 experiment,
                 output_root=output_root,

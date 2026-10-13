@@ -1,15 +1,16 @@
 # Experiment 6: note-level graph ranking methods
 
-> **Result status:** This is a historical Qwen3-small preliminary study retained for provenance. It is deferred to follow-up work and is not part of the current paper reviewer run.
+> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires independent Qwen3-small and Gemma reruns using each model's Experiment 5 selection.
 
 
 Report date: 2026-10-13
 
 **Runner:** `ranking_methods.py`
 
-**Status:** Complete on the frozen `relation_hierarchy_v1` Qwen3-small ATANT,
-LoCoMo, and LongMemEval-oracle corpora. The earlier synthetic-session
-experiment is preserved in `ranking_methods_session.py` and
+**Historical result coverage:** The checked-in tables cover Qwen3-small ATANT,
+LoCoMo, and LongMemEval oracle. The current paper rerun also includes every
+completed LongMemEval-S-cleaned case for each ingestion model. The earlier
+synthetic-session experiment is preserved in `ranking_methods_session.py` and
 `ranking_methods_session.md` as a historical diagnostic.
 
 ## Question
@@ -56,8 +57,8 @@ The sweep contains 73 configurations:
 - reciprocal-rank fusion with each graph ranking.
 
 Development selection uses the same ordered objective as Experiment 5: macro
-exact-source coverage within 2,048 proxy tokens, recall within that budget,
-note MRR@20, and Hit@5.
+exact-source coverage within 2,048 proxy tokens, gold recall within that
+budget, every-gold coverage within that budget, note MRR@20, and Hit@5.
 
 ## How to run
 
@@ -67,9 +68,13 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.ranking_methods \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
+  --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
+  --experiment5-selection \
+  artifacts/evaluation_results/reviewer_full/qwen3-small/ranking/selected.json \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_methods
+  artifacts/evaluation_results/reviewer_full/qwen3-small/ranking_methods
 ```
 
 The command uses the same local MiniLM cache documented in Experiment 5. It

@@ -7,9 +7,9 @@ Report date: 2026-10-10
 
 **Paired runner:** `hierarchy_expansion.py`
 
-**Status:** Complete on the frozen `relation_hierarchy_v1` Qwen3-small
-corpora for ATANT, LoCoMo, and LongMemEval oracle. LongMemEval-S-cleaned is
-deferred until its corpus is complete.
+**Historical result coverage:** The checked-in tables cover Qwen3-small ATANT,
+LoCoMo, and LongMemEval oracle. The current paper rerun also includes every
+completed LongMemEval-S-cleaned case for each ingestion model.
 
 ## Research question
 
@@ -65,9 +65,11 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.hierarchy_expansion \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
+  --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/hierarchy_expansion
+  artifacts/evaluation_results/reviewer_full/qwen3-small/hierarchy_expansion
 ```
 
 Add `--smoke` for one case and at most five queries per benchmark condition.

@@ -15,6 +15,8 @@ from typing import Any, Iterable, Mapping, Sequence
 from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     ATANT_SPLITS,
     BENCHMARKS,
+    DEFAULT_INGESTION_MODEL,
+    INGESTION_MODELS,
     BenchmarkPaths,
     FixedDate,
     _catalog,
@@ -30,6 +32,7 @@ from src.evaluations.tag_graph.retrieval.experiments.ranking import (
     DETERMINISTIC_WEIGHTS,
     DEFAULT_CORPUS_VERSION,
     DEFAULT_TOKEN_BUDGETS,
+    RankingCondition,
     _budget_metrics,
     _cached_model_revision,
     _filter_case_query,
@@ -38,6 +41,7 @@ from src.evaluations.tag_graph.retrieval.experiments.ranking import (
     _note_provenance,
     _ranking_metrics,
     _session_metrics,
+    selected_ranking_scores,
 )
 from src.evaluations.tag_graph.retrieval.experiments.ranking_features import _split
 from src.evaluations.tag_graph.retrieval.experiments.ranking_methods_session import (
@@ -61,7 +65,10 @@ from src.methods.tag_graph.retrieval.neural_ranking import (
     MultiFieldEmbeddingRanker,
     minmax_normalize,
 )
-from src.methods.tag_graph.retrieval.note_ranking import add_session_prior
+from src.methods.tag_graph.retrieval.note_ranking import (
+    answer_bearing_score,
+    temporal_support_score,
+)
 from src.methods.tag_graph.retrieval.ranking_signals import (
     RankingSignalExtractor,
     normalize_signals,
@@ -161,6 +168,7 @@ def run_benchmark(
     budgets: Sequence[int],
     case_limit: int | None,
     query_limit: int | None,
+    ranking_condition: RankingCondition,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Any]:
     loaded_condition = _load_condition(
         benchmark=benchmark,
@@ -247,13 +255,25 @@ def run_benchmark(
                 note_id: deterministic_all[note_id] for note_id in candidate_ids
             })
             timed_fields = ranker.score_fields(query.question, candidate_ids)
-            embedding = minmax_normalize(timed_fields.scores["combined"])
-            base = {
-                note_id: .50 * deterministic[note_id] + .50 * embedding[note_id]
-                for note_id in candidate_ids
+            normalized_fields = {
+                field: minmax_normalize(scores)
+                for field, scores in timed_fields.scores.items()
             }
-            baseline_scores = add_session_prior(
-                base, note_case.note_sessions, weight=.50, mode="max"
+            baseline_scores = selected_ranking_scores(
+                ranking_condition,
+                deterministic=deterministic,
+                normalized_fields=normalized_fields,
+                answer={
+                    note_id: answer_bearing_score(document_by_id[note_id].body_text)
+                    for note_id in candidate_ids
+                },
+                temporal={
+                    note_id: temporal_support_score(
+                        query.question, document_by_id[note_id]
+                    )
+                    for note_id in candidate_ids
+                },
+                note_sessions=note_case.note_sessions,
             )
             shared_seconds = time.perf_counter() - shared_started
 
@@ -316,6 +336,10 @@ def run_benchmark(
                         f"note_recall_at_{cutoff}": None
                         for cutoff in (1, 3, 5, 10, 20)
                     },
+                    **{
+                        f"note_every_gold_at_{cutoff}": None
+                        for cutoff in (1, 3, 5, 10, 20)
+                    },
                 }
                 session_metrics = _session_metrics(
                     ranked, note_case.note_sessions, gold_sessions
@@ -335,10 +359,13 @@ def run_benchmark(
                     for budget in budgets
                     for key in (
                         f"hit_tokens_{budget}",
+                        f"all_gold_tokens_{budget}",
                         f"recall_tokens_{budget}",
                         f"notes_tokens_{budget}",
                         f"sessions_tokens_{budget}",
                         f"used_tokens_{budget}",
+                        f"unused_tokens_{budget}",
+                        f"repeated_session_fraction_tokens_{budget}",
                     )
                 }
                 graph_elapsed = (
@@ -370,6 +397,10 @@ def run_benchmark(
                     ),
                     "candidate_all_gold_notes": (
                         gold_notes <= set(candidate_ids) if evaluable else None
+                    ),
+                    "candidate_gold_recall": (
+                        len(set(candidate_ids) & gold_notes) / len(gold_notes)
+                        if evaluable and gold_notes else None
                     ),
                     "gold_notes": len(gold_notes) if evaluable else None,
                     "gold_note_ids": _pipe(gold_notes),
@@ -423,6 +454,9 @@ def summarize(
             "candidate_all_gold_notes": _mean(
                 row["candidate_all_gold_notes"] for row in evaluable
             ),
+            "candidate_gold_recall": _mean(
+                row["candidate_gold_recall"] for row in evaluable
+            ),
             "mean_candidate_notes": _mean(
                 row["candidate_notes"] for row in evaluable
             ),
@@ -446,8 +480,14 @@ def summarize(
             summary[f"note_recall_at_{cutoff}"] = _mean(
                 row[f"note_recall_at_{cutoff}"] for row in evaluable
             )
+            summary[f"note_every_gold_at_{cutoff}"] = _mean(
+                row[f"note_every_gold_at_{cutoff}"] for row in evaluable
+            )
         for budget in budgets:
-            for prefix in ("hit", "recall", "notes", "sessions", "used"):
+            for prefix in (
+                "hit", "all_gold", "recall", "notes", "sessions", "used",
+                "unused", "repeated_session_fraction",
+            ):
                 key = f"{prefix}_tokens_{budget}"
                 summary[key] = _mean(row[key] for row in evaluable)
         output.append(summary)
@@ -474,6 +514,9 @@ def select_condition(
         "macro_recall_tokens_2048": _mean(
             row["recall_tokens_2048"] for row in group
         ),
+        "macro_all_gold_tokens_2048": _mean(
+            row["all_gold_tokens_2048"] for row in group
+        ),
         "macro_note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in group),
         "macro_note_hit_at_5": _mean(row["note_hit_at_5"] for row in group),
     } for condition, group in sorted(grouped.items())]
@@ -482,6 +525,7 @@ def select_condition(
     selected = max(macro, key=lambda row: (
         row["macro_hit_tokens_2048"] or 0.0,
         row["macro_recall_tokens_2048"] or 0.0,
+        row["macro_all_gold_tokens_2048"] or 0.0,
         row["macro_note_mrr_at_20"] or 0.0,
         row["macro_note_hit_at_5"] or 0.0,
         row["condition"],
@@ -525,8 +569,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--benchmark", action="append", choices=BENCHMARKS)
     parser.add_argument("--condition", action="append")
+    parser.add_argument(
+        "--ingestion-model",
+        choices=INGESTION_MODELS,
+        default=DEFAULT_INGESTION_MODEL,
+    )
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
+    parser.add_argument("--experiment5-selection", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--model", default=DEFAULT_EMBEDDING_MODELS[0])
     parser.add_argument("--model-cache", type=Path, default=DEFAULT_MODEL_CACHE)
@@ -541,6 +591,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    selection = json.loads(args.experiment5_selection.read_text(encoding="utf-8"))
+    if selection.get("ingestion_model") != args.ingestion_model:
+        raise SystemExit(
+            "Experiment 5 selection ingestion model does not match this run"
+        )
+    ranking_condition = RankingCondition(**selection["configuration"])
     all_conditions = build_conditions()
     chosen = frozenset(args.condition or ())
     unknown = chosen - {condition.name for condition in all_conditions}
@@ -556,10 +612,10 @@ def main(argv: list[str] | None = None) -> None:
     benchmarks = tuple(args.benchmark or BENCHMARKS)
     case_limit = 1 if args.smoke else args.limit
     query_limit = 5 if args.smoke else args.query_limit
-    catalog = _catalog(args.corpus_version, args.corpus_root)
+    catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
     ranker = MultiFieldEmbeddingRanker(
         args.model,
-        fields=("combined",),
+        fields=("tags", "body", "combined"),
         device=args.device,
         cache_dir=args.model_cache,
         local_files_only=not args.allow_download,
@@ -583,14 +639,22 @@ def main(argv: list[str] | None = None) -> None:
                 budgets=budgets,
                 case_limit=case_limit,
                 query_limit=query_limit,
+                ranking_condition=ranking_condition,
             )
             rows.extend(benchmark_rows)
             diagnostics.extend(benchmark_diagnostics)
             case_dirs.extend(loaded.case_dirs.values())
         identities[benchmark] = _manifest_identity(case_dirs)
 
+    for collection in (rows, diagnostics):
+        for row in collection:
+            row["ingestion_model"] = args.ingestion_model
     summaries = summarize(rows, budgets)
+    for row in summaries:
+        row["ingestion_model"] = args.ingestion_model
     selected, development = select_condition(summaries)
+    for row in development:
+        row["ingestion_model"] = args.ingestion_model
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for stale_name in ("development_macro.csv", "diagnostics.csv", "conditions.csv"):
         (args.output_dir / stale_name).unlink(missing_ok=True)
@@ -615,11 +679,15 @@ def main(argv: list[str] | None = None) -> None:
         condition for condition in conditions if condition.name == selected
     )
     (args.output_dir / "selected.json").write_text(json.dumps({
+        "ingestion_model": args.ingestion_model,
+        "experiment5_selection": str(args.experiment5_selection.resolve()),
+        "experiment5_configuration": ranking_condition.__dict__,
         "condition": selected,
         "configuration": selected_condition.__dict__,
         "selection_rule": [
             "macro_hit_tokens_2048",
             "macro_recall_tokens_2048",
+            "macro_all_gold_tokens_2048",
             "macro_note_mrr_at_20",
             "macro_note_hit_at_5",
         ],
@@ -630,6 +698,9 @@ def main(argv: list[str] | None = None) -> None:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "git_head": _git_head(),
         "corpus_version": args.corpus_version,
+        "ingestion_model": args.ingestion_model,
+        "experiment5_selection": str(args.experiment5_selection.resolve()),
+        "experiment5_configuration": ranking_condition.__dict__,
         "benchmarks": benchmarks,
         "dataset_sha256": datasets,
         "manifest_identity": identities,

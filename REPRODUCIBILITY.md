@@ -7,11 +7,10 @@ starting from a clean clone.
 
 ## 1. Check out the checkpoint
 
-The current public checkpoint is commit `31a3787` on
-`codex/relation-hierarchy-pilot`. The reproducibility tooling was added in a
-later commit on that branch; use the branch head for the complete workflow.
-The camera-ready paper artifact should replace this branch reference with a
-final immutable tag after all reruns are frozen.
+Use the head of `codex/relation-hierarchy-pilot` while the gated paper reruns
+are in progress. The final paper artifact will replace this moving branch
+reference with an immutable tag after Experiments 1–6 and their reports are
+frozen.
 
 ```bash
 git fetch origin codex/relation-hierarchy-pilot
@@ -25,7 +24,7 @@ and local semantic ranker dependencies:
 uv sync --extra semantic-ranking
 ```
 
-No answer-model API key is needed for Experiments 1–5. The semantic ranking
+No answer-model API key is needed for Experiments 1–6. The semantic ranking
 experiments use a local CPU model.
 
 ## 2. Download and verify frozen inputs
@@ -69,7 +68,7 @@ each implemented experiment for both ingestion models:
   --output-root artifacts/evaluation_results/reviewer_smoke
 ```
 
-This checks that Experiments 1–5 load the frozen data, construct their
+This checks that Experiments 1–6 load the frozen data, construct their
 candidates and scores, and write the documented result files. It is a
 functional check and is not expected to reproduce the paper percentages.
 
@@ -77,20 +76,26 @@ functional check and is not expected to reproduce the paper percentages.
 
 ```bash
 .venv/bin/python tools/run_retrieval_paper_experiments.py \
-  --experiments 1 2 3 4 5 \
+  --experiments 1 2 3 4 5 6 \
   --output-root artifacts/evaluation_results/reviewer_full
 ```
 
-Models and experiments run sequentially. Results are written under
+Experiments run sequentially, and each experiment completes both ingestion
+models before the next experiment starts. Results are written under
 `<output-root>/qwen3-small/<experiment>/` and
 `<output-root>/gemma/<experiment>/`. The full
-CPU run is long because Experiment 5 sweeps 93 ranking configurations. The command prints each
+CPU run is long because Experiment 5 sweeps 93 ranking configurations and Experiment 6 evaluates graph-ranking methods against the selected baseline. The command prints each
 underlying module invocation before it starts, so a stopped run can be resumed
 by requesting the remaining experiment numbers with the same output root.
 
-Graph-ranking fusion and filter-ranking/context-packing interaction are scoped
-to follow-up work. Their historical runners remain in the repository but are
-not part of this paper's reviewer command.
+The experimental protocol through Experiment 6 is frozen. Final two-model
+numbers are pending the gated reruns; checked-in Qwen-only values are
+historical preliminary results and must not be copied into the paper as final
+tables.
+
+Experiment 6 graph-ranking fusion is included because it directly tests the
+paper's graph claim. Experiment 7 filter-ranking/context-packing interaction
+remains follow-up work and is not part of this paper's reviewer command.
 
 Use `--dry-run` to inspect commands and `--list` to list implemented runners.
 Add repeated `--benchmark` options for a benchmark-specific diagnostic run.

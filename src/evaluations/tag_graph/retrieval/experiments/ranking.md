@@ -51,11 +51,12 @@ final(note) = 0.50 * base(note) + 0.50 * session(note.session_id)
 
 ATANT assigns each note its own session ID, so the session prior does not alter
 its order. Development selection maximizes macro exact-source Hit within 2,048
-proxy tokens, then macro recall within 2,048 tokens, note MRR@20, and Hit@5.
-The sweep contains 93 configurations. It tests neural weights of 25%, 50%,
-75%, and 100%; session priors of 25% and 50%; maximum and top-three-mean
-session aggregation; and answer-bearing and temporal weights of 0%, 10%, and
-25% around the selected architecture.
+proxy tokens, then macro gold recall within 2,048 tokens, macro every-gold
+coverage within 2,048 tokens, note MRR@20, and Hit@5. The sweep contains 93
+configurations. It tests neural weights of 25%, 50%, 75%, and 100%; session
+priors of 25% and 50%; maximum and top-three-mean session aggregation; and
+answer-bearing and temporal weights of 0%, 10%, and 25% around the selected
+architecture.
 
 ## How to run
 
@@ -65,9 +66,10 @@ From the repository root:
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
   --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
   --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking
+  artifacts/evaluation_results/reviewer_full/qwen3-small/ranking
 ```
 
 The default run is offline and requires the model to exist locally. To download

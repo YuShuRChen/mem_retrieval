@@ -49,6 +49,7 @@ def test_selection_uses_development_token_coverage_first():
             "evaluation_split": "development",
             "hit_tokens_2048": hit,
             "recall_tokens_2048": recall,
+                "all_gold_tokens_2048": recall,
             "note_mrr_at_20": mrr,
             "note_hit_at_5": mrr,
         }

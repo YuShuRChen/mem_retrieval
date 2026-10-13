@@ -66,3 +66,19 @@ def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
     ]
     assert str(tmp_path / "gemma/ranking") in command
     assert command[command.index("--ingestion-model") + 1] == "gemma"
+
+
+def test_graph_ranking_uses_same_model_experiment5_selection(tmp_path: Path) -> None:
+    command = build_command(
+        6,
+        output_root=tmp_path,
+        python="python",
+        smoke=False,
+        benchmarks=(),
+        allow_download=False,
+        ingestion_model="gemma",
+    )
+
+    assert command[command.index("--experiment5-selection") + 1] == str(
+        tmp_path / "gemma/ranking/selected.json"
+    )

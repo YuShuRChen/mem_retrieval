@@ -61,6 +61,7 @@ from src.methods.tag_graph.retrieval.neural_ranking import (
     minmax_normalize,
 )
 from src.methods.tag_graph.retrieval.note_ranking import (
+    add_session_prior,
     answer_bearing_score,
     pack_token_budget,
     rank_notes,
@@ -385,6 +386,50 @@ def _compose_scores(
         + condition.temporal_weight * temporal[note_id]
         for note_id in base
     }
+
+
+def selected_ranking_scores(
+    condition: RankingCondition,
+    *,
+    deterministic: Mapping[str, float],
+    normalized_fields: Mapping[str, Mapping[str, float]],
+    answer: Mapping[str, float],
+    temporal: Mapping[str, float],
+    note_sessions: Mapping[str, str],
+) -> dict[str, float]:
+    """Return normalized scores preserving an Experiment 5 condition's order."""
+    representations = {
+        name: _mix_fields(normalized_fields, weights)
+        for name, weights in FIELD_MIXES.items()
+        if all(field in normalized_fields for field in weights)
+    }
+    composed = _compose_scores(
+        deterministic,
+        representations.get(condition.representation or ""),
+        answer,
+        temporal,
+        condition,
+    )
+    if condition.strategy == "note_first":
+        return minmax_normalize(composed)
+    if condition.strategy == "hybrid":
+        return minmax_normalize(add_session_prior(
+            composed,
+            note_sessions,
+            weight=condition.session_prior_weight,
+            mode=condition.session_mode,
+        ))
+    ranked = rank_notes(
+        composed,
+        note_sessions,
+        strategy=condition.strategy,
+        session_mode=condition.session_mode,
+        session_prior_weight=condition.session_prior_weight,
+    )
+    return minmax_normalize({
+        note_id: float(len(ranked) - rank)
+        for rank, note_id in enumerate(ranked)
+    })
 
 
 def _ranking_metrics(ranked: Sequence[str], gold: frozenset[str]) -> dict[str, Any]:
