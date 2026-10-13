@@ -17,7 +17,10 @@ benchmark annotations and strict string-matching artifacts. It performs no
 retrieval and computes no ranking metrics.
 
 ATANT supplies expected content markers rather than source-turn IDs, so it is
-audited by content. LoCoMo and both LongMemEval variants are audited by source
+audited by content. Its ingested note bodies preserve each batch's source text
+verbatim, surrounded by generated tags and Markdown role headings. The
+benchmark's expected markers are not guaranteed to be literal excerpts from
+that source text. LoCoMo and both LongMemEval variants are audited by source
 identity and source-session identity.
 
 ## How to run it
@@ -55,22 +58,29 @@ available in the indexed corpus.
 
 ## ATANT content audit
 
-ATANT's strict rule requires all expected marker strings to appear literally
-in one note. Qwen3-small passes that rule for 1,816 of 1,835 questions
-(98.96%); Gemma passes it for 1,817 (99.02%). These strict rates are diagnostic
-string-match rates, not the final evidence-presence result.
+ATANT's strict diagnostic requires all benchmark `expected_contains` strings
+to appear literally in one note. Qwen3-small passes that diagnostic for 1,816
+of 1,835 questions (98.96%); Gemma passes it for 1,817 (99.02%). This does not
+measure whether ingestion copied the source faithfully: some ATANT labels are
+semantic shorthand that does not occur literally in the original batch. The
+note can therefore be a verbatim copy of the source and still fail this label
+comparison.
 
 For Qwen3-small, all 17 ordinary strict misses contain the normalized gold
 answer. The remaining two are semantic equivalents confirmed from the saved
 notes:
 
-- `19_q5`: the marker asks for `3 weeks` and `improvement`; the note says
-  `Three weeks`, `noticing a difference`, and that progress is encouraging.
-- `225_q5`: the marker uses `HRT`; the note says `hormone replacement therapy`.
+- `19_q5`: the original source says `Three weeks` and `noticing a difference`,
+  while the benchmark marker asks for `3 weeks` and `improvement`. The note
+  preserves the original wording.
+- `225_q5`: the original source says `hormone replacement therapy`, while the
+  benchmark marker uses the acronym `HRT`. The note again preserves the
+  original wording.
 
 For Gemma, all 18 strict misses contain the normalized gold answer. After the
 normalization and semantic checks, both models contain answer evidence for all
-1,835 ATANT questions.
+1,835 ATANT questions. These exceptions reflect benchmark-label wording, not
+loss or paraphrasing by ingestion.
 
 ## LoCoMo annotation issues
 

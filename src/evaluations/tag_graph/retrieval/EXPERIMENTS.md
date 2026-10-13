@@ -362,7 +362,10 @@ semantic alias that needs review?
 This experiment performs no retrieval and computes no ranking metrics. For
 identity-labeled benchmarks it compares gold IDs with source interactions,
 indexed notes, and sessions. For ATANT it checks both the benchmark's strict
-content-marker rule and conservative token-normalized marker coverage.
+content-marker rule and conservative token-normalized marker coverage. ATANT
+note bodies preserve the original batch text verbatim; its expected markers
+sometimes use semantic shorthand that never appears literally in the source,
+so strict marker mismatch does not imply ingestion loss.
 
 Run:
 
