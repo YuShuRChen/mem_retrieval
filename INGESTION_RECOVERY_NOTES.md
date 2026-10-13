@@ -42,6 +42,23 @@ Whitespace-normalized matching preserves literal `...` and `…` characters.
 They match only when the same ellipsis occurs in the source; they never act as
 wildcards for omitted text.
 
+### Structured assistant-list aggregates
+
+Pass 2 still rejects evidence that joins nonadjacent list items with an
+ellipsis. If ordinary evidence-only repair reports that such an aggregate is
+unsupported, and the current assistant source contains at least three
+explicitly marked list-item lines, one recovery call may replace the aggregate
+with separate retrieval anchors. Every replacement is revalidated as one
+exact contiguous span inside a single marked list item.
+
+Recovery follows the normal Pass 2 compactness policy: it asks for only
+independently useful or distinctive entries rather than an exhaustive outline.
+There is no new numerical candidate cap, and Python does not truncate valid
+replacements. The original type and 5W+Extra category are inherited; content
+is derived from the exact grounded entry with only its structural list marker
+removed, so recovery cannot invent an abstraction. This behavior is generic
+and is not keyed to benchmark cases or list content.
+
 ## Deferred case class
 
 One observed Qwen interaction contains an explicit synthetic placeholder such

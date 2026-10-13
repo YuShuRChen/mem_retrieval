@@ -352,6 +352,169 @@ def test_evidence_not_found_gets_one_strict_evidence_only_repair(tmp_path):
     assert "one exact contiguous span" in repair_prompt
 
 
+def test_assistant_structured_list_aggregate_splits_into_exact_entries(tmp_path):
+    source = "\n".join([
+        "1. Welcome to our city.",
+        "2. The terminal is straight ahead.",
+        "3. Your driver is waiting outside.",
+        "25. Please wear your mask.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "useful phrases for airport drivers",
+            "1. Welcome to our city. ... 25. Please wear your mask.",
+            concept_type="recommendation",
+        )),
+        _unsupported_repairs("a1_r1"),
+        json.dumps({
+            "splits": [{
+                "repair_id": "a1_r1",
+                "status": "split",
+                "entries": [
+                    "1. Welcome to our city.",
+                    "3. Your driver is waiting outside.",
+                    "25. Please wear your mask.",
+                ],
+            }],
+        }),
+    ])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        wrong_speaker_source="Give me 25 airport-driver phrases.",
+        allowed_types={"fact", "recommendation"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 3
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.diagnostics.full_retry_count == 0
+    assert [item["content"] for item in result.candidates] == [
+        "Welcome to our city.",
+        "Your driver is waiting outside.",
+        "Please wear your mask.",
+    ]
+    assert [item["evidence"] for item in result.candidates] == [
+        "1. Welcome to our city.",
+        "3. Your driver is waiting outside.",
+        "25. Please wear your mask.",
+    ]
+    split_prompt = client.calls[2]["prompt"]
+    assert "do not make an exhaustive outline" in split_prompt
+    assert "rather than a fixed item count" in split_prompt
+    assert "one short, exact, contiguous span" in split_prompt
+
+
+def test_list_split_has_no_deterministic_candidate_cap(tmp_path):
+    entries = [f"{index}. Distinct item {index}." for index in range(1, 8)]
+    source = "\n".join(entries)
+    runner, _client = _runner(tmp_path, [
+        _response(_candidate(
+            "distinct recommendations",
+            f"{entries[0]} ... {entries[-1]}",
+            concept_type="recommendation",
+        )),
+        _unsupported_repairs("a1_r1"),
+        json.dumps({
+            "splits": [{
+                "repair_id": "a1_r1",
+                "status": "split",
+                "entries": entries,
+            }],
+        }),
+    ])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        allowed_types={"recommendation"},
+        log_fn=lambda _message: None,
+    )
+
+    assert result.status is ExtractionStatus.SUCCESS
+    assert len(result.candidates) == len(entries)
+
+
+def test_list_split_rejects_source_text_outside_marked_list_items(tmp_path):
+    source = "\n".join([
+        "Useful phrases:",
+        "1. Welcome to our city.",
+        "2. The terminal is straight ahead.",
+        "3. Please wear your mask.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "airport driver phrase recommendations",
+            "1. Welcome to our city. ... 3. Please wear your mask.",
+        )),
+        _unsupported_repairs("a1_r1"),
+        json.dumps({
+            "splits": [{
+                "repair_id": "a1_r1",
+                "status": "split",
+                "entries": ["Useful phrases:"],
+            }],
+        }),
+    ], attempts=1)
+
+    with pytest.raises(ExtractionFailure) as failure:
+        run_grounded_extraction(
+            runner,
+            pass_identity="pass_2_assistant_concepts",
+            prompt="assistant extraction prompt",
+            current_source=source,
+            allowed_types={"fact"},
+            log_fn=lambda _message: None,
+        )
+
+    assert client.call_count == 3
+    assert failure.value.reason == "zero_usable_candidates_after_validation"
+
+
+@pytest.mark.parametrize(
+    ("pass_identity", "source"),
+    [
+        (
+            "pass_1_user_concepts",
+            "1. First item.\n2. Second item.\n3. Third item.",
+        ),
+        (
+            "pass_2_assistant_concepts",
+            "First item. Second item. Third item.",
+        ),
+    ],
+)
+def test_list_split_is_scoped_to_structured_assistant_lists(
+    tmp_path, pass_identity, source
+):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("summary", "First item ... Third item")),
+        _unsupported_repairs("a1_r1"),
+    ], attempts=1)
+
+    with pytest.raises(ExtractionFailure):
+        run_grounded_extraction(
+            runner,
+            pass_identity=pass_identity,
+            prompt="extraction prompt",
+            current_source=source,
+            allowed_types={"fact"},
+            log_fn=lambda _message: None,
+        )
+
+    assert client.call_count == 2
+    assert all(
+        "Replace each aggregate with separate retrieval anchors"
+        not in call["prompt"]
+        for call in client.calls
+    )
+
+
 def test_evidence_repair_is_revalidated_and_attempted_only_once(tmp_path):
     runner, client = _runner(tmp_path, [
         _response(_candidate("likes tea", "first invented quote")),
@@ -797,6 +960,20 @@ def test_cache_reuses_only_explicit_legacy_policy_pairs():
     assert _result_from_cached_envelope(
         envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
     ) is not None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v6",
+        "repair_policy_version": "pass12_repair_v7",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+    envelope["_extraction"]["status"] = ExtractionStatus.PARTIAL_SUCCESS.value
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS.value
 
     envelope["_extraction"].update({
         "evidence_matcher_version": "evidence_match_v4",

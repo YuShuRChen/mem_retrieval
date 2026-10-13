@@ -173,9 +173,17 @@ def test_incremental_publication_falls_back_for_non_case_changes(
     calls = []
     original = publisher.inventory
 
-    def record_inventory(git, source, directory, paths=None):
+    def record_inventory(
+        git, source, directory, paths=None, primary_prefix=""
+    ):
         calls.append(paths)
-        return original(git, source, directory, paths=paths)
+        return original(
+            git,
+            source,
+            directory,
+            paths=paths,
+            primary_prefix=primary_prefix,
+        )
 
     monkeypatch.setattr(publisher, "inventory", record_inventory)
     metadata = publish(repo, changed_paths_file=dirty)
@@ -228,6 +236,76 @@ def test_existing_local_continuation_does_not_merge_projection(snapshot):
     publish(repo)
     publisher.prepare_source(repo, "four-pass-v6", "four-pass-v6-artifacts")
     assert command("rev-parse", "HEAD", cwd=repo) == head
+
+
+def test_prefixed_worktree_publishes_flat_primary_and_keeps_artifacts_prefixed(
+    snapshot,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    internal_case = internal_root / case.relative_to(repo)
+
+    metadata = publish(repo, primary_prefix=prefix)
+
+    names = command(
+        "ls-tree", "-r", "--name-only", "four-pass-v6", cwd=remote
+    ).splitlines()
+    assert "benchmark/data/tag_graph/provider/model/case1/note.md" in names
+    assert not any(name.startswith(prefix + "/") for name in names)
+    assert metadata["layout"] == publisher.FLAT_PRIMARY_LAYOUT
+    assert metadata["source_prefix"] == prefix
+    index = publisher.Git(repo).load_json(
+        metadata["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    assert publisher.case_group(str(internal_case.relative_to(repo))) in index["groups"]
+
+
+def test_fresh_flat_primary_clone_materializes_internal_prefix_before_restore(
+    snapshot,
+    tmp_path,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    internal_case = internal_root / case.relative_to(repo)
+    metadata = publish(repo, primary_prefix=prefix)
+
+    clone = tmp_path / "flat-clone"
+    command(
+        "clone",
+        "--single-branch",
+        "--branch",
+        "four-pass-v6",
+        str(remote),
+        str(clone),
+    )
+    assert (clone / "benchmark").is_dir()
+
+    publisher.prepare_source(
+        clone,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+        primary_prefix=prefix,
+    )
+
+    relative_case = internal_case.relative_to(repo)
+    assert not (clone / "benchmark").exists()
+    assert (clone / relative_case / "note.md").read_text() == "latest note body"
+    assert (clone / relative_case / ("a" * 40 + ".json")).read_text() == (
+        '{"text":"cached"}'
+    )
+    assert command(
+        "config", "--get", "ingestion.restoredArtifacts", cwd=clone
+    ) == metadata["artifacts_commit"]
 
 
 def test_restore_refuses_overwriting_changed_files(snapshot, tmp_path):

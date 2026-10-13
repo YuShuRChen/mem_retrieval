@@ -15,6 +15,7 @@ DATA_REPO_GIT_EMAIL="${DATA_REPO_GIT_EMAIL:-noreply@nrp-nautilus.io}"
 DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
 DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
 DATA_REPO_DIRTY_ROOT="${DATA_REPO_DIRTY_ROOT:-${DATA_REPO_ROOT}.dirty}"
+DATA_REPO_PRIMARY_PREFIX="${DATA_REPO_PRIMARY_PREFIX:-}"
 
 repository_log() {
   if declare -F log >/dev/null 2>&1; then
@@ -44,7 +45,9 @@ split_publication() {
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
   "${PYTHON:-python3}" "${script_dir}/publish_snapshot.py" \
     --repo "${DATA_REPO_ROOT}" --primary-branch "${DATA_REPO_BRANCH}" \
-    --artifacts-branch "${DATA_REPO_ARTIFACTS_BRANCH}" "${lfs_args[@]}" "$@"
+    --artifacts-branch "${DATA_REPO_ARTIFACTS_BRANCH}" \
+    --primary-prefix "${DATA_REPO_PRIMARY_PREFIX}" \
+    "${lfs_args[@]}" "$@"
 }
 
 git_with_hf_auth() {

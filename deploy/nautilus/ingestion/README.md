@@ -111,6 +111,7 @@ Review these fields before deploying:
 | `DATA_REPO_PUBLICATION_LAYOUT` | `split_archives_v1` | Keep full working data locally; publish a filtered notes/manifests projection |
 | `DATA_REPO_ARTIFACTS_BRANCH` | `four-pass-v6-artifacts` | Checksummed, restorable Git LFS archives of auxiliary data |
 | `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
+| `DATA_REPO_PRIMARY_PREFIX` | empty | Optional internal worktree prefix removed from primary publication paths |
 | `RUN_CONFIG_PATH` | `run-config-longmemeval-fast.yaml` | Declarative experiment config |
 | `DATA_REPO_LOCK_FILE` | `/state/.four-pass-ingestion-v6.lock` | Separate dataset-checkout lock |
 | `INGESTION_RUNS_ROOT` | `/state/ingestion-runs-v6` | Separate per-launch operational state |

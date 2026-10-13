@@ -18,6 +18,7 @@ import tempfile
 from datetime import datetime, timezone
 
 LAYOUT = "split_archives_v1"
+FLAT_PRIMARY_LAYOUT = "flat_benchmarks_v1"
 PRIMARY_INDEX = "publication.json"
 ARTIFACT_INDEX = "publication-index.json"
 CHUNK_BYTES = 4 * 1024 * 1024
@@ -35,6 +36,40 @@ def safe_path(name: str) -> str:
     if not name or path.is_absolute() or any(p in ("..", ".git") for p in path.parts):
         raise ValueError(f"Unsafe archive path: {name!r}")
     return name
+
+
+def normalize_primary_prefix(prefix: str | None) -> str:
+    if prefix is None or not prefix.strip().strip("/"):
+        return ""
+    return safe_path(prefix.strip().strip("/"))
+
+
+def primary_layout(primary_prefix: str) -> str:
+    return FLAT_PRIMARY_LAYOUT if primary_prefix else LAYOUT
+
+
+def project_primary_name(name: str, primary_prefix: str) -> str:
+    """Map an internal primary path to its published path."""
+
+    if not primary_prefix:
+        return name
+    parts = PurePosixPath(name).parts
+    prefix_parts = PurePosixPath(primary_prefix).parts
+    if parts[:len(prefix_parts)] != prefix_parts:
+        raise ValueError(
+            f"Primary path is outside configured publication prefix "
+            f"{primary_prefix!r}: {name!r}"
+        )
+    projected = parts[len(prefix_parts):]
+    if not projected:
+        raise ValueError(f"Cannot publish the prefix directory itself: {name!r}")
+    return "/".join(projected)
+
+
+def primary_metadata_matches(metadata, primary_prefix: str) -> bool:
+    if not metadata or metadata.get("layout") != primary_layout(primary_prefix):
+        return False
+    return normalize_primary_prefix(metadata.get("source_prefix")) == primary_prefix
 
 
 def case_group(name: str) -> str:
@@ -156,7 +191,7 @@ def tree_records(git, snapshot, paths=None):
         process.wait()
 
 
-def inventory(git, snapshot, directory, paths=None):
+def inventory(git, snapshot, directory, paths=None, primary_prefix=""):
     primary = []
     groups = {}
     output = None
@@ -166,7 +201,9 @@ def inventory(git, snapshot, directory, paths=None):
             if name in (PRIMARY_INDEX, ARTIFACT_INDEX):
                 continue  # Publication metadata is regenerated, not ingestion work.
             if is_primary(name):
-                primary.append((mode, oid, name))
+                primary.append(
+                    (mode, oid, project_primary_name(name, primary_prefix))
+                )
                 continue
             group = case_group(name)
             if group not in groups:
@@ -335,17 +372,27 @@ def publish_incremental_snapshot(
     directory,
     chunk_bytes,
     use_lfs,
+    primary_prefix,
 ):
     """Update only case groups known to have changed since publication."""
 
     selected = sorted(groups_to_update)
     if selected:
         primary_entries, groups = inventory(
-            git, source, directory, paths=selected
+            git,
+            source,
+            directory,
+            paths=selected,
+            primary_prefix=primary_prefix,
         )
+        published_paths = [
+            project_primary_name(path, primary_prefix) for path in selected
+        ]
         old_primary = [
             entry
-            for entry in tree_records(git, primary_parent, paths=selected)
+            for entry in tree_records(
+                git, primary_parent, paths=published_paths
+            )
             if is_primary(entry[2])
         ]
     else:
@@ -359,7 +406,7 @@ def publish_incremental_snapshot(
         + len(primary_entries)
     )
     metadata = {
-        "layout": LAYOUT,
+        "layout": primary_layout(primary_prefix),
         "source_snapshot": source,
         "primary_branch": primary_branch,
         "artifacts_branch": artifacts_branch,
@@ -368,6 +415,8 @@ def publish_incremental_snapshot(
         "archive_storage": "lfs" if use_lfs else "git",
         "artifacts_commit": artifacts_parent,
     }
+    if primary_prefix:
+        metadata["source_prefix"] = primary_prefix
     primary_index.json(PRIMARY_INDEX, metadata)
     primary_parent = git.publish(
         primary_branch,
@@ -459,7 +508,9 @@ def publish_snapshot(
     use_lfs=False,
     allow_empty=False,
     changed_paths_file=None,
+    primary_prefix="",
 ):
+    primary_prefix = normalize_primary_prefix(primary_prefix)
     git = Git(Path(repo))
     for branch in (primary_branch, artifacts_branch):
         git.run("check-ref-format", f"refs/heads/{branch}")
@@ -475,7 +526,8 @@ def publish_snapshot(
         raise ValueError("Artifacts branch is occupied by an incompatible publication")
     prior_primary = git.load_json(primary_parent, PRIMARY_INDEX)
     if (previous and previous.get("complete") and previous.get("source_snapshot") == source
-            and prior_primary and prior_primary.get("artifacts_commit") == artifacts_parent
+            and primary_metadata_matches(prior_primary, primary_prefix)
+            and prior_primary.get("artifacts_commit") == artifacts_parent
             and prior_primary.get("source_snapshot") == source
             and prior_primary.get("archive_storage") == ("lfs" if use_lfs else "git")):
         log("Both publication branches already contain this snapshot")
@@ -494,6 +546,7 @@ def publish_snapshot(
             and primary_parent
             and artifacts_parent
             and prior_primary
+            and primary_metadata_matches(prior_primary, primary_prefix)
             and previous
             and previous.get("layout") == LAYOUT
             and previous.get("complete") is True
@@ -523,6 +576,7 @@ def publish_snapshot(
                 directory=directory,
                 chunk_bytes=chunk_bytes,
                 use_lfs=use_lfs,
+                primary_prefix=primary_prefix,
             )
             if git.text("rev-parse", "HEAD") != source:
                 raise RuntimeError(
@@ -530,7 +584,12 @@ def publish_snapshot(
                 )
             log("Incremental branches verified; source HEAD and working files unchanged")
             return metadata
-        primary_entries, groups = inventory(git, source, directory)
+        primary_entries, groups = inventory(
+            git,
+            source,
+            directory,
+            primary_prefix=primary_prefix,
+        )
         if not primary_entries and allow_empty:
             log("No case notes, ontologies, or manifests yet; skipping empty publication")
             return {"empty": True, "source_snapshot": source}
@@ -542,11 +601,13 @@ def publish_snapshot(
             f"{sum(g['files'] for g in groups.values())} artifacts in {len(groups)} groups")
         primary_index = Index(git, directory / "primary-index")
         primary_index.add(primary_entries)
-        metadata = {"layout": LAYOUT, "source_snapshot": source,
+        metadata = {"layout": primary_layout(primary_prefix), "source_snapshot": source,
                     "primary_branch": primary_branch, "artifacts_branch": artifacts_branch,
                     "primary_files": len(primary_entries), "artifacts_complete": False,
                     "archive_storage": "lfs" if use_lfs else "git",
                     "artifacts_commit": artifacts_parent}
+        if primary_prefix:
+            metadata["source_prefix"] = primary_prefix
         primary_index.json(PRIMARY_INDEX, metadata)
         primary_parent = git.publish(primary_branch, primary_index.tree(), primary_parent,
                                      f"Publish v6 notes and ontologies from {source}")
@@ -670,13 +731,42 @@ def restore_artifacts(repo, commit, destination):
     log(f"Restored and verified artifacts from {commit}")
 
 
-def prepare_source(repo, primary_branch, artifacts_branch):
+def _materialize_primary_prefix(repo: Path, git: Git, primary_prefix: str) -> None:
+    """Move a fresh flat primary projection under its internal worktree prefix."""
+
+    if not primary_prefix:
+        return
+    destination = repo / primary_prefix
+    raw_names = git.run("ls-tree", "-z", "--name-only", "HEAD").split(b"\0")
+    names = [safe_path(raw.decode()) for raw in raw_names if raw]
+    projected = [name for name in names if name != PRIMARY_INDEX]
+    if destination.exists():
+        if any((repo / name).exists() for name in projected):
+            raise ValueError("Flat primary paths and internal prefix both exist")
+        return
+    destination.mkdir(parents=True)
+    for name in projected:
+        source = repo / name
+        if not source.is_dir():
+            raise ValueError(f"Unexpected flat publication root entry: {name!r}")
+        source.replace(destination / name)
+
+
+def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     """Validate split lineage; restore auxiliary files only on a fresh clone."""
-    git = Git(Path(repo))
+    repo = Path(repo).resolve()
+    git = Git(repo)
+    primary_prefix = normalize_primary_prefix(primary_prefix)
     tip = git.remote_tip(primary_branch)
     metadata = git.load_json(tip, PRIMARY_INDEX)
-    if not metadata or metadata.get("layout") != LAYOUT:
+    if not metadata or metadata.get("layout") != primary_layout(primary_prefix):
         raise ValueError("Unrecognized split publication metadata")
+    stored_prefix = normalize_primary_prefix(metadata.get("source_prefix"))
+    # The one-time main-branch migration predates explicit source-prefix
+    # metadata. Existing continuation checkouts may adopt that projection, but
+    # an explicitly different prefix is never accepted.
+    if stored_prefix and stored_prefix != primary_prefix:
+        raise ValueError("Publication source-prefix identity mismatch")
     if (metadata.get("primary_branch") != primary_branch
             or metadata.get("artifacts_branch") != artifacts_branch):
         raise ValueError("Publication branch identity mismatch")
@@ -691,6 +781,7 @@ def prepare_source(repo, primary_branch, artifacts_branch):
         return
     if not metadata.get("artifacts_complete"):
         raise ValueError("Fresh clone has an incomplete auxiliary backup; do not start ingestion")
+    _materialize_primary_prefix(repo, git, primary_prefix)
     commit = metadata["artifacts_commit"]
     marker = subprocess.run(git.command("config", "--get", "ingestion.restoredArtifacts"),
                             stdout=subprocess.PIPE)
@@ -713,6 +804,10 @@ def main():
     parser.add_argument("--git-lfs", action="store_true")
     parser.add_argument("--allow-empty", action="store_true")
     parser.add_argument("--changed-paths-file", type=Path)
+    parser.add_argument(
+        "--primary-prefix",
+        default=os.environ.get("DATA_REPO_PRIMARY_PREFIX", ""),
+    )
     parser.add_argument("--restore-commit")
     parser.add_argument("--destination", type=Path)
     args = parser.parse_args()
@@ -722,7 +817,12 @@ def main():
             parser.error("--restore-commit requires --destination")
         restore_artifacts(args.repo, args.restore_commit, args.destination)
     elif args.prepare:
-        prepare_source(args.repo, args.primary_branch, args.artifacts_branch)
+        prepare_source(
+            args.repo,
+            args.primary_branch,
+            args.artifacts_branch,
+            primary_prefix=args.primary_prefix,
+        )
     else:
         publish_snapshot(
             args.repo,
@@ -731,6 +831,7 @@ def main():
             use_lfs=args.git_lfs,
             allow_empty=args.allow_empty,
             changed_paths_file=args.changed_paths_file,
+            primary_prefix=args.primary_prefix,
         )
 
 

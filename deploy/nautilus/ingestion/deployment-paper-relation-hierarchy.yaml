@@ -51,7 +51,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-7"
+              value: "ingestion-paper-relation-hierarchy-8"
             - name: TAGGRAPH_INGESTION_PROMPT_POLICY
               value: "relation_hierarchy_pilot_v1"
             - name: HF_DATASET_REPO
@@ -63,13 +63,15 @@ spec:
             - name: DATA_REPO_URL
               value: "https://huggingface.co/datasets/TGMR/four_pass_ingestion"
             - name: DATA_REPO_BRANCH
-              value: "four-pass-v6-paper-relation-hierarchy-v1"
+              value: "main"
             - name: DATA_REPO_PUBLICATION_LAYOUT
               value: "split_archives_v1"
             - name: DATA_REPO_PUBLISH_ON_STARTUP
               value: "false"
             - name: DATA_REPO_ARTIFACTS_BRANCH
-              value: "four-pass-v6-paper-relation-hierarchy-v1-artifacts"
+              value: "artifacts"
+            - name: DATA_REPO_PRIMARY_PREFIX
+              value: "relation_hierarchy_v1"
             - name: DATA_REPO_LOCK_FILE
               value: "/state/.four-pass-ingestion-paper-relation-hierarchy-v1.lock"
             - name: DATA_REPO_MIGRATION_MARKER

@@ -53,6 +53,16 @@ NON_MEMORY_TAGS = frozenset({
     "request_or_question_only",
 })
 
+_LIST_ITEM_PREFIX_PATTERN = (
+    r"[ \t]*(?:[-*+\u2022\u25aa\u25e6][ \t]+|"
+    r"\(?\d{1,3}[.)\u3001:][ \t]+|[A-Za-z][.)][ \t]+)"
+)
+_LIST_ITEM_LINE_RE = re.compile(
+    rf"^{_LIST_ITEM_PREFIX_PATTERN}",
+    flags=re.MULTILINE,
+)
+_LIST_ITEM_PREFIX_RE = re.compile(rf"^{_LIST_ITEM_PREFIX_PATTERN}")
+
 
 @dataclass
 class ResponseAssessment:
@@ -806,6 +816,229 @@ def _repair_validator(
     return validator
 
 
+def _structured_list_item_spans(source: str) -> tuple[tuple[int, int], ...]:
+    """Return source spans for explicitly marked list-item lines.
+
+    This deliberately recognizes structure, not list semantics. Recovery must
+    not be enabled merely because prose happens to contain several sentences.
+    """
+
+    spans: list[tuple[int, int]] = []
+    for match in _LIST_ITEM_LINE_RE.finditer(source):
+        line_end = source.find("\n", match.end())
+        if line_end < 0:
+            line_end = len(source)
+        spans.append((match.start(), line_end))
+    return tuple(spans)
+
+
+def _is_structured_list_source(source: str) -> bool:
+    """Whether a source has enough explicit list structure for split repair."""
+
+    return len(_structured_list_item_spans(source)) >= 3
+
+
+def _list_split_prompt(
+    *,
+    current_source: str,
+    candidates: list[CandidateAssessment],
+) -> str:
+    payload = []
+    for candidate in candidates:
+        raw_evidence = (
+            candidate.raw.get("evidence")
+            if isinstance(candidate.raw, dict)
+            else None
+        )
+        payload.append({
+            "repair_id": candidate.temporary_id,
+            "type": (candidate.candidate or {}).get("type"),
+            "category": (candidate.candidate or {}).get("category"),
+            "aggregate_content": (candidate.candidate or {}).get("content"),
+            "rejected_evidence": raw_evidence,
+            "validation_reason": candidate.reason,
+        })
+    return (
+        "The supplied assistant concepts summarize structured lists, but their "
+        "evidence joined nonadjacent list entries and is therefore invalid. "
+        "Replace each aggregate with separate retrieval anchors from individual "
+        "list entries. Apply the same compactness policy as normal assistant "
+        "extraction: select only independently useful or distinctive entries "
+        "that help find or distinguish the response; do not make an exhaustive "
+        "outline or return every item merely because it appears. Choose based "
+        "on retrieval value rather than a fixed item count.\n\n"
+        "Every returned entry must be one short, exact, contiguous span copied "
+        "from a single explicitly marked list-item line in the current assistant "
+        "source. Do not paraphrase, combine entries, use ellipses as omissions, "
+        "copy the user turn, or invent a broader summary. Return unsupported "
+        "when no independently useful exact list entry can replace an aggregate. "
+        "Do not change the supplied type or category; Python carries them to the "
+        "replacement entries.\n\n"
+        "Return strict JSON with exactly one result per repair_id. Use either "
+        "{\"repair_id\":\"r1\",\"status\":\"split\","
+        "\"entries\":[\"exact list entry\"]} or "
+        "{\"repair_id\":\"r1\",\"status\":\"unsupported\"}.\n\n"
+        f"Current assistant source:\n{current_source}\n\n"
+        f"Candidates:\n{json.dumps(payload, ensure_ascii=False)}\n\n"
+        "Return only: {\"splits\": [...]}"
+    )
+
+
+def _list_split_validator(
+    requested_ids: set[str],
+) -> Callable[[dict, bool], None]:
+    def validator(data: dict, soft: bool = False) -> None:
+        del soft
+        splits = data.get("splits") if isinstance(data, dict) else None
+        if not isinstance(splits, list):
+            raise StructuralResponseError(
+                "List-split response requires a splits list"
+            )
+        seen: set[str] = set()
+        for split in splits:
+            if not isinstance(split, dict):
+                raise StructuralResponseError(
+                    "List-split entry must be an object"
+                )
+            repair_id = str(split.get("repair_id", "")).strip()
+            if repair_id not in requested_ids or repair_id in seen:
+                raise StructuralResponseError(
+                    f"Unknown or duplicate list-split repair ID: {repair_id!r}"
+                )
+            seen.add(repair_id)
+            status = split.get("status")
+            allowed_keys = {"repair_id", "status"}
+            if status == "split":
+                allowed_keys.add("entries")
+                entries = split.get("entries")
+                if not isinstance(entries, list) or not entries:
+                    raise StructuralResponseError(
+                        f"Split repair {repair_id} requires a nonempty entries list"
+                    )
+                normalized_entries: list[str] = []
+                entry_keys: set[str] = set()
+                for entry in entries:
+                    if not isinstance(entry, str) or not entry.strip():
+                        raise StructuralResponseError(
+                            f"Split repair {repair_id} has an invalid entry"
+                        )
+                    normalized = entry.strip()
+                    key = re.sub(r"\s+", " ", normalized).casefold()
+                    if key in entry_keys:
+                        raise StructuralResponseError(
+                            f"Split repair {repair_id} contains duplicate entries"
+                        )
+                    entry_keys.add(key)
+                    normalized_entries.append(normalized)
+                split["entries"] = normalized_entries
+            elif status != "unsupported":
+                raise StructuralResponseError(
+                    f"Invalid list-split status for {repair_id}: {status!r}"
+                )
+            if set(split) - allowed_keys:
+                raise StructuralResponseError(
+                    f"List-split repair {repair_id} added unsupported fields"
+                )
+        if seen != requested_ids:
+            raise StructuralResponseError(
+                f"List-split response omitted IDs: {sorted(requested_ids - seen)}"
+            )
+
+    return validator
+
+
+def _apply_list_splits(
+    candidates: list[CandidateAssessment],
+    splits: list[dict],
+    *,
+    current_source: str,
+    previous_context: str,
+    wrong_speaker_source: str,
+    allowed_types,
+    source_format: str,
+) -> tuple[list[CandidateAssessment], list[str]]:
+    """Strictly ground list-entry replacements and report unresolved IDs."""
+
+    item_spans = _structured_list_item_spans(current_source)
+    by_id = {str(item["repair_id"]): item for item in splits}
+    recovered: list[CandidateAssessment] = []
+    unresolved: list[str] = []
+    for original in candidates:
+        split = by_id[original.temporary_id]
+        if split["status"] == "unsupported":
+            unresolved.append(original.temporary_id)
+            original.disposition = CandidateDisposition.HARD_INVALID
+            continue
+
+        replacements: list[CandidateAssessment] = []
+        for index, evidence in enumerate(split["entries"], start=1):
+            list_item_match = None
+            for item_start, item_end in item_spans:
+                item_source = current_source[item_start:item_end]
+                candidate_match = match_evidence(
+                    evidence,
+                    current_source=item_source,
+                    source_format=PLAIN_SOURCE_FORMAT,
+                )
+                if candidate_match.grounded:
+                    list_item_match = candidate_match
+                    break
+            if list_item_match is None:
+                replacements = []
+                break
+
+            canonical_evidence = list_item_match.canonical_evidence
+            content = _LIST_ITEM_PREFIX_RE.sub(
+                "", canonical_evidence, count=1
+            ).strip()
+            if not content:
+                replacements = []
+                break
+            raw = {
+                key: value
+                for key, value in (original.candidate or {}).items()
+                if key in {"type", "category"}
+            }
+            raw.update({
+                "content": content,
+                "evidence": canonical_evidence,
+            })
+            replacement = CandidateAssessment(
+                temporary_id=f"{original.temporary_id}_s{index}",
+                raw_index=original.raw_index,
+                raw=raw,
+                extraction_attempt=original.extraction_attempt,
+            )
+            assess_candidate(
+                replacement,
+                current_source=current_source,
+                previous_context=previous_context,
+                wrong_speaker_source=wrong_speaker_source,
+                allowed_types=allowed_types,
+                source_format=source_format,
+            )
+            if replacement.disposition not in {
+                CandidateDisposition.VALID,
+                CandidateDisposition.SAFE_REPAIRED,
+            }:
+                replacements = []
+                break
+            replacement.disposition = CandidateDisposition.SAFE_REPAIRED
+            replacement.repair_quality = RepairQuality.LLM_REPAIR
+            replacement.reason = "list_split_repaired"
+            replacements.append(replacement)
+
+        if not replacements:
+            unresolved.append(original.temporary_id)
+            original.disposition = CandidateDisposition.HARD_INVALID
+            continue
+
+        original.disposition = CandidateDisposition.REPLACED_BY_LIST_SPLIT
+        original.reason = "replaced_by_grounded_list_entries"
+        recovered.extend(replacements)
+    return recovered, unresolved
+
+
 def _classification_repair_prompt(
     candidates: list[CandidateAssessment],
     *,
@@ -1137,12 +1370,14 @@ def _result_from_cached_envelope(
     )
     # v6 adds source-scoped LongMemEval export and lossless rendered-Markdown
     # matching. It does not invalidate successful v5 matches. Repair-policy v7
-    # only adds a narrowly safe recovery for provider-truncated empty
-    # extractions, so completed v6 envelopes remain reusable. Failed and
-    # partial envelopes are regenerated because these policies can change
-    # their recovery outcome. Evidence-matcher v4 envelopes remain invalid
-    # because they may contain a now-rejected partial identifier. v3 did not
-    # create pagination boundaries, so its successful envelopes remain safe.
+    # adds safe recovery for provider-truncated empty extractions, and v8 adds
+    # grounded splitting of otherwise unsupported aggregates over explicitly
+    # structured assistant lists. Neither changes completed successful
+    # candidates, so those envelopes remain reusable. Failed and partial
+    # envelopes are regenerated because these policies can change their
+    # recovery outcome. Evidence-matcher v4 envelopes remain invalid because
+    # they may contain a now-rejected partial identifier. v3 did not create
+    # pagination boundaries, so its successful envelopes remain safe.
     reusable_legacy_statuses = {
         ExtractionStatus.SUCCESS,
         ExtractionStatus.SUCCESS_EMPTY,
@@ -1151,6 +1386,7 @@ def _result_from_cached_envelope(
         ("evidence_match_v3", "pass12_repair_v4"),
         ("evidence_match_v5", "pass12_repair_v5"),
         ("evidence_match_v5", "pass12_repair_v6"),
+        ("evidence_match_v6", "pass12_repair_v7"),
     }
     if not exact_policy and (
         not known_legacy_policy or status not in reusable_legacy_statuses
@@ -1262,6 +1498,7 @@ def run_grounded_extraction(
     cached = False
     classification_repairs_attempted: set[str] = set()
     evidence_not_found_repair_attempted = False
+    list_split_repair_attempted = False
     diagnostic_events: list[dict[str, Any]] = []
     last_structural_error: StructuralResponseError | None = None
 
@@ -1672,12 +1909,18 @@ def run_grounded_extraction(
                 evidence_not_found_repair_attempted = True
 
         if repairable:
+            noncontiguous_ids = {
+                item.temporary_id
+                for item in repairable
+                if item.reason == "noncontiguous_evidence"
+            }
             requested = {
                 item.temporary_id: (
                     "content" if item.reason == "ambiguous_content" else "evidence"
                 )
                 for item in repairable
             }
+            recovered: list[CandidateAssessment] = []
             try:
                 repair_result = runner.run(
                     stage="concepts",
@@ -1714,10 +1957,89 @@ def run_grounded_extraction(
                         item.temporary_id for item in recovered
                     ],
                 })
-                if len(recovered) != len(repairable):
-                    recovery_outcome = "repair_returned_unsupported"
             except (StructuralResponseError, LLMTransientError):
                 recovery_outcome = "candidate_repair_failed"
+
+            recovered_ids = {
+                item.temporary_id for item in recovered
+            }
+            split_candidates = [
+                item
+                for item in repairable
+                if item.temporary_id in noncontiguous_ids
+                and item.temporary_id not in recovered_ids
+            ]
+            if (
+                split_candidates
+                and not list_split_repair_attempted
+                and pass_identity == "pass_2_assistant_concepts"
+                and _is_structured_list_source(current_source)
+            ):
+                list_split_repair_attempted = True
+                split_requested_ids = {
+                    item.temporary_id for item in split_candidates
+                }
+                try:
+                    split_result = runner.run(
+                        stage="concepts",
+                        prompt=_list_split_prompt(
+                            current_source=current_source,
+                            candidates=split_candidates,
+                        ),
+                        expected_keys="splits",
+                        validator=_list_split_validator(split_requested_ids),
+                        initial_temperature=0.0,
+                        max_tokens=4096,
+                        use_cache=False,
+                        context_log=context_log,
+                        request_label=f"{pass_identity}_list_split_repair",
+                        validation_attempts_override=1,
+                        record_structural_failure=False,
+                    )
+                    split_recovered, split_unresolved = _apply_list_splits(
+                        split_candidates,
+                        split_result.parsed["splits"],
+                        current_source=current_source,
+                        previous_context=previous_context,
+                        wrong_speaker_source=wrong_speaker_source,
+                        allowed_types=allowed_types,
+                        source_format=source_format,
+                    )
+                    preserved.extend(split_recovered)
+                    assessment.candidates.extend(split_recovered)
+                    all_assessments.extend(split_recovered)
+                    recovered_ids.update(
+                        item.temporary_id for item in split_candidates
+                        if item.disposition
+                        is CandidateDisposition.REPLACED_BY_LIST_SPLIT
+                    )
+                    diagnostic_events.append({
+                        "kind": "list_split_repair",
+                        "attempt": attempt,
+                        "requested_ids": sorted(split_requested_ids),
+                        "raw_response": split_result.text,
+                        "recovered_ids": [
+                            item.temporary_id for item in split_recovered
+                        ],
+                        "unresolved_ids": sorted(split_unresolved),
+                    })
+                    if not split_unresolved:
+                        recovery_outcome = None
+                except (StructuralResponseError, LLMTransientError) as error:
+                    recovery_outcome = "list_split_repair_failed"
+                    diagnostic_events.append({
+                        "kind": "list_split_repair_failure",
+                        "attempt": attempt,
+                        "requested_ids": sorted(split_requested_ids),
+                        "error": str(error),
+                    })
+
+            if len(recovered_ids) != len(repairable):
+                if recovery_outcome not in {
+                    "candidate_repair_failed",
+                    "list_split_repair_failed",
+                }:
+                    recovery_outcome = "repair_returned_unsupported"
 
         if assessment.needs_full_retry:
             if attempt < attempt_budget:

@@ -844,6 +844,29 @@ def test_paper_relation_hierarchy_s_cleaned_resume_scope() -> None:
     assert config.output_relative_base == "relation_hierarchy_v1"
 
 
+def test_paper_relation_hierarchy_deployment_projects_to_flat_main() -> None:
+    deployment = (
+        DEPLOY_ROOT / "deployment-paper-relation-hierarchy.yaml"
+    ).read_text(encoding="utf-8")
+
+    assert 'name: DATA_REPO_BRANCH\n              value: "main"' in deployment
+    assert (
+        'name: DATA_REPO_ARTIFACTS_BRANCH\n              value: "artifacts"'
+        in deployment
+    )
+    assert (
+        'name: DATA_REPO_PRIMARY_PREFIX\n'
+        '              value: "relation_hierarchy_v1"'
+        in deployment
+    )
+    assert "claimName: ysc-storage-claim" in deployment
+    assert 'value: "four-pass-v6-paper-relation-hierarchy-v1"' not in deployment
+    assert (
+        'value: "four-pass-v6-paper-relation-hierarchy-v1-artifacts"'
+        not in deployment
+    )
+
+
 def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):
     source = tmp_path / "source"
     subprocess.run(
