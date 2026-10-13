@@ -88,10 +88,10 @@ CPU run is long because Experiment 5 sweeps 93 ranking configurations and Experi
 underlying module invocation before it starts, so a stopped run can be resumed
 by requesting the remaining experiment numbers with the same output root.
 
-The experimental protocol through Experiment 6 is frozen. Final two-model
-numbers are pending the gated reruns; checked-in Qwen-only values are
-historical preliminary results and must not be copied into the paper as final
-tables.
+The experimental protocol through Experiment 6 is frozen. Experiment 1 has a
+final two-model result. Final numbers for Experiments 2–6 are pending the gated
+reruns; their checked-in Qwen-only values are historical preliminary results
+and must not be copied into the paper as final tables.
 
 Experiment 6 graph-ranking fusion is included because it directly tests the
 paper's graph claim. Experiment 7 filter-ranking/context-packing interaction

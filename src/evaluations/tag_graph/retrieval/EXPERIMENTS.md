@@ -87,16 +87,17 @@ two-model outputs.
 
 The experimental design through Experiment 6 is frozen for the current paper:
 questions, conditions, metrics, denominators, selection rules, commands, and
-output contracts are ready to cite. Final numerical tables, selected weights,
-and result interpretations are still pending the gated Qwen3-small and Gemma
-reruns. Until those reruns finish, do not copy the historical preliminary
-numbers in this file into the paper as final results.
+output contracts are ready to cite. Experiment 1 now has its final two-model
+result. Final numerical tables, selected weights, and result interpretations
+for Experiments 2–6 are still pending the gated Qwen3-small and Gemma reruns.
+Until those reruns finish, do not copy their historical preliminary numbers in
+this file into the paper as final results.
 
 ## Experiment index
 
 | Experiment | Status | Public runner | Report |
 | --- | --- | --- | --- |
-| 1. Gold-source and answer presence | Implemented | [`source_coverage.py`](experiments/source_coverage.py) | [`source_coverage.md`](experiments/source_coverage.md) |
+| 1. Gold-source and answer presence | Complete; final two-model result | [`source_coverage.py`](experiments/source_coverage.py) | [`source_coverage.md`](experiments/source_coverage.md) |
 | 2. Query-to-tag matching | Implemented | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Implemented | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Implemented | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
@@ -376,6 +377,14 @@ Run:
 The experiment writes `summary.csv`, `summary.md`, `per_query.csv`,
 `issues.csv`, and `run.json`. `issues.csv` contains every query requiring an
 annotation explanation or semantic review.
+
+**Final result:** No verified ingestion loss was found. Both model conditions
+contain answer evidence for all 1,835 ATANT questions, every valid LoCoMo
+evidence source, all 500 LongMemEval-oracle gold sessions, and every gold
+session among the completed S-cleaned populations (490 Qwen3-small and 423
+Gemma). Four LoCoMo questions have no evidence IDs, and three others contain
+one invalid extra ID; these are benchmark annotation limitations. See the
+paired report for the strict-marker diagnostics and reviewed cases.
 
 ## Preliminary ranking baseline: deferred until the ranking phase
 

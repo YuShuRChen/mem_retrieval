@@ -1,0 +1,9 @@
+benchmark,split,queries,queries_with_gold_source_ids,all_gold_source_ids_valid,any_gold_source_indexed,all_valid_gold_sources_indexed,all_gold_sessions_indexed,strict_content_marker_match,normalized_content_marker_match,covered,invalid_gold_source_id,gold_source_not_indexed,exact_marker_mismatch,semantic_review_required,no_gold_annotation,ingestion_model
+atant,core,304,0,,,,,0.9769736842105263,0.9769736842105263,297,0,0,6,1,0,qwen3-small
+atant,stress_round_2,367,0,,,,,0.9945504087193461,0.997275204359673,365,0,0,2,0,0,qwen3-small
+atant,stress_round_3,386,0,,,,,0.9922279792746114,1.0,383,0,0,3,0,0,qwen3-small
+atant,stress_round_4,380,0,,,,,0.9973684210526316,1.0,379,0,0,1,0,0,qwen3-small
+atant,stress_round_5,398,0,,,,,0.9849246231155779,0.9974874371859297,392,0,0,5,1,0,qwen3-small
+locomo,all,1986,1982,0.9984863773965691,1.0,1.0,1.0,,,1979,3,0,0,0,4,qwen3-small
+longmemeval,all,500,500,1.0,1.0,1.0,1.0,,,500,0,0,0,0,0,qwen3-small
+longmemeval_s_cleaned,all,490,490,1.0,1.0,1.0,1.0,,,490,0,0,0,0,0,qwen3-small
