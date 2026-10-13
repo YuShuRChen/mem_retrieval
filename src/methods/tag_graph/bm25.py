@@ -9,11 +9,11 @@ from typing import Dict, List
 from rank_bm25 import BM25Okapi
 
 from .models import RetrievalHit
-from .util import query_tokens
+from .util import query_token_list
 
 
 def _tokens(text: str) -> List[str]:
-    return sorted(query_tokens(text))
+    return query_token_list(text)
 
 
 class BM25Scorer:

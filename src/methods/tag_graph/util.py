@@ -1,7 +1,7 @@
 import json
 import re
 from datetime import date
-from typing import Set
+from typing import List, Set
 
 
 # Helper to handle date serialization in JSON
@@ -16,6 +16,12 @@ def query_tokens(query: str) -> Set[str]:
     """Tokenize and normalize text to alphanumeric words."""
     tokens = {re.sub(r"\W+", "", w) for w in query.lower().split()}
     return {t for t in tokens if t and (len(t) > 2 or t.isdigit() or len(t) == 1)}
+
+
+def query_token_list(text: str) -> List[str]:
+    """Same normalization as `query_tokens`, but keeps duplicates and order (BM25 needs term frequency)."""
+    tokens = (re.sub(r"\W+", "", w) for w in text.lower().split())
+    return [t for t in tokens if t and (len(t) > 2 or t.isdigit() or len(t) == 1)]
 
 
 def tag_leaf_tokens(tag: str) -> Set[str]:
