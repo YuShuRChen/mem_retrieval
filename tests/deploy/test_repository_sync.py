@@ -172,6 +172,34 @@ def test_validate_skips_reinstall_when_lfs_is_already_configured(tmp_path: Path)
     assert not marker.exists()
 
 
+def test_fetch_tracks_new_branch_with_blob_filter_and_retries(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run(["git", "clone", "--branch", "main", str(remote), str(checkout)])
+    environment["DATA_REPO_BRANCH"] = "replacement"
+    run(["git", "branch", "replacement"], cwd=checkout)
+    run(["git", "push", "origin", "replacement"], cwd=checkout)
+    run(["git", "update-ref", "-d", "refs/remotes/origin/replacement"], cwd=checkout)
+
+    result = run_helper(environment, """
+fetch_calls=0
+git_with_hf_auth() {
+  fetch_calls=$((fetch_calls + 1))
+  if [ "$fetch_calls" -eq 1 ]; then return 128; fi
+  command git "$@"
+}
+sleep() { :; }
+fetch_repository_branch
+echo "fetch_calls=$fetch_calls"
+""")
+
+    assert "fetch_calls=2" in result.stdout
+    assert "Branch fetch failed (1/3)" in result.stdout
+    assert run(
+        ["git", "rev-parse", "refs/remotes/origin/replacement"], cwd=checkout
+    ).stdout == run(["git", "rev-parse", "replacement"], cwd=checkout).stdout
+
+
 def test_split_publication_can_be_deferred_at_startup_only(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, _checkout = repository_environment(tmp_path, remote)

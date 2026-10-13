@@ -61,6 +61,25 @@ git_with_hf_auth() {
     "$@"
 }
 
+fetch_repository_branch() {
+  local attempt
+  local delay
+  local target="+refs/heads/${DATA_REPO_BRANCH}:refs/remotes/origin/${DATA_REPO_BRANCH}"
+  for attempt in 1 2 3; do
+    if git_with_hf_auth -C "${DATA_REPO_ROOT}" fetch \
+      --no-tags --filter=blob:none origin "${target}"; then
+      return 0
+    fi
+    if [ "${attempt}" -lt 3 ]; then
+      delay=$((attempt * 5))
+      repository_log "[GIT WARNING] Branch fetch failed (${attempt}/3); retrying in ${delay}s."
+      sleep "${delay}"
+    fi
+  done
+  repository_log "[GIT ERROR] Could not fetch ${DATA_REPO_BRANCH} after 3 attempts."
+  return 1
+}
+
 clear_stale_repository_git_locks() {
   local git_dir="${DATA_REPO_ROOT}/.git"
   local lock_path
@@ -148,7 +167,7 @@ clone_repository_checkout() {
 }
 
 refresh_repository_checkout() {
-  git_with_hf_auth -C "${DATA_REPO_ROOT}" fetch origin "${DATA_REPO_BRANCH}" || return 1
+  fetch_repository_branch || return 1
   local layout
   layout="$(publication_layout)" || return 1
   if [ "${layout}" = split_archives_v1 ] \
