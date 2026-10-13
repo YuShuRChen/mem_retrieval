@@ -1,8 +1,10 @@
 # Experiment 1: gold-source and answer presence
 
-> **Result status:** Final two-model result for the pinned `main` corpus. The
-> audit includes every complete case: 490 LongMemEval-S-cleaned cases for
-> Qwen3-small and 423 for Gemma. Incomplete cases are excluded.
+> **Result status:** Final two-model result for the metrics this experiment
+> measures. The audit includes every complete case: 490 LongMemEval-S-cleaned
+> cases for Qwen3-small and 423 for Gemma. LongMemEval session-identity coverage
+> remains preliminary because the frozen v6 adapter has a known role-pairing
+> limitation described below.
 
 Audit date: 2026-10-13
 
@@ -43,18 +45,23 @@ Each model directory contains `summary.csv`, `summary.md`, `per_query.csv`,
 
 ## Result
 
-No verified ingestion loss was found in either corpus condition.
+No answer-content loss was found for ATANT, and no valid annotated source-turn
+loss was found for LoCoMo. Every LongMemEval gold session ID is represented,
+but this experiment cannot establish that every answer-bearing turn inside
+those sessions was ingested with the correct role.
 
 | Benchmark | Evaluation population | Qwen3-small | Gemma | Interpretation |
 | --- | ---: | ---: | ---: | --- |
 | ATANT | 1,835 questions | 100.00% answer-content presence after review | 100.00% answer-content presence | Every expected answer is represented in the notes. |
 | LoCoMo | 1,982 questions with evidence IDs | 100.00% of valid evidence indexed | 100.00% of valid evidence indexed | Three questions contain an invalid extra ID; four other questions have no evidence IDs. |
-| LongMemEval oracle | 500 complete cases | 100.00% of gold sessions indexed | 100.00% of gold sessions indexed | Expected for oracle input; this does not test distractor rejection. |
-| LongMemEval S-cleaned | Qwen 490; Gemma 423 complete cases | 100.00% of gold sessions indexed | 100.00% of gold sessions indexed | The 10 incomplete Qwen cases and 77 incomplete Gemma cases are excluded from the denominator. |
+| LongMemEval oracle | 500 complete cases | 100.00% of gold session IDs represented | 100.00% of gold session IDs represented | Session-level identity only; it does not prove complete or correct turn-level ingestion. |
+| LongMemEval S-cleaned | Qwen 490; Gemma 423 complete cases | 100.00% of gold session IDs represented | 100.00% of gold session IDs represented | Incomplete cases are excluded; the frozen v6 role-pairing limitation still applies. |
 
-The result establishes the evidence ceiling for later experiments: when a
-later filter or ranker misses a valid annotated source, the source was
-available in the indexed corpus.
+For ATANT and LoCoMo, the result establishes the evidence ceiling for later
+experiments: when a later filter or ranker misses valid annotated evidence,
+that evidence was available in the indexed corpus. For LongMemEval, it
+establishes only a session-identity ceiling. It does not establish a complete
+answer-evidence ceiling within each session.
 
 ## ATANT content audit
 
@@ -62,7 +69,9 @@ ATANT's strict diagnostic requires all benchmark `expected_contains` strings
 to appear literally in one note. Qwen3-small passes that diagnostic for 1,816
 of 1,835 questions (98.96%); Gemma passes it for 1,817 (99.02%). This does not
 measure whether ingestion copied the source faithfully: some ATANT labels are
-semantic shorthand that does not occur literally in the original batch. The
+semantic answer aliases rather than quotations and do not occur literally in
+the original batch. This is not necessarily a benchmark error: the label is
+semantically correct, but it is unsuitable as a verbatim-source check. The
 note can therefore be a verbatim copy of the source and still fail this label
 comparison.
 
@@ -105,25 +114,27 @@ are benchmark annotation defects rather than ingestion omissions.
 
 ## LongMemEval scope
 
-All 500 oracle cases have valid gold-session IDs and an indexed note for every
-gold session under both models. S-cleaned has the same 100% result among the
-completed cases: 490 Qwen3-small and 423 Gemma. Percentages are calculated
-from those completed populations rather than 500.
+All 500 oracle cases have valid gold-session IDs, and every gold session has at
+least one indexed note under both models. S-cleaned has the same session-level
+identity result among the completed cases: 490 Qwen3-small and 423 Gemma.
+Percentages are calculated from those completed populations rather than 500.
 
 Some LongMemEval session fragments are assistant-first or otherwise
 non-alternating. The v6 normalization assumed user-first alternating turns, so
-role attribution and note coverage for those fragments are imperfect. We
-report the frozen v6 result as preliminary and will provide a role-aware
-rerun. This limitation concerns role fidelity inside indexed notes; the source
-identity audit above still finds every annotated gold session in the frozen
-corpus.
+role attribution and note coverage for those fragments are imperfect. A gold
+session can therefore count as present because it has at least one indexed
+note even when a different answer-bearing turn was skipped or assigned the
+wrong role. We report the frozen v6 LongMemEval result as preliminary and will
+provide a role-aware rerun.
 
 ## Scope and limits
 
-This experiment establishes source and answer-content availability. It does
-not establish semantic fidelity for every generated note, complete coverage
-of unannotated source turns, correct role attribution in every source
-fragment, filtering quality, ranking quality, or downstream answer accuracy.
+This experiment establishes ATANT answer-content availability, LoCoMo valid
+source-turn availability, and LongMemEval gold-session identity. It does not
+establish LongMemEval answer-turn completeness, semantic fidelity for every
+generated note, complete coverage of unannotated source turns, correct role
+attribution in every source fragment, filtering quality, ranking quality, or
+downstream answer accuracy.
 
 The detailed evidence is stored under:
 

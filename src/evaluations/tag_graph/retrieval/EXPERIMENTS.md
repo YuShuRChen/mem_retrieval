@@ -381,13 +381,15 @@ The experiment writes `summary.csv`, `summary.md`, `per_query.csv`,
 `issues.csv`, and `run.json`. `issues.csv` contains every query requiring an
 annotation explanation or semantic review.
 
-**Final result:** No verified ingestion loss was found. Both model conditions
-contain answer evidence for all 1,835 ATANT questions, every valid LoCoMo
-evidence source, all 500 LongMemEval-oracle gold sessions, and every gold
-session among the completed S-cleaned populations (490 Qwen3-small and 423
-Gemma). Four LoCoMo questions have no evidence IDs, and three others contain
-one invalid extra ID; these are benchmark annotation limitations. See the
-paired report for the strict-marker diagnostics and reviewed cases.
+**Final result for the measured units:** Both model conditions contain answer
+evidence for all 1,835 ATANT questions and every valid LoCoMo evidence source.
+All 500 LongMemEval-oracle gold session IDs and every gold session ID among the
+completed S-cleaned populations (490 Qwen3-small and 423 Gemma) are
+represented, but the known v6 role-pairing limitation prevents this
+session-level result from proving that every answer-bearing turn was ingested
+correctly. Four LoCoMo questions have no evidence IDs, and three others
+contain one invalid extra ID. See the paired report for the exact scope,
+strict-marker diagnostics, and reviewed cases.
 
 ## Preliminary ranking baseline: deferred until the ranking phase
 
