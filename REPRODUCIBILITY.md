@@ -118,6 +118,12 @@ are listed in the machine-readable specification. Percentages use 490 for
 Qwen3-small and 423 for Gemma. Incomplete cases are excluded before split
 assignment and aggregation.
 
+All LongMemEval case manifests in the pinned `main` corpus record
+`role_aware_messages_v2`. This adapter retains nonempty messages according to
+their recorded roles, including assistant-first, repeated-role, and trailing
+messages. The positional-pairing caveat for historical `reserved_slots_v1`
+corpora does not apply to these results.
+
 The checked-in Qwen-only Experiment 5 checkpoint selected
 `combined_neural50_hybrid_50`. Across all 490 completed S-cleaned cases it
 reports note MRR@20 `0.9439`, note Hit@5 `97.35%`, and exact-source hit within

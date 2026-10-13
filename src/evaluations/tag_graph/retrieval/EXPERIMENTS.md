@@ -42,10 +42,10 @@ and excluded case IDs for each model must be pinned in
 GPT-OSS currently has only 44 completed S-cleaned cases and is excluded from
 the primary comparison; it may be reported as an explicitly incomplete
 diagnostic.
-Some LongMemEval session fragments are assistant-first or otherwise
-non-alternating. The v6 normalization assumed user-first alternating turns, so
-role attribution and note coverage for those fragments are imperfect. We
-report the frozen v6 result as preliminary and will provide a role-aware rerun.
+The current LongMemEval corpora use `role_aware_messages_v2`. The adapter reads
+the recorded role, ignores empty placeholders, retains unmatched nonempty
+messages, and assigns message-based identities. The historical
+`reserved_slots_v1` positional-pairing caveat does not apply to these corpora.
 Incomplete cases are excluded from every denominator.
 
 LongMemEval oracle is useful for testing ordering within the supplied
@@ -385,11 +385,10 @@ annotation explanation or semantic review.
 evidence for all 1,835 ATANT questions and every valid LoCoMo evidence source.
 All 500 LongMemEval-oracle gold session IDs and every gold session ID among the
 completed S-cleaned populations (490 Qwen3-small and 423 Gemma) are
-represented, but the known v6 role-pairing limitation prevents this
-session-level result from proving that every answer-bearing turn was ingested
-correctly. Four LoCoMo questions have no evidence IDs, and three others
-contain one invalid extra ID. See the paired report for the exact scope,
-strict-marker diagnostics, and reviewed cases.
+represented. All current LongMemEval manifests record the corrected
+`role_aware_messages_v2` identity. Four LoCoMo questions have no evidence IDs,
+and three others contain one invalid extra ID. See the paired report for the
+exact scope, strict-marker diagnostics, and reviewed cases.
 
 ## Preliminary ranking baseline: deferred until the ranking phase
 
