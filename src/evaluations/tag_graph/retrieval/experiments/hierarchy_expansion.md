@@ -1,156 +1,161 @@
 # Experiment 4: tag hierarchy expansion
 
-> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires the independent Qwen3-small and Gemma rerun, includes only complete cases, and saves each model under its own output directory. See `../EXPERIMENTS.md` for the canonical command and metric definitions.
+> **Result status:** Complete for the final Qwen3-small and Gemma corpora. Only
+> complete LongMemEval-S-cleaned cases are included: 490 for Qwen3-small and
+> 423 for Gemma.
 
-
-Report date: 2026-10-10
+Report date: 2026-10-13
 
 **Paired runner:** `hierarchy_expansion.py`
 
-**Historical result coverage:** The checked-in tables cover Qwen3-small ATANT,
-LoCoMo, and LongMemEval oracle. The current paper rerun also includes every
-completed LongMemEval-S-cleaned case for each ingestion model.
+## What this experiment tests
 
-## Research question
+Experiment 4 starts from Experiment 3's selected tag-plus-body filter with
+empty-only 5W fallback. It asks whether nearby tags in the hierarchy recover
+additional gold evidence before ranking.
 
-After the frozen Experiment 3 filter finds tags and candidate units, can nearby
-tags in the hierarchy recover additional gold evidence without making the
-candidate set too broad?
+For example, if a query reaches `what:event/surprise_party`, sibling expansion
+moves through the shared parent and adds notes under related child tags such as
+`what:event/party_organizer`. Gold labels are inspected only after expansion.
 
-This remains a filtering experiment. It measures candidate membership before
-ranking.
+The sweep compares:
 
-## Starting point
-
-Every condition starts from Experiment 3's selected rule:
-
-1. Find every positively matching tag with the WordNet-expanded matcher.
-2. Add notes or sessions with at least one normalized query-word match in the
-   note body.
-3. If that union is empty, add candidates carrying the query's inferred 5W
-   facet.
-
-The hierarchy seed is every positively matched complete tag path that has at
-least one unit directly attached to it. Expansion uses only the tag tree and
-candidate IDs. Gold labels are consulted after the candidate set is complete.
-
-For example, suppose a query matches `what:event/surprise_party`, but the gold
-note is attached to `what:event/party_organizer`. Sibling expansion moves to the
-shared parent `what:event`, then adds units attached below its other immediate
-children. The original candidates remain in the set.
-
-## Conditions
-
-| Condition | What it adds |
-| --- | --- |
-| None | Frozen Experiment 3 candidates only |
-| Parent exact, 1 hop | Units attached directly to the immediate parent tag |
-| Parent exact, up to 2 hops | Units attached directly to the parent or grandparent tag |
-| Siblings, 1 hop | Units below other immediate children of the matched tag's parent |
-| Parent subtree, 1 hop | Every unit below the immediate parent; this includes the matched branch and its siblings |
-| Parent subtree, 2 hops | Every unit below the grandparent |
-| Descendants | Units attached below a matched complete tag |
-| Parent subtree, cap 3 | One-hop parent-subtree expansion only when that parent contains at most three units |
-| Parent subtree if base ≤ 1 | One-hop parent-subtree expansion only when the frozen filter found at most one candidate |
-
-`parent_subtree_h1` and `siblings_h1` are expected to be almost identical
-because the matched branch is usually already present in the frozen candidate
-set. Their small difference comes from units attached directly to the parent.
+- no hierarchy expansion;
+- notes attached directly to parents one or two levels above;
+- one-hop sibling branches;
+- one-hop and two-hop parent subtrees;
+- descendants;
+- a one-hop parent subtree capped at three related units; and
+- one-hop parent-subtree expansion only when the base filter has at most one
+  candidate.
 
 ## How to run it
 
 From the repository root:
 
 ```bash
-.venv/bin/python -m \
-  src.evaluations.tag_graph.retrieval.experiments.hierarchy_expansion \
-  --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --benchmark longmemeval_s_cleaned \
+.venv/bin/python tools/run_retrieval_paper_experiments.py \
+  --experiments 4 \
   --ingestion-model qwen3-small \
-  --corpus-version main \
-  --output-dir \
-  artifacts/evaluation_results/reviewer_full/qwen3-small/hierarchy_expansion
+  --ingestion-model gemma \
+  --benchmark atant --benchmark locomo \
+  --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --output-root artifacts/evaluation_results/reviewer_full
 ```
 
-Add `--smoke` for one case and at most five queries per benchmark condition.
-Use repeated `--condition` arguments to run selected named conditions.
+The runner writes one independent result tree per ingestion model under
+`artifacts/evaluation_results/reviewer_full/<model>/hierarchy_expansion/`.
 
-The output directory contains:
+## ATANT result
 
-- `summary.csv` and `summary.md` with every aggregate condition;
-- `per_query.csv` with compact query-level metrics;
-- `queries.csv` with query text and gold annotations stored once per query;
-- `hierarchy_candidates.csv` with conditions that actually added candidate
-  IDs;
-- `paired_changes.csv` with every gold-coverage change relative to the frozen
-  filter;
-- `run.json` with corpus identities and implementation hashes; and
-- `figures/coverage_vs_candidate_fraction.svg`.
+One-hop siblings provide the strongest shared shallow-graph recovery. The
+capped parent-subtree rule is a cheaper alternative. `Added` is the mean
+number of candidates added to Experiment 3's filter.
 
-## Results
-
-The table focuses on the baseline and the three useful breadth controls.
-“Any gold” means at least one gold unit survives. “Every gold” means all
-annotated gold units survive.
-
-| Benchmark | Condition | Any gold | Every gold | Mean gold recall | Mean candidates | Mean retained fraction | Any-gold gains |
+| Model | Condition | At least one gold | Every gold | Mean gold recall | Mean candidates | Added | Corpus retained |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| ATANT | None | 97.98% | 83.27% | 89.57% | 2.490 | 39.87% | — |
-| ATANT | Siblings, 1 hop | **98.26%** | **84.80%** | **90.56%** | 2.792 | 44.58% | 5 |
-| ATANT | Parent subtree, cap 3 | 98.20% | 84.36% | 90.26% | 2.674 | 42.78% | 4 |
-| ATANT | Parent subtree if base ≤ 1 | 98.15% | 83.65% | 89.88% | 2.569 | 41.18% | 3 |
-| LoCoMo | None | 100.00% | 99.95% | 99.97% | 27.612 | 99.64% | — |
-| LoCoMo | Siblings, 1 hop | 100.00% | 100.00% | 100.00% | 27.703 | 100.00% | 0 |
-| LoCoMo | Parent subtree, cap 3 | 100.00% | 99.95% | 99.97% | 27.616 | 99.65% | 0 |
-| LoCoMo | Parent subtree if base ≤ 1 | 100.00% | 99.95% | 99.97% | 27.642 | 99.73% | 0 |
-| LongMemEval oracle | None | 100.00% | 99.00% | 99.56% | 1.886 | 99.56% | — |
-| LongMemEval oracle | Siblings, 1 hop | 100.00% | 99.80% | 99.90% | 1.894 | 99.90% | 0 |
-| LongMemEval oracle | Parent subtree, cap 3 | 100.00% | 99.60% | 99.86% | 1.892 | 99.86% | 0 |
-| LongMemEval oracle | Parent subtree if base ≤ 1 | 100.00% | 99.60% | 99.86% | 1.892 | 99.86% | 0 |
+| Qwen3-small | No expansion | 97.98% | 83.27% | 89.57% | 2.49 | 0.00 | 39.87% |
+| Qwen3-small | **One-hop siblings** | **98.26%** | **84.80%** | **90.56%** | 2.79 | 0.30 | 44.58% |
+| Qwen3-small | Parent subtree, cap 3 | 98.20% | 84.36% | 90.26% | 2.67 | 0.18 | 42.78% |
+| Gemma | No expansion | 98.26% | 83.60% | 89.83% | 2.55 | 0.00 | 40.79% |
+| Gemma | **One-hop siblings** | **98.42%** | **84.20%** | **90.25%** | 2.70 | 0.15 | 43.19% |
+| Gemma | Parent subtree, cap 3 | 98.31% | 83.87% | 90.02% | 2.63 | 0.08 | 42.15% |
 
-## Interpretation
+One-hop sibling expansion recovers five Qwen and three Gemma queries that had
+no gold candidate in Experiment 3. The recovered cases are structurally
+related to an already matched tag, including party organizer and venue,
+residence, session duration, and employment-outcome questions.
 
-Hierarchy expansion provides a small, real ATANT recovery. One-hop sibling
-expansion recovers at least one gold note for 5 of the 37 remaining baseline
-misses and improves every-gold survival for 28 queries. The mean cost is 0.302
-additional notes per query, or a 4.71 percentage-point increase in retained
-fraction.
+Two-hop parent subtrees are inconsistent across ingestion models. They recover
+two Qwen and four Gemma ATANT misses while retaining 49.76% and 47.26% of the
+corpus. They improve every-gold coverage but do not provide a better shared
+coverage-cost tradeoff than shallow relations.
 
-The cap-three rule retains four of those five any-gold recoveries with 0.184
-additional notes per query. The base-count gate is narrower, but it recovers
-only three misses. These gates measure different things: the cap controls the
-breadth of each related tag branch, while the base-count gate expands only
-when the current query has very few candidates.
+## Results on the other benchmarks
 
-Examples recovered by one-hop sibling expansion include:
+These benchmarks already have 100% at-least-one-gold coverage before hierarchy
+expansion, so the useful question is whether graph expansion restores missing
+secondary gold sessions and how much it enlarges the candidate set.
 
-- `Who organized my surprise party?`
-- `What is the venue for the party?`
-- `Where do I live in the US?`
-- `Who owned the house before us?`
-- `Did Tallulah fire us?`
+| Model | Benchmark | Condition | Every gold | Mean gold recall | Mean candidates | Corpus retained |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Qwen3-small | LoCoMo | No expansion | 99.95% | 99.97% | 27.61 | 99.64% |
+| Qwen3-small | LoCoMo | One-hop siblings | 100.00% | 100.00% | 27.70 | 100.00% |
+| Qwen3-small | LongMemEval oracle | No expansion | 99.00% | 99.56% | 1.89 | 99.56% |
+| Qwen3-small | LongMemEval oracle | One-hop siblings | 99.80% | 99.90% | 1.89 | 99.90% |
+| Qwen3-small | LongMemEval-S-cleaned | No expansion | 98.98% | 99.55% | 37.68 | 79.25% |
+| Qwen3-small | LongMemEval-S-cleaned | One-hop siblings | 100.00% | 100.00% | 44.75 | 93.99% |
+| Gemma | LoCoMo | No expansion | 100.00% | 100.00% | 27.61 | 99.63% |
+| Gemma | LoCoMo | One-hop siblings | 100.00% | 100.00% | 27.65 | 99.77% |
+| Gemma | LongMemEval oracle | No expansion | 99.20% | 99.66% | 1.89 | 99.66% |
+| Gemma | LongMemEval oracle | One-hop siblings | 99.60% | 99.86% | 1.89 | 99.86% |
+| Gemma | LongMemEval-S-cleaned | No expansion | 99.29% | 99.72% | 36.73 | 77.33% |
+| Gemma | LongMemEval-S-cleaned | One-hop siblings | 99.53% | 99.83% | 40.70 | 85.65% |
 
-Parent-exact and descendant expansion do not improve gold coverage. Their
-units are usually already present because the frozen tag matcher returns all
-positive tag nodes with their descendant units. Two-hop parent-subtree
-expansion raises ATANT every-gold survival to 85.29%, but it recovers only two
-any-gold misses and grows the mean candidate set to 3.126, so it is less useful
-than one-hop siblings for the next stage.
+The graph restores secondary evidence, especially for Qwen S-cleaned, but
+unrestricted sibling expansion is too broad there. It retains 94% of Qwen
+sessions and 86% of Gemma sessions. The capped one-hop condition has negligible
+S-cleaned cost, but it also provides no additional any-gold recovery because
+the base filter is already at 100%.
 
-LoCoMo and LongMemEval oracle show no any-gold gain because the baseline is
-already at 100%. Sibling expansion fills LoCoMo's single partial-gold case, but
-it also makes the mean retained fraction effectively 100%, leaving no useful
-filtering. LongMemEval oracle gains four every-gold cases at a negligible
-absolute candidate cost because its oracle cases contain about two sessions.
+## Why ATANT is still below 100%
 
-## Decision for the next stage
+The answer-bearing notes exist. The remaining misses have four main causes.
 
-Keep one-hop sibling expansion and the cap-three variant available as separate
-candidate sources with hierarchy provenance. Do not make either the sole
-filtering rule yet. The ranking experiment can assign these added candidates a
-lower prior than direct tag and body matches.
+### 1. The conservative fallback does not activate
 
-The result does not settle the value of hierarchy expansion for larger noisy
-corpora. LongMemEval-S-cleaned is the most informative pending test because its
-cases contain many more sessions and the current three benchmarks either have
-small candidate pools or already retain nearly all sessions.
+For Qwen, 32 of 37 misses already have one or more non-gold candidates. For
+Gemma, this is 30 of 32. Empty-only 5W fallback therefore does nothing even
+when the query clearly says `who`, `what`, `when`, or `where`.
+
+Allowing 5W expansion when the base has at most one candidate raises ATANT
+coverage to 99.18% for Qwen and 99.24% for Gemma, at a cost of about 3.4 rather
+than 2.5 candidates per query. Always expanding reaches 99.62% and 99.67%, but
+retains roughly 68% to 70% of each ATANT case.
+
+### 2. The question expresses a relation absent from the gold note
+
+Questions such as `Who is my therapist?`, `Where am I based?`, and `How long
+are our sessions?` name a relation. The gold note may contain only a person's
+name, a concrete location, or a meeting duration. Lexical matching can select
+another note containing `therapist`, `based`, or `sessions` while missing the
+note that contains the answer.
+
+### 3. Short questions require reference and paraphrase resolution
+
+Many misses contain references such as `his`, `her`, `he`, `we`, `our`, or
+`instead`. Others use a paraphrase: `improvement` versus `noticing a
+difference`, `leftovers` versus `the rest`, or `shop` versus a named repair
+business. Twenty-six miss queries are shared by both ingestion models, showing
+that this is largely a retrieval-method limitation rather than model-specific
+tag generation.
+
+Five Qwen and two Gemma misses have no tag or body candidate at all. They
+include short confirmation questions such as `Did I mention A-?` and
+paraphrased questions such as `Where did the leftovers go?`.
+
+### 4. Exact-gold annotations can omit equivalent evidence
+
+Some retrieved non-gold notes can still support the answer. For `Did Tallulah
+fire us?`, a retrieved note says that Tallulah wanted the contract to continue,
+which supports `no`, but ATANT maps a different later note as the exact gold
+source. Formal tables continue to use the annotated gold units, while final
+answer evaluation should also measure whether the packed context supports the
+correct answer.
+
+## Decision for ranking
+
+Keep one-hop sibling and capped parent-subtree provenance as optional ranking
+signals. Do not replace the base filter with unconditional hierarchy expansion.
+The graph produces real but small ATANT recovery and improves secondary-gold
+coverage; its broad forms remove too little material from LoCoMo and S-cleaned.
+
+The ranking stage should also retain low-priority candidates from the
+one-candidate 5W fallback. Ranking cannot recover an annotated gold note that
+the filter never admits, and that inexpensive expansion raises the ATANT
+candidate ceiling above 99% for both ingestion models.
+
+## Source artifacts
+
+- `artifacts/evaluation_results/reviewer_full/qwen3-small/hierarchy_expansion/`
+- `artifacts/evaluation_results/reviewer_full/gemma/hierarchy_expansion/`
