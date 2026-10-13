@@ -105,7 +105,17 @@ validate_repository_checkout() {
   git -C "${DATA_REPO_ROOT}" config gc.auto 0 || return 1
   git -C "${DATA_REPO_ROOT}" config maintenance.auto false || return 1
   if [ "${DATA_REPO_INSTALL_LFS}" = "true" ]; then
-    git -C "${DATA_REPO_ROOT}" lfs install --local >/dev/null || return 1
+    local lfs_hook="${DATA_REPO_ROOT}/.git/hooks/pre-push"
+    if [ "$(git -C "${DATA_REPO_ROOT}" config --local --get filter.lfs.clean 2>/dev/null || true)" = 'git-lfs clean -- %f' ] \
+      && [ "$(git -C "${DATA_REPO_ROOT}" config --local --get filter.lfs.smudge 2>/dev/null || true)" = 'git-lfs smudge -- %f' ] \
+      && [ "$(git -C "${DATA_REPO_ROOT}" config --local --get filter.lfs.process 2>/dev/null || true)" = 'git-lfs filter-process' ] \
+      && [ "$(git -C "${DATA_REPO_ROOT}" config --local --get filter.lfs.required 2>/dev/null || true)" = true ] \
+      && [ -x "${lfs_hook}" ] \
+      && command grep -q 'git lfs pre-push' "${lfs_hook}"; then
+      repository_log "[GIT] Git LFS is already configured in the persistent checkout."
+    else
+      git -C "${DATA_REPO_ROOT}" lfs install --local >/dev/null || return 1
+    fi
   fi
 }
 

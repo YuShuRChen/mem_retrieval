@@ -144,6 +144,34 @@ def test_prepare_allows_fresh_empty_split_publication_branch(tmp_path: Path) -> 
     assert (checkout / ".git").is_dir()
 
 
+def test_validate_skips_reinstall_when_lfs_is_already_configured(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+
+    run(["git", "config", "--local", "filter.lfs.clean", "git-lfs clean -- %f"], cwd=checkout)
+    run(["git", "config", "--local", "filter.lfs.smudge", "git-lfs smudge -- %f"], cwd=checkout)
+    run(["git", "config", "--local", "filter.lfs.process", "git-lfs filter-process"], cwd=checkout)
+    run(["git", "config", "--local", "filter.lfs.required", "true"], cwd=checkout)
+    hook = checkout / ".git" / "hooks" / "pre-push"
+    hook.write_text("#!/bin/sh\ngit lfs pre-push \"$@\"\n")
+    hook.chmod(0o755)
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    marker = tmp_path / "unexpected-lfs-install"
+    fake_lfs = fake_bin / "git-lfs"
+    fake_lfs.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 99\n")
+    fake_lfs.chmod(0o755)
+    environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
+    environment["DATA_REPO_INSTALL_LFS"] = "true"
+
+    result = run_helper(environment, "validate_repository_checkout")
+
+    assert "Git LFS is already configured" in result.stdout
+    assert not marker.exists()
+
+
 def test_split_publication_can_be_deferred_at_startup_only(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, _checkout = repository_environment(tmp_path, remote)
