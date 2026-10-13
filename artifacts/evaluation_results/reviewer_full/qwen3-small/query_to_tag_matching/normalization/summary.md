@@ -1,0 +1,54 @@
+# Query-normalization ablation
+
+Tag-only candidates; no hierarchy expansion and no ranking.
+
+| benchmark | split | normalization | evaluable_queries | any_gold_retained | all_gold_retained | mean_gold_recall | mean_candidate_units | p95_candidate_units | mean_removed_fraction | any_gold_gained_vs_exact | all_gold_gained_vs_exact |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| atant | core | exact | 304 | 0.9243 | 0.8224 | 0.8764 | 3.3158 | 7.0000 | 0.5766 | 0 | 0 |
+| atant | core | morphological | 304 | 0.9408 | 0.8421 | 0.8935 | 3.4474 | 7.0000 | 0.5605 | 5 | 6 |
+| atant | core | plural | 304 | 0.9309 | 0.8322 | 0.8846 | 3.3750 | 7.0000 | 0.5693 | 2 | 3 |
+| atant | core | shared_families | 304 | 0.9408 | 0.8421 | 0.8935 | 3.4474 | 7.0000 | 0.5605 | 5 | 6 |
+| atant | core | surface_all_words | 304 | 0.9243 | 0.8224 | 0.8764 | 3.4243 | 7.0000 | 0.5633 | 0 | 0 |
+| atant | core | verb | 304 | 0.9309 | 0.8322 | 0.8837 | 3.3618 | 7.0000 | 0.5708 | 2 | 3 |
+| atant | stress_round_2 | exact | 367 | 0.8338 | 0.7357 | 0.7771 | 2.0354 | 5.0000 | 0.7017 | 0 | 0 |
+| atant | stress_round_2 | morphological | 367 | 0.8529 | 0.7520 | 0.7957 | 2.1390 | 5.0000 | 0.6869 | 7 | 6 |
+| atant | stress_round_2 | plural | 367 | 0.8392 | 0.7384 | 0.7812 | 2.0817 | 5.0000 | 0.6950 | 2 | 1 |
+| atant | stress_round_2 | shared_families | 367 | 0.8529 | 0.7520 | 0.7957 | 2.1390 | 5.0000 | 0.6869 | 7 | 6 |
+| atant | stress_round_2 | surface_all_words | 367 | 0.8311 | 0.7357 | 0.7773 | 2.0736 | 5.0000 | 0.6962 | 0 | 1 |
+| atant | stress_round_2 | verb | 367 | 0.8474 | 0.7493 | 0.7916 | 2.0926 | 5.0000 | 0.6936 | 5 | 5 |
+| atant | stress_round_3 | exact | 386 | 0.8342 | 0.6477 | 0.7206 | 1.6865 | 4.0000 | 0.7324 | 0 | 0 |
+| atant | stress_round_3 | morphological | 386 | 0.8523 | 0.6684 | 0.7405 | 1.7720 | 5.0000 | 0.7189 | 7 | 8 |
+| atant | stress_round_3 | plural | 386 | 0.8420 | 0.6580 | 0.7301 | 1.7487 | 5.0000 | 0.7227 | 3 | 4 |
+| atant | stress_round_3 | shared_families | 386 | 0.8523 | 0.6684 | 0.7405 | 1.7720 | 5.0000 | 0.7189 | 7 | 8 |
+| atant | stress_round_3 | surface_all_words | 386 | 0.8420 | 0.6477 | 0.7239 | 1.7280 | 4.0000 | 0.7261 | 4 | 1 |
+| atant | stress_round_3 | verb | 386 | 0.8446 | 0.6580 | 0.7309 | 1.7098 | 4.0000 | 0.7285 | 4 | 4 |
+| atant | stress_round_4 | exact | 380 | 0.8395 | 0.7237 | 0.7670 | 1.4500 | 4.0000 | 0.7207 | 0 | 0 |
+| atant | stress_round_4 | morphological | 380 | 0.8500 | 0.7368 | 0.7793 | 1.5053 | 4.0000 | 0.7098 | 4 | 5 |
+| atant | stress_round_4 | plural | 380 | 0.8474 | 0.7316 | 0.7757 | 1.4895 | 4.0000 | 0.7129 | 3 | 3 |
+| atant | stress_round_4 | shared_families | 380 | 0.8500 | 0.7368 | 0.7793 | 1.5053 | 4.0000 | 0.7098 | 4 | 5 |
+| atant | stress_round_4 | surface_all_words | 380 | 0.8526 | 0.7368 | 0.7801 | 1.5263 | 4.0000 | 0.7068 | 5 | 5 |
+| atant | stress_round_4 | verb | 380 | 0.8421 | 0.7263 | 0.7705 | 1.4658 | 4.0000 | 0.7176 | 1 | 1 |
+| atant | stress_round_5 | exact | 398 | 0.8266 | 0.7010 | 0.7531 | 1.4070 | 3.0000 | 0.7172 | 0 | 0 |
+| atant | stress_round_5 | morphological | 398 | 0.8392 | 0.7085 | 0.7632 | 1.4447 | 3.0000 | 0.7097 | 5 | 3 |
+| atant | stress_round_5 | plural | 398 | 0.8342 | 0.7060 | 0.7594 | 1.4322 | 3.0000 | 0.7122 | 3 | 2 |
+| atant | stress_round_5 | shared_families | 398 | 0.8392 | 0.7085 | 0.7632 | 1.4447 | 3.0000 | 0.7097 | 5 | 3 |
+| atant | stress_round_5 | surface_all_words | 398 | 0.8342 | 0.7060 | 0.7594 | 1.4447 | 3.0000 | 0.7096 | 3 | 2 |
+| atant | stress_round_5 | verb | 398 | 0.8317 | 0.7035 | 0.7569 | 1.4196 | 3.0000 | 0.7147 | 2 | 1 |
+| locomo | all | exact | 1979 | 1.0000 | 0.9995 | 0.9997 | 27.5584 | 32.0000 | 0.0060 | 0 | 0 |
+| locomo | all | morphological | 1979 | 1.0000 | 0.9995 | 0.9997 | 27.5786 | 32.0000 | 0.0053 | 0 | 0 |
+| locomo | all | plural | 1979 | 1.0000 | 0.9995 | 0.9997 | 27.5766 | 32.0000 | 0.0054 | 0 | 0 |
+| locomo | all | shared_families | 1979 | 1.0000 | 0.9995 | 0.9997 | 27.5786 | 32.0000 | 0.0053 | 0 | 0 |
+| locomo | all | surface_all_words | 1979 | 1.0000 | 1.0000 | 1.0000 | 27.6377 | 32.0000 | 0.0028 | 0 | 1 |
+| locomo | all | verb | 1979 | 1.0000 | 0.9995 | 0.9997 | 27.5604 | 32.0000 | 0.0059 | 0 | 0 |
+| longmemeval | all | exact | 500 | 0.9780 | 0.9200 | 0.9519 | 1.7820 | 4.0000 | 0.0481 | 0 | 0 |
+| longmemeval | all | morphological | 500 | 0.9900 | 0.9560 | 0.9753 | 1.8500 | 4.0000 | 0.0247 | 6 | 18 |
+| longmemeval | all | plural | 500 | 0.9900 | 0.9560 | 0.9753 | 1.8500 | 4.0000 | 0.0247 | 6 | 18 |
+| longmemeval | all | shared_families | 500 | 0.9900 | 0.9560 | 0.9753 | 1.8500 | 4.0000 | 0.0247 | 6 | 18 |
+| longmemeval | all | surface_all_words | 500 | 0.9860 | 0.9500 | 0.9701 | 1.8260 | 4.0000 | 0.0299 | 4 | 15 |
+| longmemeval | all | verb | 500 | 0.9800 | 0.9240 | 0.9549 | 1.7920 | 4.0000 | 0.0451 | 1 | 2 |
+| longmemeval_s_cleaned | all | exact | 490 | 0.9837 | 0.9265 | 0.9571 | 15.5224 | 29.0000 | 0.6729 | 0 | 0 |
+| longmemeval_s_cleaned | all | morphological | 490 | 0.9918 | 0.9673 | 0.9812 | 18.1857 | 33.0000 | 0.6164 | 4 | 20 |
+| longmemeval_s_cleaned | all | plural | 490 | 0.9918 | 0.9633 | 0.9792 | 17.6735 | 32.0000 | 0.6273 | 4 | 18 |
+| longmemeval_s_cleaned | all | shared_families | 490 | 0.9918 | 0.9673 | 0.9812 | 18.2102 | 33.0000 | 0.6159 | 4 | 20 |
+| longmemeval_s_cleaned | all | surface_all_words | 490 | 0.9918 | 0.9612 | 0.9778 | 30.8061 | 44.0000 | 0.3518 | 4 | 17 |
+| longmemeval_s_cleaned | all | verb | 490 | 0.9837 | 0.9327 | 0.9607 | 16.0490 | 30.0000 | 0.6617 | 0 | 3 |

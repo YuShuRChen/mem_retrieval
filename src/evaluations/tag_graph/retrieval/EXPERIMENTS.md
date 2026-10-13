@@ -87,9 +87,10 @@ two-model outputs.
 
 The experimental design through Experiment 6 is frozen for the current paper:
 questions, conditions, metrics, denominators, selection rules, commands, and
-output contracts are ready to cite. Experiment 1 now has its final two-model
-result. Final numerical tables, selected weights, and result interpretations
-for Experiments 2–6 are still pending the gated Qwen3-small and Gemma reruns.
+output contracts are ready to cite. Experiments 1 and 2 now have their final
+two-model results. Final numerical tables, selected weights, and result
+interpretations for Experiments 3–6 are still pending the gated Qwen3-small and
+Gemma reruns.
 Until those reruns finish, do not copy their historical preliminary numbers in
 this file into the paper as final results.
 
@@ -98,7 +99,7 @@ this file into the paper as final results.
 | Experiment | Status | Public runner | Report |
 | --- | --- | --- | --- |
 | 1. Gold-source and answer presence | Complete; final two-model result | [`source_coverage.py`](experiments/source_coverage.py) | [`source_coverage.md`](experiments/source_coverage.md) |
-| 2. Query-to-tag matching | Implemented | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
+| 2. Query-to-tag matching | Complete; final two-model result | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Implemented | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Implemented | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
 | 5. Ranking units, representations, signals, and weights | Implemented | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
