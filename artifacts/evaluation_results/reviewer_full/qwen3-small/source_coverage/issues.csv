@@ -12,7 +12,7 @@ atant,stress_round_3,127,127_q8,Learning,Did I mention Wednesdays 7 PM?,Wednesda
 atant,stress_round_3,131,131_q7,Learning,When is Saturday 8 AM?,Saturday 8 AM,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
 atant,stress_round_3,142,142_q7,Daily Life,When is Thursday evenings 6 PM?,Thursday evenings 6 PM,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
 atant,stress_round_4,167,167_q8,Relationships,Did I mention not expecting her to be fine?,not expecting her to be fine,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
-atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
+atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,False,False,semantic_review_required,qwen3-small
 atant,stress_round_5,205,205_q6,Career,When is 3 month sabbatical?,3 month sabbatical,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
 atant,stress_round_5,225,225_q5,Health,Did I mention HRT?,HRT,5,,,,,,,,,,,,,False,False,False,semantic_review_required,qwen3-small
 atant,stress_round_5,226,226_q7,Learning,Did I mention Wednesdays 7 PM?,Wednesdays 7 PM,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small

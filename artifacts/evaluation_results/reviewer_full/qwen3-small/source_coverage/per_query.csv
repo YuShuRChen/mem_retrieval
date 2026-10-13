@@ -209,7 +209,7 @@ atant,core,41,41_q3,Life Events,How long is the training plan?,16,9,,,,,,,,,,,,,
 atant,core,41,41_q4,Life Events,What running club do I belong to?,Lakeside Runners,9,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,core,41,41_q5,Life Events,What is my goal finish time?,4 hours,9,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,core,41,41_q6,Life Events,What running shoes am I using?,Brooks Ghost,9,,,,,,,,,,,,,True,True,True,covered,qwen3-small
-atant,core,41,41_q7,Life Events,What is my current pace?,9 min,9,,,,,,,,,,,,,True,True,True,covered,qwen3-small
+atant,core,41,41_q7,Life Events,What is my current pace?,9 min,9,,,,,,,,,,,,,True,False,False,covered,qwen3-small
 atant,core,42,42_q1,Life Events,What park is the cleanup project focused on?,Riverside Park,8,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,core,42,42_q2,Life Events,Who is the city council member involved?,Patricia Hayes,8,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,core,42,42_q3,Life Events,How many volunteers are on the team?,15,8,,,,,,,,,,,,,True,True,True,covered,qwen3-small
@@ -1058,7 +1058,7 @@ atant,stress_round_3,150,150_q6,Life Events,What is it worth now?,1.2 million,6,
 atant,stress_round_3,150,150_q7,Life Events,Did I mention final mortgage payment?,final mortgage payment,6,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_4,151,151_q1,Career,Who is resigning?,Hiroko,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_4,151,151_q2,Career,Where is she going?,Montana,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
-atant,stress_round_4,151,151_q3,Career,Is she going to a competitor?,no,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
+atant,stress_round_4,151,151_q3,Career,Is she going to a competitor?,no,7,,,,,,,,,,,,,True,False,False,covered,qwen3-small
 atant,stress_round_4,151,151_q4,Career,Who is my new boss?,Kenta Arakawa,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_4,151,151_q5,Career,When does Kenta start?,two weeks,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_4,151,151_q6,Career,Where is Kenta transferring from?,Tokyo,7,,,,,,,,,,,,,True,True,True,covered,qwen3-small
@@ -1466,7 +1466,7 @@ atant,stress_round_5,204,204_q3,Career,Was the firing approved?,not,5,,,,,,,,,,,
 atant,stress_round_5,204,204_q4,Career,Who is my new director?,Wren Halcyon,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_5,204,204_q5,Career,Where am I going next?,Notion,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_5,204,204_q6,Career,Did I mention fired?,fired,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small
-atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,qwen3-small
+atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,False,False,semantic_review_required,qwen3-small
 atant,stress_round_5,204,204_q8,Career,Did I mention HR?,HR,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_5,205,205_q1,Career,Who is my manager?,Carys,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small
 atant,stress_round_5,205,205_q2,Career,Who is her director?,Juno,5,,,,,,,,,,,,,True,True,True,covered,qwen3-small

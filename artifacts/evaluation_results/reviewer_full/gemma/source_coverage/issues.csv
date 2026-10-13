@@ -1,5 +1,5 @@
 benchmark,split,case_id,query_id,question_type,question,gold_answer,indexed_notes,gold_source_count,gold_source_ids,valid_gold_source_ids,invalid_gold_source_ids,indexed_gold_source_ids,missing_indexed_gold_source_ids,all_gold_source_ids_valid,any_gold_source_indexed,all_valid_gold_sources_indexed,gold_session_ids,indexed_gold_session_ids,all_gold_sessions_indexed,strict_content_marker_match,normalized_content_marker_match,normalized_gold_answer_match,issue,ingestion_model
-atant,core,19,19_q5,Health,Have I noticed any improvement?,3 weeks,7,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
+atant,core,19,19_q5,Health,Have I noticed any improvement?,3 weeks,7,,,,,,,,,,,,,False,False,True,semantic_review_required,gemma
 atant,core,20,20_q1,Health,Who is my allergist and where is their office?,Dr. Foster,7,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,core,23,23_q1,Learning,Where am I taking driving lessons?,SafeRoad Academy,7,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,core,24,24_q6,Learning,Why am I taking the Data Science course?,career transition,8,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
@@ -12,8 +12,9 @@ atant,stress_round_3,127,127_q8,Learning,Did I mention Wednesdays 7 PM?,Wednesda
 atant,stress_round_3,131,131_q7,Learning,When is Saturday 8 AM?,Saturday 8 AM,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,stress_round_3,142,142_q7,Daily Life,When is Thursday evenings 6 PM?,Thursday evenings 6 PM,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,stress_round_4,167,167_q8,Relationships,Did I mention not expecting her to be fine?,not expecting her to be fine,6,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
-atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
+atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,False,False,semantic_review_required,gemma
 atant,stress_round_5,205,205_q6,Career,When is 3 month sabbatical?,3 month sabbatical,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
+atant,stress_round_5,225,225_q5,Health,Did I mention HRT?,HRT,5,,,,,,,,,,,,,False,False,False,semantic_review_required,gemma
 atant,stress_round_5,226,226_q7,Learning,Did I mention Wednesdays 7 PM?,Wednesdays 7 PM,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,stress_round_5,229,229_q8,Learning,Did I mention Mondays 5 PM?,Mondays 5 PM,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
 atant,stress_round_5,232,232_q6,Learning,Do I know someone named Saturdays Sundays?,Saturdays Sundays,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma

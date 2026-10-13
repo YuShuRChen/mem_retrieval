@@ -60,7 +60,7 @@ atant,core,19,19_q1,Health,Who is my therapist and where is her office?,Dr. Nguy
 atant,core,19,19_q2,Health,When are my therapy sessions?,Thursday,7,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,19,19_q3,Health,What homework did my therapist assign?,journaling,7,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,19,19_q4,Health,What meditation app am I using and for how long each day?,Headspace,7,,,,,,,,,,,,,True,True,True,covered,gemma
-atant,core,19,19_q5,Health,Have I noticed any improvement?,3 weeks,7,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
+atant,core,19,19_q5,Health,Have I noticed any improvement?,3 weeks,7,,,,,,,,,,,,,False,False,True,semantic_review_required,gemma
 atant,core,2,2_q1,Career,What role was I promoted to and at which company?,Tech Lead,7,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,2,2_q2,Career,What is my new salary?,145,7,,,,,,,,,,,,,True,False,False,covered,gemma
 atant,core,2,2_q3,Career,Who is mentoring me in my new role?,James,7,,,,,,,,,,,,,True,True,True,covered,gemma
@@ -209,7 +209,7 @@ atant,core,41,41_q3,Life Events,How long is the training plan?,16,9,,,,,,,,,,,,,
 atant,core,41,41_q4,Life Events,What running club do I belong to?,Lakeside Runners,9,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,41,41_q5,Life Events,What is my goal finish time?,4 hours,9,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,41,41_q6,Life Events,What running shoes am I using?,Brooks Ghost,9,,,,,,,,,,,,,True,True,True,covered,gemma
-atant,core,41,41_q7,Life Events,What is my current pace?,9 min,9,,,,,,,,,,,,,True,True,True,covered,gemma
+atant,core,41,41_q7,Life Events,What is my current pace?,9 min,9,,,,,,,,,,,,,True,False,False,covered,gemma
 atant,core,42,42_q1,Life Events,What park is the cleanup project focused on?,Riverside Park,8,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,42,42_q2,Life Events,Who is the city council member involved?,Patricia Hayes,8,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,core,42,42_q3,Life Events,How many volunteers are on the team?,15,8,,,,,,,,,,,,,True,True,True,covered,gemma
@@ -1466,7 +1466,7 @@ atant,stress_round_5,204,204_q3,Career,Was the firing approved?,not,5,,,,,,,,,,,
 atant,stress_round_5,204,204_q4,Career,Who is my new director?,Wren Halcyon,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,204,204_q5,Career,Where am I going next?,Notion,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,204,204_q6,Career,Did I mention fired?,fired,5,,,,,,,,,,,,,True,True,True,covered,gemma
-atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,True,True,exact_marker_mismatch,gemma
+atant,stress_round_5,204,204_q7,Career,Did I mention not a culture fit?,not a culture fit,5,,,,,,,,,,,,,False,False,False,semantic_review_required,gemma
 atant,stress_round_5,204,204_q8,Career,Did I mention HR?,HR,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,205,205_q1,Career,Who is my manager?,Carys,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,205,205_q2,Career,Who is her director?,Juno,5,,,,,,,,,,,,,True,True,True,covered,gemma
@@ -1632,7 +1632,7 @@ atant,stress_round_5,225,225_q1,Health,Who is my endocrinologist?,Elodie Thorne,
 atant,stress_round_5,225,225_q2,Health,What medications am I on?,estradiol,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,225,225_q3,Health,Who is my support group facilitator?,Marisol Ferrante,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,225,225_q4,Health,Who is my mom?,Lucinda,5,,,,,,,,,,,,,True,True,True,covered,gemma
-atant,stress_round_5,225,225_q5,Health,Did I mention HRT?,HRT,5,,,,,,,,,,,,,True,True,True,covered,gemma
+atant,stress_round_5,225,225_q5,Health,Did I mention HRT?,HRT,5,,,,,,,,,,,,,False,False,False,semantic_review_required,gemma
 atant,stress_round_5,225,225_q6,Health,Did I mention Dr. Elodie Thorne?,Dr. Elodie Thorne,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,225,225_q7,Health,Did I mention endocrinologist?,endocrinologist,5,,,,,,,,,,,,,True,True,True,covered,gemma
 atant,stress_round_5,225,225_q8,Health,Did I mention spironolactone?,spironolactone,5,,,,,,,,,,,,,True,True,True,covered,gemma

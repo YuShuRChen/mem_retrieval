@@ -1,9 +1,9 @@
 {
   "status": "complete",
   "experiment": "taggraph_source_coverage_v1",
-  "evaluated_at_utc": "2026-10-13T09:23:33.733997+00:00",
-  "git_commit": "97412c4d34858ceb1684cc54098833be19246c66",
-  "implementation_sha256": "3090c0da49fb3093722647885a9be008d6c1391212efd4a612e8f137598dbd9c",
+  "evaluated_at_utc": "2026-10-13T09:43:30.442115+00:00",
+  "git_commit": "ecade00d64891185bbb3ecbd3b3f3a09515d49c9",
+  "implementation_sha256": "7fac2f76413def5cd68d80c47c442e066641ae355f1311076201425ff0b19a6e",
   "corpus_version": "main",
   "ingestion_model": "gemma",
   "benchmarks": [
@@ -13,7 +13,7 @@
     "longmemeval_s_cleaned"
   ],
   "queries": 4744,
-  "issues": 25,
+  "issues": 26,
   "datasets": {
     "atant": {
       "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/ATANT/atant-corpus.jsonl",
@@ -47,12 +47,12 @@
       "all_valid_gold_sources_indexed": null,
       "all_gold_sessions_indexed": null,
       "strict_content_marker_match": 0.9769736842105263,
-      "normalized_content_marker_match": 0.9802631578947368,
+      "normalized_content_marker_match": 0.9736842105263158,
       "covered": 297,
       "invalid_gold_source_id": 0,
       "gold_source_not_indexed": 0,
-      "exact_marker_mismatch": 7,
-      "semantic_review_required": 0,
+      "exact_marker_mismatch": 6,
+      "semantic_review_required": 1,
       "no_gold_annotation": 0,
       "ingestion_model": "gemma"
     },
@@ -122,13 +122,13 @@
       "any_gold_source_indexed": null,
       "all_valid_gold_sources_indexed": null,
       "all_gold_sessions_indexed": null,
-      "strict_content_marker_match": 0.9874371859296482,
-      "normalized_content_marker_match": 1.0,
-      "covered": 393,
+      "strict_content_marker_match": 0.9849246231155779,
+      "normalized_content_marker_match": 0.9949748743718593,
+      "covered": 392,
       "invalid_gold_source_id": 0,
       "gold_source_not_indexed": 0,
-      "exact_marker_mismatch": 5,
-      "semantic_review_required": 0,
+      "exact_marker_mismatch": 4,
+      "semantic_review_required": 2,
       "no_gold_annotation": 0,
       "ingestion_model": "gemma"
     },

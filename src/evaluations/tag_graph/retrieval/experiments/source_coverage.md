@@ -62,30 +62,34 @@ presence because its labels do not provide source IDs.
 ## ATANT content audit
 
 ATANT's strict diagnostic requires all benchmark `expected_contains` strings
-to appear literally in one note. Qwen3-small passes that diagnostic for 1,816
-of 1,835 questions (98.96%); Gemma passes it for 1,817 (99.02%). This does not
-measure whether ingestion copied the source faithfully: some ATANT labels are
-semantic answer aliases rather than quotations and do not occur literally in
-the original batch. This is not necessarily a benchmark error: the label is
-semantically correct, but it is unsuitable as a verbatim-source check. The
-note can therefore be a verbatim copy of the source and still fail this label
-comparison.
+to appear literally in one note body. Generated tag headers are excluded from
+this check. Both Qwen3-small and Gemma pass that diagnostic for 1,816 of 1,835
+questions (98.96%). This does not measure whether ingestion copied the source
+faithfully: all 19 failed marker sets contain at least one ATANT label that
+does not occur literally in the original source batch. The labels are
+semantic answer aliases rather than guaranteed quotations. They can be
+semantically correct for answer grading while being unsuitable as a
+verbatim-source check.
 
-For Qwen3-small, all 17 ordinary strict misses contain the normalized gold
-answer. The remaining two are semantic equivalents confirmed from the saved
-notes:
+Conservative token normalization resolves 16 of the 19 cases for both models.
+The remaining three are semantic equivalents confirmed directly against the
+original source and saved notes:
 
 - `19_q5`: the original source says `Three weeks` and `noticing a difference`,
   while the benchmark marker asks for `3 weeks` and `improvement`. The note
   preserves the original wording.
+- `204_q7`: the original source says `wasn't a culture fit`, while the marker
+  asks for `not a culture fit`.
 - `225_q5`: the original source says `hormone replacement therapy`, while the
   benchmark marker uses the acronym `HRT`. The note again preserves the
   original wording.
 
-For Gemma, all 18 strict misses contain the normalized gold answer. After the
-normalization and semantic checks, both models contain answer evidence for all
-1,835 ATANT questions. These exceptions reflect benchmark-label wording, not
-loss or paraphrasing by ingestion.
+After normalization and semantic review, both models contain answer evidence
+for all 1,835 ATANT questions. The two models have identical source-body
+coverage. The earlier apparent one-question advantage for Gemma came from
+searching generated tag headers: Gemma emitted an `hrt` tag while Qwen3-small
+used the expanded phrase. The corrected audit searches only verbatim note
+bodies, so generated tags cannot create a false source-content match.
 
 ## LoCoMo annotation issues
 

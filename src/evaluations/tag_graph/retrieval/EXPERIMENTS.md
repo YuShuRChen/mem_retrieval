@@ -365,7 +365,8 @@ indexed notes, and sessions. For ATANT it checks both the benchmark's strict
 content-marker rule and conservative token-normalized marker coverage. ATANT
 note bodies preserve the original batch text verbatim; its expected markers
 sometimes use semantic shorthand that never appears literally in the source,
-so strict marker mismatch does not imply ingestion loss.
+so strict marker mismatch does not imply ingestion loss. The audit excludes
+generated tag headers from all source-content comparisons.
 
 Run:
 
