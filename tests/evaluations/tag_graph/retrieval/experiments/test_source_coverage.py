@@ -2,6 +2,8 @@ from src.benchmarks.contracts import BenchmarkCase, BenchmarkInteraction
 from src.evaluations.tag_graph.retrieval.experiments.source_coverage import (
     _case_is_complete,
     _classify_issue,
+    _literal_markers_cover,
+    _note_body,
     _tokens_cover,
 )
 from datetime import date, datetime
@@ -12,6 +14,15 @@ def test_token_coverage_handles_formatting_without_claiming_semantic_aliases() -
     assert _tokens_cover(("vegetables",), "a vegetable garden")
     assert _tokens_cover(("Wednesdays 7 PM",), "Wednesdays at 7 PM")
     assert not _tokens_cover(("HRT",), "hormone replacement therapy")
+
+
+def test_content_audit_excludes_generated_tag_header() -> None:
+    note = "#what:medical_treatment/hrt/start\n\n### User\nI started hormone replacement therapy."
+    body = _note_body(note)
+
+    assert "#what:" not in body
+    assert not _literal_markers_cover(("HRT",), body)
+    assert _literal_markers_cover(("hormone replacement therapy",), body)
 
 
 def test_issue_classification_separates_annotation_and_ingestion_failures() -> None:

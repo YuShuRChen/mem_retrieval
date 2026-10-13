@@ -171,6 +171,17 @@ def _tokens_cover(markers: Iterable[str], text: str) -> bool:
     return True
 
 
+def _note_body(text: str) -> str:
+    """Remove the generated tag header before auditing source content."""
+    _header, separator, body = text.partition("\n")
+    return body if separator else text
+
+
+def _literal_markers_cover(markers: Iterable[str], text: str) -> bool:
+    lowered = text.casefold()
+    return all(marker.casefold() in lowered for marker in markers)
+
+
 def _pipe(values: Iterable[str]) -> str:
     return "|".join(sorted(set(values)))
 
@@ -237,7 +248,10 @@ def _audit_case(
         )
         for rank, path in enumerate(paths, start=1)
     )
-    note_texts = tuple(note.text for note in notes)
+    # Generated tag headers may contain benchmark answer words that are absent
+    # from the preserved source message. Content coverage must inspect only the
+    # note body or it can credit the tag generator for a false source match.
+    note_texts = tuple(_note_body(note.text) for note in notes)
     source_ids_in_dataset = frozenset(
         interaction.source_id for interaction in case.interactions
     )
@@ -267,7 +281,8 @@ def _audit_case(
 
         if query.relevance.expected_substrings:
             strict_content_match: bool | None = any(
-                adapter.is_relevant(query, note) for note in notes
+                _literal_markers_cover(query.relevance.expected_substrings, text)
+                for text in note_texts
             )
             normalized_content_match: bool | None = any(
                 _tokens_cover(query.relevance.expected_substrings, text)
