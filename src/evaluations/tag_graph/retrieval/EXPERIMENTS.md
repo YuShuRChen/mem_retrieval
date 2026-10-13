@@ -3,10 +3,11 @@
 ## Status and scope
 
 This document is the working catalog for retrieval experiments on the
-`relation_hierarchy_v1` Qwen3-small corpora. It treats each experimental
-question as an equal candidate for investigation. The current paper draft is
-useful background, but it does not determine which experiments receive the
-most attention or how the eventual paper is organized.
+`relation_hierarchy_v1` Qwen3-small and Gemma corpora. Each ingestion model is
+an independent experimental condition. It treats each experimental question
+as an equal candidate for investigation. The current paper draft is useful
+background, but it does not determine which experiments receive the most
+attention or how the eventual paper is organized.
 
 The modules under `experiments/` belong specifically to TagGraph. Generic
 benchmark contracts, metrics, and runners remain under `src/evaluations/evaluation/`,
@@ -25,17 +26,22 @@ candidate generation belong in `src/methods/tag_graph/retrieval/`. Experiment
 modules may choose configurations and budgets, but they should not implement
 retrieval algorithms or expose gold annotations to those algorithms.
 
-The current benchmark set is:
+The current benchmark set for both ingestion models is:
 
 - ATANT, including its core and stress splits;
 - LoCoMo; and
 - LongMemEval oracle; and
-- the 490 completed Qwen3-small LongMemEval-S-cleaned cases.
+- LongMemEval-S-cleaned, restricted to 490 completed Qwen3-small cases or 423
+  completed Gemma cases, depending on the corpus condition.
 
-Ten partial LongMemEval-S-cleaned case directories are excluded before split
-assignment and percentage calculation. The exact included and excluded case
-IDs are pinned in
+Partial LongMemEval-S-cleaned case directories are excluded before split
+assignment and percentage calculation. Percentages therefore use 490 as the
+Qwen3-small denominator and 423 as the Gemma denominator. The exact included
+and excluded case IDs for each model must be pinned in
 [`reproducibility/taggraph_retrieval_v1.json`](../../../../reproducibility/taggraph_retrieval_v1.json).
+GPT-OSS currently has only 44 completed S-cleaned cases and is excluded from
+the primary comparison; it may be reported as an explicitly incomplete
+diagnostic.
 LongMemEval oracle is useful for testing ordering within the supplied
 evidence, but it cannot establish how
 well a filter rejects distractor sessions because its input has already been
@@ -109,6 +115,22 @@ states otherwise.
   of the split.
 - Report any earlier-inspected split as descriptive rather than held out.
 
+### Ingestion-model selection policy
+
+- Run the complete candidate and weight sweep independently for Qwen3-small
+  and Gemma.
+- Select one configuration for each ingestion model using only that model's
+  development histories, then evaluate it on that model's held-out histories.
+- Use the same configuration grid, deterministic split rule, selection
+  objective, and tie breakers for both models. This keeps the procedures
+  comparable while allowing the notes and hierarchy produced by each model to
+  favor different retrieval settings.
+- Report both selected configurations, even when they differ. Never present a
+  Qwen-selected configuration as the selected Gemma result or average the two
+  models before showing their individual results.
+- Save results beneath separate model directories and record the ingestion
+  model in every CSV row and `run.json`.
+
 ### Filtering measurements
 
 Measure these before truncating or ranking candidates:
@@ -147,6 +169,39 @@ Also report ranking metrics conditional on the relevant gold evidence having
 survived filtering. This separates a ranking failure from an unrecoverable
 filtering miss.
 
+The paper reports all of these metrics because they answer different
+questions:
+
+| Metric | What it measures | Why it matters |
+| --- | --- | --- |
+| Candidate any-gold survival | Whether filtering retains at least one annotated source | This is the maximum possible success rate for later ranking. |
+| Candidate every-gold survival | Whether filtering retains every annotated source | Multi-source questions may require evidence that an any-gold metric ignores. |
+| Gold recall | Fraction of annotated sources retained or packed | Shows partial loss even when a query still counts as a hit. |
+| Note Hit@k | Whether at least one exact gold note occurs in the first `k` notes | Gives a familiar result-count view independent of note length. |
+| Note MRR@k | Reciprocal rank of the first exact gold note, with zero beyond `k` | Measures how early the first supporting note appears, but does not measure whether all needed evidence is present. |
+| Every-gold@k | Whether all annotated gold notes occur within the first `k` notes | Detects failures hidden by Hit@k and MRR. |
+| Context any-gold coverage | Whether the packed context contains at least one exact gold note | This is the closest retrieval-only proxy for whether the answer stage receives supporting evidence. |
+| Context gold recall | Fraction of exact gold notes in the packed context | Measures support for multi-note and multi-session answers. |
+| Candidate count and retained fraction | How much material ranking must consider | Quantifies whether filtering actually reduces work. |
+| Latency, index time, and index size | Retrieval cost | Prevents a small quality gain from hiding an impractical cost. |
+
+Session metrics remain diagnostics when the output sent downstream consists of
+notes. Retrieval coverage is not answer accuracy: an exact gold note can be
+present without the answer model using it correctly, and an unannotated note
+may sometimes contain equivalent evidence.
+
+### Aggregation and table labels
+
+- Show one row per ingestion model and benchmark before any aggregate.
+- Label development, held-out evaluation, and all-query results explicitly.
+- A **macro average** gives each benchmark equal weight. It describes average
+  behavior across benchmark types but can look much lower than an individual
+  benchmark when one benchmark, such as LoCoMo, is harder.
+- A **micro average** pools queries and therefore weights benchmarks by their
+  evaluable query counts. Always show that count beside the percentage.
+- Do not call either average simply “overall accuracy.” Name the metric, unit,
+  split, aggregation rule, token budget or rank cutoff, and denominator.
+
 ### Context-budget measurements
 
 Final retrieval comparisons use downstream-token budgets rather than only a
@@ -165,6 +220,29 @@ result to one note per session: the preliminary audit found that this can
 remove the exact supporting note. Test soft diversity and redundancy costs
 instead.
 
+The four budgets serve different purposes:
+
+- **512 tokens** is a deliberately tight condition. It tests whether ranking
+  puts a small amount of highly useful evidence first.
+- **1,024 tokens** represents a compact retrieval allocation suitable when
+  the answer prompt must reserve most of its context for instructions and the
+  current conversation.
+- **2,048 tokens** is the primary selection budget. It is large enough to hold
+  several concise notes while still forcing ranking and redundancy decisions.
+- **4,096 tokens** is the larger-context robustness condition. A large gain
+  from 2,048 to 4,096 suggests that useful evidence is retrieved but ordered
+  too late; little gain suggests a filtering, coverage, or ingestion problem.
+
+These are retrieval-context allocations, not claims about a model's maximum
+context window. Powers of two make the coverage-versus-budget curve easy to
+compare and bracket a practical range from very constrained to moderately
+generous. The current implementation counts untruncated wordpieces with the
+pinned MiniLM tokenizer and must label those values **proxy tokens**. Before
+the final downstream-answer tables are frozen, recount the same packed text
+with the selected answer model's tokenizer and record that tokenizer and
+revision. Ranking order does not change during this recount, although notes
+near a budget boundary may move in or out of the packed context.
+
 ### Research targets
 
 The working target is more than 95% answer-supporting evidence coverage within
@@ -177,7 +255,8 @@ from an actual inability to answer.
 ### Required outputs
 
 Each run should write a new, configuration-specific directory under
-`artifacts/evaluation_results/relation_hierarchy_v1/experiments/` containing:
+`artifacts/evaluation_results/relation_hierarchy_v1/experiments/<ingestion-model>/`
+containing:
 
 ```text
 summary.csv          one row per configuration, benchmark, split, and cutoff
