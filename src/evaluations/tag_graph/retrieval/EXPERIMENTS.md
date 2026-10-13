@@ -78,19 +78,19 @@ that same model's `ranking/selected.json` and measures graph-only ranking and
 graph fusion without changing the candidate filter. The same grids, split
 rule, primary metric, and tie breakers are used for both models.
 
-The canonical Experiment 5 report contains the verified Qwen3-small result on
-all four benchmarks, including all 490 completed LongMemEval-S-cleaned cases.
-Gemma is an independent model condition and remains pending. Historical
-supporting-runner paragraphs are labeled explicitly and should not be confused
-with the canonical Experiment 5 result.
+The canonical Experiment 5 report contains the final independently selected
+Qwen3-small and Gemma results on all four benchmarks, including all 490
+completed Qwen3-small and 423 completed Gemma LongMemEval-S-cleaned cases.
+Historical supporting-runner paragraphs are labeled explicitly and should not
+be confused with the canonical Experiment 5 result.
 
 ### Paper-use status
 
 The experimental design through Experiment 6 is frozen for the current paper:
 questions, conditions, metrics, denominators, selection rules, commands, and
 output contracts are ready to cite. Experiments 1–4 have their final two-model
-results. Experiment 5 has a verified Qwen3-small result; its Gemma condition is
-pending. Experiment 6 has verified Qwen3-small ATANT, LoCoMo, and LongMemEval
+results. Experiment 5 has its final two-model result. Experiment 6 has verified
+Qwen3-small ATANT, LoCoMo, and LongMemEval
 oracle shards, but its Qwen3-small S-cleaned shard and independent Gemma sweep
 remain pending. Do not treat the incomplete Experiment 6 selection as final.
 
@@ -102,7 +102,7 @@ remain pending. Do not treat the incomplete Experiment 6 selection as final.
 | 2. Query-to-tag matching | Complete; final two-model result | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Complete; final two-model result | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Complete; final two-model result | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
-| 5. Ranking units, representations, signals, and weights | Qwen3-small verified; Gemma pending | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
+| 5. Ranking units, representations, signals, and weights | Complete; final two-model result | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
 | 6. Graph ranking methods | Qwen3-small ATANT/LoCoMo/oracle verified; S-cleaned and Gemma pending | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
 | 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |
@@ -656,7 +656,7 @@ concatenates the notes from each source session and gives that session one
 rank. Its MRR is therefore a session-selection diagnostic. It does not measure
 the order of the individual notes eventually sent to an answer model.
 
-### Experiment 5A: basic deterministic signals — implemented; joint rerun pending
+### Experiment 5A: basic deterministic signals — historical session diagnostic
 
 The completed runner tests each signal alone:
 
@@ -673,7 +673,7 @@ It also tests text-only and tag-only combinations, body-versus-tag weights of
 grid. They do not establish that the selected 25% source prior is the global
 optimum; 25% and 50% tie on every development selection metric.
 
-### Experiment 5B: additional structured signals — implemented; joint rerun pending
+### Experiment 5B: additional structured signals — historical session diagnostic
 
 The fixed-candidate runner adds deterministic signals for capitalized entity
 terms, explicit dates, distance between matching concepts, planned/completed/
@@ -689,7 +689,7 @@ the frozen Experiment 3 candidates. They remain part of Experiment 6D, which
 will test graph evidence in note ranking using the optional Experiment 4
 hierarchy expansion.
 
-### Experiment 5C: systematic weight selection — implemented; joint rerun pending
+### Experiment 5C: systematic weight selection — historical session diagnostic
 
 The systematic sweep groups evidence into lexical, tag, source provenance,
 and structured signals. It tries all 25-percentage-point group allocations
@@ -725,7 +725,7 @@ aggregate level. Carry the selected structured score into Experiment 6 as the
 main interpretable session-level baseline. Experiment 5D will determine which
 parts remain useful when individual notes are the retrieval unit.
 
-### Experiment 5N: neural session-ranking diagnostic — implemented; joint rerun pending
+### Experiment 5N: neural session-ranking diagnostic — historical session diagnostic
 
 The neural extension tested embeddings, cross encoders, entity overlap, and
 NLI on the same synthetic session candidates. MiniLM embeddings at 25% raised
@@ -739,7 +739,7 @@ exceeded MiniLM's 256-token window, so the embedding condition saw no note
 body. These results are retained as explicit session and tag-semantics
 diagnostics. They are not the final semantic ranking result.
 
-### Experiment 5D: retrieval unit and embedding representation — Qwen3-small verified; Gemma pending
+### Experiment 5D: retrieval unit and embedding representation — complete; final two-model result
 
 This phase is implemented in the canonical `ranking.py` runner and reported
 in `ranking.md`.
@@ -837,7 +837,7 @@ Run:
 Primary outputs are a retrieval-unit comparison, a tag-versus-body embedding
 ablation, truncation statistics, coverage-versus-token curves, and latency.
 
-### Experiment 5E: consolidated ranking selection and explicit results — implemented; joint rerun pending
+### Experiment 5E: consolidated ranking selection and explicit results — complete; final two-model result
 
 Retest the useful deterministic components from Experiments 5A–5C on notes,
 then combine them with the selected Experiment 5D representation. Choose
@@ -860,18 +860,16 @@ all development-selected ablations, and include paired counts of queries
 gained and lost. The selected Experiment 5 configuration becomes the non-graph
 baseline for Experiment 6.
 
-**Historical Qwen-only preliminary result (rerun required):** Development selection chooses a note-level score with
-50% deterministic evidence and 50% MiniLM similarity over the note's tag
-paths and body, followed by a 50% prior from the best-scoring note in the same
-source session. On held-out LoCoMo it raises exact-source Hit@5 from 64.39% to
-74.58% and coverage within 2,048 proxy tokens from 78.95% to 88.91% relative
-to deterministic note ranking. Coverage reaches 93.17% at 4,096 tokens. A
-hard session-first order reaches only 77.38% at 2,048 tokens, and forced
-session diversity reaches 60.13%; the session signal helps only as a soft
-prior. The filter retains at least one gold note for every evaluable LoCoMo
-query, so all 99 remaining 2,048-token misses are ranking or packing misses.
-See `ranking.md` for the complete 93-condition sweep, benchmark tables,
-latency, truncation, and question-type analysis.
+**Final two-model result:** Both models select a note-level score with 50%
+deterministic evidence, 50% MiniLM similarity over the note's tag paths and
+body, and a 50% prior from the best-scoring note in the same source session.
+Gemma additionally selects 10% query-sensitive temporal evidence. On held-out
+LoCoMo, Qwen3-small reaches 88.91% exact-source coverage within 2,048 proxy
+tokens and 93.17% within 4,096; Gemma reaches 91.60% and 95.41%. The filter
+retains at least one gold note for every evaluable LoCoMo query, so remaining
+misses are ranking or packing misses. See `ranking.md` for the complete
+93-condition sweeps, benchmark tables, latency, truncation, and question-type
+analysis.
 
 ## Paper scope after Experiment 6
 
