@@ -17,7 +17,11 @@ from src.evaluations.tag_graph.retrieval.experiments import (
     query_to_tag_matching_report,
     tag_matching,
 )
-from src.evaluations.tag_graph.retrieval.experiments.baselines import BENCHMARKS
+from src.evaluations.tag_graph.retrieval.experiments.baselines import (
+    BENCHMARKS,
+    DEFAULT_INGESTION_MODEL,
+    INGESTION_MODELS,
+)
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -41,6 +45,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=BENCHMARKS,
         help="Repeat to select benchmarks; defaults to all three.",
     )
+    parser.add_argument("--ingestion-model", choices=INGESTION_MODELS, default=DEFAULT_INGESTION_MODEL)
     parser.add_argument("--corpus-version", default="main")
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
@@ -64,6 +69,7 @@ def _common_args(args: argparse.Namespace) -> list[str]:
     for benchmark in args.benchmark or BENCHMARKS:
         values.extend(("--benchmark", benchmark))
     values.extend(("--corpus-version", args.corpus_version))
+    values.extend(("--ingestion-model", args.ingestion_model))
     if args.corpus_root is not None:
         values.extend(("--corpus-root", str(args.corpus_root)))
     if args.limit is not None:

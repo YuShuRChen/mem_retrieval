@@ -28,6 +28,10 @@ from src.evaluations.evaluation.protocols import RawRetrievedItem
 from src.evaluations.evaluation.runner import materialize_retrieved_note
 from src.evaluations.evaluation.runtime import resolve_case_directory
 from src.methods.tag_graph.token_comparison import comparison_tokens
+from src.evaluations.tag_graph.retrieval.experiments.baselines import (
+    DEFAULT_INGESTION_MODEL,
+    INGESTION_MODELS,
+)
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -76,7 +80,11 @@ class BenchmarkPaths:
     corpus: Path
 
 
-def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, BenchmarkPaths]:
+def _catalog(
+    corpus_version: str,
+    corpus_root: Path | None,
+    ingestion_model: str = DEFAULT_INGESTION_MODEL,
+) -> dict[str, BenchmarkPaths]:
     default_root = ROOT / "data/four_pass_ingestion"
     if corpus_root is not None:
         base = corpus_root
@@ -87,24 +95,26 @@ def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, Benchma
     return {
         "atant": BenchmarkPaths(
             dataset=ROOT / "benchmark/ATANT/atant-corpus.jsonl",
-            corpus=base / "atant/tag_graph/openai/qwen3-small",
+            corpus=base / "atant/tag_graph/openai" / ingestion_model,
         ),
         "locomo": BenchmarkPaths(
             dataset=ROOT / "benchmark/locomo/data/locomo10.json",
-            corpus=base / "locomo/locomo10/tag_graph/openai/qwen3-small",
+            corpus=base / "locomo/locomo10/tag_graph/openai" / ingestion_model,
         ),
         "longmemeval": BenchmarkPaths(
             dataset=ROOT / "benchmark/longmemeval/longmemeval_oracle.json",
             corpus=(
                 base
-                / "longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small"
+                / "longmemeval/longmemeval_oracle/tag_graph/openai"
+                / ingestion_model
             ),
         ),
         "longmemeval_s_cleaned": BenchmarkPaths(
             dataset=ROOT / "benchmark/longmemeval/longmemeval_s_cleaned.json",
             corpus=(
                 base
-                / "longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+                / "longmemeval/longmemeval_s_cleaned/tag_graph/openai"
+                / ingestion_model
             ),
         ),
     }
@@ -325,9 +335,10 @@ def evaluate(
     corpus_root: Path | None,
     case_limit: int | None,
     query_limit: int | None,
+    ingestion_model: str = DEFAULT_INGESTION_MODEL,
 ) -> tuple[list[dict[str, Any]], dict[str, BenchmarkPaths]]:
     register_builtin_adapters()
-    catalog = _catalog(corpus_version, corpus_root)
+    catalog = _catalog(corpus_version, corpus_root, ingestion_model)
     rows = []
     for benchmark in benchmarks:
         paths = catalog[benchmark]
@@ -522,6 +533,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=BENCHMARKS,
         help="Repeat to select benchmarks; defaults to all three.",
     )
+    parser.add_argument(
+        "--ingestion-model", choices=INGESTION_MODELS, default=DEFAULT_INGESTION_MODEL
+    )
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
@@ -548,8 +562,13 @@ def main(argv: list[str] | None = None) -> None:
         corpus_root=args.corpus_root,
         case_limit=1 if args.smoke else args.limit,
         query_limit=5 if args.smoke else args.query_limit,
+        ingestion_model=args.ingestion_model,
     )
+    for row in rows:
+        row["ingestion_model"] = args.ingestion_model
     summaries = _summarize(rows)
+    for row in summaries:
+        row["ingestion_model"] = args.ingestion_model
     issues = [row for row in rows if row["issue"] != "covered"]
     output = args.output_dir
     output.mkdir(parents=True, exist_ok=True)
@@ -564,6 +583,7 @@ def main(argv: list[str] | None = None) -> None:
         "git_commit": _git_head(),
         "implementation_sha256": _sha256(Path(__file__).resolve()),
         "corpus_version": args.corpus_version,
+        "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "queries": len(rows),
         "issues": len(issues),

@@ -1,5 +1,8 @@
 # Experiment 5: ranking units, representations, signals, and weights
 
+> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires the independent Qwen3-small and Gemma rerun, includes only complete cases, and saves each model under its own output directory. See `../EXPERIMENTS.md` for the canonical command and metric definitions.
+
+
 Report date: 2026-10-12
 
 **Runner:** `ranking.py`
@@ -62,7 +65,7 @@ From the repository root:
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
   --benchmark longmemeval_s_cleaned \
-  --corpus-version relation_hierarchy_v1 \
+  --corpus-version main \
   --output-dir \
   artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking
 ```

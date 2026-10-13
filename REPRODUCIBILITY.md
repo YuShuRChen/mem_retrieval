@@ -1,7 +1,7 @@
 # TagGraph retrieval reproduction guide
 
-This guide reproduces the implemented retrieval experiments for the
-Qwen3-small `relation_hierarchy_v1` ingestion corpus published at the root of
+This guide reproduces the implemented retrieval experiments independently for
+the Qwen3-small and Gemma `main` ingestion corpora published at the root of
 the `four_pass_ingestion` dataset. It is written for a reviewer
 starting from a clean clone.
 
@@ -25,7 +25,7 @@ and local semantic ranker dependencies:
 uv sync --extra semantic-ranking
 ```
 
-No answer-model API key is needed for Experiments 1–7. The semantic ranking
+No answer-model API key is needed for Experiments 1–5. The semantic ranking
 experiments use a local CPU model.
 
 ## 2. Download and verify frozen inputs
@@ -34,8 +34,8 @@ experiments use a local CPU model.
 .venv/bin/python tools/prepare_retrieval_paper_data.py --download-all
 ```
 
-This downloads only the four benchmark inputs, four Qwen3-small corpus
-subtrees, and the selected embedding model. It then checks source hashes,
+This downloads only the four benchmark inputs, eight corpus subtrees (four
+for each ingestion model), and the selected embedding model. It then checks source hashes,
 corpus content hashes, file and byte counts, the embedding-model revision, and
 the exact set of complete LongMemEval-S-cleaned cases. Re-run without a
 download flag for a read-only preflight check:
@@ -55,13 +55,13 @@ All immutable revisions and hashes are recorded in
 | Four-pass corpus | `3ca28d606987b24731b43e5e8c1e06102d9f559a` |
 | MiniLM ranker | `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` |
 
-Expect roughly 670 MB of selected corpus files plus about 175 MB for the
+Expect roughly 780 MB of selected corpus files plus about 175 MB for the
 MiniLM snapshot. Hugging Face may use additional cache space while downloading.
 
 ## 3. Run the fast reviewer check
 
 The smoke run executes one case and a few queries from every benchmark through
-each implemented experiment:
+each implemented experiment for both ingestion models:
 
 ```bash
 .venv/bin/python tools/run_retrieval_paper_experiments.py \
@@ -69,7 +69,7 @@ each implemented experiment:
   --output-root artifacts/evaluation_results/reviewer_smoke
 ```
 
-This checks that Experiments 1–7 load the frozen data, construct their
+This checks that Experiments 1–5 load the frozen data, construct their
 candidates and scores, and write the documented result files. It is a
 functional check and is not expected to reproduce the paper percentages.
 
@@ -77,23 +77,20 @@ functional check and is not expected to reproduce the paper percentages.
 
 ```bash
 .venv/bin/python tools/run_retrieval_paper_experiments.py \
-  --experiments 1 2 3 4 5 6 7 \
+  --experiments 1 2 3 4 5 \
   --output-root artifacts/evaluation_results/reviewer_full
 ```
 
-Experiments run sequentially and each writes to its own directory. The full
-CPU run is long; Experiment 5 sweeps 93 ranking configurations and Experiments
-6–7 perform additional graph and packing comparisons. The command prints each
+Models and experiments run sequentially. Results are written under
+`<output-root>/qwen3-small/<experiment>/` and
+`<output-root>/gemma/<experiment>/`. The full
+CPU run is long because Experiment 5 sweeps 93 ranking configurations. The command prints each
 underlying module invocation before it starts, so a stopped run can be resumed
 by requesting the remaining experiment numbers with the same output root.
 
-After Experiment 7, generate its LoCoMo failure analysis with:
-
-```bash
-.venv/bin/python tools/run_retrieval_paper_experiments.py \
-  --experiments 10 \
-  --output-root artifacts/evaluation_results/reviewer_full
-```
+Graph-ranking fusion and filter-ranking/context-packing interaction are scoped
+to follow-up work. Their historical runners remain in the repository but are
+not part of this paper's reviewer command.
 
 Use `--dry-run` to inspect commands and `--list` to list implemented runners.
 Add repeated `--benchmark` options for a benchmark-specific diagnostic run.
@@ -108,17 +105,20 @@ directories before assigning development and evaluation splits.
 | ATANT | 1,835 queries across core and four stress splits |
 | LoCoMo | 1,986 queries; 1,979 have evaluable exact-note labels |
 | LongMemEval oracle | 500 complete cases |
-| LongMemEval S-cleaned | 490 complete cases out of 500 |
+| LongMemEval S-cleaned, Qwen3-small | 490 complete cases out of 500 |
+| LongMemEval S-cleaned, Gemma | 423 complete cases out of 500 |
 
-The ten partial S-cleaned case directories and all 490 included case IDs are
-listed in the machine-readable specification. Percentages for S-cleaned use
-490 as the denominator.
+The partial S-cleaned case directories and included case IDs for both models
+are listed in the machine-readable specification. Percentages use 490 for
+Qwen3-small and 423 for Gemma. Incomplete cases are excluded before split
+assignment and aggregation.
 
-The checked-in Experiment 5 checkpoint selected
+The checked-in Qwen-only Experiment 5 checkpoint selected
 `combined_neural50_hybrid_50`. Across all 490 completed S-cleaned cases it
 reports note MRR@20 `0.9439`, note Hit@5 `97.35%`, and exact-source hit within
 2,048 proxy tokens `95.71%`. These measure retrieval of annotated evidence;
-they are not downstream answer accuracy.
+they are not downstream answer accuracy. These are historical preliminary
+values; the final paper tables must come from the independent two-model rerun.
 
 ## 6. Inspect results
 

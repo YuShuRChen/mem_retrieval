@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tools.prepare_retrieval_paper_data import corpus_content_digest
 from tools.run_retrieval_paper_experiments import build_command
+from src.evaluations.tag_graph.retrieval.experiments.baselines import _catalog
 
 
 def test_corpus_content_digest_uses_sorted_relative_paths_and_content(
@@ -33,6 +34,14 @@ def test_corpus_content_digest_uses_sorted_relative_paths_and_content(
     assert size == 12
 
 
+def test_catalog_selects_the_requested_ingestion_model(tmp_path: Path) -> None:
+    qwen = _catalog("main", tmp_path, "qwen3-small")
+    gemma = _catalog("main", tmp_path, "gemma")
+
+    assert qwen["locomo"].corpus.as_posix().endswith("openai/qwen3-small")
+    assert gemma["locomo"].corpus.as_posix().endswith("openai/gemma")
+
+
 def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
     command = build_command(
         5,
@@ -41,6 +50,7 @@ def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
         smoke=True,
         benchmarks=("locomo",),
         allow_download=True,
+        ingestion_model="gemma",
     )
 
     assert command[:3] == [
@@ -54,21 +64,5 @@ def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
         "--smoke",
         "--allow-download",
     ]
-    assert str(tmp_path / "ranking") in command
-
-
-def test_failure_analysis_reads_experiment_7_output(tmp_path: Path) -> None:
-    command = build_command(
-        10,
-        output_root=tmp_path,
-        python="python",
-        smoke=False,
-        benchmarks=(),
-        allow_download=False,
-    )
-
-    results_index = command.index("--results") + 1
-    assert command[results_index] == str(
-        tmp_path / "filter_rank_interaction/per_query.csv"
-    )
-    assert "--allow-download" not in command
+    assert str(tmp_path / "gemma/ranking") in command
+    assert command[command.index("--ingestion-model") + 1] == "gemma"

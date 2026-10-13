@@ -3,7 +3,7 @@
 ## Status and scope
 
 This document is the working catalog for retrieval experiments on the
-`relation_hierarchy_v1` Qwen3-small and Gemma corpora. Each ingestion model is
+`main` four-pass-v6 Qwen3-small and Gemma corpora. Each ingestion model is
 an independent experimental condition. It treats each experimental question
 as an equal candidate for investigation. The current paper draft is useful
 background, but it does not determine which experiments receive the most
@@ -42,12 +42,44 @@ and excluded case IDs for each model must be pinned in
 GPT-OSS currently has only 44 completed S-cleaned cases and is excluded from
 the primary comparison; it may be reported as an explicitly incomplete
 diagnostic.
+Some LongMemEval session fragments are assistant-first or otherwise
+non-alternating. The v6 normalization assumed user-first alternating turns, so
+role attribution and note coverage for those fragments are imperfect. We
+report the frozen v6 result as preliminary and will provide a role-aware rerun.
+Incomplete cases are excluded from every denominator.
+
 LongMemEval oracle is useful for testing ordering within the supplied
 evidence, but it cannot establish how
 well a filter rejects distractor sessions because its input has already been
 restricted to oracle evidence. LoCoMo supports session-level filtering and
 ranking analysis. ATANT mainly supports note or batch ranking; its source
 stories do not provide the same many-session filtering problem as LoCoMo.
+
+
+### Canonical two-model run
+
+The paper run uses the reviewer runner so the identical sweep is executed
+independently for both ingestion models and outputs cannot overwrite one
+another:
+
+```bash
+.venv/bin/python tools/run_retrieval_paper_experiments.py \
+  --experiments 1 2 3 4 5 \
+  --ingestion-model qwen3-small \
+  --ingestion-model gemma \
+  --benchmark atant --benchmark locomo \
+  --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --output-root artifacts/evaluation_results/reviewer_full
+```
+
+The runner writes `qwen3-small/<experiment>/` and `gemma/<experiment>/`.
+Experiment 5 selects separately within each model. The same grids, split rule,
+primary metric, and tie breakers are used for both models.
+
+The numerical paragraphs below are preserved as historical Qwen-only context.
+They are not final paper values because they omit the new Gemma sweep and, in
+some cases, LongMemEval-S-cleaned. Replace them only from the fresh, pinned
+two-model outputs.
 
 ## Experiment index
 
@@ -58,8 +90,8 @@ stories do not provide the same many-session filtering problem as LoCoMo.
 | 3. Tag and note-text candidate fusion | Implemented | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Implemented | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
 | 5. Ranking units, representations, signals, and weights | Implemented | [`ranking.py`](experiments/ranking.py) | [`ranking.md`](experiments/ranking.md) |
-| 6. Graph ranking methods | Implemented | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
-| 7. Filtering, ranking, and context packing | Implemented | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
+| 6. Graph ranking methods | Deferred to follow-up paper; historical runner retained | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
+| 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |
 | 9. Robustness and generalization | Planned | [`robustness.py`](experiments/robustness.py) | `robustness.md` |
 | 10. Failure and recovery analysis | Implemented | [`failure_analysis.py`](experiments/failure_analysis.py) | [`failure_analysis.md`](experiments/failure_analysis.md) |
@@ -323,9 +355,10 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.source_coverage \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/source_coverage
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/source_coverage
 ```
 
 The experiment writes `summary.csv`, `summary.md`, `per_query.csv`,
@@ -357,16 +390,17 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.baselines \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/baselines
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/baselines
 ```
 
 The existing full-pipeline baseline can currently be reproduced with:
 
 ```bash
 .venv/bin/python -m src.evaluations.run_relation_hierarchy_retrieval \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
   --method taggraph_localized \
   --method taggraph_localized_tfidf \
   --method taggraph_diffusion
@@ -464,10 +498,11 @@ Run the complete experiment and generate its combined report:
 ```bash
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.query_to_tag_matching \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
   --output-dir \
-  artifacts/evaluation_results/relation_hierarchy_v1/experiments/query_to_tag_matching
+  artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/query_to_tag_matching
 ```
 
 The output directory contains the combined report and nested raw sweep
@@ -506,12 +541,13 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion \
-  --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/tag_text_fusion
+  --benchmark atant --benchmark locomo --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/tag_text_fusion
 ```
 
-**Completed decision:** Carry the one-word two-tier union with empty-only 5W
+**Historical Qwen-only preliminary decision (rerun required):** Carry the one-word two-tier union with empty-only 5W
 fallback into ranking. It reaches 97.98% any-gold coverage on ATANT with 2.490
 notes per query on average, while remaining neutral on LoCoMo and LongMemEval
 oracle. Broader 5W expansion is retained only as a coverage ceiling because it
@@ -547,12 +583,13 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.hierarchy_expansion \
-  --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/hierarchy_expansion
+  --benchmark atant --benchmark locomo --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/hierarchy_expansion
 ```
 
-**Completed result:** One-hop sibling expansion raises ATANT any-gold survival
+**Historical Qwen-only preliminary result (rerun required):** One-hop sibling expansion raises ATANT any-gold survival
 from 97.98% to 98.26%, recovering 5 remaining misses while increasing the mean
 candidate set from 2.490 to 2.792 notes. A three-unit branch cap retains 4 of
 those gains with 2.674 candidates. LoCoMo and LongMemEval oracle have no
@@ -590,7 +627,7 @@ concatenates the notes from each source session and gives that session one
 rank. Its MRR is therefore a session-selection diagnostic. It does not measure
 the order of the individual notes eventually sent to an answer model.
 
-### Experiment 5A: basic deterministic signals — complete
+### Experiment 5A: basic deterministic signals — implemented; joint rerun pending
 
 The completed runner tests each signal alone:
 
@@ -607,7 +644,7 @@ It also tests text-only and tag-only combinations, body-versus-tag weights of
 grid. They do not establish that the selected 25% source prior is the global
 optimum; 25% and 50% tie on every development selection metric.
 
-### Experiment 5B: additional structured signals — complete
+### Experiment 5B: additional structured signals — implemented; joint rerun pending
 
 The fixed-candidate runner adds deterministic signals for capitalized entity
 terms, explicit dates, distance between matching concepts, planned/completed/
@@ -623,7 +660,7 @@ the frozen Experiment 3 candidates. They remain part of Experiment 6D, which
 will test graph evidence in note ranking using the optional Experiment 4
 hierarchy expansion.
 
-### Experiment 5C: systematic weight selection — complete
+### Experiment 5C: systematic weight selection — implemented; joint rerun pending
 
 The systematic sweep groups evidence into lexical, tag, source provenance,
 and structured signals. It tries all 25-percentage-point group allocations
@@ -637,12 +674,16 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking_features \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --corpus-version main \
   --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_features
 ```
 
-**Completed result:** The development split selects 25% lexical, 25% tag, and
+This supporting runner is retained only to reproduce the historical Qwen
+session diagnostic. The canonical two-model Experiment 5 runner is
+`ranking.py` below.
+
+**Historical Qwen-only preliminary result (rerun required):** The development split selects 25% lexical, 25% tag, and
 50% structured evidence, with zero source-provenance and direct recency weight.
 It reaches held-out macro MRR@5 of 0.8984, compared with 0.8830 for the earlier
 5A selection. The gain is concentrated in LoCoMo, where MRR@5 rises from
@@ -655,7 +696,7 @@ aggregate level. Carry the selected structured score into Experiment 6 as the
 main interpretable session-level baseline. Experiment 5D will determine which
 parts remain useful when individual notes are the retrieval unit.
 
-### Experiment 5N: neural session-ranking diagnostic — complete
+### Experiment 5N: neural session-ranking diagnostic — implemented; joint rerun pending
 
 The neural extension tested embeddings, cross encoders, entity overlap, and
 NLI on the same synthetic session candidates. MiniLM embeddings at 25% raised
@@ -669,7 +710,7 @@ exceeded MiniLM's 256-token window, so the embedding condition saw no note
 body. These results are retained as explicit session and tag-semantics
 diagnostics. They are not the final semantic ranking result.
 
-### Experiment 5D: retrieval unit and embedding representation — complete
+### Experiment 5D: retrieval unit and embedding representation — implemented; joint rerun pending
 
 This phase is implemented in the canonical `ranking.py` runner and reported
 in `ranking.md`.
@@ -758,15 +799,16 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/ranking
 ```
 
 Primary outputs are a retrieval-unit comparison, a tag-versus-body embedding
 ablation, truncation statistics, coverage-versus-token curves, and latency.
 
-### Experiment 5E: consolidated ranking selection and explicit results — complete
+### Experiment 5E: consolidated ranking selection and explicit results — implemented; joint rerun pending
 
 Retest the useful deterministic components from Experiments 5A–5C on notes,
 then combine them with the selected Experiment 5D representation. Choose
@@ -789,7 +831,7 @@ all development-selected ablations, and include paired counts of queries
 gained and lost. The selected Experiment 5 configuration becomes the non-graph
 baseline for Experiment 6.
 
-**Completed result:** Development selection chooses a note-level score with
+**Historical Qwen-only preliminary result (rerun required):** Development selection chooses a note-level score with
 50% deterministic evidence and 50% MiniLM similarity over the note's tag
 paths and body, followed by a 50% prior from the best-scoring note in the same
 source session. On held-out LoCoMo it raises exact-source Hit@5 from 64.39% to
@@ -802,7 +844,21 @@ query, so all 99 remaining 2,048-token misses are ranking or packing misses.
 See `ranking.md` for the complete 93-condition sweep, benchmark tables,
 latency, truncation, and question-type analysis.
 
-## Experiment 6: graph ranking methods
+## Paper scope after Experiment 5
+
+Experiments 1–5 are the submission scope. The stopping rule is evaluated for
+Qwen3-small and Gemma separately: if held-out Experiment 5 exact-source context
+coverage at 2,048 proxy tokens is above 90% for every primary benchmark, the
+paper stops there. We still report the full metric set, including every-gold
+coverage, recall, MRR, Hit@k, candidate counts, and latency. A macro average
+above 90% does not hide a benchmark below the threshold.
+
+Experiments 6–7 remain useful follow-up studies, especially for graph-specific
+ranking and context packing, but they are not required to establish the current
+retrieval result. Their historical Qwen runners and preliminary results remain
+below for provenance; they are excluded from the canonical reviewer command.
+
+## Experiment 6: graph ranking methods (follow-up paper)
 
 **Runner:** [`experiments/ranking_methods.py`](experiments/ranking_methods.py)
 
@@ -833,9 +889,11 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking_methods \
-  --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_methods
+  --benchmark atant --benchmark locomo --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --experiment5-selection artifacts/evaluation_results/reviewer_full/qwen3-small/ranking/selected.json \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/ranking_methods
 ```
 
 Primary outputs are `summary.csv`, note-level `per_query.csv`, development
@@ -843,7 +901,7 @@ selection, graph diagnostics, the selected configuration, and run metadata.
 The historical session-level diagnostic is preserved in
 `ranking_methods_session.py` and `ranking_methods_session.md`.
 
-**Completed result:** Development selects a 5% localized graph contribution
+**Historical Qwen-only preliminary result (rerun required):** Development selects a 5% localized graph contribution
 with sibling propagation disabled. On held-out LoCoMo, exact-source coverage
 within 2,048 tokens rises from 88.91% to 89.47%, a net gain of five queries;
 coverage within 4,096 tokens rises from 93.17% to 93.39%. ATANT and LongMemEval
@@ -859,7 +917,7 @@ adaptive diffusion is stronger by itself but adds 126.3 ms and was not selected
 on development. The graph gain is real but does not close LoCoMo's remaining
 gap to 95%, motivating the filtering and context-packing study in Experiment 7.
 
-## Experiment 7: filtering, ranking, and context packing
+## Experiment 7: filtering, ranking, and context packing (follow-up paper)
 
 **Runner:** [`experiments/filter_rank_interaction.py`](experiments/filter_rank_interaction.py)
 
@@ -912,12 +970,15 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.filter_rank_interaction \
-  --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/filter_rank_interaction
+  --benchmark atant --benchmark locomo --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --experiment5-selection artifacts/evaluation_results/reviewer_full/qwen3-small/ranking/selected.json \
+  --experiment6-selection artifacts/evaluation_results/reviewer_full/qwen3-small/ranking_methods/selected.json \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/filter_rank_interaction
 ```
 
-**Completed result:** Development selects all indexed notes, the Experiment 6
+**Historical Qwen-only preliminary result (rerun required):** Development selects all indexed notes, the Experiment 6
 semantic hybrid with a 5% localized graph contribution, and flat score-order
 packing. Held-out macro any-gold coverage within 2,048 tokens rises from 95.80%
 for the frozen Experiment 6 pipeline to 96.49%; query-weighted coverage rises
@@ -1022,8 +1083,8 @@ Planned command:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.adaptive_graph_replay \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --corpus-version main \
   --retrieval-config PATH_TO_EXPERIMENT_7_SELECTION \
   --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/adaptive_graph_replay
 ```
@@ -1058,8 +1119,8 @@ Planned command:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.robustness \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --corpus-version main \
   --config PATH_TO_SELECTED_CONFIG \
   --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/robustness
 ```
@@ -1090,11 +1151,12 @@ Run:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.failure_analysis \
-  --corpus-version relation_hierarchy_v1 \
-  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/failure_analysis
+  --ingestion-model qwen3-small \
+  --corpus-version main \
+  --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/failure_analysis
 ```
 
-**Completed result:** All 94 misses have their annotated gold notes in the
+**Historical Qwen-only preliminary result (rerun required):** All 94 misses have their annotated gold notes in the
 indexed corpus and use an all-notes candidate ceiling, so filtering and source
 availability are not the cause. Thirty-five are recovered by 4,096 tokens;
 59 remain absent. Ninety-two place the first gold below rank 20, and 50 place
@@ -1128,8 +1190,8 @@ Planned command:
 
 ```bash
 .venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.downstream_utility \
-  --benchmark locomo --benchmark atant --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
+  --corpus-version main \
   --config PATH_TO_SELECTED_CONFIG \
   --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/downstream_utility
 ```
@@ -1146,11 +1208,11 @@ outputs from earlier modules. A practical implementation order is:
 5. ranking rerun: preserve the completed session baseline, then implement
    per-note embeddings, note/session/hybrid selection, temporal and
    answer-bearing signals, and consolidated weight selection;
-6. graph ranking methods: preserve the completed session diagnostics, then
-   run note-level graph mechanisms and ablations;
-7. filtering, ranking, diversity, and token-budget context packing;
-8. chronological graph growth and adaptive usefulness feedback;
-9. robustness and generalization, including LongMemEval-S-cleaned when ready;
+6. freeze and report Experiments 1–5 for the current submission;
+7. in follow-up work, run graph ranking mechanisms and ablations;
+8. in follow-up work, test filtering, packing, and chronological adaptive
+   feedback;
+9. robustness and generalization;
 10. failure and recovery analysis; and
 11. downstream answer utility.
 

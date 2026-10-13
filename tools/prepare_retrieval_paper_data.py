@@ -233,19 +233,27 @@ def verify(spec: dict[str, Any]) -> list[str]:
         errors.append(f"embedding model refs/main is not pinned to {model['revision']}")
 
     cleaned = spec["benchmarks"]["longmemeval"]["s_cleaned"]
-    cleaned_corpus = spec["corpus"]["conditions"]["longmemeval_s_cleaned"]
     dataset_path = ROOT / cleaned["path"]
-    corpus_root = ROOT / "data/four_pass_ingestion" / cleaned_corpus["path"]
-    if dataset_path.is_file() and corpus_root.is_dir():
-        complete, incomplete = s_cleaned_completion(dataset_path, corpus_root)
-        expected = spec["completion"]["longmemeval_s_cleaned"]
-        if complete != expected["complete_case_ids"]:
-            errors.append(
-                f"S-cleaned complete case set differs: {len(complete)} found, "
-                f"{len(expected['complete_case_ids'])} expected"
-            )
-        if incomplete != expected["incomplete_cases"]:
-            errors.append("S-cleaned incomplete case accounting differs")
+    for ingestion_model, expected in spec["completion"]["longmemeval_s_cleaned"].items():
+        cleaned_corpus = next(
+            item
+            for item in spec["corpus"]["conditions"].values()
+            if item["benchmark"] == "longmemeval_s_cleaned"
+            and item["ingestion_model"] == ingestion_model
+        )
+        corpus_root = ROOT / "data/four_pass_ingestion" / cleaned_corpus["path"]
+        if dataset_path.is_file() and corpus_root.is_dir():
+            complete, incomplete = s_cleaned_completion(dataset_path, corpus_root)
+            if complete != expected["complete_case_ids"]:
+                errors.append(
+                    f"{ingestion_model} S-cleaned complete case set differs: "
+                    f"{len(complete)} found, "
+                    f"{len(expected['complete_case_ids'])} expected"
+                )
+            if incomplete != expected["incomplete_cases"]:
+                errors.append(
+                    f"{ingestion_model} S-cleaned incomplete case accounting differs"
+                )
     return errors
 
 
@@ -279,7 +287,10 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(f"  - {error}", file=sys.stderr)
         print("Run again with --download-all to fetch the pinned inputs.", file=sys.stderr)
         return 1
-    print("Verified benchmark files, four corpora, S-cleaned completion, and model.")
+    print(
+        "Verified benchmark files, eight model-specific corpora, both "
+        "S-cleaned completion sets, and the embedding model."
+    )
     return 0
 
 

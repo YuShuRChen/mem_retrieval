@@ -1,5 +1,8 @@
 # Experiment 3: tag and note-text candidate fusion
 
+> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires the independent Qwen3-small and Gemma rerun, includes only complete cases, and saves each model under its own output directory. See `../EXPERIMENTS.md` for the canonical command and metric definitions.
+
+
 Report date: 2026-10-09
 
 **Paired runner:** `tag_text_fusion.py`
@@ -84,7 +87,7 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --corpus-version main \
   --output-dir \
   artifacts/evaluation_results/relation_hierarchy_v1/experiments/tag_text_fusion
 ```

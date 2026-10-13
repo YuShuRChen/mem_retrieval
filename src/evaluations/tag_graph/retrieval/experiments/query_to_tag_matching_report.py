@@ -54,15 +54,16 @@ def _aggregate(
     any_field: str,
     all_field: str,
 ) -> list[dict[str, Any]]:
-    groups: dict[tuple[str, str, str], list[Mapping[str, str]]] = defaultdict(list)
+    groups: dict[tuple[str, str, str, str], list[Mapping[str, str]]] = defaultdict(list)
     for row in rows:
         budget = row[budget_field] if budget_field else ""
-        groups[(row["benchmark"], row[config_field], budget)].append(row)
+        groups[(row.get("ingestion_model", "unknown"), row["benchmark"], row[config_field], budget)].append(row)
     output = []
-    for (benchmark, config, budget), group in sorted(groups.items()):
+    for (ingestion_model, benchmark, config, budget), group in sorted(groups.items()):
         output.append(
             {
                 "phase": phase,
+                "ingestion_model": ingestion_model,
                 "benchmark": benchmark,
                 "configuration": config,
                 "tag_budget": int(budget) if budget else None,
@@ -149,6 +150,7 @@ def hybrid_budget20_misses(
         )
         misses.append(
             {
+                "ingestion_model": row.get("ingestion_model", "unknown"),
                 "benchmark": row["benchmark"],
                 "split": row["split"],
                 "case_id": row["case_id"],
@@ -194,6 +196,7 @@ def _display(value: Any) -> str:
 def _write_markdown(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     columns = (
         "phase",
+        "ingestion_model",
         "benchmark",
         "configuration",
         "tag_budget",
@@ -257,6 +260,10 @@ def main(argv: list[str] | None = None) -> None:
     statuses = {run.get("status") for run in source_runs.values()}
     if not statuses <= {"complete", "smoke"}:
         raise SystemExit("source sweeps must have status=complete or status=smoke")
+    ingestion_models = {run.get("ingestion_model") for run in source_runs.values()}
+    if len(ingestion_models) != 1 or None in ingestion_models:
+        raise SystemExit("source sweeps must use one matching ingestion model")
+    ingestion_model = ingestion_models.pop()
 
     rows = combine_summaries(
         _read_csv(sources["normalization_summary"]),
@@ -273,6 +280,7 @@ def main(argv: list[str] | None = None) -> None:
     manifest = {
         "status": "complete" if statuses == {"complete"} else "smoke",
         "experiment": "query_to_tag_matching",
+        "ingestion_model": ingestion_model,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "implementation": {
             "path": str(Path(__file__).resolve()),

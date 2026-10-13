@@ -1,5 +1,8 @@
 # Experiment 6: note-level graph ranking methods
 
+> **Result status:** This is a historical Qwen3-small preliminary study retained for provenance. It is deferred to follow-up work and is not part of the current paper reviewer run.
+
+
 Report date: 2026-10-13
 
 **Runner:** `ranking_methods.py`
@@ -64,7 +67,7 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.ranking_methods \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --corpus-version main \
   --output-dir \
   artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_methods
 ```

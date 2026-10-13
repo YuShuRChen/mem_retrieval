@@ -29,6 +29,8 @@ from src.evaluations.evaluation.runner import materialize_retrieved_note
 from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     ATANT_SPLITS,
     BENCHMARKS,
+    DEFAULT_INGESTION_MODEL,
+    INGESTION_MODELS,
     NOTE_IDENTITY_VERSIONS,
     BenchmarkPaths,
     LoadedCondition,
@@ -680,6 +682,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=tuple(TAG_NORMALIZATION_CONFIGS),
         help="Repeat to select conditions; defaults to the complete sweep.",
     )
+    parser.add_argument("--ingestion-model", choices=INGESTION_MODELS, default=DEFAULT_INGESTION_MODEL)
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
@@ -712,7 +715,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     case_limit = 1 if args.smoke else args.limit
     query_limit = 5 if args.smoke else args.query_limit
-    catalog = _catalog(args.corpus_version, args.corpus_root)
+    catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
     rows: list[dict[str, Any]] = []
     identities: dict[str, Any] = {}
     for benchmark in benchmarks:
@@ -746,7 +749,11 @@ def main(argv: list[str] | None = None) -> None:
             row["query_id"],
         )
     )
+    for row in rows:
+        row["ingestion_model"] = args.ingestion_model
     summaries = summarize(rows)
+    for row in summaries:
+        row["ingestion_model"] = args.ingestion_model
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     _write_csv(output_dir / "summary.csv", summaries)
@@ -780,6 +787,7 @@ def main(argv: list[str] | None = None) -> None:
             ),
         },
         "corpus_version": args.corpus_version,
+        "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "normalizations": [condition.name for condition in normalizations],
         "candidate_channel": "tags_only",

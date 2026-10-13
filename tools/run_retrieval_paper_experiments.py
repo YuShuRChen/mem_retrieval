@@ -18,11 +18,9 @@ EXPERIMENTS = {
     3: ("tag_text_fusion", "tag_text_fusion"),
     4: ("hierarchy_expansion", "hierarchy_expansion"),
     5: ("ranking", "ranking"),
-    6: ("ranking_methods", "ranking_methods"),
-    7: ("filter_rank_interaction", "filter_rank_interaction"),
-    10: ("failure_analysis", "failure_analysis"),
 }
-NEURAL_EXPERIMENTS = {5, 6, 7}
+NEURAL_EXPERIMENTS = {5}
+INGESTION_MODELS = ("qwen3-small", "gemma")
 
 
 def default_output_root() -> Path:
@@ -38,6 +36,7 @@ def build_command(
     smoke: bool,
     benchmarks: Iterable[str],
     allow_download: bool,
+    ingestion_model: str,
 ) -> list[str]:
     module_name, directory_name = EXPERIMENTS[experiment]
     command = [
@@ -45,21 +44,12 @@ def build_command(
         "-m",
         f"src.evaluations.tag_graph.retrieval.experiments.{module_name}",
     ]
-    output = output_root / directory_name
-    if experiment == 10:
-        command.extend(
-            [
-                "--results",
-                str(output_root / "filter_rank_interaction/per_query.csv"),
-                "--output-dir",
-                str(output),
-                "--corpus-version",
-                "main",
-            ]
-        )
-        return command
+    model_root = output_root / ingestion_model
+    output = model_root / directory_name
     command.extend(
         [
+            "--ingestion-model",
+            ingestion_model,
             "--corpus-version",
             "main",
             "--output-dir",
@@ -82,7 +72,13 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
         type=int,
         nargs="+",
         choices=tuple(EXPERIMENTS),
-        default=list(range(1, 8)),
+        default=list(range(1, 6)),
+    )
+    parser.add_argument(
+        "--ingestion-model",
+        action="append",
+        choices=INGESTION_MODELS,
+        help="Repeat to select ingestion models; defaults to both.",
     )
     parser.add_argument(
         "--benchmark",
@@ -104,32 +100,27 @@ def main(argv: Iterable[str] | None = None) -> int:
         for number, (module_name, _) in EXPERIMENTS.items():
             print(f"{number}: {module_name}")
         return 0
-    if args.smoke and 10 in args.experiments:
-        raise SystemExit("Experiment 10 analyzes a full Experiment 7 result; omit --smoke")
     output_root = (args.output_root or default_output_root()).resolve()
-    if (
-        10 in args.experiments
-        and 7 not in args.experiments
-        and not (output_root / "filter_rank_interaction/per_query.csv").is_file()
-        and not args.dry_run
-    ):
-        raise SystemExit(
-            "Experiment 10 needs Experiment 7's per_query.csv under --output-root"
-        )
     benchmarks = tuple(args.benchmark or ())
-    for experiment in args.experiments:
-        command = build_command(
-            experiment,
-            output_root=output_root,
-            python=args.python,
-            smoke=args.smoke,
-            benchmarks=benchmarks,
-            allow_download=args.allow_download,
-        )
-        print(f"[Experiment {experiment}] {shlex.join(command)}", flush=True)
-        if not args.dry_run:
-            output_root.mkdir(parents=True, exist_ok=True)
-            subprocess.run(command, cwd=ROOT, check=True)
+    models = tuple(args.ingestion_model or INGESTION_MODELS)
+    for ingestion_model in models:
+        for experiment in args.experiments:
+            command = build_command(
+                experiment,
+                output_root=output_root,
+                python=args.python,
+                smoke=args.smoke,
+                benchmarks=benchmarks,
+                allow_download=args.allow_download,
+                ingestion_model=ingestion_model,
+            )
+            print(
+                f"[{ingestion_model} Experiment {experiment}] {shlex.join(command)}",
+                flush=True,
+            )
+            if not args.dry_run:
+                output_root.mkdir(parents=True, exist_ok=True)
+                subprocess.run(command, cwd=ROOT, check=True)
     print(f"Outputs: {output_root}")
     return 0
 

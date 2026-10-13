@@ -1,5 +1,8 @@
 # Experiment 1: gold-source and answer presence
 
+> **Result status:** The checked-in numbers are historical Qwen3-small preliminary results. The paper result requires the independent Qwen3-small and Gemma rerun, includes only complete cases, and saves each model under its own output directory. See `../EXPERIMENTS.md` for the canonical command and metric definitions.
+
+
 Audit date: 2026-10-08
 
 **Paired runner:** `source_coverage.py`
@@ -19,7 +22,7 @@ From the repository root:
 .venv/bin/python -m \
   src.evaluations.tag_graph.retrieval.experiments.source_coverage \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
-  --corpus-version relation_hierarchy_v1 \
+  --corpus-version main \
   --output-dir \
   artifacts/evaluation_results/relation_hierarchy_v1/experiments/source_coverage
 ```

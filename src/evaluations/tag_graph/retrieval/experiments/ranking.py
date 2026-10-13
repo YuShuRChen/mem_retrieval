@@ -20,6 +20,8 @@ from src.evaluations.evaluation.runner import materialize_retrieved_note
 from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     ATANT_SPLITS,
     BENCHMARKS,
+    DEFAULT_INGESTION_MODEL,
+    INGESTION_MODELS,
     NOTE_IDENTITY_VERSIONS,
     BenchmarkPaths,
     LoadedCondition,
@@ -395,6 +397,7 @@ def _ranking_metrics(ranked: Sequence[str], gold: frozenset[str]) -> dict[str, A
         selected = frozenset(ranked[:cutoff])
         output[f"note_hit_at_{cutoff}"] = bool(selected & gold)
         output[f"note_recall_at_{cutoff}"] = len(selected & gold) / len(gold) if gold else None
+        output[f"note_every_gold_at_{cutoff}"] = gold <= selected if gold else None
     return output
 
 
@@ -424,10 +427,17 @@ def _budget_metrics(
         packed = pack_token_budget(ranked, token_counts, budget)
         selected = frozenset(packed)
         output[f"hit_tokens_{budget}"] = bool(selected & gold)
+        output[f"all_gold_tokens_{budget}"] = gold <= selected if gold else None
         output[f"recall_tokens_{budget}"] = len(selected & gold) / len(gold) if gold else None
         output[f"notes_tokens_{budget}"] = len(packed)
-        output[f"sessions_tokens_{budget}"] = len({note_sessions[note] for note in packed})
-        output[f"used_tokens_{budget}"] = sum(token_counts[note] for note in packed)
+        sessions = len({note_sessions[note] for note in packed})
+        output[f"sessions_tokens_{budget}"] = sessions
+        used = sum(token_counts[note] for note in packed)
+        output[f"used_tokens_{budget}"] = used
+        output[f"unused_tokens_{budget}"] = budget - used
+        output[f"repeated_session_fraction_tokens_{budget}"] = (
+            (len(packed) - sessions) / len(packed) if packed else 0.0
+        )
     return output
 
 
@@ -564,6 +574,7 @@ def run_condition(
                     "note_mrr_at_20": None,
                     **{f"note_hit_at_{cutoff}": None for cutoff in (1, 3, 5, 10, 20)},
                     **{f"note_recall_at_{cutoff}": None for cutoff in (1, 3, 5, 10, 20)},
+                    **{f"note_every_gold_at_{cutoff}": None for cutoff in (1, 3, 5, 10, 20)},
                 }
                 session_metrics = _session_metrics(
                     ranked, note_case.note_sessions, gold_sessions
@@ -578,9 +589,10 @@ def run_condition(
                     key: None
                     for budget in budgets
                     for key in (
-                        f"hit_tokens_{budget}", f"recall_tokens_{budget}",
+                        f"hit_tokens_{budget}", f"all_gold_tokens_{budget}", f"recall_tokens_{budget}",
                         f"notes_tokens_{budget}", f"sessions_tokens_{budget}",
-                        f"used_tokens_{budget}",
+                        f"used_tokens_{budget}", f"unused_tokens_{budget}",
+                        f"repeated_session_fraction_tokens_{budget}",
                     )
                 }
                 ranking_seconds = time.perf_counter() - ranking_started
@@ -610,6 +622,10 @@ def run_condition(
                     "candidate_sessions": len(fused.candidate_ids),
                     "candidate_any_gold_note": bool(set(candidate_ids) & gold_notes) if evaluable else None,
                     "candidate_all_gold_notes": gold_notes <= set(candidate_ids) if evaluable else None,
+                    "candidate_gold_recall": (
+                        len(set(candidate_ids) & gold_notes) / len(gold_notes)
+                        if evaluable and gold_notes else None
+                    ),
                     "gold_notes": len(gold_notes) if evaluable else None,
                     "gold_note_ids": _pipe(gold_notes),
                     "gold_session_ids": _pipe(gold_sessions),
@@ -656,6 +672,7 @@ def summarize(
             "evaluable_queries": len(evaluable),
             "candidate_any_gold_note": _mean(row["candidate_any_gold_note"] for row in evaluable),
             "candidate_all_gold_notes": _mean(row["candidate_all_gold_notes"] for row in evaluable),
+            "candidate_gold_recall": _mean(row["candidate_gold_recall"] for row in evaluable),
             "mean_candidate_notes": _mean(row["candidate_notes"] for row in evaluable),
             "mean_candidate_sessions": _mean(row["candidate_sessions"] for row in evaluable),
             "note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in evaluable),
@@ -671,8 +688,14 @@ def summarize(
             summary[f"note_recall_at_{cutoff}"] = _mean(
                 row[f"note_recall_at_{cutoff}"] for row in evaluable
             )
+            summary[f"note_every_gold_at_{cutoff}"] = _mean(
+                row[f"note_every_gold_at_{cutoff}"] for row in evaluable
+            )
         for budget in budgets:
-            for prefix in ("hit", "recall", "notes", "sessions", "used"):
+            for prefix in (
+                "hit", "all_gold", "recall", "notes", "sessions", "used",
+                "unused", "repeated_session_fraction",
+            ):
                 key = f"{prefix}_tokens_{budget}"
                 summary[key] = _mean(row[key] for row in evaluable)
         output.append(summary)
@@ -681,6 +704,10 @@ def summarize(
 
 def select_condition(summaries: Sequence[Mapping[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
     dev = [row for row in summaries if row["evaluation_split"] == "development"]
+    if not dev:
+        # A one-case smoke sample can land entirely on the evaluation side.
+        # Full runs always use the development split above.
+        dev = [row for row in summaries if row["evaluation_split"] == "all"]
     by_condition: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for row in dev:
         by_condition[str(row["condition"])].append(row)
@@ -691,6 +718,7 @@ def select_condition(summaries: Sequence[Mapping[str, Any]]) -> tuple[str, list[
             "benchmarks": len(group),
             "macro_hit_tokens_2048": _mean(row["hit_tokens_2048"] for row in group),
             "macro_recall_tokens_2048": _mean(row["recall_tokens_2048"] for row in group),
+            "macro_all_gold_tokens_2048": _mean(row["all_gold_tokens_2048"] for row in group),
             "macro_note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in group),
             "macro_note_hit_at_5": _mean(row["note_hit_at_5"] for row in group),
         })
@@ -699,6 +727,7 @@ def select_condition(summaries: Sequence[Mapping[str, Any]]) -> tuple[str, list[
     selected = max(macro, key=lambda row: (
         row["macro_hit_tokens_2048"] or 0.0,
         row["macro_recall_tokens_2048"] or 0.0,
+        row["macro_all_gold_tokens_2048"] or 0.0,
         row["macro_note_mrr_at_20"] or 0.0,
         row["macro_note_hit_at_5"] or 0.0,
         row["condition"],
@@ -756,6 +785,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--phase", choices=("retrieval-units", "all"), default="all")
     parser.add_argument("--benchmark", action="append", choices=BENCHMARKS)
     parser.add_argument("--condition", action="append")
+    parser.add_argument("--ingestion-model", choices=INGESTION_MODELS, default=DEFAULT_INGESTION_MODEL)
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
@@ -786,7 +816,7 @@ def main(argv: list[str] | None = None) -> None:
     benchmarks = tuple(args.benchmark or BENCHMARKS)
     case_limit = 1 if args.smoke else args.limit
     query_limit = 5 if args.smoke else args.query_limit
-    catalog = _catalog(args.corpus_version, args.corpus_root)
+    catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
     ranker = MultiFieldEmbeddingRanker(
         args.model,
         fields=("tags", "body", "combined"),
@@ -817,8 +847,15 @@ def main(argv: list[str] | None = None) -> None:
             indexing_rows.extend(condition_indexing)
             case_dirs.extend(loaded.case_dirs.values())
         identities[benchmark] = _manifest_identity(case_dirs)
+    for collection in (rows, indexing_rows):
+        for row in collection:
+            row["ingestion_model"] = args.ingestion_model
     summaries = summarize(rows, budgets)
+    for row in summaries:
+        row["ingestion_model"] = args.ingestion_model
     selected, selection_rows = select_condition(summaries)
+    for row in selection_rows:
+        row["ingestion_model"] = args.ingestion_model
     args.output_dir.mkdir(parents=True, exist_ok=True)
     bulky_fields = {
         "question", "annotation_details", "gold_note_ids", "gold_session_ids",
@@ -839,7 +876,7 @@ def main(argv: list[str] | None = None) -> None:
         or row["condition"] in retained_evaluation_conditions
     ]
     query_fields = (
-        "benchmark", "benchmark_split", "evaluation_split", "case_id", "query_id",
+        "ingestion_model", "benchmark", "benchmark_split", "evaluation_split", "case_id", "query_id",
         "question_type", "question", "annotation_status", "annotation_details",
         "gold_note_ids", "gold_session_ids", "gold_notes", "candidate_notes",
         "candidate_sessions", "candidate_any_gold_note", "candidate_all_gold_notes",
@@ -863,11 +900,13 @@ def main(argv: list[str] | None = None) -> None:
     _write_report(args.output_dir / "summary.md", summaries, selected, budgets)
     selected_condition = next(condition for condition in conditions if condition.name == selected)
     (args.output_dir / "selected.json").write_text(json.dumps({
+        "ingestion_model": args.ingestion_model,
         "condition": selected,
         "configuration": selected_condition.__dict__,
         "selection_rule": [
             "macro_hit_tokens_2048",
             "macro_recall_tokens_2048",
+            "macro_all_gold_tokens_2048",
             "macro_note_mrr_at_20",
             "macro_note_hit_at_5",
         ],
@@ -878,6 +917,7 @@ def main(argv: list[str] | None = None) -> None:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "git_head": _git_head(),
         "corpus_version": args.corpus_version,
+        "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "dataset_sha256": datasets,
         "manifest_identity": identities,

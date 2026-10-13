@@ -209,7 +209,22 @@ class BM25Retriever:
         )
 
 
-def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, BenchmarkPaths]:
+INGESTION_MODELS = ("qwen3-small", "gemma")
+DEFAULT_INGESTION_MODEL = "qwen3-small"
+
+
+def model_output_dir(base: Path, ingestion_model: str) -> Path:
+    """Place a default experiment output beneath its ingestion-model directory."""
+    return base.parent / ingestion_model / base.name
+
+
+def _catalog(
+    corpus_version: str,
+    corpus_root: Path | None,
+    ingestion_model: str = DEFAULT_INGESTION_MODEL,
+) -> dict[str, BenchmarkPaths]:
+    if ingestion_model not in INGESTION_MODELS:
+        raise ValueError(f"unsupported ingestion model: {ingestion_model}")
     default_root = ROOT / "data/four_pass_ingestion"
     if corpus_root is not None:
         base = corpus_root
@@ -222,24 +237,26 @@ def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, Benchma
     return {
         "atant": BenchmarkPaths(
             dataset=ROOT / "benchmark/ATANT/atant-corpus.jsonl",
-            corpus=base / "atant/tag_graph/openai/qwen3-small",
+            corpus=base / "atant/tag_graph/openai" / ingestion_model,
         ),
         "locomo": BenchmarkPaths(
             dataset=ROOT / "benchmark/locomo/data/locomo10.json",
-            corpus=base / "locomo/locomo10/tag_graph/openai/qwen3-small",
+            corpus=base / "locomo/locomo10/tag_graph/openai" / ingestion_model,
         ),
         "longmemeval": BenchmarkPaths(
             dataset=ROOT / "benchmark/longmemeval/longmemeval_oracle.json",
             corpus=(
                 base
-                / "longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small"
+                / "longmemeval/longmemeval_oracle/tag_graph/openai"
+                / ingestion_model
             ),
         ),
         "longmemeval_s_cleaned": BenchmarkPaths(
             dataset=ROOT / "benchmark/longmemeval/longmemeval_s_cleaned.json",
             corpus=(
                 base
-                / "longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+                / "longmemeval/longmemeval_s_cleaned/tag_graph/openai"
+                / ingestion_model
             ),
         ),
     }
@@ -614,6 +631,7 @@ def run_condition(
         str | None,
         str,
         str | None,
+        str,
         tuple[str, ...],
         int | None,
         int | None,
@@ -626,6 +644,7 @@ def run_condition(
         split,
         corpus_version,
         corpus_root_string,
+        ingestion_model,
         methods,
         case_limit,
         query_limit,
@@ -634,7 +653,7 @@ def run_condition(
     ) = condition
     warnings.filterwarnings("ignore", category=RuntimeWarning)
     corpus_root = Path(corpus_root_string) if corpus_root_string else None
-    paths = _catalog(corpus_version, corpus_root)[benchmark]
+    paths = _catalog(corpus_version, corpus_root, ingestion_model)[benchmark]
     loaded = _load_condition(
         benchmark=benchmark,
         split=split,
@@ -800,6 +819,7 @@ def _conditions(
     benchmarks: tuple[str, ...],
     corpus_version: str,
     corpus_root: Path | None,
+    ingestion_model: str,
     methods: tuple[str, ...],
     case_limit: int | None,
     query_limit: int | None,
@@ -818,6 +838,7 @@ def _conditions(
                     split,
                     corpus_version,
                     str(corpus_root) if corpus_root else None,
+                    ingestion_model,
                     methods,
                     case_limit,
                     query_limit,
@@ -842,6 +863,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=METHODS,
         help="Repeat to select methods; defaults to all reference and TagGraph methods.",
     )
+    parser.add_argument("--ingestion-model", choices=INGESTION_MODELS, default=DEFAULT_INGESTION_MODEL)
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument(
         "--corpus-root",
@@ -881,6 +903,7 @@ def main(argv: list[str] | None = None) -> None:
         benchmarks=benchmarks,
         corpus_version=args.corpus_version,
         corpus_root=args.corpus_root,
+        ingestion_model=args.ingestion_model,
         methods=methods,
         case_limit=case_limit,
         query_limit=query_limit,
@@ -923,7 +946,7 @@ def main(argv: list[str] | None = None) -> None:
     _write_csv(output_dir / "source_coverage.csv", coverage_rows)
     _write_summary_markdown(output_dir / "summary.md", summaries)
 
-    catalogs = _catalog(args.corpus_version, args.corpus_root)
+    catalogs = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
     datasets = {
         benchmark: {
             "path": str(catalogs[benchmark].dataset),
@@ -939,6 +962,7 @@ def main(argv: list[str] | None = None) -> None:
         "git_commit": _git_head(),
         "implementation_sha256": _sha256(Path(__file__).resolve()),
         "corpus_version": args.corpus_version,
+        "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "methods": methods,
         "oracle_ceiling": "indexed relevant sources ordered first",
