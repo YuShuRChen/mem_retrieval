@@ -67,3 +67,6 @@ invocation because it does not establish the repository root as an import
 location.
 
 See [the evaluation guide](src/evaluations/README.md) for benchmark commands.
+Reviewers reproducing the TagGraph retrieval experiments should start with
+[the retrieval reproduction guide](REPRODUCIBILITY.md), which pins the source
+data, ingested corpus, model revision, completion rule, and experiment commands.

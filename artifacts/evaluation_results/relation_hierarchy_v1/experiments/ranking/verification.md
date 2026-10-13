@@ -5,6 +5,12 @@ Created: 2026-10-13
 This checkpoint lets another researcher audit the completed Experiment 5 run
 without the 80 MB all-condition per-query table.
 
+The generated `run.json` records base commit
+`9575c35e91d05f6f44765a80e16e6c925dd429fe`. The completed result, compact
+query-level evidence, tests, and this verification note were published in
+commit `31a3787`. A final paper rerun should record the final immutable paper
+tag directly.
+
 ## Corpus accounting
 
 - ATANT: 1,835 queries.

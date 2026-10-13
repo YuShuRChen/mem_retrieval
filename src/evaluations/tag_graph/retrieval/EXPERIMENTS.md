@@ -25,13 +25,17 @@ candidate generation belong in `src/methods/tag_graph/retrieval/`. Experiment
 modules may choose configurations and budgets, but they should not implement
 retrieval algorithms or expose gold annotations to those algorithms.
 
-The initial benchmark set is:
+The current benchmark set is:
 
 - ATANT, including its core and stress splits;
 - LoCoMo; and
-- LongMemEval oracle.
+- LongMemEval oracle; and
+- the 490 completed Qwen3-small LongMemEval-S-cleaned cases.
 
-LongMemEval-S-cleaned is deferred until its ingestion corpus is complete.
+Ten partial LongMemEval-S-cleaned case directories are excluded before split
+assignment and percentage calculation. The exact included and excluded case
+IDs are pinned in
+[`reproducibility/taggraph_retrieval_v1.json`](../../../../reproducibility/taggraph_retrieval_v1.json).
 LongMemEval oracle is useful for testing ordering within the supplied
 evidence, but it cannot establish how
 well a filter rejects distractor sessions because its input has already been
