@@ -56,7 +56,7 @@ from src.methods.tag_graph.retrieval.tag_matching import TAG_MATCHING_CONFIGS, r
 
 
 ROOT = Path(__file__).resolve().parents[5]
-DEFAULT_CORPUS_VERSION = "relation_hierarchy_v1"
+DEFAULT_CORPUS_VERSION = "main"
 DEFAULT_OUTPUT_DIR = ROOT / "artifacts/evaluation_results/relation_hierarchy_v1/experiments/ranking_features"
 SIGNAL_NAMES = (
     "body_overlap", "body_idf", "bm25", "phrase_match", "exact_rare_term",

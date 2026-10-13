@@ -40,9 +40,7 @@ from src.evaluations.evaluation.serialization import (
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPUS_ROOT = (
-    ROOT / "data/four_pass_ingestion/relation_hierarchy_v1"
-)
+CORPUS_ROOT = ROOT / "data/four_pass_ingestion"
 OUTPUT_ROOT = ROOT / "artifacts/evaluation_results/relation_hierarchy_v1"
 
 METHODS = (

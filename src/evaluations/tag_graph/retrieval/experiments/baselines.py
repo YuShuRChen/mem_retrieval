@@ -47,7 +47,7 @@ from src.evaluations.evaluation.runtime import resolve_case_directory
 
 
 ROOT = Path(__file__).resolve().parents[5]
-DEFAULT_CORPUS_VERSION = "relation_hierarchy_v1"
+DEFAULT_CORPUS_VERSION = "main"
 DEFAULT_OUTPUT_DIR = (
     ROOT
     / "artifacts/evaluation_results/relation_hierarchy_v1/experiments/baselines"
@@ -210,7 +210,15 @@ class BM25Retriever:
 
 
 def _catalog(corpus_version: str, corpus_root: Path | None) -> dict[str, BenchmarkPaths]:
-    base = corpus_root or ROOT / "data/four_pass_ingestion" / corpus_version
+    default_root = ROOT / "data/four_pass_ingestion"
+    if corpus_root is not None:
+        base = corpus_root
+    elif corpus_version in {"", "main", "relation_hierarchy_v1"}:
+        # `relation_hierarchy_v1` remains a compatibility alias for commands
+        # recorded before the dataset was promoted and flattened.
+        base = default_root
+    else:
+        base = default_root / corpus_version
     return {
         "atant": BenchmarkPaths(
             dataset=ROOT / "benchmark/ATANT/atant-corpus.jsonl",

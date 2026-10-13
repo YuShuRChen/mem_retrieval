@@ -41,7 +41,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         choices=BENCHMARKS,
         help="Repeat to select benchmarks; defaults to all three.",
     )
-    parser.add_argument("--corpus-version", default="relation_hierarchy_v1")
+    parser.add_argument("--corpus-version", default="main")
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--limit", type=int)

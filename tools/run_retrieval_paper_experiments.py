@@ -54,14 +54,14 @@ def build_command(
                 "--output-dir",
                 str(output),
                 "--corpus-version",
-                "relation_hierarchy_v1",
+                "main",
             ]
         )
         return command
     command.extend(
         [
             "--corpus-version",
-            "relation_hierarchy_v1",
+            "main",
             "--output-dir",
             str(output),
         ]

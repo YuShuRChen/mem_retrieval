@@ -1,7 +1,8 @@
 # TagGraph retrieval reproduction guide
 
 This guide reproduces the implemented retrieval experiments for the
-`relation_hierarchy_v1` Qwen3-small corpus. It is written for a reviewer
+Qwen3-small `relation_hierarchy_v1` ingestion corpus published at the root of
+the `four_pass_ingestion` dataset. It is written for a reviewer
 starting from a clean clone.
 
 ## 1. Check out the checkpoint
@@ -51,7 +52,7 @@ All immutable revisions and hashes are recorded in
 | ATANT | `7cff6ae1a0d6447365fa60c366dc04304ec0455c` |
 | LoCoMo | `3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376` |
 | LongMemEval cleaned data | `98d7416c24c778c2fee6e6f3006e7a073259d48f` |
-| Four-pass corpus | `6c403456c177ce7a9faa45d083f027185e1400e1` |
+| Four-pass corpus | `3ca28d606987b24731b43e5e8c1e06102d9f559a` |
 | MiniLM ranker | `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` |
 
 Expect roughly 670 MB of selected corpus files plus about 175 MB for the

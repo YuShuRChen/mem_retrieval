@@ -37,7 +37,7 @@
   },
   "checkpoint": {
     "branch": "codex/relation-hierarchy-pilot",
-    "corpus_version": "relation_hierarchy_v1",
+    "corpus_version": "main",
     "source_commit": "31a3787"
   },
   "completion": {
@@ -596,29 +596,29 @@
         "content_bytes": 1143279,
         "content_sha256": "fb27a5d2d588468018f0ffd3f1f56e178414642cea3a96cab8edaa331b8fbdee",
         "file_count": 2063,
-        "path": "relation_hierarchy_v1/atant/tag_graph/openai/qwen3-small"
+        "path": "atant/tag_graph/openai/qwen3-small"
       },
       "locomo": {
         "content_bytes": 2904246,
         "content_sha256": "24f9a290c04b0f36a6113ec7cf41ce1ee9cc696a368a56f6b00eeb1edebdcd98",
         "file_count": 5902,
-        "path": "relation_hierarchy_v1/locomo/locomo10/tag_graph/openai/qwen3-small"
+        "path": "locomo/locomo10/tag_graph/openai/qwen3-small"
       },
       "longmemeval": {
         "content_bytes": 21699224,
         "content_sha256": "fbe5b12f7504972211e47eb40013ce74514aab86de2fe7b54cf72556db0abd00",
         "file_count": 6484,
-        "path": "relation_hierarchy_v1/longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small"
+        "path": "longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small"
       },
       "longmemeval_s_cleaned": {
         "content_bytes": 402969544,
         "content_sha256": "26f4bc11d8e9582dca8a1ea37e487c29f26576d478b207c0688e2bd63d4a2116",
         "file_count": 124186,
-        "path": "relation_hierarchy_v1/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
+        "path": "longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small"
       }
     },
     "repo_id": "TGMR/four_pass_ingestion",
-    "revision": "6c403456c177ce7a9faa45d083f027185e1400e1"
+    "revision": "3ca28d606987b24731b43e5e8c1e06102d9f559a"
   },
   "model": {
     "cache_dir": "data/model_cache/huggingface",
