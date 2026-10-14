@@ -66,7 +66,7 @@ fetch_repository_branch() {
   local delay
   local target="+refs/heads/${DATA_REPO_BRANCH}:refs/remotes/origin/${DATA_REPO_BRANCH}"
   for attempt in 1 2 3; do
-    if git_with_hf_auth -C "${DATA_REPO_ROOT}" fetch \
+    if git_with_hf_auth -c protocol.version=1 -C "${DATA_REPO_ROOT}" fetch \
       --no-tags --filter=blob:none origin "${target}"; then
       return 0
     fi

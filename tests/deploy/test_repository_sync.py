@@ -186,6 +186,7 @@ fetch_calls=0
 git_with_hf_auth() {
   fetch_calls=$((fetch_calls + 1))
   if [ "$fetch_calls" -eq 1 ]; then return 128; fi
+  echo "fetch_arguments=$*"
   command git "$@"
 }
 sleep() { :; }
@@ -195,6 +196,8 @@ echo "fetch_calls=$fetch_calls"
 
     assert "fetch_calls=2" in result.stdout
     assert "Branch fetch failed (1/3)" in result.stdout
+    assert "fetch_arguments=-c protocol.version=1" in result.stdout
+    assert "--filter=blob:none origin +refs/heads/replacement:" in result.stdout
     assert run(
         ["git", "rev-parse", "refs/remotes/origin/replacement"], cwd=checkout
     ).stdout == run(["git", "rev-parse", "replacement"], cwd=checkout).stdout
