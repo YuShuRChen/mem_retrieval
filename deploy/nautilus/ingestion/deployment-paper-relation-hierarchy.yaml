@@ -51,7 +51,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-9.2"
+              value: "ingestion-paper-relation-hierarchy-9.3"
             - name: TAGGRAPH_INGESTION_PROMPT_POLICY
               value: "relation_hierarchy_pilot_v1"
             - name: HF_DATASET_REPO

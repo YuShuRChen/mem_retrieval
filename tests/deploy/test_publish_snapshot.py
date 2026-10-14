@@ -305,6 +305,45 @@ def test_prefixed_worktree_publishes_flat_primary_and_keeps_artifacts_prefixed(
     assert publisher.case_group(str(internal_case.relative_to(repo))) in index["groups"]
 
 
+def test_rebuild_source_snapshot_uses_published_primary_without_worktree_scan(
+    snapshot,
+    tmp_path,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    publish(repo, primary_prefix=prefix, defer_artifacts=True)
+
+    rebuilt = tmp_path / "rebuilt"
+    command("init", "--initial-branch=main", str(rebuilt))
+    command("config", "user.name", "test", cwd=rebuilt)
+    command("config", "user.email", "test@example.com", cwd=rebuilt)
+    command("remote", "add", "origin", str(remote), cwd=rebuilt)
+    (rebuilt / ".gitignore").write_text("**/.ingestion_audit/\n**/*.failed-*.txt\n")
+
+    rebuilt_commit = publisher.rebuild_source_snapshot(
+        rebuilt,
+        "four-pass-v6",
+        primary_prefix=prefix,
+    )
+
+    assert command("rev-list", "--count", "HEAD", cwd=rebuilt) == "1"
+    assert command("rev-parse", "HEAD", cwd=rebuilt) == rebuilt_commit
+    names = command("ls-tree", "-r", "--name-only", "HEAD", cwd=rebuilt).splitlines()
+    expected_note = f"{prefix}/{case.relative_to(repo).as_posix()}/note.md"
+    assert expected_note in names
+    assert ".gitignore" in names
+    assert not any(name.endswith(".failed-1.txt") for name in names)
+    assert not any(name.endswith("a" * 40 + ".json") for name in names)
+
+    metadata = publish(rebuilt, primary_prefix=prefix, defer_artifacts=True)
+    assert metadata["source_snapshot"] == rebuilt_commit
+
+
 def test_fresh_flat_primary_clone_materializes_internal_prefix_before_restore(
     snapshot,
     tmp_path,

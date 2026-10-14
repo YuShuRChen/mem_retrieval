@@ -178,6 +178,18 @@ class Git:
             if not self._object_exists(f"{oid}:{name}"):
                 raise RuntimeError(f"Imported remote metadata is unavailable: {name}")
         self.run("update-ref", f"refs/remotes/origin/{branch}", oid)
+        # The metadata-only fetch is intentionally depth one. Record that
+        # boundary in the destination repository so a subsequent fast-forward
+        # push does not try to walk unavailable historical parents that the
+        # remote already owns.
+        git_directory = Path(self.text("rev-parse", "--git-dir"))
+        if not git_directory.is_absolute():
+            git_directory = self.repo / git_directory
+        shallow = git_directory / "shallow"
+        known = set(shallow.read_text().splitlines()) if shallow.exists() else set()
+        if oid not in known:
+            with shallow.open("a", encoding="utf-8") as stream:
+                stream.write(oid + "\n")
         log(f"Imported metadata-only remote tip for {branch}: {oid[:12]}")
         return oid
 
@@ -326,6 +338,11 @@ def changed_groups_since(git, earlier, later):
 
     if not earlier or earlier == later:
         return set(), False
+    # A deliberately rebuilt single-root source repository does not retain the
+    # superseded source commit referenced by older publication metadata. That
+    # is a full-publication condition, not an error requiring old history.
+    if not git._object_exists(f"{earlier}^{{commit}}"):
+        return set(), True
     result = git.run("diff", "--name-only", "-z", earlier, later)
     groups = set()
     other_changes = False
@@ -896,12 +913,57 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     git.run("config", "ingestion.restoredArtifacts", commit)
 
 
+def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
+    """Create a compact source root from the durable primary publication.
+
+    This intentionally reads the remote Git tree instead of enumerating a
+    legacy worktree containing millions of ignored cache files. The resulting
+    source commit has one root and tracks only primary case outputs plus the
+    local managed ignore policy.
+    """
+
+    repo = Path(repo).resolve()
+    git = Git(repo)
+    primary_prefix = normalize_primary_prefix(primary_prefix)
+    tip = git.remote_tip(primary_branch, required_paths=(PRIMARY_INDEX,))
+    metadata = git.load_json(tip, PRIMARY_INDEX)
+    if not tip or not primary_metadata_matches(metadata, primary_prefix):
+        raise ValueError("Cannot rebuild source from an unrecognized primary publication")
+
+    entries = []
+    for mode, oid, name in tree_records(git, tip):
+        if name == PRIMARY_INDEX or not is_primary(name):
+            continue
+        internal_name = f"{primary_prefix}/{name}" if primary_prefix else name
+        entries.append((mode, oid, safe_path(internal_name)))
+    if not entries:
+        raise ValueError("Primary publication contains no ingestion outputs")
+
+    with tempfile.TemporaryDirectory(prefix="ingestion-source-index-") as temporary:
+        index = Index(git, Path(temporary) / "index")
+        index.add(entries)
+        ignore = repo / ".gitignore"
+        if ignore.is_file():
+            index.add([("100644", git.blob(ignore.read_bytes()), ".gitignore")])
+        tree = index.tree()
+    commit = git.text(
+        "commit-tree",
+        tree,
+        data=b"Rebuild compact ingestion source snapshot\n",
+    )
+    git.run("update-ref", "HEAD", commit)
+    git.run("read-tree", commit)
+    log(f"Rebuilt compact source root {commit[:12]} from {len(entries)} primary files")
+    return commit
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--primary-branch", default=os.environ.get("DATA_REPO_BRANCH", "four-pass-v6"))
     parser.add_argument("--artifacts-branch")
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--rebuild-source", action="store_true")
     parser.add_argument("--git-lfs", action="store_true")
     parser.add_argument("--allow-empty", action="store_true")
     parser.add_argument("--changed-paths-file", type=Path)
@@ -918,6 +980,12 @@ def main():
         if args.destination is None:
             parser.error("--restore-commit requires --destination")
         restore_artifacts(args.repo, args.restore_commit, args.destination)
+    elif args.rebuild_source:
+        rebuild_source_snapshot(
+            args.repo,
+            args.primary_branch,
+            primary_prefix=args.primary_prefix,
+        )
     elif args.prepare:
         prepare_source(
             args.repo,

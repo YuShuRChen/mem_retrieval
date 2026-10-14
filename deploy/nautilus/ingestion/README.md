@@ -528,7 +528,9 @@ the ignored working files needed by the live PVC continuation. Set
 must resume immediately: the migration installs the ignore policy without
 walking and repacking every historical cache first. Raw state stays on the PVC,
 revisited cases compact themselves on completion, and untouched cold archival
-can run later. The paper migration also uses
+can run later. With deferred artifact publication, the fresh source commit is
+rebuilt from the durable primary branch's Git tree, so migration also avoids a
+full `git add` walk over the legacy working tree. The paper migration uses
 `DATA_REPO_REINITIALIZE_AFTER_COMPACTION=true`: after the new primary snapshot
 is durably published, the superseded multi-million-object local Git history is
 discarded and the PVC continues from a fresh single-root checkpoint repository.

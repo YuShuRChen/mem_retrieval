@@ -57,6 +57,10 @@ split_publication() {
     "${lfs_args[@]}" "${artifact_args[@]}" "$@"
 }
 
+rebuild_primary_source_snapshot() {
+  split_publication --rebuild-source
+}
+
 git_with_hf_auth() {
   local credential_helper
   credential_helper='!f() { if [ "$1" = get ]; then echo "username=__token__"; echo "password=$HF_TOKEN"; fi; }; f'
@@ -469,6 +473,7 @@ compact_repository_artifacts() {
     status=1
   fi
   local backup_git=""
+  local rebuilt_source_snapshot=false
   if [ "${status}" -eq 0 ] \
     && [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ]; then
     backup_git="${DATA_REPO_ROOT}.git-backup-retention-v1"
@@ -487,17 +492,25 @@ compact_repository_artifacts() {
       git -C "${DATA_REPO_ROOT}" config maintenance.auto false || status=$?
       git -C "${DATA_REPO_ROOT}" config ingestion.publicationLayout split_archives_v1 || status=$?
       git -C "${DATA_REPO_ROOT}" remote add origin "${DATA_REPO_URL}" || status=$?
+      if [ "${status}" -eq 0 ] \
+        && [ "${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT}" = false ] \
+        && [ "${DATA_REPO_PUBLISH_ARTIFACTS}" = false ]; then
+        rebuild_primary_source_snapshot || status=$?
+        if [ "${status}" -eq 0 ]; then
+          rebuilt_source_snapshot=true
+        fi
+      fi
     fi
   elif [ "${status}" -eq 0 ]; then
     # Rebuild the index so ignored raw caches, audits, diagnostics, and logs no
     # longer participate in Git checkpoints. Working files remain on the PVC.
     git -C "${DATA_REPO_ROOT}" read-tree --empty || status=$?
   fi
-  if [ "${status}" -eq 0 ]; then
+  if [ "${status}" -eq 0 ] && [ "${rebuilt_source_snapshot}" = false ]; then
     git -c gc.auto=0 -c maintenance.auto=false \
       -C "${DATA_REPO_ROOT}" add -A || status=$?
   fi
-  if [ "${status}" -eq 0 ]; then
+  if [ "${status}" -eq 0 ] && [ "${rebuilt_source_snapshot}" = false ]; then
     git -c gc.auto=0 -c maintenance.auto=false \
       -C "${DATA_REPO_ROOT}" commit \
       -m "Compact ingestion resume and cold artifacts $(date -u +%Y-%m-%dT%H:%M:%SZ)" \

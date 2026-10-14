@@ -411,6 +411,7 @@ def test_compaction_can_defer_legacy_bundling_while_preserving_raw_state(
             "DATA_REPO_DIRTY_ROOT": str(tmp_path / "dirty"),
             "DATA_REPO_REINITIALIZE_AFTER_COMPACTION": "true",
             "DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT": "false",
+            "DATA_REPO_PUBLISH_ARTIFACTS": "false",
         }
     )
     case = checkout / "run/benchmark/tag_graph/openai/model/case-1"
@@ -424,7 +425,14 @@ def test_compaction_can_defer_legacy_bundling_while_preserving_raw_state(
 
     result = run_helper(
         environment,
-        """
+        r"""
+rebuild_primary_source_snapshot() {
+  git -C "$DATA_REPO_ROOT" add -f .gitignore \
+    run/benchmark/tag_graph/openai/model/case-1/note.md \
+    run/benchmark/tag_graph/openai/model/case-1/ingestion_manifest.json
+  git -C "$DATA_REPO_ROOT" commit -m rebuilt-source
+  echo source-rebuilt
+}
 split_publication() { echo compact-published; }
 compact_repository_artifacts
 """,
@@ -439,6 +447,7 @@ compact_repository_artifacts
     assert cache.is_file()
     assert audit.is_file()
     assert "Deferring historical bundles" in result.stdout
+    assert "source-rebuilt" in result.stdout
     assert "compact-published" in result.stdout
 
 
