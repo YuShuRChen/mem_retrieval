@@ -866,7 +866,15 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     primary_prefix = normalize_primary_prefix(primary_prefix)
     tip = git.remote_tip(primary_branch, required_paths=(PRIMARY_INDEX,))
     metadata = git.load_json(tip, PRIMARY_INDEX)
-    head = git.text("rev-parse", "HEAD")
+    head_result = subprocess.run(
+        git.command("rev-parse", "--verify", "HEAD"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    head = head_result.stdout.decode().strip() if head_result.returncode == 0 else None
+    if head is None:
+        log("Source repository has an unborn HEAD; retaining the interrupted migration worktree")
+        return
     if not metadata and head == tip:
         log("Primary branch has not been published yet; retaining its source checkout")
         return

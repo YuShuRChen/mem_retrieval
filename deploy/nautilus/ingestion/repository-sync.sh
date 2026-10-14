@@ -478,14 +478,20 @@ compact_repository_artifacts() {
     && [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ]; then
     backup_git="${DATA_REPO_ROOT}.git-backup-retention-v1"
     if [ -e "${backup_git}" ]; then
-      repository_log "[GIT ERROR] Refusing to overwrite Git backup ${backup_git}."
-      status=1
+      if git -C "${DATA_REPO_ROOT}" rev-parse --verify HEAD >/dev/null 2>&1; then
+        repository_log "[GIT ERROR] Refusing to overwrite Git backup ${backup_git}."
+        status=1
+      else
+        repository_log "[RETENTION] Resuming interrupted source reinitialization with the preserved Git backup."
+        command rm -rf -- "${DATA_REPO_ROOT}/.git"
+      fi
     elif ! mv "${DATA_REPO_ROOT}/.git" "${backup_git}"; then
       status=1
-    elif ! git -C "${DATA_REPO_ROOT}" init \
+    fi
+    if [ "${status}" -eq 0 ] && ! git -C "${DATA_REPO_ROOT}" init \
       --initial-branch="${DATA_REPO_BRANCH}"; then
       status=1
-    else
+    elif [ "${status}" -eq 0 ]; then
       git -C "${DATA_REPO_ROOT}" config user.name "${DATA_REPO_GIT_NAME}" || status=$?
       git -C "${DATA_REPO_ROOT}" config user.email "${DATA_REPO_GIT_EMAIL}" || status=$?
       git -C "${DATA_REPO_ROOT}" config gc.auto 0 || status=$?

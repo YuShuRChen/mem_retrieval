@@ -278,6 +278,28 @@ def test_existing_local_continuation_does_not_merge_projection(snapshot):
     assert command("rev-parse", "HEAD", cwd=repo) == head
 
 
+def test_prepare_allows_interrupted_migration_with_unborn_head(snapshot, tmp_path):
+    repo, remote, _, _ = snapshot
+    publish(repo, defer_artifacts=True)
+    interrupted = tmp_path / "interrupted"
+    command("init", "--initial-branch=main", str(interrupted))
+    command("remote", "add", "origin", str(remote), cwd=interrupted)
+
+    publisher.prepare_source(
+        interrupted,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+    )
+
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=interrupted,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert result.returncode != 0
+
+
 def test_prefixed_worktree_publishes_flat_primary_and_keeps_artifacts_prefixed(
     snapshot,
 ):
