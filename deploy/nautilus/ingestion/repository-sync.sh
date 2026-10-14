@@ -185,6 +185,11 @@ refresh_repository_checkout() {
   local layout
   layout="$(publication_layout)" || return 1
   if [ "${layout}" = split_archives_v1 ]; then
+    if [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ] \
+      && [ -d "${DATA_REPO_ROOT}.git-backup-retention-v1" ]; then
+      repository_log "[RETENTION] Preserved Git backup marks an interrupted compaction; deferring continuation validation to recovery."
+      return 0
+    fi
     split_publication --prepare
     return $?
   fi
@@ -482,7 +487,8 @@ compact_repository_artifacts() {
     && [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ]; then
     backup_git="${DATA_REPO_ROOT}.git-backup-retention-v1"
     if [ -e "${backup_git}" ]; then
-      if git -C "${DATA_REPO_ROOT}" rev-parse --verify HEAD >/dev/null 2>&1; then
+      if [ "${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT}" != false ] \
+        || [ "${DATA_REPO_PUBLISH_ARTIFACTS}" != false ]; then
         repository_log "[GIT ERROR] Refusing to overwrite Git backup ${backup_git}."
         status=1
       else

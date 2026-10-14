@@ -477,6 +477,14 @@ def test_compaction_resumes_after_interrupted_source_reinitialization(
     backup = Path(str(checkout) + ".git-backup-retention-v1")
     (checkout / ".git").rename(backup)
     run(["git", "init", "--initial-branch=main"], cwd=checkout)
+    run(["git", "config", "user.name", "interrupted"], cwd=checkout)
+    run(["git", "config", "user.email", "interrupted@example.com"], cwd=checkout)
+    (checkout / "partial.txt").write_text("incomplete replacement\n")
+    run(["git", "add", "partial.txt"], cwd=checkout)
+    run(["git", "commit", "-m", "partial replacement"], cwd=checkout)
+
+    prepare_result = run_helper(environment, "refresh_repository_checkout")
+    assert "deferring continuation validation" in prepare_result.stdout
 
     result = run_helper(
         environment,
