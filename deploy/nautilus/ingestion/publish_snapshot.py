@@ -939,21 +939,43 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
         raise ValueError("Cannot rebuild source from an unrecognized primary publication")
 
     entries = []
-    for mode, oid, name in tree_records(git, tip):
-        if name == PRIMARY_INDEX or not is_primary(name):
+    for record in git.run("ls-tree", "-z", tip).split(b"\0"):
+        if not record:
             continue
-        internal_name = f"{primary_prefix}/{name}" if primary_prefix else name
-        entries.append((mode, oid, safe_path(internal_name)))
-    if not entries:
+        header, raw_name = record.split(b"\t", 1)
+        mode, kind, oid = header.decode().split()
+        name = safe_path(raw_name.decode())
+        if name in {PRIMARY_INDEX, ".gitattributes"}:
+            continue
+        if mode != "040000" or kind != "tree":
+            raise ValueError(f"Unexpected primary publication root entry: {name!r}")
+        entries.append((mode, kind, oid, name))
+    if not entries or int(metadata.get("primary_files", 0)) <= 0:
         raise ValueError("Primary publication contains no ingestion outputs")
 
-    with tempfile.TemporaryDirectory(prefix="ingestion-source-index-") as temporary:
-        index = Index(git, Path(temporary) / "index")
-        index.add(entries)
-        ignore = repo / ".gitignore"
-        if ignore.is_file():
-            index.add([("100644", git.blob(ignore.read_bytes()), ".gitignore")])
-        tree = index.tree()
+    def make_tree(tree_entries):
+        data = b"".join(
+            f"{mode} {kind} {oid}\t{name}\0".encode()
+            for mode, kind, oid, name in tree_entries
+        )
+        return git.text("mktree", "--missing", "-z", data=data)
+
+    corpus_tree = make_tree(entries)
+    root_entries = []
+    if primary_prefix:
+        parts = PurePosixPath(primary_prefix).parts
+        nested_tree = corpus_tree
+        for part in reversed(parts[1:]):
+            nested_tree = make_tree([("040000", "tree", nested_tree, part)])
+        root_entries.append(("040000", "tree", nested_tree, parts[0]))
+    else:
+        root_entries.extend(entries)
+    ignore = repo / ".gitignore"
+    if ignore.is_file():
+        root_entries.append(
+            ("100644", "blob", git.blob(ignore.read_bytes()), ".gitignore")
+        )
+    tree = make_tree(root_entries)
     commit = git.text(
         "commit-tree",
         tree,
@@ -961,7 +983,10 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
     )
     git.run("update-ref", "HEAD", commit)
     git.run("read-tree", commit)
-    log(f"Rebuilt compact source root {commit[:12]} from {len(entries)} primary files")
+    log(
+        f"Rebuilt compact source root {commit[:12]} from "
+        f"{metadata['primary_files']} durable primary files"
+    )
     return commit
 
 

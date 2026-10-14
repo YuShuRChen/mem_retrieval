@@ -330,6 +330,7 @@ def test_prefixed_worktree_publishes_flat_primary_and_keeps_artifacts_prefixed(
 def test_rebuild_source_snapshot_uses_published_primary_without_worktree_scan(
     snapshot,
     tmp_path,
+    monkeypatch,
 ):
     repo, remote, case, _ = snapshot
     prefix = "relation_hierarchy_v1"
@@ -347,11 +348,17 @@ def test_rebuild_source_snapshot_uses_published_primary_without_worktree_scan(
     command("remote", "add", "origin", str(remote), cwd=rebuilt)
     (rebuilt / ".gitignore").write_text("**/.ingestion_audit/\n**/*.failed-*.txt\n")
 
+    monkeypatch.setattr(
+        publisher,
+        "Index",
+        lambda *_args, **_kwargs: pytest.fail("must reuse durable primary trees"),
+    )
     rebuilt_commit = publisher.rebuild_source_snapshot(
         rebuilt,
         "four-pass-v6",
         primary_prefix=prefix,
     )
+    monkeypatch.undo()
 
     assert command("rev-list", "--count", "HEAD", cwd=rebuilt) == "1"
     assert command("rev-parse", "HEAD", cwd=rebuilt) == rebuilt_commit

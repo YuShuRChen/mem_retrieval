@@ -49,7 +49,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-9.4"
+              value: "ingestion-paper-relation-hierarchy-9.5"
             - name: DATA_REPO_ROOT
               value: "/state/four_pass_ingestion-paper-relation-hierarchy-v1"
             - name: DATA_REPO_DIRTY_ROOT
