@@ -21,12 +21,17 @@ from src.methods.tag_graph.ingestion.decision_audit import (
 )
 from src.methods.tag_graph.ingestion.manifest import (
     IngestionManifest,
+    apply_empty_manifest_recoveries,
     compute_config_fingerprint,
+    preflight_all_cases_for_resume,
+    read_ingestion_manifest,
     write_ingestion_manifest,
 )
 from src.methods.tag_graph.ingestion.identity import (
+    extraction_policy_versions,
     extraction_prompt_hashes,
 )
+from src.ingestion.contracts import IngestionCaseInput
 from src.ingestion.output import IngestionOutput
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 
@@ -616,6 +621,80 @@ def test_phase7a_positive_multi_case_selection_reaches_scheduler_after_preflight
                 workers=3,
             )
         assert mock_concurrent.call_count == 1, "Expected run_cases_concurrently to be invoked after preflight passes"
+
+
+def _preflight_empty_manifest_case(
+    *,
+    base_out_dir: Path,
+    case: IngestionCaseInput,
+) -> tuple[Any, ...]:
+    return preflight_all_cases_for_resume(
+        cases=(case,),
+        base_out_dir=base_out_dir,
+        provider="openai",
+        model="gpt-4o",
+        rendering_mode="default",
+        input_modality="text",
+        note_identity_version=LONGMEMEVAL_PROFILE.source_normalization_version,
+        model_context_limit=65536,
+        model_output_limit=32768,
+        expected_pipeline_version=FOUR_PASS_PIPELINE_VERSION,
+        expected_mode="four-pass",
+        prompt_hashes=extraction_prompt_hashes(),
+        expected_policy_versions=extraction_policy_versions(),
+    )
+
+
+def test_preflight_reconstructs_zero_byte_manifest_with_explicit_provenance(
+    tmp_path: Path,
+):
+    case = IngestionCaseInput(
+        source="longmemeval",
+        case_id="case-empty-manifest",
+        artifact_name="case-empty-manifest",
+        turns=(),
+    )
+    case_dir = tmp_path / case.artifact_name
+    case_dir.mkdir()
+    (case_dir / "ingestion_manifest.json").write_bytes(b"")
+
+    recoveries = _preflight_empty_manifest_case(base_out_dir=tmp_path, case=case)
+    assert len(recoveries) == 1
+    assert (case_dir / "ingestion_manifest.json").read_bytes() == b""
+    assert apply_empty_manifest_recoveries(recoveries) == 1
+
+    manifest = read_ingestion_manifest(case_dir / "ingestion_manifest.json")
+    assert manifest.case_id == case.case_id
+    assert manifest.policy_versions == extraction_policy_versions()
+    assert manifest.continuation_history == (
+        {
+            "recovery": {
+                "type": "empty_manifest_reconstructed",
+                "basis": "selected_case_and_current_run_identity",
+                "retained_existing_notes": False,
+            }
+        },
+    )
+
+
+def test_preflight_refuses_zero_byte_manifest_notes_without_resume_evidence(
+    tmp_path: Path,
+):
+    case = IngestionCaseInput(
+        source="longmemeval",
+        case_id="case-unverifiable-notes",
+        artifact_name="case-unverifiable-notes",
+        turns=(),
+    )
+    case_dir = tmp_path / case.artifact_name
+    case_dir.mkdir()
+    (case_dir / "ingestion_manifest.json").write_bytes(b"")
+    (case_dir / "2026-01-01-001-note.md").write_text("existing note", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no durable audit or resume state"):
+        _preflight_empty_manifest_case(base_out_dir=tmp_path, case=case)
+
+    assert (case_dir / "ingestion_manifest.json").read_bytes() == b""
 
 
 # ==============================================================================

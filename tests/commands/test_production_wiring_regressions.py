@@ -8,6 +8,7 @@ replaced with local fakes so the suite remains deterministic and offline.
 from __future__ import annotations
 
 import json
+import tarfile
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -762,9 +763,16 @@ def test_case_log_keeps_run_boundary_and_forwards_details(
     )
 
     assert summary.is_complete
-    log_text = (tmp_path / case.case_id / "ingestion.log").read_text(
-        encoding="utf-8"
+    cold_archive = (
+        tmp_path
+        / case.case_id
+        / ".archive"
+        / "completed-cache-and-log.tar.gz"
     )
+    with tarfile.open(cold_archive, mode="r:gz") as archive:
+        log_member = archive.extractfile("ingestion.log")
+        assert log_member is not None
+        log_text = log_member.read().decode("utf-8")
     assert "===== INGEST RUN" in log_text
     assert "case-detail-event" in log_text
     output.detail.assert_any_call("case-detail-event")

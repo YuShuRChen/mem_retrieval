@@ -28,6 +28,7 @@ from src.methods.tag_graph.ingestion.identity import (
 )
 from src.methods.tag_graph.ingestion.failure_policy import classify_case_failure
 from src.methods.tag_graph.ingestion.manifest import (
+    apply_empty_manifest_recoveries,
     preflight_all_cases_for_resume,
     validate_and_write_ingestion_manifest,
 )
@@ -112,7 +113,7 @@ class FourPassIngestionRun(IngestionMethodRun):
         input_modality = str(source_id.get("input_modality", "text"))
         note_identity_version = str(source_id.get("note_identity_version", "default"))
 
-        preflight_all_cases_for_resume(
+        empty_manifest_recoveries = preflight_all_cases_for_resume(
             cases=cases,
             base_out_dir=self.config.output_root,
             provider=self.settings.provider,
@@ -126,6 +127,7 @@ class FourPassIngestionRun(IngestionMethodRun):
             expected_mode="four-pass",
             prompt_hashes=self.prompt_hashes,
             compatible_prompt_hashes=self.compatible_prompt_hashes,
+            expected_policy_versions=self.policy_versions,
         )
         if self.config.retry_failed_cases_until_complete:
             repaired_prefixes = repair_note_prefix_mismatches_for_resume(
@@ -143,6 +145,17 @@ class FourPassIngestionRun(IngestionMethodRun):
             cases=cases,
             base_out_dir=self.config.output_root,
         )
+        recovered_empty_manifests = apply_empty_manifest_recoveries(
+            empty_manifest_recoveries or ()
+        )
+        if recovered_empty_manifests:
+            output = self.config.output
+            if output is not None:
+                output.warning(
+                    "[RESUME REPAIR] Reconstructed "
+                    f"{recovered_empty_manifests} zero-byte ingestion manifest(s); "
+                    "existing notes passed normal audit validation."
+                )
         return IngestionPreflightResult(
             work_plan=build_resumable_work_plan(
                 cases,

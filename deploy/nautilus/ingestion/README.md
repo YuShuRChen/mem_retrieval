@@ -565,6 +565,14 @@ selected manifests and committed audit sidecars before workers mutate output.
 Completed cases replay without provider calls or double-counting; compatible
 prompt caches may be reused for incomplete cases.
 
+An exactly zero-byte manifest is treated as interrupted artifact persistence,
+not as a model failure. Preflight reconstructs it from the selected case and
+current run identity only when the case has no notes or its existing notes have
+durable audit/resume evidence; normal sidecar validation then still applies.
+Malformed nonempty manifests, incompatible identities, and notes without
+durable validation evidence remain hard resume failures. This isolates stale
+empty artifacts without weakening provenance checks for actual content.
+
 ## Stop safely
 
 ```bash
