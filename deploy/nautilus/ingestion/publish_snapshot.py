@@ -275,6 +275,29 @@ def tree_records(git, snapshot, paths=None):
         process.wait()
 
 
+def root_tree_records(git, snapshot):
+    """Return root tree entries without requiring descendant blobs."""
+
+    entries = []
+    for record in git.run("ls-tree", "-z", snapshot).split(b"\0"):
+        if not record:
+            continue
+        header, raw_name = record.split(b"\t", 1)
+        mode, kind, oid = header.decode().split()
+        entries.append((mode, kind, oid, safe_path(raw_name.decode())))
+    return entries
+
+
+def write_missing_tree(git, entries):
+    """Write a tree while allowing blobs already durable only on the remote."""
+
+    data = b"".join(
+        f"{mode} {kind} {oid}\t{name}\0".encode()
+        for mode, kind, oid, name in entries
+    )
+    return git.text("mktree", "--missing", "-z", data=data)
+
+
 def inventory(git, snapshot, directory, paths=None, primary_prefix=""):
     primary = []
     groups = {}
@@ -939,12 +962,7 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
         raise ValueError("Cannot rebuild source from an unrecognized primary publication")
 
     entries = []
-    for record in git.run("ls-tree", "-z", tip).split(b"\0"):
-        if not record:
-            continue
-        header, raw_name = record.split(b"\t", 1)
-        mode, kind, oid = header.decode().split()
-        name = safe_path(raw_name.decode())
+    for mode, kind, oid, name in root_tree_records(git, tip):
         if name in {PRIMARY_INDEX, ".gitattributes"}:
             continue
         if mode != "040000" or kind != "tree":
@@ -953,20 +971,15 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
     if not entries or int(metadata.get("primary_files", 0)) <= 0:
         raise ValueError("Primary publication contains no ingestion outputs")
 
-    def make_tree(tree_entries):
-        data = b"".join(
-            f"{mode} {kind} {oid}\t{name}\0".encode()
-            for mode, kind, oid, name in tree_entries
-        )
-        return git.text("mktree", "--missing", "-z", data=data)
-
-    corpus_tree = make_tree(entries)
+    corpus_tree = write_missing_tree(git, entries)
     root_entries = []
     if primary_prefix:
         parts = PurePosixPath(primary_prefix).parts
         nested_tree = corpus_tree
         for part in reversed(parts[1:]):
-            nested_tree = make_tree([("040000", "tree", nested_tree, part)])
+            nested_tree = write_missing_tree(
+                git, [("040000", "tree", nested_tree, part)]
+            )
         root_entries.append(("040000", "tree", nested_tree, parts[0]))
     else:
         root_entries.extend(entries)
@@ -975,7 +988,7 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
         root_entries.append(
             ("100644", "blob", git.blob(ignore.read_bytes()), ".gitignore")
         )
-    tree = make_tree(root_entries)
+    tree = write_missing_tree(git, root_entries)
     commit = git.text(
         "commit-tree",
         tree,
@@ -990,6 +1003,53 @@ def rebuild_source_snapshot(repo, primary_branch, primary_prefix=""):
     return commit
 
 
+def adopt_rebuilt_source_snapshot(
+    repo,
+    primary_branch,
+    artifacts_branch,
+    primary_prefix="",
+    use_lfs=False,
+):
+    """Point durable primary metadata at a rebuilt source without reindexing."""
+
+    repo = Path(repo).resolve()
+    git = Git(repo)
+    primary_prefix = normalize_primary_prefix(primary_prefix)
+    source = git.text("rev-parse", "HEAD")
+    parent = git.remote_tip(primary_branch, required_paths=(PRIMARY_INDEX,))
+    metadata = git.load_json(parent, PRIMARY_INDEX)
+    if not parent or not primary_metadata_matches(metadata, primary_prefix):
+        raise ValueError("Cannot adopt source for an unrecognized primary publication")
+    if metadata.get("primary_branch") != primary_branch:
+        raise ValueError("Primary publication branch identity mismatch")
+    if metadata.get("artifacts_branch") != artifacts_branch:
+        raise ValueError("Artifacts publication branch identity mismatch")
+
+    updated = dict(metadata)
+    updated.update(
+        source_snapshot=source,
+        artifacts_complete=False,
+        archive_storage="lfs" if use_lfs else "git",
+    )
+    metadata_oid = git.blob(
+        (json.dumps(updated, sort_keys=True, indent=2) + "\n").encode()
+    )
+    entries = [
+        entry for entry in root_tree_records(git, parent) if entry[3] != PRIMARY_INDEX
+    ]
+    entries.append(("100644", "blob", metadata_oid, PRIMARY_INDEX))
+    tree = write_missing_tree(git, entries)
+    published = git.publish(
+        primary_branch,
+        tree,
+        parent,
+        f"Adopt compact ingestion source snapshot {source}",
+    )
+    updated["publication_commit"] = published
+    log(f"Adopted compact source root {source[:12]} without reindexing primary files")
+    return updated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
@@ -997,6 +1057,7 @@ def main():
     parser.add_argument("--artifacts-branch")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--rebuild-source", action="store_true")
+    parser.add_argument("--adopt-rebuilt-source", action="store_true")
     parser.add_argument("--git-lfs", action="store_true")
     parser.add_argument("--allow-empty", action="store_true")
     parser.add_argument("--changed-paths-file", type=Path)
@@ -1013,6 +1074,14 @@ def main():
         if args.destination is None:
             parser.error("--restore-commit requires --destination")
         restore_artifacts(args.repo, args.restore_commit, args.destination)
+    elif args.adopt_rebuilt_source:
+        adopt_rebuilt_source_snapshot(
+            args.repo,
+            args.primary_branch,
+            args.artifacts_branch,
+            primary_prefix=args.primary_prefix,
+            use_lfs=args.git_lfs,
+        )
     elif args.rebuild_source:
         rebuild_source_snapshot(
             args.repo,

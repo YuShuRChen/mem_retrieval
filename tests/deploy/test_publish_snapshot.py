@@ -369,8 +369,18 @@ def test_rebuild_source_snapshot_uses_published_primary_without_worktree_scan(
     assert not any(name.endswith(".failed-1.txt") for name in names)
     assert not any(name.endswith("a" * 40 + ".json") for name in names)
 
-    metadata = publish(rebuilt, primary_prefix=prefix, defer_artifacts=True)
+    metadata = publisher.adopt_rebuilt_source_snapshot(
+        rebuilt,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+        primary_prefix=prefix,
+    )
     assert metadata["source_snapshot"] == rebuilt_commit
+    published = publisher.Git(rebuilt).load_json(
+        command("rev-parse", "four-pass-v6", cwd=remote),
+        publisher.PRIMARY_INDEX,
+    )
+    assert published["source_snapshot"] == rebuilt_commit
 
 
 def test_fresh_flat_primary_clone_materializes_internal_prefix_before_restore(

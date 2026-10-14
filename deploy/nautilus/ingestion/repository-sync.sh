@@ -61,6 +61,10 @@ rebuild_primary_source_snapshot() {
   split_publication --rebuild-source
 }
 
+adopt_rebuilt_primary_snapshot() {
+  split_publication --adopt-rebuilt-source
+}
+
 git_with_hf_auth() {
   local credential_helper
   credential_helper='!f() { if [ "$1" = get ]; then echo "username=__token__"; echo "password=$HF_TOKEN"; fi; }; f'
@@ -528,7 +532,11 @@ compact_repository_artifacts() {
     mv "${backup_git}" "${DATA_REPO_ROOT}/.git" || true
   fi
   if [ "${status}" -eq 0 ]; then
-    split_publication || status=$?
+    if [ "${rebuilt_source_snapshot}" = true ]; then
+      adopt_rebuilt_primary_snapshot || status=$?
+    else
+      split_publication || status=$?
+    fi
   fi
   if [ "${status}" -eq 0 ]; then
     "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" initialize \
