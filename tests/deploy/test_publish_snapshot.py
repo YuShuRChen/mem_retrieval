@@ -160,6 +160,46 @@ def test_incremental_publication_updates_only_dirty_case_group(snapshot, tmp_pat
     ]
 
 
+def test_deferred_artifacts_publish_primary_without_touching_archive_branch(
+    snapshot,
+    tmp_path,
+    monkeypatch,
+):
+    repo, remote, case, _ = snapshot
+    metadata = publish(repo, defer_artifacts=True)
+    assert metadata["artifacts_complete"] is False
+    assert command("branch", "--list", "four-pass-v6-artifacts", cwd=remote) == ""
+    first_main = command("rev-parse", "four-pass-v6", cwd=remote)
+
+    (case / "note.md").write_text("deferred incremental note")
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "deferred primary update", cwd=repo)
+    relative_case = case.relative_to(repo).as_posix()
+    dirty = tmp_path / "deferred-dirty.json"
+    dirty.write_text(
+        '{"schema_version":1,"entries":['
+        f'{{"path":"{relative_case}","generation":"g","active":false}}'
+        "]}\n"
+    )
+    original = publisher.tree_records
+
+    def scoped_records(git, source, paths=None):
+        if source == command("rev-parse", "HEAD", cwd=repo):
+            assert paths, "deferred checkpoint must remain incremental"
+        return original(git, source, paths=paths)
+
+    monkeypatch.setattr(publisher, "tree_records", scoped_records)
+    updated = publish(repo, defer_artifacts=True, changed_paths_file=dirty)
+
+    assert updated["artifacts_complete"] is False
+    assert command("rev-parse", "four-pass-v6", cwd=remote) != first_main
+    assert command(
+        "show",
+        "four-pass-v6:" + str((case / "note.md").relative_to(repo)),
+        cwd=remote,
+    ) == "deferred incremental note"
+
+
 def test_incremental_publication_falls_back_for_non_case_changes(
     snapshot, tmp_path, monkeypatch
 ):

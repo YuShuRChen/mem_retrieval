@@ -45,6 +45,9 @@ from src.methods.tag_graph.ingestion.resume import build_resumable_work_plan
 from src.methods.tag_graph.ingestion.circuit_breaker import (
     StructuralFailureTracker,
 )
+from src.methods.tag_graph.ingestion.artifact_retention import (
+    compact_completed_case,
+)
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 
 
@@ -221,6 +224,22 @@ class FourPassIngestionRun(IngestionMethodRun):
         return classify_case_failure(
             error,
             retry_extraction_failures=self.config.retry_failed_cases_until_complete,
+        )
+
+    def finalize_case_artifacts(
+        self,
+        case: IngestionCaseInput,
+        result: IngestionCaseResult,
+    ) -> None:
+        compact_completed_case(
+            result.output_dir,
+            case_id=case.case_id,
+            summary={
+                "processed_count": result.processed_count,
+                "skipped_count": result.skipped_count,
+                "failed_count": result.failed_count,
+                "metrics": dict(result.metrics),
+            },
         )
 
     def is_fatal_failure(self, error: BaseException) -> bool:

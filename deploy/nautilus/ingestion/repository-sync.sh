@@ -14,6 +14,8 @@ DATA_REPO_GIT_NAME="${DATA_REPO_GIT_NAME:-Nautilus ingestion}"
 DATA_REPO_GIT_EMAIL="${DATA_REPO_GIT_EMAIL:-noreply@nrp-nautilus.io}"
 DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
 DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
+DATA_REPO_PUBLISH_ARTIFACTS="${DATA_REPO_PUBLISH_ARTIFACTS:-true}"
+DATA_REPO_REINITIALIZE_AFTER_COMPACTION="${DATA_REPO_REINITIALIZE_AFTER_COMPACTION:-false}"
 DATA_REPO_DIRTY_ROOT="${DATA_REPO_DIRTY_ROOT:-${DATA_REPO_ROOT}.dirty}"
 DATA_REPO_PRIMARY_PREFIX="${DATA_REPO_PRIMARY_PREFIX:-}"
 
@@ -41,13 +43,17 @@ publication_layout() {
 split_publication() {
   local script_dir
   local lfs_args=()
+  local artifact_args=()
   if [ "${DATA_REPO_INSTALL_LFS}" = true ]; then lfs_args=(--git-lfs); fi
+  if [ "${DATA_REPO_PUBLISH_ARTIFACTS}" = false ]; then
+    artifact_args=(--defer-artifacts)
+  fi
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
   "${PYTHON:-python3}" "${script_dir}/publish_snapshot.py" \
     --repo "${DATA_REPO_ROOT}" --primary-branch "${DATA_REPO_BRANCH}" \
     --artifacts-branch "${DATA_REPO_ARTIFACTS_BRANCH}" \
     --primary-prefix "${DATA_REPO_PRIMARY_PREFIX}" \
-    "${lfs_args[@]}" "$@"
+    "${lfs_args[@]}" "${artifact_args[@]}" "$@"
 }
 
 git_with_hf_auth() {
@@ -311,7 +317,10 @@ commit_and_push_locked() {
   local dirty_paths=()
   local incremental_checkpoint=false
   local journal_state="uninitialized"
-  if [ "${layout}" = split_archives_v1 ] && [ "${phase}" = periodic ]; then
+  if [ "${layout}" = split_archives_v1 ] \
+    && { [ "${phase}" = periodic ] \
+      || { [ "${phase}" = final ] \
+        && [ "${DATA_REPO_PUBLISH_ARTIFACTS}" = false ]; }; }; then
     local script_dir
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
     journal_state="$(
@@ -337,6 +346,18 @@ commit_and_push_locked() {
     fi
   elif [ "${layout}" = split_archives_v1 ]; then
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  fi
+  if [ "${layout}" = split_archives_v1 ]; then
+    local retention_script
+    retention_script="${script_dir}/../../../src/methods/tag_graph/ingestion/artifact_retention.py"
+    if [ "${incremental_checkpoint}" = true ]; then
+      "${PYTHON:-python3}" "${retention_script}" bundle-dirty \
+        --repo "${DATA_REPO_ROOT}" --snapshot "${dirty_snapshot}" \
+        >/dev/null || return 1
+    else
+      "${PYTHON:-python3}" "${retention_script}" bundle-all \
+        --repo "${DATA_REPO_ROOT}" >/dev/null || return 1
+    fi
   fi
   stage_error="$(mktemp)" || return 1
   # Workers replace/delete cache files without taking the Git checkpoint lock.
@@ -414,6 +435,85 @@ commit_and_push_locked() {
   return "${snapshot_status}"
 }
 
+compact_repository_artifacts() {
+  local script_dir
+  local status=0
+  local layout
+  layout="$(publication_layout)" || return 1
+  if [ "${layout}" != split_archives_v1 ]; then
+    repository_log "[GIT ERROR] Artifact compaction requires split_archives_v1."
+    return 1
+  fi
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || return 1
+  local retention_script
+  retention_script="${script_dir}/../../../src/methods/tag_graph/ingestion/artifact_retention.py"
+  exec 8>"${DATA_REPO_LOCK_FILE}" || return 1
+  flock -x 8 || {
+    exec 8>&-
+    return 1
+  }
+  repository_log "[RETENTION] Bundling existing resume state without assuming legacy cases are complete."
+  "${PYTHON:-python3}" "${retention_script}" bundle-all \
+    --repo "${DATA_REPO_ROOT}" >/dev/null || status=$?
+  local backup_git=""
+  if [ "${status}" -eq 0 ] \
+    && [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ]; then
+    backup_git="${DATA_REPO_ROOT}.git-backup-retention-v1"
+    if [ -e "${backup_git}" ]; then
+      repository_log "[GIT ERROR] Refusing to overwrite Git backup ${backup_git}."
+      status=1
+    elif ! mv "${DATA_REPO_ROOT}/.git" "${backup_git}"; then
+      status=1
+    elif ! git -C "${DATA_REPO_ROOT}" init \
+      --initial-branch="${DATA_REPO_BRANCH}"; then
+      status=1
+    else
+      git -C "${DATA_REPO_ROOT}" config user.name "${DATA_REPO_GIT_NAME}" || status=$?
+      git -C "${DATA_REPO_ROOT}" config user.email "${DATA_REPO_GIT_EMAIL}" || status=$?
+      git -C "${DATA_REPO_ROOT}" config gc.auto 0 || status=$?
+      git -C "${DATA_REPO_ROOT}" config maintenance.auto false || status=$?
+      git -C "${DATA_REPO_ROOT}" config ingestion.publicationLayout split_archives_v1 || status=$?
+      git -C "${DATA_REPO_ROOT}" remote add origin "${DATA_REPO_URL}" || status=$?
+    fi
+  elif [ "${status}" -eq 0 ]; then
+    # Rebuild the index so ignored raw caches, audits, diagnostics, and logs no
+    # longer participate in Git checkpoints. Working files remain on the PVC.
+    git -C "${DATA_REPO_ROOT}" read-tree --empty || status=$?
+  fi
+  if [ "${status}" -eq 0 ]; then
+    git -c gc.auto=0 -c maintenance.auto=false \
+      -C "${DATA_REPO_ROOT}" add -A || status=$?
+  fi
+  if [ "${status}" -eq 0 ]; then
+    git -c gc.auto=0 -c maintenance.auto=false \
+      -C "${DATA_REPO_ROOT}" commit \
+      -m "Compact ingestion resume and cold artifacts $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      || status=$?
+  fi
+  if [ "${status}" -ne 0 ] && [ -n "${backup_git}" ] \
+    && [ -d "${backup_git}" ]; then
+    command rm -rf -- "${DATA_REPO_ROOT}/.git"
+    mv "${backup_git}" "${DATA_REPO_ROOT}/.git" || true
+  fi
+  if [ "${status}" -eq 0 ]; then
+    split_publication || status=$?
+  fi
+  if [ "${status}" -eq 0 ]; then
+    "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" initialize \
+      --root "${DATA_REPO_DIRTY_ROOT}" || status=$?
+  fi
+  if [ "${status}" -eq 0 ] && [ -n "${backup_git}" ]; then
+    command rm -rf -- "${backup_git}"
+    repository_log "[RETENTION] Discarded superseded local Git history after durable primary publication."
+  elif [ "${status}" -ne 0 ] && [ -n "${backup_git}" ] \
+    && [ -d "${backup_git}" ]; then
+    repository_log "[GIT WARNING] Retained prior Git directory at ${backup_git}."
+  fi
+  flock -u 8 || true
+  exec 8>&-
+  return "${status}"
+}
+
 prepare_data_repository() {
   local prepare_status=0
   exec 8>"${DATA_REPO_LOCK_FILE}" || return 1
@@ -489,8 +589,15 @@ repository_sync_main() {
       }
       repository_checkpoint "$2" "$3"
       ;;
+    compact)
+      if [ "$#" -ne 1 ]; then
+        repository_log "[GIT ERROR] Usage: repository-sync.sh compact"
+        return 2
+      fi
+      compact_repository_artifacts
+      ;;
     *)
-      repository_log "[GIT ERROR] Expected prepare or checkpoint command."
+      repository_log "[GIT ERROR] Expected prepare, checkpoint, or compact command."
       return 2
       ;;
   esac

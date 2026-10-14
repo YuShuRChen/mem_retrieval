@@ -34,7 +34,7 @@ spec:
               git config --global --unset-all credential.helper
               cd /workspace/repo
               bash deploy/nautilus/ingestion/repository-sync.sh prepare
-              bash deploy/nautilus/ingestion/repository-sync.sh checkpoint final main-layout-migration
+              bash deploy/nautilus/ingestion/repository-sync.sh compact
           env:
             - name: HF_TOKEN
               valueFrom:
@@ -49,7 +49,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-8.4"
+              value: "ingestion-paper-relation-hierarchy-9"
             - name: DATA_REPO_ROOT
               value: "/state/four_pass_ingestion-paper-relation-hierarchy-v1"
             - name: DATA_REPO_DIRTY_ROOT
@@ -66,6 +66,10 @@ spec:
               value: "relation_hierarchy_v1"
             - name: DATA_REPO_PUBLISH_ON_STARTUP
               value: "false"
+            - name: DATA_REPO_PUBLISH_ARTIFACTS
+              value: "false"
+            - name: DATA_REPO_REINITIALIZE_AFTER_COMPACTION
+              value: "true"
             - name: DATA_REPO_INSTALL_LFS
               value: "true"
             - name: DATA_REPO_LOCK_FILE

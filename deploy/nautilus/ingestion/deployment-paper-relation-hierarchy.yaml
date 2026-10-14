@@ -51,7 +51,7 @@ spec:
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
-              value: "ingestion-paper-relation-hierarchy-8.4"
+              value: "ingestion-paper-relation-hierarchy-9"
             - name: TAGGRAPH_INGESTION_PROMPT_POLICY
               value: "relation_hierarchy_pilot_v1"
             - name: HF_DATASET_REPO
@@ -67,6 +67,8 @@ spec:
             - name: DATA_REPO_PUBLICATION_LAYOUT
               value: "split_archives_v1"
             - name: DATA_REPO_PUBLISH_ON_STARTUP
+              value: "false"
+            - name: DATA_REPO_PUBLISH_ARTIFACTS
               value: "false"
             - name: DATA_REPO_ARTIFACTS_BRANCH
               value: "artifacts"

@@ -445,6 +445,7 @@ def publish_incremental_snapshot(
     chunk_bytes,
     use_lfs,
     primary_prefix,
+    defer_artifacts=False,
 ):
     """Update only case groups known to have changed since publication."""
 
@@ -496,6 +497,10 @@ def publish_incremental_snapshot(
         primary_parent,
         f"Incrementally publish v6 notes from {source}",
     )
+
+    if defer_artifacts:
+        log("Deferred auxiliary publication; primary checkpoint is durable")
+        return metadata
 
     artifact_index = Index(
         git, directory / "artifact-index", artifacts_parent
@@ -581,6 +586,7 @@ def publish_snapshot(
     allow_empty=False,
     changed_paths_file=None,
     primary_prefix="",
+    defer_artifacts=False,
 ):
     primary_prefix = normalize_primary_prefix(primary_prefix)
     git = Git(Path(repo))
@@ -613,22 +619,30 @@ def publish_snapshot(
             source,
         )
         incremental_groups = journal_groups | historical_groups
-        can_increment = bool(
+        primary_can_increment = bool(
             changed_paths_file
             and primary_parent
-            and artifacts_parent
             and prior_primary
             and primary_metadata_matches(prior_primary, primary_prefix)
-            and previous
-            and previous.get("layout") == LAYOUT
-            and previous.get("complete") is True
-            and prior_primary.get("artifacts_complete") is True
-            and prior_primary.get("artifacts_commit") == artifacts_parent
-            and previous.get("source_snapshot")
-            == prior_primary.get("source_snapshot")
             and prior_primary.get("archive_storage")
             == ("lfs" if use_lfs else "git")
             and not other_historical_changes
+        )
+        can_increment = bool(
+            primary_can_increment
+            and (
+                defer_artifacts
+                or (
+                    artifacts_parent
+                    and previous
+                    and previous.get("layout") == LAYOUT
+                    and previous.get("complete") is True
+                    and prior_primary.get("artifacts_complete") is True
+                    and prior_primary.get("artifacts_commit") == artifacts_parent
+                    and previous.get("source_snapshot")
+                    == prior_primary.get("source_snapshot")
+                )
+            )
         )
         if can_increment:
             log(
@@ -649,6 +663,7 @@ def publish_snapshot(
                 chunk_bytes=chunk_bytes,
                 use_lfs=use_lfs,
                 primary_prefix=primary_prefix,
+                defer_artifacts=defer_artifacts,
             )
             if git.text("rev-parse", "HEAD") != source:
                 raise RuntimeError(
@@ -683,6 +698,9 @@ def publish_snapshot(
         primary_index.json(PRIMARY_INDEX, metadata)
         primary_parent = git.publish(primary_branch, primary_index.tree(), primary_parent,
                                      f"Publish v6 notes and ontologies from {source}")
+        if defer_artifacts:
+            log("Deferred auxiliary publication; primary checkpoint is durable")
+            return metadata
         artifact_index = Index(git, directory / "artifact-index", artifacts_parent)
         if use_lfs:
             attributes = git.blob(b"archives/** filter=lfs diff=lfs merge=lfs -text\n")
@@ -870,6 +888,11 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     if not index or index.get("source_snapshot") != metadata["source_snapshot"]:
         raise ValueError("Primary and auxiliary snapshot identities differ")
     restore_artifacts(repo, commit, repo)
+    from src.methods.tag_graph.ingestion.artifact_retention import (
+        hydrate_resume_bundles,
+    )
+
+    hydrate_resume_bundles(repo)
     git.run("config", "ingestion.restoredArtifacts", commit)
 
 
@@ -882,6 +905,7 @@ def main():
     parser.add_argument("--git-lfs", action="store_true")
     parser.add_argument("--allow-empty", action="store_true")
     parser.add_argument("--changed-paths-file", type=Path)
+    parser.add_argument("--defer-artifacts", action="store_true")
     parser.add_argument(
         "--primary-prefix",
         default=os.environ.get("DATA_REPO_PRIMARY_PREFIX", ""),
@@ -910,6 +934,7 @@ def main():
             allow_empty=args.allow_empty,
             changed_paths_file=args.changed_paths_file,
             primary_prefix=args.primary_prefix,
+            defer_artifacts=args.defer_artifacts,
         )
 
 

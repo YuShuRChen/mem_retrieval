@@ -99,6 +99,9 @@ def run_ingestion(
 
         def operation():
             result = method_run.ingest_case(case, case_context)
+            finalizer = getattr(method_run, "finalize_case_artifacts", None)
+            if callable(finalizer):
+                finalizer(case, result)
             method_run.accumulate_case_result(result)
             return result
 

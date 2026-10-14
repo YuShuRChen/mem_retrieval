@@ -241,6 +241,29 @@ echo "total_stage_calls=$stage_calls"
     assert "total_stage_calls=1" in result.stdout
 
 
+def test_split_publication_can_defer_auxiliary_archives(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, _checkout = repository_environment(tmp_path, remote)
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_PUBLISH_ARTIFACTS": "false",
+        }
+    )
+
+    result = run_helper(
+        environment,
+        """
+python3() { printf '%s\n' "$*"; }
+split_publication --changed-paths-file dirty.json
+""",
+    )
+
+    assert "--defer-artifacts" in result.stdout
+    assert "--changed-paths-file dirty.json" in result.stdout
+
+
 def test_checkpoint_pushes_new_files_and_restart_is_idempotent(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)
@@ -291,6 +314,88 @@ repository_checkpoint periodic test
     assert run(["git", "show", f"HEAD:{relative_case}/note.md"], cwd=checkout).stdout == "case update\n"
     assert "?? unrelated.tmp" in run(["git", "status", "--porcelain"], cwd=checkout).stdout
     assert DirtyPathJournal(dirty_root).snapshot() == []
+
+
+def test_compaction_rebuilds_index_without_raw_ingestion_artifacts(
+    tmp_path: Path,
+) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(tmp_path / "dirty"),
+        }
+    )
+    case = checkout / "run/benchmark/tag_graph/openai/model/case-1"
+    (case / ".ingestion_audit").mkdir(parents=True)
+    (case / "ingestion_manifest.json").write_text('{"pipeline_version":"v6"}\n')
+    (case / "note.md").write_text("note\n")
+    (case / ("a" * 40 + ".json")).write_text('{"text":"cached"}\n')
+    (case / ".ingestion_audit/turn.json").write_text('{"audit":true}\n')
+    (case / "_diagnostics").mkdir()
+    (case / "_diagnostics/retry.json").write_text('{"retry":true}\n')
+    run(["git", "add", "-A"], cwd=checkout)
+    run(["git", "commit", "-m", "raw artifacts"], cwd=checkout)
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { echo compact-published; }
+compact_repository_artifacts
+""",
+    )
+
+    tracked = set(run(["git", "ls-files"], cwd=checkout).stdout.splitlines())
+    prefix = "run/benchmark/tag_graph/openai/model/case-1/"
+    assert prefix + "note.md" in tracked
+    assert prefix + ".resume/state.tar.gz" in tracked
+    assert prefix + ("a" * 40 + ".json") not in tracked
+    assert prefix + ".ingestion_audit/turn.json" not in tracked
+    assert prefix + "_diagnostics/retry.json" not in tracked
+    assert "compact-published" in result.stdout
+    assert DirtyPathJournal(Path(environment["DATA_REPO_DIRTY_ROOT"])).is_initialized()
+
+
+def test_compaction_can_replace_obsolete_git_history_with_single_snapshot(
+    tmp_path: Path,
+) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(tmp_path / "dirty"),
+            "DATA_REPO_REINITIALIZE_AFTER_COMPACTION": "true",
+        }
+    )
+    case = checkout / "run/benchmark/tag_graph/openai/model/case-1"
+    (case / ".ingestion_audit").mkdir(parents=True)
+    (case / "ingestion_manifest.json").write_text('{"pipeline_version":"v6"}\n')
+    (case / "note.md").write_text("note\n")
+    (case / ("b" * 40 + ".json")).write_text('{"text":"cached"}\n')
+    (case / ".ingestion_audit/turn.json").write_text('{"audit":true}\n')
+    run(["git", "add", "-A"], cwd=checkout)
+    run(["git", "commit", "-m", "obsolete history"], cwd=checkout)
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { echo compact-published; }
+compact_repository_artifacts
+""",
+    )
+
+    assert run(["git", "rev-list", "--count", "HEAD"], cwd=checkout).stdout == "1\n"
+    assert run(["git", "remote", "get-url", "origin"], cwd=checkout).stdout == (
+        str(remote) + "\n"
+    )
+    assert not Path(str(checkout) + ".git-backup-retention-v1").exists()
+    assert "Discarded superseded local Git history" in result.stdout
 
 
 def test_failed_incremental_stage_keeps_dirty_marker(tmp_path: Path) -> None:

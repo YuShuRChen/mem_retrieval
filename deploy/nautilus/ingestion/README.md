@@ -110,6 +110,7 @@ Review these fields before deploying:
 | `DATA_REPO_BRANCH` | `four-pass-v6` | Clean branch receiving v6 checkpoints |
 | `DATA_REPO_PUBLICATION_LAYOUT` | `split_archives_v1` | Keep full working data locally; publish a filtered notes/manifests projection |
 | `DATA_REPO_ARTIFACTS_BRANCH` | `four-pass-v6-artifacts` | Checksummed, restorable Git LFS archives of auxiliary data |
+| `DATA_REPO_PUBLISH_ARTIFACTS` | `true` | When `false`, periodic/final checkpoints publish primary paper outputs while compact auxiliary bundles remain durable on the PVC for a later archive pass |
 | `DATA_REPO_ROOT` | `/state/four_pass_ingestion-v6` | Separate stable resumable v6 output checkout |
 | `DATA_REPO_PRIMARY_PREFIX` | empty | Optional internal worktree prefix removed from primary publication paths |
 | `RUN_CONFIG_PATH` | `run-config-longmemeval-fast.yaml` | Declarative experiment config |
@@ -501,13 +502,32 @@ uninterruptible child cannot hold the supervisor indefinitely.
 
 For `split_archives_v1`, each case has a crash-safe dirty marker outside the
 Git worktree. Periodic checkpoints stage and rebuild only marked case
-directories; an active case remains marked across checkpoints, and a marker is
-cleared only after both publication branches succeed. The first periodic
-checkpoint after adopting this mechanism performs one full reconciliation to
-cover older, unjournaled work. Final checkpoints also perform a full
-reconciliation, including run-level retry state. The initialization marker and
-dirty journal live beside `DATA_REPO_ROOT`, so ordinary Pod restarts do not
-repeat the migration scan.
+directories; an active case remains marked across checkpoints. The
+initialization marker and dirty journal live beside `DATA_REPO_ROOT`, so
+ordinary Pod restarts do not repeat the migration scan. When auxiliary
+publication is deferred, final checkpoints use the same journal instead of
+rescanning the full corpus.
+
+TagGraph auxiliary retention is tiered. A case-local `.resume/state.tar.gz`
+contains decision audits and, while the case is unfinished, compatible prompt
+caches. After successful completion, caches and the final `ingestion.log` move
+into one deterministic `.archive/completed-cache-and-log.tar.gz`; the resume
+bundle then contains only decision audits and the completion record. Recovery
+diagnostics, raw invalid responses, and repeated provider-error debris are not
+published. Fresh restores unpack resume bundles but deliberately leave cold
+archives packed.
+
+The paper deployment sets `DATA_REPO_PUBLISH_ARTIFACTS=false` so the 15-minute
+checkpoint path is limited to notes, ontologies, manifests, and compact bundle
+metadata. Cold and resume bundles remain on the PVC and can be published in a
+separate maintenance pass after ingestion; they never delay progress emails or
+the final paper-output checkpoint. The one-time `repository-sync.sh compact`
+command rebuilds the source index under these retention rules without deleting
+the ignored working files needed by the live PVC continuation. Its one-time
+migration also uses `DATA_REPO_REINITIALIZE_AFTER_COMPACTION=true`: after the
+new primary snapshot is durably published, the superseded multi-million-object
+local Git history is discarded and the PVC continues from a fresh single-root
+checkpoint repository.
 
 ## Success, retry, and resume
 
