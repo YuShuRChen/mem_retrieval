@@ -167,14 +167,13 @@ clone_repository_checkout() {
 }
 
 refresh_repository_checkout() {
-  fetch_repository_branch || return 1
   local layout
   layout="$(publication_layout)" || return 1
-  if [ "${layout}" = split_archives_v1 ] \
-    && git -C "${DATA_REPO_ROOT}" cat-file -e "origin/${DATA_REPO_BRANCH}:publication.json" 2>/dev/null; then
+  if [ "${layout}" = split_archives_v1 ]; then
     split_publication --prepare
     return $?
   fi
+  fetch_repository_branch || return 1
 
   if [ "$(git -C "${DATA_REPO_ROOT}" rev-parse HEAD)" = \
     "$(git -C "${DATA_REPO_ROOT}" rev-parse "origin/${DATA_REPO_BRANCH}")" ]; then

@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -110,15 +111,86 @@ class Git:
     def text(self, *args, **kwargs):
         return self.run(*args, **kwargs).decode().strip()
 
-    def remote_tip(self, branch):
+    def _object_exists(self, spec):
+        environment = dict(os.environ, GIT_NO_LAZY_FETCH="1")
+        return subprocess.run(
+            self.command("cat-file", "-e", spec),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=environment,
+        ).returncode == 0
+
+    def _path_object_missing(self, commit, name):
+        environment = dict(os.environ, GIT_NO_LAZY_FETCH="1")
+        result = subprocess.run(
+            self.command("rev-parse", "--verify", f"{commit}:{name}"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=environment,
+        )
+        if result.returncode != 0:
+            return False  # The path genuinely is not present at this tip.
+        return not self._object_exists(result.stdout.decode().strip())
+
+    def _import_remote_tip(self, branch, expected_oid, required_paths):
+        remote = self.text("remote", "get-url", "origin")
+        with tempfile.TemporaryDirectory(prefix="ingestion-remote-tip-") as raw_directory:
+            directory = Path(raw_directory)
+            subprocess.run(
+                ["git", "init", "--bare", "--quiet", str(directory)],
+                check=True,
+            )
+            scratch = Git(directory)
+            scratch.run("remote", "add", "origin", remote)
+            target = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+            scratch.run(
+                "-c", "protocol.version=1", "fetch", "--depth=1", "--no-tags",
+                "--filter=blob:none", "origin", target, auth=True,
+            )
+            oid = scratch.text("rev-parse", f"refs/remotes/origin/{branch}")
+            if oid != expected_oid:
+                raise RuntimeError(f"Remote {branch} changed while its snapshot was fetched")
+            materialized_paths = []
+            for name in required_paths:
+                # Materialize only publication metadata. Tree objects already
+                # arrived in the blobless fetch and data blobs stay remote.
+                if scratch.text("ls-tree", "--name-only", oid, "--", name):
+                    scratch.run("show", f"{oid}:{name}", auth=True)
+                    materialized_paths.append(name)
+
+            source_objects = directory / "objects"
+            destination_objects = self.repo / ".git" / "objects"
+            for source in source_objects.rglob("*"):
+                if not source.is_file():
+                    continue
+                destination = destination_objects / source.relative_to(source_objects)
+                if destination.exists():
+                    continue
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                incoming = destination.with_name(
+                    f".{destination.name}.incoming-{os.getpid()}"
+                )
+                shutil.copyfile(source, incoming)
+                os.replace(incoming, destination)
+        if not self._object_exists(f"{oid}^{{commit}}"):
+            raise RuntimeError(f"Imported remote {branch} commit is unavailable")
+        for name in materialized_paths:
+            if not self._object_exists(f"{oid}:{name}"):
+                raise RuntimeError(f"Imported remote metadata is unavailable: {name}")
+        self.run("update-ref", f"refs/remotes/origin/{branch}", oid)
+        log(f"Imported metadata-only remote tip for {branch}: {oid[:12]}")
+        return oid
+
+    def remote_tip(self, branch, required_paths=()):
         output = self.text("ls-remote", "--heads", "origin", f"refs/heads/{branch}", auth=True)
         if not output:
             return None
         oid = output.split()[0]
-        exists = subprocess.run(self.command("cat-file", "-e", f"{oid}^{{commit}}"),
-                                stderr=subprocess.DEVNULL).returncode == 0
-        if not exists:
-            self.run("fetch", "--no-tags", "origin", f"refs/heads/{branch}", auth=True)
+        if not self._object_exists(f"{oid}^{{commit}}") or any(
+            self._path_object_missing(oid, name) for name in required_paths
+        ):
+            return self._import_remote_tip(branch, oid, tuple(required_paths))
+        self.run("update-ref", f"refs/remotes/origin/{branch}", oid)
         return oid
 
     def load_json(self, commit, name):
@@ -519,8 +591,8 @@ def publish_snapshot(
     if use_lfs:
         git.run("lfs", "install", "--local")
     source = git.text("rev-parse", "HEAD")
-    primary_parent = git.remote_tip(primary_branch)
-    artifacts_parent = git.remote_tip(artifacts_branch)
+    primary_parent = git.remote_tip(primary_branch, required_paths=(PRIMARY_INDEX,))
+    artifacts_parent = git.remote_tip(artifacts_branch, required_paths=(ARTIFACT_INDEX,))
     previous = git.load_json(artifacts_parent, ARTIFACT_INDEX)
     if artifacts_parent and (not previous or previous.get("layout") != LAYOUT):
         raise ValueError("Artifacts branch is occupied by an incompatible publication")
@@ -757,8 +829,12 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     repo = Path(repo).resolve()
     git = Git(repo)
     primary_prefix = normalize_primary_prefix(primary_prefix)
-    tip = git.remote_tip(primary_branch)
+    tip = git.remote_tip(primary_branch, required_paths=(PRIMARY_INDEX,))
     metadata = git.load_json(tip, PRIMARY_INDEX)
+    head = git.text("rev-parse", "HEAD")
+    if not metadata and head == tip:
+        log("Primary branch has not been published yet; retaining its source checkout")
+        return
     if not metadata or metadata.get("layout") != primary_layout(primary_prefix):
         raise ValueError("Unrecognized split publication metadata")
     stored_prefix = normalize_primary_prefix(metadata.get("source_prefix"))
@@ -770,7 +846,6 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
     if (metadata.get("primary_branch") != primary_branch
             or metadata.get("artifacts_branch") != artifacts_branch):
         raise ValueError("Publication branch identity mismatch")
-    head = git.text("rev-parse", "HEAD")
     if head != tip:
         source = metadata["source_snapshot"]
         result = subprocess.run(git.command("merge-base", "--is-ancestor", source, head),
@@ -787,7 +862,10 @@ def prepare_source(repo, primary_branch, artifacts_branch, primary_prefix=""):
                             stdout=subprocess.PIPE)
     if marker.stdout.decode().strip() == commit:
         return
-    git.remote_tip(artifacts_branch)  # Fetches archive objects if not already local.
+    git.remote_tip(
+        artifacts_branch,
+        required_paths=(ARTIFACT_INDEX,),
+    )  # Imports archive trees and publication metadata if not already local.
     index = git.load_json(commit, ARTIFACT_INDEX)
     if not index or index.get("source_snapshot") != metadata["source_snapshot"]:
         raise ValueError("Primary and auxiliary snapshot identities differ")
