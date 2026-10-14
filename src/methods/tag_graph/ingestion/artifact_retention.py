@@ -11,6 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import sys
 import tarfile
 import tempfile
 from typing import Iterable, Mapping
@@ -63,6 +64,22 @@ def _audit_files(case_dir: Path) -> list[Path]:
     if not root.is_dir():
         return []
     return sorted(path for path in root.rglob("*") if path.is_file())
+
+
+def _case_directories(root: Path) -> Iterable[Path]:
+    """Find case roots without descending into their large artifact subtrees."""
+
+    root = Path(root)
+    for current, directories, files in os.walk(root):
+        directories[:] = [
+            name
+            for name in directories
+            if name not in {".git", "_diagnostics", ".ingestion_audit"}
+        ]
+        if "ingestion_manifest.json" not in files:
+            continue
+        yield Path(current)
+        directories.clear()
 
 
 def _tar_bytes(case_dir: Path, files: Iterable[Path]) -> bytes:
@@ -186,8 +203,10 @@ def hydrate_resume_bundles(root: Path) -> int:
     """Restore functional resume files, never cold archives, into a checkout."""
 
     restored = 0
-    for bundle in sorted(Path(root).rglob(f"{RESUME_DIRECTORY}/{RESUME_ARCHIVE}")):
-        case_dir = bundle.parent.parent
+    for case_dir in _case_directories(root):
+        bundle = case_dir / RESUME_DIRECTORY / RESUME_ARCHIVE
+        if not bundle.is_file():
+            continue
         with tarfile.open(bundle, mode="r:gz") as archive:
             for member in archive.getmembers():
                 name = _safe_relative_path(member.name)
@@ -233,8 +252,7 @@ def bundle_existing_state(repo: Path) -> int:
     repo = Path(repo)
     install_managed_gitignore(repo)
     count = 0
-    for manifest in sorted(repo.rglob("ingestion_manifest.json")):
-        case_dir = manifest.parent
+    for case_dir in _case_directories(repo):
         if (
             (case_dir / COMPLETION_MARKER).is_file()
             and (case_dir / RESUME_DIRECTORY / RESUME_ARCHIVE).is_file()
@@ -243,6 +261,8 @@ def bundle_existing_state(repo: Path) -> int:
             continue
         bundle_resume_state(case_dir, completed=(case_dir / COMPLETION_MARKER).is_file())
         count += 1
+        if count % 100 == 0:
+            print(f"Bundled resume state for {count} cases", file=sys.stderr, flush=True)
     return count
 
 
