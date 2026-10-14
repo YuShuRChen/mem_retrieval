@@ -506,7 +506,9 @@ directories; an active case remains marked across checkpoints. The
 initialization marker and dirty journal live beside `DATA_REPO_ROOT`, so
 ordinary Pod restarts do not repeat the migration scan. When auxiliary
 publication is deferred, final checkpoints use the same journal instead of
-rescanning the full corpus.
+rescanning the full corpus. Checkpoint commits are constructed directly from
+the staged index; porcelain `git commit` is deliberately avoided because its
+worktree refresh would rescan millions of ignored live-artifact files.
 
 TagGraph auxiliary retention is tiered. A case-local `.resume/state.tar.gz`
 contains decision audits and, while the case is unfinished, compatible prompt

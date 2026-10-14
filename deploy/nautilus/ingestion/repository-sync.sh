@@ -304,6 +304,21 @@ push_repository_commits() {
   return 0
 }
 
+create_checkpoint_commit() {
+  local commit_message="$1"
+  local parent_oid
+  local tree_oid
+  local commit_oid
+  parent_oid="$(git -C "${DATA_REPO_ROOT}" rev-parse HEAD)" || return 1
+  tree_oid="$(git -C "${DATA_REPO_ROOT}" write-tree)" || return 1
+  commit_oid="$(
+    printf '%s\n' "${commit_message}" |
+      git -C "${DATA_REPO_ROOT}" commit-tree "${tree_oid}" -p "${parent_oid}"
+  )" || return 1
+  git -C "${DATA_REPO_ROOT}" update-ref \
+    -m "${commit_message}" HEAD "${commit_oid}" "${parent_oid}"
+}
+
 commit_and_push_locked() {
   local phase="$1"
   local scope="$2"
@@ -409,7 +424,10 @@ commit_and_push_locked() {
     case "${diff_status}" in
       0) repository_log "[GIT] No new files to commit for ${scope}." ;;
       1)
-        if git -c gc.auto=0 -c maintenance.auto=false -C "${DATA_REPO_ROOT}" commit -m "${commit_message}"; then
+        # Porcelain `git commit` refreshes the entire multi-million-file
+        # worktree even though the dirty journal already staged an exact
+        # snapshot. Build the commit directly from that index instead.
+        if create_checkpoint_commit "${commit_message}"; then
           repository_log "[GIT] Created checkpoint commit for ${scope}."
         else
           snapshot_status=1

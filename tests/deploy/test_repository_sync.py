@@ -651,6 +651,30 @@ echo "stage_attempts=$stage_calls"
     assert run(["git", "show", "main:new.txt"], cwd=remote).stdout == "new\n"
 
 
+def test_checkpoint_uses_index_only_commit_plumbing(tmp_path: Path) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    (checkout / "new.txt").write_text("new\n")
+
+    result = run_helper(environment, """
+git() {
+  local argument
+  for argument in "$@"; do
+    if [ "$argument" = commit ]; then
+      echo "porcelain commit must not run" >&2
+      return 99
+    fi
+  done
+  command git "$@"
+}
+repository_checkpoint periodic test
+""")
+
+    assert "Created checkpoint commit" in result.stdout
+    assert run(["git", "show", "main:new.txt"], cwd=remote).stdout == "new\n"
+
+
 def test_checkpoint_uploads_prior_commits_when_staging_fails(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)
