@@ -14,6 +14,7 @@ from src.methods.tag_graph.ingestion.artifact_retention import (
     bundle_resume_state,
     compact_completed_case,
     hydrate_resume_bundles,
+    install_managed_gitignore,
 )
 
 
@@ -108,3 +109,14 @@ def test_existing_state_migration_is_conservative_and_installs_ignores(
     assert "**/.ingestion_audit/" in ignore
     assert "**/_diagnostics/" in ignore
     assert "**/????????????????????????????????????????.json" in ignore
+
+
+def test_ignore_policy_can_be_installed_without_scanning_cases(tmp_path: Path) -> None:
+    case = _case(tmp_path)
+
+    target = install_managed_gitignore(tmp_path)
+
+    assert target == tmp_path / ".gitignore"
+    assert (case / ("a" * 40 + ".json")).is_file()
+    assert not (case / RESUME_DIRECTORY / RESUME_ARCHIVE).exists()
+    assert "**/.ingestion_audit/" in target.read_text()

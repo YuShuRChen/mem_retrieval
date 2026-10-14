@@ -523,11 +523,15 @@ metadata. Cold and resume bundles remain on the PVC and can be published in a
 separate maintenance pass after ingestion; they never delay progress emails or
 the final paper-output checkpoint. The one-time `repository-sync.sh compact`
 command rebuilds the source index under these retention rules without deleting
-the ignored working files needed by the live PVC continuation. Its one-time
-migration also uses `DATA_REPO_REINITIALIZE_AFTER_COMPACTION=true`: after the
-new primary snapshot is durably published, the superseded multi-million-object
-local Git history is discarded and the PVC continues from a fresh single-root
-checkpoint repository.
+the ignored working files needed by the live PVC continuation. Set
+`DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT=false` when a large legacy tree
+must resume immediately: the migration installs the ignore policy without
+walking and repacking every historical cache first. Raw state stays on the PVC,
+revisited cases compact themselves on completion, and untouched cold archival
+can run later. The paper migration also uses
+`DATA_REPO_REINITIALIZE_AFTER_COMPACTION=true`: after the new primary snapshot
+is durably published, the superseded multi-million-object local Git history is
+discarded and the PVC continues from a fresh single-root checkpoint repository.
 
 ## Success, retry, and resume
 

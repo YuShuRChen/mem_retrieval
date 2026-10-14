@@ -294,11 +294,15 @@ def main() -> None:
     dirty_parser.add_argument("--snapshot", type=Path, required=True)
     hydrate_parser = subparsers.add_parser("hydrate")
     hydrate_parser.add_argument("--repo", type=Path, required=True)
+    ignore_parser = subparsers.add_parser("install-ignore")
+    ignore_parser.add_argument("--repo", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "bundle-all":
         print(bundle_existing_state(args.repo))
     elif args.command == "bundle-dirty":
         print(bundle_dirty_state(args.repo, args.snapshot))
+    elif args.command == "install-ignore":
+        print(install_managed_gitignore(args.repo))
     else:
         print(hydrate_resume_bundles(args.repo))
 

@@ -16,6 +16,7 @@ DATA_REPO_INSTALL_LFS="${DATA_REPO_INSTALL_LFS:-true}"
 DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
 DATA_REPO_PUBLISH_ARTIFACTS="${DATA_REPO_PUBLISH_ARTIFACTS:-true}"
 DATA_REPO_REINITIALIZE_AFTER_COMPACTION="${DATA_REPO_REINITIALIZE_AFTER_COMPACTION:-false}"
+DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT="${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT:-true}"
 DATA_REPO_DIRTY_ROOT="${DATA_REPO_DIRTY_ROOT:-${DATA_REPO_ROOT}.dirty}"
 DATA_REPO_PRIMARY_PREFIX="${DATA_REPO_PRIMARY_PREFIX:-}"
 
@@ -452,9 +453,21 @@ compact_repository_artifacts() {
     exec 8>&-
     return 1
   }
-  repository_log "[RETENTION] Bundling existing resume state without assuming legacy cases are complete."
-  "${PYTHON:-python3}" "${retention_script}" bundle-all \
-    --repo "${DATA_REPO_ROOT}" >/dev/null || status=$?
+  if [ "${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT}" = true ]; then
+    repository_log "[RETENTION] Bundling existing resume state without assuming legacy cases are complete."
+    "${PYTHON:-python3}" "${retention_script}" bundle-all \
+      --repo "${DATA_REPO_ROOT}" >/dev/null || status=$?
+  elif [ "${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT}" = false ]; then
+    # Retain legacy working files on the PVC, but keep them out of the fresh
+    # primary snapshot. Cases compact themselves when a run revisits them;
+    # cold archival of untouched historical cases can happen independently.
+    repository_log "[RETENTION] Deferring historical bundles; installing the managed ignore policy only."
+    "${PYTHON:-python3}" "${retention_script}" install-ignore \
+      --repo "${DATA_REPO_ROOT}" >/dev/null || status=$?
+  else
+    repository_log "[GIT ERROR] DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT must be true or false."
+    status=1
+  fi
   local backup_git=""
   if [ "${status}" -eq 0 ] \
     && [ "${DATA_REPO_REINITIALIZE_AFTER_COMPACTION}" = true ]; then

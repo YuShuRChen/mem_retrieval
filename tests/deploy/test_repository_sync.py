@@ -398,6 +398,50 @@ compact_repository_artifacts
     assert "Discarded superseded local Git history" in result.stdout
 
 
+def test_compaction_can_defer_legacy_bundling_while_preserving_raw_state(
+    tmp_path: Path,
+) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(tmp_path / "dirty"),
+            "DATA_REPO_REINITIALIZE_AFTER_COMPACTION": "true",
+            "DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT": "false",
+        }
+    )
+    case = checkout / "run/benchmark/tag_graph/openai/model/case-1"
+    (case / ".ingestion_audit").mkdir(parents=True)
+    (case / "ingestion_manifest.json").write_text('{"pipeline_version":"v6"}\n')
+    (case / "note.md").write_text("note\n")
+    cache = case / ("c" * 40 + ".json")
+    cache.write_text('{"text":"cached"}\n')
+    audit = case / ".ingestion_audit/turn.json"
+    audit.write_text('{"audit":true}\n')
+
+    result = run_helper(
+        environment,
+        """
+split_publication() { echo compact-published; }
+compact_repository_artifacts
+""",
+    )
+
+    tracked = set(run(["git", "ls-files"], cwd=checkout).stdout.splitlines())
+    prefix = "run/benchmark/tag_graph/openai/model/case-1/"
+    assert prefix + "note.md" in tracked
+    assert prefix + ("c" * 40 + ".json") not in tracked
+    assert prefix + ".ingestion_audit/turn.json" not in tracked
+    assert not (case / ".resume/state.tar.gz").exists()
+    assert cache.is_file()
+    assert audit.is_file()
+    assert "Deferring historical bundles" in result.stdout
+    assert "compact-published" in result.stdout
+
+
 def test_failed_incremental_stage_keeps_dirty_marker(tmp_path: Path) -> None:
     remote = initialize_remote(tmp_path)
     environment, checkout = repository_environment(tmp_path, remote)
