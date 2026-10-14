@@ -465,6 +465,7 @@ def test_compaction_resumes_after_interrupted_source_reinitialization(
             "DATA_REPO_REINITIALIZE_AFTER_COMPACTION": "true",
             "DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT": "false",
             "DATA_REPO_PUBLISH_ARTIFACTS": "false",
+            "DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION": "false",
         }
     )
     case = checkout / "run/benchmark/tag_graph/openai/model/case-1"
@@ -503,7 +504,8 @@ compact_repository_artifacts
     assert "Resuming interrupted source reinitialization" in result.stdout
     assert run(["git", "rev-list", "--count", "HEAD"], cwd=checkout).stdout == "1\n"
     assert cache.is_file()
-    assert not backup.exists()
+    assert backup.exists()
+    assert "Deferred deletion of superseded Git history" in result.stdout
 
 
 def test_failed_incremental_stage_keeps_dirty_marker(tmp_path: Path) -> None:

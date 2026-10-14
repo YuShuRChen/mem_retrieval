@@ -532,8 +532,10 @@ can run later. With deferred artifact publication, the fresh source commit is
 rebuilt from the durable primary branch's Git tree, so migration also avoids a
 full `git add` walk over the legacy working tree. The paper migration uses
 `DATA_REPO_REINITIALIZE_AFTER_COMPACTION=true`: after the new primary snapshot
-is durably published, the superseded multi-million-object local Git history is
-discarded and the PVC continues from a fresh single-root checkpoint repository.
+is durably published, the PVC continues from a fresh single-root checkpoint
+repository. It also sets `DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION=false` so
+deleting the superseded multi-million-object Git backup can run as later
+maintenance rather than delaying ingestion startup.
 
 ## Success, retry, and resume
 

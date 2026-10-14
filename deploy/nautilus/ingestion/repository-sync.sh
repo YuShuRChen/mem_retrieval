@@ -17,6 +17,7 @@ DATA_REPO_PUBLISH_ON_STARTUP="${DATA_REPO_PUBLISH_ON_STARTUP:-true}"
 DATA_REPO_PUBLISH_ARTIFACTS="${DATA_REPO_PUBLISH_ARTIFACTS:-true}"
 DATA_REPO_REINITIALIZE_AFTER_COMPACTION="${DATA_REPO_REINITIALIZE_AFTER_COMPACTION:-false}"
 DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT="${DATA_REPO_BUNDLE_EXISTING_STATE_ON_COMPACT:-true}"
+DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION="${DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION:-true}"
 DATA_REPO_DIRTY_ROOT="${DATA_REPO_DIRTY_ROOT:-${DATA_REPO_ROOT}.dirty}"
 DATA_REPO_PRIMARY_PREFIX="${DATA_REPO_PRIMARY_PREFIX:-}"
 
@@ -548,9 +549,16 @@ compact_repository_artifacts() {
     "${PYTHON:-python3}" "${script_dir}/dirty_paths.py" initialize \
       --root "${DATA_REPO_DIRTY_ROOT}" || status=$?
   fi
-  if [ "${status}" -eq 0 ] && [ -n "${backup_git}" ]; then
+  if [ "${status}" -eq 0 ] && [ -n "${backup_git}" ] \
+    && [ "${DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION}" = true ]; then
     command rm -rf -- "${backup_git}"
     repository_log "[RETENTION] Discarded superseded local Git history after durable primary publication."
+  elif [ "${status}" -eq 0 ] && [ -n "${backup_git}" ] \
+    && [ "${DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION}" = false ]; then
+    repository_log "[RETENTION] Deferred deletion of superseded Git history at ${backup_git}."
+  elif [ "${status}" -eq 0 ] && [ -n "${backup_git}" ]; then
+    repository_log "[GIT ERROR] DATA_REPO_DELETE_BACKUP_AFTER_COMPACTION must be true or false."
+    status=1
   elif [ "${status}" -ne 0 ] && [ -n "${backup_git}" ] \
     && [ -d "${backup_git}" ]; then
     repository_log "[GIT WARNING] Retained prior Git directory at ${backup_git}."
