@@ -338,6 +338,11 @@ def _controlled_supervisor(
     launched: list[str] = []
 
     def fake_popen(command, **_kwargs):
+        assert command[:3] == [
+            matrix_module.sys.executable,
+            "-m",
+            "deploy.nautilus.ingestion.run_ingestion",
+        ]
         task_id = command[command.index("--task-id") + 1]
         launched.append(task_id)
         return _ControlledProcess()

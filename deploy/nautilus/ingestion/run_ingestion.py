@@ -17,7 +17,10 @@ from src.ingestion.contracts import CacheMode
 from src.ingestion.errors import CaseNeedsInterventionError
 from src.ingestion.request_limiter import RequestLimiterSnapshot
 from src.ingestion.terminal_output import TerminalIngestionOutput
-from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
+try:
+    from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
+except ModuleNotFoundError:  # Direct script execution from this directory.
+    from dirty_paths import DirtyPathJournal
 
 try:
     from .progress_state import TaskStatusStore

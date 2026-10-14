@@ -37,7 +37,6 @@ except ImportError:  # Direct script execution.
 HERE = Path(__file__).resolve().parent
 REPOSITORY_SYNC = HERE / "repository-sync.sh"
 SEND_EMAIL = HERE / "send_email.py"
-WORKER = HERE / "run_ingestion.py"
 COMPONENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 TASK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*--[a-z0-9][a-z0-9_.-]*$")
 WORKER_TERMINATION_TIMEOUT_SECONDS = 240
@@ -1265,7 +1264,8 @@ class MatrixSupervisor:
                 log_handle = log_path.open("ab", buffering=0)
                 command = [
                     sys.executable,
-                    str(WORKER),
+                    "-m",
+                    "deploy.nautilus.ingestion.run_ingestion",
                     "--config",
                     str(self.resolved_config_path),
                     "--task-id",
