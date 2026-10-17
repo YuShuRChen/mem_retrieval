@@ -82,12 +82,16 @@ def extraction_policy_versions() -> dict[str, str]:
         EXTRACTION_SCHEMA_VERSION,
         REPAIR_POLICY_VERSION,
     )
+    from src.methods.tag_graph.ingestion.structured_extraction import (
+        STRUCTURED_EXTRACTION_POLICY_VERSION,
+    )
 
     return {
         "extraction_policy": EXTRACTION_POLICY_VERSION,
         "extraction_schema": EXTRACTION_SCHEMA_VERSION,
         "evidence_matcher": EVIDENCE_MATCHER_VERSION,
         "repair_policy": REPAIR_POLICY_VERSION,
+        "structured_extraction": STRUCTURED_EXTRACTION_POLICY_VERSION,
         "mapping_recovery": MAPPING_RECOVERY_POLICY_VERSION,
         "mapping_ontology_selection": MAPPING_ONTOLOGY_SELECTION_VERSION,
         "group_resolution_recovery": GROUP_RESOLUTION_RECOVERY_POLICY_VERSION,

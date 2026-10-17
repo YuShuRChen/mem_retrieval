@@ -464,6 +464,50 @@ def deduplicate_validated(
     return winners
 
 
+def _grounded_span_signature(
+    evidence_match: EvidenceMatch | None,
+) -> tuple[tuple[int, int], ...] | None:
+    """Return an exact current-source span identity for authority checks."""
+
+    if (
+        evidence_match is None
+        or not evidence_match.grounded
+        or not evidence_match.spans
+    ):
+        return None
+    return tuple((span.start, span.end) for span in evidence_match.spans)
+
+
+def _apply_exact_span_non_memory_authority(
+    candidates: Iterable[CandidateAssessment],
+    non_memory_assessments: Iterable[NonMemoryTagAssessment],
+) -> tuple[list[CandidateAssessment], list[CandidateAssessment]]:
+    """Let a grounded no-memory label supersede only its exact source span.
+
+    This resolves contradictory model output without suppressing concepts from
+    any other part of a mixed-content turn.
+    """
+
+    classified_spans = {
+        signature
+        for item in non_memory_assessments
+        if item.valid
+        for signature in [_grounded_span_signature(item.evidence_match)]
+        if signature is not None
+    }
+    retained: list[CandidateAssessment] = []
+    superseded: list[CandidateAssessment] = []
+    for candidate in candidates:
+        signature = _grounded_span_signature(candidate.evidence_match)
+        if signature is not None and signature in classified_spans:
+            candidate.disposition = CandidateDisposition.SUPERSEDED_BY_NON_MEMORY
+            candidate.reason = "exact_span_non_memory_authority"
+            superseded.append(candidate)
+        else:
+            retained.append(candidate)
+    return retained, superseded
+
+
 def assess_non_memory_tags(
     data: dict,
     *,
@@ -1344,6 +1388,26 @@ def _assessment_diagnostic(
     }
 
 
+def _cached_response_has_exact_evidence_conflict(data: dict) -> bool:
+    """Whether a legacy success needs the v7 classification-authority rule."""
+
+    concepts = data.get("concepts")
+    non_memory_tags = data.get("non_memory_tags")
+    if not isinstance(concepts, list) or not isinstance(non_memory_tags, list):
+        return False
+    concept_evidence = {
+        item.get("evidence")
+        for item in concepts
+        if isinstance(item, dict) and isinstance(item.get("evidence"), str)
+    }
+    label_evidence = {
+        item.get("evidence")
+        for item in non_memory_tags
+        if isinstance(item, dict) and isinstance(item.get("evidence"), str)
+    }
+    return bool(concept_evidence & label_evidence)
+
+
 def _result_from_cached_envelope(
     data: dict,
     *,
@@ -1369,11 +1433,12 @@ def _result_from_cached_envelope(
         REPAIR_POLICY_VERSION,
     )
     # v6 adds source-scoped LongMemEval export and lossless rendered-Markdown
-    # matching. It does not invalidate successful v5 matches. Repair-policy v7
-    # adds safe recovery for provider-truncated empty extractions, and v8 adds
-    # grounded splitting of otherwise unsupported aggregates over explicitly
-    # structured assistant lists. Neither changes completed successful
-    # candidates, so those envelopes remain reusable. Failed and partial
+    # matching. v7 adds narrow blank-placeholder equivalence and exact-span
+    # non-memory authority. Successful v6 results remain reusable unless their
+    # cached evidence contains that exact contradiction; empty successes are
+    # unaffected. Repair-policy v7 adds safe recovery for provider-truncated
+    # empty extractions, and v8 adds grounded splitting of otherwise unsupported
+    # aggregates over explicitly structured assistant lists. Failed and partial
     # envelopes are regenerated because these policies can change their
     # recovery outcome. Evidence-matcher v4 envelopes remain invalid because
     # they may contain a now-rejected partial identifier. v3 did not create
@@ -1387,10 +1452,21 @@ def _result_from_cached_envelope(
         ("evidence_match_v5", "pass12_repair_v5"),
         ("evidence_match_v5", "pass12_repair_v6"),
         ("evidence_match_v6", "pass12_repair_v7"),
+        ("evidence_match_v6", "pass12_repair_v8"),
     }
     if not exact_policy and (
         not known_legacy_policy or status not in reusable_legacy_statuses
     ):
+        return None
+    if (
+        not exact_policy
+        and status is ExtractionStatus.SUCCESS
+        and _cached_response_has_exact_evidence_conflict(data)
+    ):
+        # v7 gives grounded no-memory classifications authority over a concept
+        # covering the exact same source span. Regenerate only legacy successes
+        # that could change under that rule; all other successful and empty
+        # envelopes remain reusable.
         return None
     diagnostics_data = metadata.get("diagnostics") or {}
     diagnostics_fields = {
@@ -1515,6 +1591,18 @@ def run_grounded_extraction(
 
     def finish(status: ExtractionStatus) -> ExtractionResult:
         nonlocal recovery_outcome, preserved
+        preserved, superseded = _apply_exact_span_non_memory_authority(
+            preserved,
+            non_memory_assessments,
+        )
+        if superseded:
+            diagnostic_events.append({
+                "kind": "exact_span_non_memory_authority",
+                "candidate_ids": [
+                    item.temporary_id for item in superseded
+                ],
+            })
+            recovery_outcome = "exact_span_non_memory_authority"
         winners = deduplicate_validated(preserved)
 
         repair_specs = (
@@ -1614,6 +1702,8 @@ def run_grounded_extraction(
 
         if max_concepts is not None:
             winners = winners[:max_concepts]
+        if not winners and non_memory_tags:
+            status = ExtractionStatus.SUCCESS_EMPTY
         candidates = [dict(item.candidate) for item in winners]
         diagnostics = _diagnostics_for(
             all_assessments,

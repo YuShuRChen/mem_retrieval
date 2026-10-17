@@ -42,6 +42,19 @@ Whitespace-normalized matching preserves literal `...` and `…` characters.
 They match only when the same ellipsis occurs in the source; they never act as
 wildcards for omitted text.
 
+### Fill-in-the-blank placeholders
+
+Runs of underscores used as blanks may differ in width between the source and
+the model's evidence quote. Evidence matching treats recognized blank runs as
+equivalent only when all surrounding rendered text remains contiguous and
+exact. Single underscores stay strict, and underscore runs inside identifiers
+such as `foo__bar` are not placeholders.
+
+If a grounded non-memory label and a concept cover the exact same source span,
+the non-memory classification controls that span. Concepts grounded to other
+spans in the same turn remain eligible. This prevents a one-off grammar prompt
+from becoming a memory merely because the model also described the exercise.
+
 ### Structured assistant-list aggregates
 
 Pass 2 still rejects evidence that joins nonadjacent list items with an
@@ -59,22 +72,23 @@ is derived from the exact grounded entry with only its structural list marker
 removed, so recovery cannot invent an abstraction. This behavior is generic
 and is not keyed to benchmark cases or list content.
 
-## Deferred case class
+## Synthetic no-response placeholder
 
 One observed Qwen interaction contains an explicit synthetic placeholder such
-as `(I did not generate a response here...)`. The model repeatedly extracts
-the preceding real message, and the validator correctly rejects it as previous
-context leakage. No placeholder-specific recovery has been added yet.
+as `(I did not generate a response here...)`. Earlier attempts extracted the
+preceding real message, which the validator correctly rejected as previous
+context leakage. A later generic recovery attempt completed the interaction as
+empty, and that successful empty result remains reusable. No placeholder text
+or benchmark case is special-cased in the implementation.
 
-## Closed-set conflict
+## Money-range correction
 
-Case `b759caee` remains a documented terminal conflict. Pass 3 proposed the same
-path for `$4500` and `-$4500`, while Pass 4 is restricted to its supplied
-closed set and therefore cannot preserve the opposing financial directions.
-A principled future correction belongs in general structured-fact mapping:
-signed quantities or inflow/outflow polarity must produce distinct proposed
-paths before Pass 4. Pass 4 should not invent a case-specific path or merge the
-two facts merely to force success.
+Case `b759caee` exposed an upstream deterministic parsing error rather than a
+true Pass 4 conflict. In a range such as `$4,500 - $5,500`, the separator was
+previously interpreted as a unary negative sign on the second endpoint. Money
+extraction now treats a same-line hyphen directly between two monetary amounts
+as range punctuation while preserving genuine negatives such as `-$500` and
+`$500 and -$300`. Pass 4 remains closed-set strict.
 
 ## Gemma continuation status
 

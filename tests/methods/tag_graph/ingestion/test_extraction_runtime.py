@@ -934,6 +934,60 @@ def test_invalid_non_memory_label_preserves_grounded_concept(tmp_path):
     assert result.diagnostics.non_memory_rejected_count == 1
 
 
+def test_grounded_non_memory_label_supersedes_concept_on_exact_span(tmp_path):
+    source = "she ____ always_____ to bring her books."
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate(
+                "fill in the sentence blanks",
+                "she _____ always_____ to bring her books.",
+            ),
+            non_memory_tags=[{
+                "tag": "request_or_question_only",
+                "evidence": "she _____ always_____ to bring her books.",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": source,
+    }]
+    assert result.diagnostics.recovery_outcome == (
+        "exact_span_non_memory_authority"
+    )
+
+
+def test_non_memory_authority_preserves_concepts_on_other_spans(tmp_path):
+    source = "What is Paris? I live in Paris."
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate("lives in Paris", "I live in Paris."),
+            non_memory_tags=[{
+                "tag": "request_or_question_only",
+                "evidence": "What is Paris?",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert [item["content"] for item in result.candidates] == [
+        "lives in Paris"
+    ]
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": "What is Paris?",
+    }]
+
+
 def test_cache_reuses_only_explicit_legacy_policy_pairs():
     source_hash = hashlib.sha256(b"source").hexdigest()
     envelope = {
@@ -968,6 +1022,32 @@ def test_cache_reuses_only_explicit_legacy_policy_pairs():
     assert _result_from_cached_envelope(
         envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
     ) is not None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v6",
+        "repair_policy_version": "pass12_repair_v8",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+    envelope["non_memory_tags"] = [{
+        "tag": "request_or_question_only",
+        "evidence": "same span",
+    }]
+    envelope["concepts"][0]["evidence"] = "same span"
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS_EMPTY.value
+    envelope["concepts"] = []
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS.value
+    envelope["concepts"] = [{"content": "kept"}]
+    envelope["non_memory_tags"] = []
 
     envelope["_extraction"]["status"] = ExtractionStatus.PARTIAL_SUCCESS.value
     assert _result_from_cached_envelope(

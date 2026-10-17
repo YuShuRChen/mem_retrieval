@@ -9,7 +9,7 @@ from typing import Any, Mapping
 
 EXTRACTION_POLICY_VERSION = "pass12_validation_v6"
 EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v3"
-EVIDENCE_MATCHER_VERSION = "evidence_match_v6"
+EVIDENCE_MATCHER_VERSION = "evidence_match_v7"
 REPAIR_POLICY_VERSION = "pass12_repair_v8"
 
 
@@ -32,6 +32,7 @@ class CandidateDisposition(Enum):
     RAW_DUPLICATE = "raw_duplicate"
     VALIDATED_DUPLICATE = "validated_duplicate"
     REPLACED_BY_LIST_SPLIT = "replaced_by_list_split"
+    SUPERSEDED_BY_NON_MEMORY = "superseded_by_non_memory"
 
 
 class RepairQuality(IntEnum):

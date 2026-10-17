@@ -7,6 +7,9 @@ from src.methods.tag_graph.ingestion.identity import (
     MAPPING_RECOVERY_POLICY_VERSION,
     extraction_policy_versions,
 )
+from src.methods.tag_graph.ingestion.structured_extraction import (
+    STRUCTURED_EXTRACTION_POLICY_VERSION,
+)
 
 
 def _write_manifest(case_dir, policy_versions):
@@ -63,4 +66,10 @@ def test_mapping_recovery_policy_has_separate_manifest_identity():
 def test_mapping_ontology_selection_has_separate_manifest_identity():
     assert extraction_policy_versions()["mapping_ontology_selection"] == (
         MAPPING_ONTOLOGY_SELECTION_VERSION
+    )
+
+
+def test_structured_extraction_has_separate_manifest_identity():
+    assert extraction_policy_versions()["structured_extraction"] == (
+        STRUCTURED_EXTRACTION_POLICY_VERSION
     )

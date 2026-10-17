@@ -275,6 +275,47 @@ def test_markdown_escape_normalization_returns_original_source_span():
     assert "markdown_escape" in match.normalizations
 
 
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        (
+            "she ____ always_____ to bring her books.",
+            "she _____ always_____ to bring her books.",
+        ),
+        ("Choose __ from the list.", "Choose _____ from the list."),
+        (
+            r"she \_\_\_\_ always\_\_\_\_\_ to bring her books.",
+            "she _____ always_____ to bring her books.",
+        ),
+    ],
+)
+def test_blank_placeholder_width_normalization_returns_original_span(
+    source, evidence
+):
+    match = match_evidence(evidence, current_source=source)
+
+    assert match.status is EvidenceStatus.CURRENT_SOURCE
+    assert match.canonical_evidence == source
+    assert "placeholder_width" in match.normalizations
+
+
+@pytest.mark.parametrize(
+    ("source", "evidence"),
+    [
+        ("account_id is stable", "account__id is stable"),
+        ("foo__bar is an identifier", "foo_____bar is an identifier"),
+        ("__init__ is a method", "_____init__ is a method"),
+        ("The blank is ____ here.", "The blank is _____ elsewhere."),
+    ],
+)
+def test_placeholder_normalization_does_not_weaken_identifiers_or_prose(
+    source, evidence
+):
+    match = match_evidence(evidence, current_source=source)
+
+    assert match.status is EvidenceStatus.NOT_FOUND
+
+
 def test_literal_ellipses_survive_whitespace_normalization_without_wildcards():
     source = (
         '1. "What do you think about..."\n'

@@ -133,6 +133,63 @@ class TestStage2StructuredExtraction(unittest.TestCase):
             validate_structured_fact(fact)
             self.assertEqual(text[fact.start:fact.end], fact.evidence)
 
+    def test_money_ranges_do_not_create_negative_endpoints(self):
+        examples = (
+            ("Price: $4,500 - $5,500.", ("$4,500", "$5,500")),
+            ("Budget: $20-$30.", ("$20", "$30")),
+            ("Budget: $20 – $30.", ("$20", "$30")),
+            ("Budget: 20 USD - 30 USD.", ("20 USD", "30 USD")),
+        )
+
+        for text, expected_evidence in examples:
+            with self.subTest(text=text):
+                money = [
+                    fact
+                    for fact in extract_structured_facts(
+                        text, StructuredFactSource.USER
+                    )
+                    if fact.kind is StructuredFactKind.MONEY
+                ]
+                self.assertEqual(
+                    tuple(fact.evidence for fact in money), expected_evidence
+                )
+                self.assertTrue(
+                    all(fact.normalized["amount"] > 0 for fact in money)
+                )
+
+    def test_genuine_negative_money_values_remain_negative(self):
+        text = "A loss of -$500 followed $500 and -$300 in fees."
+        money = [
+            fact
+            for fact in extract_structured_facts(
+                text, StructuredFactSource.USER
+            )
+            if fact.kind is StructuredFactKind.MONEY
+        ]
+
+        self.assertEqual(
+            tuple(fact.normalized["amount"] for fact in money),
+            (Decimal("-500"), Decimal("500"), Decimal("-300")),
+        )
+        self.assertEqual(
+            tuple(fact.evidence for fact in money),
+            ("-$500", "$500", "-$300"),
+        )
+
+    def test_newline_does_not_turn_a_negative_into_a_range_endpoint(self):
+        money = [
+            fact
+            for fact in extract_structured_facts(
+                "-$500\n-$300", StructuredFactSource.USER
+            )
+            if fact.kind is StructuredFactKind.MONEY
+        ]
+
+        self.assertEqual(
+            tuple(fact.normalized["amount"] for fact in money),
+            (Decimal("-500"), Decimal("-300")),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
