@@ -316,6 +316,7 @@ def load_run_config(path: Path) -> MatrixConfig:
             "deferred_max_attempts",
             "request_timeout_seconds",
             "retry_failed_cases_until_complete",
+            "fallback_exhausted_extraction_to_empty",
         },
     )
     resolved_ingestion: dict[str, Any] = {
@@ -338,6 +339,10 @@ def load_run_config(path: Path) -> MatrixConfig:
         "retry_failed_cases_until_complete": _boolean(
             ingestion["retry_failed_cases_until_complete"],
             "ingestion.retry_failed_cases_until_complete",
+        ),
+        "fallback_exhausted_extraction_to_empty": _boolean(
+            ingestion["fallback_exhausted_extraction_to_empty"],
+            "ingestion.fallback_exhausted_extraction_to_empty",
         ),
     }
     if resolved_ingestion["mode"] != "four-pass":

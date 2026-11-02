@@ -118,6 +118,7 @@ class IngestionRunConfig:
     create_worker_client: Callable[[int], Any]
     output: Any
     mark_case_dirty: Callable[[IngestionCaseInput, bool], None] | None = None
+    fallback_exhausted_extraction_to_empty: bool = False
 
 
 @dataclass(frozen=True)

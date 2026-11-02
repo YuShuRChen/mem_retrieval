@@ -476,6 +476,23 @@ def test_list_split_rejects_source_text_outside_marked_list_items(tmp_path):
     assert failure.value.reason == "zero_usable_candidates_after_validation"
 
 
+def test_exhausted_grounding_can_preserve_candidate_free_note(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("likes tea", "invented quote")),
+        _unsupported_repairs("a1_r1"),
+    ], attempts=1)
+    runner.fallback_exhausted_extraction_to_empty = True
+
+    result = _run(runner, source="I like tea.")
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.diagnostics.recovery_outcome == (
+        "zero_usable_candidates_after_validation_exhausted_to_empty"
+    )
+
+
 @pytest.mark.parametrize(
     ("pass_identity", "source"),
     [
@@ -781,6 +798,27 @@ def test_bare_empty_cannot_pass_without_retry_budget(tmp_path):
 
     assert client.call_count == 1
     assert error.value.reason == "received_unusable_output"
+
+
+def test_exhausted_structural_extraction_can_preserve_candidate_free_note(tmp_path):
+    runner, client = _runner(tmp_path, [_response()], attempts=1)
+    runner.fallback_exhausted_extraction_to_empty = True
+
+    result = _run(runner)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.diagnostics.recovery_outcome == (
+        "received_unusable_output_exhausted_to_empty"
+    )
+    assert runner.artifact_writer.diagnostics[-1]["kind"] == "recovery"
+    assert runner.artifact_writer.diagnostics[-1]["payload"]["events"][-1] == {
+        "kind": "exhausted_extraction_to_empty",
+        "attempt": 1,
+        "reason": "received_unusable_output",
+        "preserved_verbatim_note": True,
+    }
 
 
 def test_key_absent_empty_response_is_rejected_not_silently_accepted(tmp_path):

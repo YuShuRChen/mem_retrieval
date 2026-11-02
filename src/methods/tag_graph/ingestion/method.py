@@ -230,6 +230,9 @@ class FourPassIngestionRun(IngestionMethodRun):
                 provider_attempts=self.settings.provider_attempts,
                 validation_attempts=self.settings.validation_attempts,
                 retry_extraction_failures=self.config.retry_failed_cases_until_complete,
+                fallback_exhausted_extraction_to_empty=(
+                    self.config.fallback_exhausted_extraction_to_empty
+                ),
                 provider=self.settings.provider,
                 model=self.settings.model,
                 pipeline_version=self.pipeline_version,

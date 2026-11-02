@@ -219,6 +219,9 @@ def build_options(
         retry_failed_cases_until_complete=(
             ingestion["retry_failed_cases_until_complete"]
         ),
+        fallback_exhausted_extraction_to_empty=(
+            ingestion["fallback_exhausted_extraction_to_empty"]
+        ),
         deferred_max_attempts=ingestion["deferred_max_attempts"],
     )
     journal_root = Path(

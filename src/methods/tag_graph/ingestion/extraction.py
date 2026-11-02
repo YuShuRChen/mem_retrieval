@@ -1861,7 +1861,26 @@ def run_grounded_extraction(
             cached=cached,
         )
 
-    def fail_permanently(reason: str, attempts: int) -> None:
+    def fail_permanently(reason: str, attempts: int) -> ExtractionResult:
+        nonlocal recovery_outcome
+        if getattr(
+            runner,
+            "fallback_exhausted_extraction_to_empty",
+            False,
+        ):
+            recovery_outcome = f"{reason}_exhausted_to_empty"
+            diagnostic_events.append({
+                "kind": "exhausted_extraction_to_empty",
+                "attempt": max(1, attempts),
+                "reason": reason,
+                "preserved_verbatim_note": True,
+            })
+            log_fn(
+                f"  [{context_log}] [EXTRACTION EMPTY FALLBACK] "
+                f"pass={pass_identity} attempts={attempts} reason={reason}"
+            )
+            return finish(ExtractionStatus.SUCCESS_EMPTY)
+
         diagnostics = _diagnostics_for(
             all_assessments,
             full_retry_count=full_retry_count,
@@ -2015,7 +2034,7 @@ def run_grounded_extraction(
             if non_memory_tags:
                 recovery_outcome = "structural_failure_after_grounded_classification"
                 return finish(ExtractionStatus.SUCCESS_EMPTY)
-            fail_permanently("received_unusable_output", attempt)
+            return fail_permanently("received_unusable_output", attempt)
         except LLMTransientError as error:
             # StageRunner reports its shared request stage as ``concepts``.
             # Preserve the owning Pass 1/Pass 2 identity for deferred-retry
@@ -2101,7 +2120,7 @@ def run_grounded_extraction(
             if attempt < attempt_budget:
                 full_retry_count += 1
                 continue
-            fail_permanently("received_unusable_output", attempt)
+            return fail_permanently("received_unusable_output", attempt)
 
         repairable: list[CandidateAssessment] = []
         if assessment.repairable:
@@ -2263,7 +2282,7 @@ def run_grounded_extraction(
             if non_memory_tags:
                 recovery_outcome = "grounded_non_memory_classification_preserved"
                 return finish(ExtractionStatus.SUCCESS_EMPTY)
-            fail_permanently(
+            return fail_permanently(
                 "zero_usable_candidates_after_validation",
                 attempt,
             )
@@ -2280,4 +2299,7 @@ def run_grounded_extraction(
             else ExtractionStatus.SUCCESS
         )
 
-    fail_permanently("extraction_attempt_budget_exhausted", attempt_budget)
+    return fail_permanently(
+        "extraction_attempt_budget_exhausted",
+        attempt_budget,
+    )

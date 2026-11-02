@@ -77,6 +77,7 @@ def create_case_ingestion_pipeline(
     rendering_mode: Optional[str] = "default",
     sleep_fn: Optional[Callable[[float], None]] = None,
     retry_extraction_failures: bool = False,
+    fallback_exhausted_extraction_to_empty: bool = False,
 ) -> FourPassIngestionPipeline:
     """Wire evaluations resources and cache configurations into the turn pipeline."""
     cache = CasePromptCache(
@@ -103,6 +104,9 @@ def create_case_ingestion_pipeline(
         validation_attempts=validation_attempts,
         sleep_fn=sleep_fn,
         retry_extraction_failures=retry_extraction_failures,
+        fallback_exhausted_extraction_to_empty=(
+            fallback_exhausted_extraction_to_empty
+        ),
     )
     return FourPassIngestionPipeline(
         runner=runner,

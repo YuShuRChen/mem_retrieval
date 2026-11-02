@@ -246,6 +246,15 @@ def parse_ingestion_args(args_list: Optional[Sequence[str]] = None) -> argparse.
         ),
     )
     parser.add_argument(
+        "--fallback-exhausted-extraction-to-empty",
+        action="store_true",
+        help=(
+            "After all grounded Pass 1/2 extraction and repair attempts are "
+            "exhausted, preserve the interaction as a candidate-free note "
+            "instead of abandoning the remainder of its case."
+        ),
+    )
+    parser.add_argument(
         "--deferred-initial-wait",
         type=float,
         default=DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS,
@@ -398,6 +407,9 @@ def ingest_benchmark(
         workers=workers,
         retry_failed_cases_until_complete=bool(
             resolved.get("retry_failed_cases_until_complete", False)
+        ),
+        fallback_exhausted_extraction_to_empty=bool(
+            resolved.get("fallback_exhausted_extraction_to_empty", False)
         ),
         deferred_initial_wait_seconds=float(
             resolved.get(
@@ -588,6 +600,9 @@ def run_ingestion(
         retry_failed_cases_until_complete=(
             options.retry_failed_cases_until_complete
         ),
+        fallback_exhausted_extraction_to_empty=(
+            options.fallback_exhausted_extraction_to_empty
+        ),
         deferred_retry_config=deferred_config,
         create_worker_client=worker_llms.get,
         output=output,
@@ -695,6 +710,9 @@ def main(args_list: Optional[Sequence[str]] = None) -> int:
             model_output_limit=args.model_output_limit,
             retry_failed_cases_until_complete=(
                 args.retry_failed_cases_until_complete
+            ),
+            fallback_exhausted_extraction_to_empty=(
+                args.fallback_exhausted_extraction_to_empty
             ),
             deferred_initial_wait_seconds=args.deferred_initial_wait,
             deferred_backoff_multiplier=(
