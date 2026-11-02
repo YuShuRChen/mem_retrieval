@@ -56,7 +56,7 @@ benchmark_catalog:
 
 provider_catalog:
   openai:
-    api_key_slots: [1]
+    api_key_slots: [4]
 
 model_catalog:
   gemma:
