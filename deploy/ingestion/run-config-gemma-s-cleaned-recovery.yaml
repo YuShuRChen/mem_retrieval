@@ -61,7 +61,7 @@ provider_catalog:
 model_catalog:
   gemma:
     provider: openai
-    api_key_slots: [1]
+    api_key_slots: [4]
     workers_per_key: 4
     request_limiter:
       initial_limit: 4

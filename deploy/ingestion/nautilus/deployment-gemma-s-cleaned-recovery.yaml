@@ -53,11 +53,11 @@ spec:
                 secretKeyRef:
                   name: tree-ingestion-github
                   key: GITHUB_TOKEN
-            - name: NAUTILUS_API_KEY_1
+            - name: NAUTILUS_API_KEY_4
               valueFrom:
                 secretKeyRef:
                   name: tree-ingestion-secrets
-                  key: OPENAI_API_KEY_1
+                  key: OPENAI_API_KEY_4
             - name: SOURCE_REPOSITORY
               value: "https://github.com/YuShuRChen/mem_retrieval.git"
             - name: SOURCE_REVISION
