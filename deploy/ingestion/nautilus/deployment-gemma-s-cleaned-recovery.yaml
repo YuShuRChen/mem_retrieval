@@ -16,6 +16,11 @@ spec:
     spec:
       restartPolicy: Never
       terminationGracePeriodSeconds: 300
+      # This recovery is latency-bound on the Nautilus model endpoint. The
+      # Montana node previously sustained the same workload without the
+      # repeated 120-second request stalls observed on the Fullerton node.
+      nodeSelector:
+        kubernetes.io/hostname: rci-nautilus01.msu.montana.edu
       containers:
         - name: ingestion-runner
           image: python:3.11
