@@ -471,7 +471,6 @@ def test_phase7a_single_case_incompatibility_precedes_mutation(
         ("later_case_incompatible_fingerprint", False, ValueError, r"(?i)config[ _-]?fingerprint|fingerprint"),
         ("later_case_incompatible_fingerprint", True, ValueError, r"(?i)config[ _-]?fingerprint|fingerprint"),
         ("later_case_missing_sidecar", False, DecisionAuditError, r"(?i)audit|sidecar"),
-        ("later_case_missing_sidecar", True, DecisionAuditError, r"(?i)audit|sidecar"),
     ],
     ids=[
         "later_case_incompatible_version-stop_on_failure",
@@ -481,7 +480,6 @@ def test_phase7a_single_case_incompatibility_precedes_mutation(
         "later_case_incompatible_fingerprint-stop_on_failure",
         "later_case_incompatible_fingerprint-retry_until_complete",
         "later_case_missing_sidecar-stop_on_failure",
-        "later_case_missing_sidecar-retry_until_complete",
     ],
 )
 def test_phase7a_later_case_incompatibility_blocks_earlier_case(
@@ -570,6 +568,62 @@ def test_phase7a_later_case_incompatibility_blocks_earlier_case(
 
     snapshot_after = _snapshot_dir_and_files(tmp_path)
     assert snapshot_after == snapshot_before, "Filesystem state mutated despite multi-case preflight rejection"
+
+
+def test_retry_preflight_quarantines_entire_case_before_execution(
+    tmp_path: Path,
+):
+    base_out_dir = tmp_path / "base_out"
+    base_out_dir.mkdir(parents=True)
+    case = _create_valid_case(
+        benchmark="locomo",
+        case_id="conv-orphan",
+        source_index=0,
+    )
+    case_dir = _get_adapter_case_dir(base_out_dir, case)
+    artifact_name = case_dir.relative_to(base_out_dir)
+    case_dir.mkdir(parents=True)
+    note_prefix = format_note_prefix(date(2026, 1, 1), 1)
+    note = case_dir / f"{note_prefix}note.md"
+    note.write_text("orphaned note", encoding="utf-8")
+    _write_manifest_dict(
+        case_dir,
+        _build_valid_manifest_dict("locomo", "conv-orphan"),
+    )
+    output_spy = MagicMock(spec=IngestionOutput)
+    dummy_llm = MagicMock()
+    dummy_llm.model_name = "gpt-4o"
+
+    with patch(
+        "src.ingestion.runtime.run_cases_until_complete",
+        side_effect=SentinelExecutionReachedError("Reached worker boundary"),
+    ):
+        with pytest.raises(SentinelExecutionReachedError):
+            _invoke_benchmark_runtime(
+                benchmark_name="locomo",
+                cases_to_run=[case],
+                base_out_dir=base_out_dir,
+                create_llm_for_worker=lambda _id: dummy_llm,
+                provider="openai",
+                workers=1,
+                retry_failed_cases_until_complete=True,
+                output=output_spy,
+            )
+
+    assert not case_dir.exists()
+    reset_root = (
+        base_out_dir
+        / "_diagnostics"
+        / "full_case_resets"
+        / artifact_name
+        / "reset-0001"
+    )
+    assert (reset_root / note.name).read_text(encoding="utf-8") == "orphaned note"
+    assert (reset_root / "ingestion_manifest.json").is_file()
+    assert any(
+        "Quarantined complete state for 1 inconsistent case" in str(call.args[0])
+        for call in output_spy.warning.call_args_list
+    )
 
 
 def test_phase7a_positive_multi_case_selection_reaches_scheduler_after_preflight(tmp_path: Path):
@@ -713,7 +767,7 @@ def test_preflight_refuses_zero_byte_manifest_notes_without_resume_evidence(
         ("mismatched_interaction_id_sidecar", DecisionAuditError, r"(?i)interaction[ _-]?id"),
         ("mismatched_note_prefix_sidecar", DecisionAuditError, r"(?i)note[ _-]?prefix"),
         ("mismatched_pipeline_version_sidecar", DecisionAuditError, r"(?i)pipeline[ _-]?version"),
-        ("multiple_matching_notes_for_same_prefix", RuntimeError, r"(?i)multiple notes|prefix"),
+        ("multiple_matching_notes_for_same_prefix", DecisionAuditError, r"(?i)multiple.notes|prefix"),
     ],
     ids=[
         "valid_matching_sidecar",
@@ -738,7 +792,7 @@ def test_phase7a_resume_preflight_validates_required_sidecars(
 
     For valid_matching_sidecar: reaches SentinelExecutionReachedError.
     For invalid sidecar defects: fails closed with expected exception and leaves filesystem untouched.
-    Requires exact RuntimeError for multiple notes (matching Phase 6 contract).
+    Duplicate notes fail through the same strict resume-integrity error path.
     Asserts zero calls to both run_cases_concurrently and run_cases_until_complete on failure.
     """
     base_out_dir = tmp_path / "base_out"
@@ -854,12 +908,8 @@ def test_phase7a_uncommitted_interaction_does_not_require_sidecar(tmp_path: Path
         assert mock_concurrent.call_count == 1, "Uncommitted interaction without sidecar should pass preflight"
 
 
-def test_phase7a_orphan_sidecar_without_note_retains_phase6_behavior(tmp_path: Path):
-    """Prove a malformed/identity-mismatched orphan sidecar without a note does not trigger Phase 7A-3 preflight failure.
-
-    Uses a malformed JSON orphan sidecar for int-001 when NO committed note exists for int-001.
-    Proves Phase 7A-3 preflight ignores it and reaches scheduler; Phase 6 remains responsible during turn execution.
-    """
+def test_phase7a_orphan_sidecar_without_note_fails_closed(tmp_path: Path):
+    """An audit without its note is not a resumable empty interaction."""
     base_out_dir = tmp_path / "base_out"
     base_out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -876,8 +926,8 @@ def test_phase7a_orphan_sidecar_without_note_retains_phase6_behavior(tmp_path: P
     dummy_llm = MagicMock()
     dummy_llm.model_name = "gpt-4o"
 
-    with patch("src.ingestion.runtime.run_cases_concurrently", side_effect=SentinelExecutionReachedError("Reached scheduler boundary")) as mock_concurrent:
-        with pytest.raises(SentinelExecutionReachedError, match="Reached scheduler boundary"):
+    with patch("src.ingestion.runtime.run_cases_concurrently") as mock_concurrent:
+        with pytest.raises(DecisionAuditError, match="audit_without_note"):
             _invoke_benchmark_runtime(
                 benchmark_name="locomo",
                 cases_to_run=[case_obj],
@@ -886,7 +936,7 @@ def test_phase7a_orphan_sidecar_without_note_retains_phase6_behavior(tmp_path: P
                 provider="openai",
                 workers=1,
             )
-        assert mock_concurrent.call_count == 1, "Orphan sidecar without committed note should not block preflight"
+        mock_concurrent.assert_not_called()
 
 
 # ==============================================================================

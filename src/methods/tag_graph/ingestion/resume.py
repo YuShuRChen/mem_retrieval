@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.ingestion.contracts import IngestionCaseInput
 from src.ingestion.work_plan import IngestionWorkPlan
+from src.methods.tag_graph.ingestion.decision_audit import load_source_exclusion_audit
 
 
 NOTE_PREFIX_PATTERN = re.compile(
@@ -33,7 +34,7 @@ def build_resumable_work_plan(
     *,
     output_root: Path,
 ) -> IngestionWorkPlan:
-    """Return selected work pre-seeded with turns having stored notes."""
+    """Seed work from stored notes or exact audited source exclusions."""
 
     completed_turns = set()
     for case in cases:
@@ -42,22 +43,51 @@ def build_resumable_work_plan(
         stored_prefixes = _stored_note_prefixes(
             output_root / case.artifact_name
         )
-        if not stored_prefixes:
+        if not stored_prefixes and not (
+            output_root / case.artifact_name / ".ingestion_audit"
+        ).is_dir():
             continue
-        for interaction in case.turns:
+        found_gap = False
+        expected_prefixes = set()
+        for index, interaction in enumerate(case.turns, start=1):
             if interaction.occurred_on is None or interaction.ordinal is None:
-                continue
+                raise ValueError(
+                    f"TagGraph turn {interaction.turn_id!r} lacks note identity"
+                )
             prefix = (
                 f"{interaction.occurred_on.isoformat()}-"
                 f"{interaction.ordinal:03d}-"
             )
-            if prefix in stored_prefixes:
+            if prefix in expected_prefixes:
+                raise ValueError(
+                    f"Duplicate note prefix {prefix!r} in case {case.case_id!r}"
+                )
+            expected_prefixes.add(prefix)
+            excluded_audit = load_source_exclusion_audit(
+                case, interaction, output_root / case.artifact_name, prefix
+            )
+            if prefix in stored_prefixes or excluded_audit is not None:
+                if found_gap:
+                    raise RuntimeError(
+                        "Unsafe non-contiguous resume state for case "
+                        f"{case.case_id!r}: stored interaction {index} follows "
+                        "an earlier missing note"
+                    )
                 completed_turns.add(
                     (
                         str(case.case_id),
                         str(interaction.turn_id),
                     )
                 )
+            else:
+                found_gap = True
+
+        unexpected = sorted(stored_prefixes - expected_prefixes)
+        if unexpected:
+            raise RuntimeError(
+                f"Unexpected stored note prefixes for case {case.case_id!r}: "
+                f"{unexpected!r}"
+            )
 
     return IngestionWorkPlan.from_cases(
         cases,

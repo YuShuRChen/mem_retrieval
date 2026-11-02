@@ -32,6 +32,8 @@ def classify_case_failure(
     ):
         return FailureDisposition.TERMINAL_CASE
     if isinstance(error, ExtractionFailure):
+        if error.recovery_exhausted:
+            return FailureDisposition.TERMINAL_CASE
         # An exhausted extraction response is not a local-data error.  When a
         # run is explicitly configured to keep retrying failed cases, defer it
         # so the scheduler can make a fresh request after backoff.

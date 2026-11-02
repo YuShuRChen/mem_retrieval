@@ -20,9 +20,40 @@ from src.benchmarks.errors import (
     BenchmarkDataError,
     UnsupportedBenchmarkOperation,
 )
+from src.ingestion.source_artifacts import build_source_exclusion
 
 _LONGMEMEVAL_DATETIME_FORMAT = "%Y/%m/%d (%a) %H:%M"
 LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION = "role_aware_messages_v2"
+SYNTHETIC_NO_RESPONSE_POLICY_VERSION = "longmemeval_synthetic_no_response_v1"
+_NO_RESPONSE_USER = re.compile(
+    r"\(I did not generate a response here, as the conversation is already concluded\. "
+    r"The user has [^.!?()\n]+\.\)"
+)
+_NO_RESPONSE_ASSISTANT = re.compile(
+    r"This conversation has reached its natural conclusion\. "
+    r"The user has [^.!?()\n]+\. "
+    r"There's no need for further assistance or follow-up questions\. "
+    r"The goal of providing helpful and informative responses has been achieved!"
+)
+
+
+def _synthetic_no_response_exclusion(user_text, assistant_text, metadata):
+    """Recognize only a complete pair of explicit generation-status records."""
+    if (
+        metadata["has_answer"]
+        or not _NO_RESPONSE_USER.fullmatch(user_text)
+        or not _NO_RESPONSE_ASSISTANT.fullmatch(assistant_text)
+    ):
+        return None
+    return build_source_exclusion(
+        policy_version=SYNTHETIC_NO_RESPONSE_POLICY_VERSION,
+        reason="synthetic_no_response",
+        messages=[
+            {"role": "user", "content": user_text},
+            {"role": "assistant", "content": assistant_text},
+        ],
+        source_message_indices=metadata["source_message_indices"],
+    )
 
 
 def remove_format_characters(text: str) -> str:
@@ -109,19 +140,19 @@ class _NormalizedSession:
     session_occurrence: int
     occurred_at: datetime
     raw_date: str
-    messages: tuple[Tuple[str, str, int, int | None], ...]
+    messages: tuple[Tuple[str, str, int, int | None, tuple[int, ...]], ...]
     original_index: int
 
 
 def _parse_session_messages(
     turns_raw: Sequence[Mapping[str, Any]], *, case_id: str, session_id: str
-) -> tuple[Tuple[str, str, int, int | None], ...]:
+) -> tuple[Tuple[str, str, int, int | None, tuple[int, ...]], ...]:
     """Pair adjacent nonempty user/assistant messages without changing their roles.
 
     A message without an adjacent counterpart remains a one-speaker interaction.
     Raw indices are retained so every nonempty source message can be audited.
     """
-    messages: list[tuple[int, str, str]] = []
+    messages: list[tuple[int, str, str, bool]] = []
     for raw_index, turn in enumerate(turns_raw):
         if not isinstance(turn, Mapping):
             raise BenchmarkDataError(
@@ -139,21 +170,35 @@ def _parse_session_messages(
             )
         text = remove_format_characters(content).strip()
         if text:
-            messages.append((raw_index, role, text))
+            messages.append((raw_index, role, text, bool(turn.get("has_answer", False))))
 
-    paired: list[Tuple[str, str, int, int | None]] = []
+    paired: list[Tuple[str, str, int, int | None, tuple[int, ...]]] = []
     index = 0
     while index < len(messages):
-        raw_index, role, content = messages[index]
+        raw_index, role, content, has_answer = messages[index]
         if role == "user":
             if index + 1 < len(messages) and messages[index + 1][1] == "assistant":
-                assistant_index, _, assistant_text = messages[index + 1]
-                paired.append((content, assistant_text, raw_index, assistant_index))
+                assistant_index, _, assistant_text, assistant_has_answer = messages[index + 1]
+                answer_indices = tuple(
+                    message_index
+                    for message_index, marked in (
+                        (raw_index, has_answer),
+                        (assistant_index, assistant_has_answer),
+                    )
+                    if marked
+                )
+                paired.append(
+                    (content, assistant_text, raw_index, assistant_index, answer_indices)
+                )
                 index += 2
                 continue
-            paired.append((content, "", raw_index, None))
+            paired.append(
+                (content, "", raw_index, None, (raw_index,) if has_answer else ())
+            )
         else:
-            paired.append(("", content, raw_index, raw_index))
+            paired.append(
+                ("", content, raw_index, raw_index, (raw_index,) if has_answer else ())
+            )
         index += 1
     return tuple(paired)
 
@@ -217,7 +262,13 @@ class LongMemEvalAdapter(BenchmarkAdapter):
             day_counters = {}
             for session in sorted_sessions:
                 s_date_str = session.occurred_at.date().isoformat()
-                for pair_idx, (user_text, assistant_text, orig_t_idx, assistant_idx) in enumerate(session.messages):
+                for pair_idx, (
+                    user_text,
+                    assistant_text,
+                    orig_t_idx,
+                    assistant_idx,
+                    answer_message_indices,
+                ) in enumerate(session.messages):
                     day_counters[s_date_str] = day_counters.get(s_date_str, 0) + 1
                     turn_num = day_counters[s_date_str]
 
@@ -252,6 +303,8 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                                 if user_text and assistant_idx is not None
                                 else (orig_t_idx,)
                             ),
+                            "has_answer": bool(answer_message_indices),
+                            "answer_message_indices": answer_message_indices,
                             "message_normalization_version": LONGMEMEVAL_MESSAGE_NORMALIZATION_VERSION,
                             "raw_session_date": session.raw_date,
                             "session_date_time_raw": session.raw_date,
@@ -259,6 +312,11 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                             "session_occurrence": session.session_occurrence,
                         }
                     )
+                    exclusion = _synthetic_no_response_exclusion(
+                        user_text, assistant_text, inter.metadata
+                    )
+                    if exclusion is not None:
+                        inter.metadata["source_exclusion"] = exclusion
                     interactions.append(inter)
 
             cases.append(BenchmarkCase(
@@ -316,6 +374,13 @@ class LongMemEvalAdapter(BenchmarkAdapter):
         if limit is not None:
             records = records[:limit]
 
+        # Build the same role-aware interactions used by ingestion so query
+        # relevance can point to the particular note containing a
+        # ``has_answer`` message. Session IDs remain as coarse provenance.
+        cases_by_id = {
+            case.case_id: case for case in self._parse_records(records)
+        }
+
         queries = []
         for rec_idx, rec in enumerate(records):
             if not isinstance(rec, dict):
@@ -325,8 +390,15 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                 raise BenchmarkDataError(f"Missing or invalid question_id in record index {rec_idx}")
             case_id = case_id.strip()
 
+            case = cases_by_id[case_id]
+            exact_evidence_ids = tuple(
+                interaction.interaction_id
+                for interaction in case.interactions
+                if interaction.metadata.get("has_answer") is True
+            )
             relevance = RelevanceAnnotation(
-                source_ids=tuple(rec.get("answer_session_ids") or [])
+                source_ids=tuple(rec.get("answer_session_ids") or []),
+                evidence_ids=exact_evidence_ids,
             )
 
             queries.append(BenchmarkQuery(
@@ -338,7 +410,10 @@ class LongMemEvalAdapter(BenchmarkAdapter):
                 question_type=rec.get("question_type", "unknown"),
                 relevance=relevance,
                 metadata={
-                    "original_answer_session_ids": list(rec.get("answer_session_ids") or [])
+                    "question_date": rec.get("question_date"),
+                    "original_answer_session_ids": list(rec.get("answer_session_ids") or []),
+                    "exact_evidence_interaction_ids": exact_evidence_ids,
+                    "exact_evidence_basis": "message_has_answer",
                 }
             ))
 
@@ -355,23 +430,28 @@ class LongMemEvalAdapter(BenchmarkAdapter):
         query: BenchmarkQuery,
         note: RetrievedNote,
     ) -> bool:
+        interaction_id = note.metadata.get("interaction_id")
         return (
-            note.source_id is not None
-            and note.source_id in query.relevance.source_ids
+            isinstance(interaction_id, str)
+            and interaction_id in query.relevance.evidence_ids
         )
 
     def gold_relevance_count(
         self,
         query: BenchmarkQuery,
     ) -> int | None:
-        return len(set(query.relevance.source_ids))
+        return len(set(query.relevance.evidence_ids))
 
     def result_metadata(
         self,
         query: BenchmarkQuery,
     ) -> Mapping[str, Any]:
         return {
-            "question_category": "single-session" if "single-session" in query.question_type else "multi-session"
+            "question_category": "single-session" if "single-session" in query.question_type else "multi-session",
+            "gold_session_ids": query.relevance.source_ids,
+            "exact_evidence_interaction_ids": query.relevance.evidence_ids,
+            "exact_evidence_basis": query.metadata.get("exact_evidence_basis"),
+            "question_date": query.metadata.get("question_date"),
         }
 
 

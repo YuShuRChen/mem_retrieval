@@ -1,0 +1,127 @@
+version: 7  # Portable ingestion runtime configuration.
+
+# Paper ingestion using the development-validated relation-hierarchy prompt
+# policy. Each model advances independently through the same benchmark order.
+run:
+  output_relative_base: "relation_hierarchy_v1"
+  max_parallel_runs: 3
+  max_total_provider_workers: null
+  benchmark_execution: per_model_sequential
+  continue_after_benchmark_failure: true
+  checkpoint_interval_seconds: 900
+  progress_email_interval_seconds: 900
+  email_required: true
+
+selection:
+  benchmarks:
+    - name: longmemeval_oracle
+      limit: 500
+    - name: locomo
+      limit: 10
+    # The combined corpus contains core plus stress rounds 2 through 5.
+    - name: atant
+      limit: 250
+    - name: longmemeval_s_cleaned
+      limit: 500
+  models:
+    - gpt-oss
+    - gemma
+    - qwen3-small
+
+ingestion:
+  mode: four-pass
+  provider_attempts: 3
+  validation_attempts: 3
+  case_attempts: 3
+  deferred_max_attempts: null
+  request_timeout_seconds: 120
+  retry_failed_cases_until_complete: true
+
+benchmark_catalog:
+  longmemeval_oracle:
+    adapter: longmemeval
+    source:
+      type: huggingface
+      repository: xiaowu0162/longmemeval-cleaned
+      revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      checkout_path: benchmark/longmemeval_oracle
+    dataset: longmemeval_oracle.json
+    output_name: longmemeval/longmemeval_oracle/tag_graph
+
+  locomo:
+    source:
+      type: git
+      repository: https://github.com/snap-research/locomo.git
+      revision: 3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376
+      checkout_path: benchmark/locomo
+    dataset: data/locomo10.json
+    output_name: locomo/locomo10/tag_graph
+
+  atant:
+    adapter: atant
+    source:
+      type: huggingface
+      repository: Kenotic-Labs/ATANTV1.0-corpus
+      revision: 7cff6ae1a0d6447365fa60c366dc04304ec0455c
+      checkout_path: benchmark/atant
+    dataset: atant-corpus.jsonl
+    output_name: atant/tag_graph
+
+  longmemeval_s_cleaned:
+    adapter: longmemeval
+    source:
+      type: huggingface
+      repository: xiaowu0162/longmemeval-cleaned
+      revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      checkout_path: benchmark/longmemeval_s_cleaned
+    dataset: longmemeval_s_cleaned.json
+    output_name: longmemeval/longmemeval_s_cleaned/tag_graph
+
+provider_catalog:
+  openai:
+    # Keys are authentication slots; documented Nautilus concurrency ceilings
+    # remain per user and model, so the model pools stay independent.
+    api_key_slots: [1, 2, 3, 4, 5, 6]
+
+model_catalog:
+  gpt-oss:
+    provider: openai
+    api_key_slots: [1, 2]
+    workers_per_key: 8
+    request_limiter:
+      initial_limit: 6
+      max_limit: 16
+      context_token_budget: 45875
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  gemma:
+    provider: openai
+    api_key_slots: [3, 4]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 91750
+      prompt_bytes_per_token: 2.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  qwen3-small:
+    provider: openai
+    api_key_slots: [5, 6]
+    workers_per_key: 6
+    request_limiter:
+      initial_limit: 8
+      max_limit: 12
+      context_token_budget: 350000
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768

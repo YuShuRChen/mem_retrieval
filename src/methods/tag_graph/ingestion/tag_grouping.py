@@ -12,11 +12,12 @@ from src.methods.tag_graph.ingestion.canonical_reuse import (
     canonicalize_tag_root,
     compare_canonical_tag_pair,
 )
-from src.methods.tag_graph.ingestion.errors import GroupResolutionError
+from src.methods.tag_graph.ingestion.errors import GroupResolutionError, StructuralResponseError
 from src.methods.tag_graph.ingestion.validation import (
     ALLOWED_CATEGORIES,
     ASSISTANT_CONCEPT_TYPES,
     USER_CONCEPT_TYPES,
+    validate_final_tag_path,
 )
 
 VALID_CONCEPT_TYPES = USER_CONCEPT_TYPES | ASSISTANT_CONCEPT_TYPES
@@ -187,6 +188,11 @@ def build_tag_resolution_groups(
         if not _is_valid_tag_syntax(t):
             continue
         canon_t, _ = canonicalize_tag_root(t)
+        try:
+            validate_final_tag_path(canon_t)
+        except StructuralResponseError:
+            # Root-only ontology headings cannot be persisted as final paths.
+            continue
         if _is_valid_tag_syntax(canon_t) and canon_t not in seen_current:
             seen_current.add(canon_t)
             canonical_current.append(canon_t)

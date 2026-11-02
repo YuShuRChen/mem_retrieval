@@ -1,4 +1,5 @@
 from datetime import date
+import pytest
 from src.ingestion.contracts import IngestionCaseInput, IngestionTurnInput
 from src.methods.tag_graph.ingestion.resume import (
     build_resumable_work_plan,
@@ -16,7 +17,7 @@ def _interaction(interaction_id, ordinal):
     )
 
 
-def test_resumable_work_plan_preloads_turns_with_stored_notes(tmp_path):
+def test_resumable_work_plan_rejects_noncontiguous_stored_notes(tmp_path):
     case = IngestionCaseInput(
         source="test",
         case_id="case-1",
@@ -42,18 +43,38 @@ def test_resumable_work_plan_preloads_turns_with_stored_notes(tmp_path):
         encoding="utf-8",
     )
 
-    work_plan = build_resumable_work_plan(
-        (case,),
-        output_root=tmp_path,
+    with pytest.raises(RuntimeError, match="non-contiguous"):
+        build_resumable_work_plan(
+            (case,),
+            output_root=tmp_path,
+        )
+
+
+def test_resumable_work_plan_preloads_contiguous_prefix(tmp_path):
+    case = IngestionCaseInput(
+        source="test",
+        case_id="case-1",
+        artifact_name="case-1",
+        turns=(
+            _interaction("turn-1", 1),
+            _interaction("turn-2", 2),
+            _interaction("turn-3", 3),
+        ),
+    )
+    case_dir = tmp_path / case.case_id
+    case_dir.mkdir()
+    (case_dir / "2026-08-01-001-first-note.md").write_text(
+        "first", encoding="utf-8"
+    )
+    (case_dir / "2026-08-01-002-second-note.md").write_text(
+        "second", encoding="utf-8"
     )
 
+    work_plan = build_resumable_work_plan((case,), output_root=tmp_path)
+
     assert work_plan.completed_turns == frozenset(
-        {
-            ("case-1", "turn-1"),
-            ("case-1", "turn-3"),
-        }
+        {("case-1", "turn-1"), ("case-1", "turn-2")}
     )
-    assert work_plan.total_turns == 3
 
 
 def test_resumable_work_plan_ignores_unrecognized_markdown(tmp_path):

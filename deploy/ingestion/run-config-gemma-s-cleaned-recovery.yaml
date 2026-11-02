@@ -1,0 +1,73 @@
+version: 7
+
+# Resume only the thirteen incomplete Gemma LongMemEval-S-cleaned cases. The
+# output path is the published relation_hierarchy_v1 corpus, so completed notes
+# and successful stage caches are reused in place.
+run:
+  output_relative_base: "relation_hierarchy_v1"
+  max_parallel_runs: 1
+  max_total_provider_workers: 4
+  benchmark_execution: per_model_sequential
+  continue_after_benchmark_failure: false
+  checkpoint_interval_seconds: 300
+  progress_email_interval_seconds: 900
+  email_required: false
+
+selection:
+  benchmarks:
+    - name: longmemeval_s_cleaned
+      case_ids:
+        - 5d3d2817
+        - caf9ead2
+        - gpt4_a56e767c
+        - 2b8f3739
+        - c2ac3c61
+        - edced276_abs
+        - 505af2f5
+        - b46e15ed
+        - c9f37c46
+        - gpt4_78cf46a3
+        - gpt4_2f584639
+        - 1d4da289
+        - b759caee
+  models:
+    - gemma
+
+ingestion:
+  mode: four-pass
+  provider_attempts: 3
+  validation_attempts: 3
+  case_attempts: 3
+  deferred_max_attempts: null
+  request_timeout_seconds: 120
+  retry_failed_cases_until_complete: true
+
+benchmark_catalog:
+  longmemeval_s_cleaned:
+    adapter: longmemeval
+    source:
+      type: huggingface
+      repository: xiaowu0162/longmemeval-cleaned
+      revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      checkout_path: benchmark/longmemeval_s_cleaned
+    dataset: longmemeval_s_cleaned.json
+    output_name: longmemeval/longmemeval_s_cleaned/tag_graph
+
+provider_catalog:
+  openai:
+    api_key_slots: [1]
+
+model_catalog:
+  gemma:
+    provider: openai
+    api_key_slots: [1]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 4
+      max_limit: 4
+      context_token_budget: 91750
+      prompt_bytes_per_token: 2.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768

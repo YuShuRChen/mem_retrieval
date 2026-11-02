@@ -18,6 +18,7 @@ from src.ingestion.contracts import (
 )
 from src.ingestion.errors import is_fatal_ingestion_exception
 from src.methods.tag_graph.ingestion.decision_audit import (
+    quarantine_inconsistent_cases_for_resume,
     repair_note_prefix_mismatches_for_resume,
     validate_sidecars_for_resume,
 )
@@ -141,6 +142,27 @@ class FourPassIngestionRun(IngestionMethodRun):
                         "[RESUME REPAIR] Corrected note_prefix provenance in "
                         f"{repaired_prefixes} decision audit record(s)."
                     )
+            quarantined_cases = (
+                quarantine_inconsistent_cases_for_resume(
+                    cases=cases,
+                    base_out_dir=self.config.output_root,
+                )
+            )
+            if quarantined_cases:
+                output = self.config.output
+                if output is not None:
+                    case_ids = ", ".join(
+                        str(record["case_id"])
+                        for record in quarantined_cases[:10]
+                    )
+                    if len(quarantined_cases) > 10:
+                        case_ids += f", ... (+{len(quarantined_cases) - 10})"
+                    output.warning(
+                        "[RESUME REPAIR] Quarantined complete state for "
+                        f"{len(quarantined_cases)} inconsistent case(s); each "
+                        "will restart at interaction 1. Cases: "
+                        f"{case_ids}"
+                    )
         validate_sidecars_for_resume(
             cases=cases,
             base_out_dir=self.config.output_root,
@@ -207,6 +229,7 @@ class FourPassIngestionRun(IngestionMethodRun):
                 refresh_cache=self.settings.cache_mode is CacheMode.REFRESH,
                 provider_attempts=self.settings.provider_attempts,
                 validation_attempts=self.settings.validation_attempts,
+                retry_extraction_failures=self.config.retry_failed_cases_until_complete,
                 provider=self.settings.provider,
                 model=self.settings.model,
                 pipeline_version=self.pipeline_version,

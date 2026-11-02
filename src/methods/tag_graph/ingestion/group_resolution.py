@@ -24,6 +24,7 @@ from src.methods.tag_graph.ingestion.prompts import (
     format_group_resolution_repair_prompt,
 )
 from src.methods.tag_graph.ingestion.stage_runner import IngestionStageRunner
+from src.methods.tag_graph.ingestion.validation import validate_final_tag_path
 from src.methods.tag_graph.ingestion.tag_grouping import (
     GROUP_MAX_OUTPUT_TOKENS,
     GROUP_MAX_REASON_JSON_UTF8_BYTES,
@@ -279,6 +280,13 @@ def validate_group_resolution_response(
                     candidate_ids=list(item_ids),
                 )
 
+        try:
+            validate_final_tag_path(tag)
+        except StructuralResponseError as error:
+            raise GroupResolutionValidationError(
+                "invalid_final_path", str(error), selected_tag=tag,
+                candidate_ids=list(item_ids),
+            ) from error
         if tag in seen_final_tags:
             raise GroupResolutionValidationError(
                 "duplicate_final_path",
@@ -620,6 +628,10 @@ def resolve_tag_groups(
                         seen_pt.add(pt)
                         partition_proposed_tags.append(pt)
 
+            try:
+                validate_final_tag_path(target_tag)
+            except StructuralResponseError as error:
+                raise GroupResolutionError(str(error)) from error
             all_resolution_objects.append({
                 "candidate_ids": list(g.candidate_ids),
                 "existing_alternatives": existing_alts,

@@ -120,6 +120,10 @@ class IngestionStageRunner:
             validation_attempts: int = 3,
             sleep_fn: Callable[[float], None] = None,
             progress_callback: Callable[..., None] | None = None,
+            retry_extraction_failures: bool = False,
+            extraction_recovery_rounds: int = 2,
+            extraction_recovery_cooldown_seconds: float = 120.0,
+            clock_fn: Callable[[], float] = time.time,
     ):
         self.llm = llm
         self.cache = cache
@@ -130,6 +134,14 @@ class IngestionStageRunner:
         self.validation_attempts = validation_attempts
         self.sleep_fn = sleep_fn or time.sleep
         self.progress_callback = progress_callback
+        if type(extraction_recovery_rounds) is not int or extraction_recovery_rounds < 0:
+            raise ValueError("extraction_recovery_rounds must be a nonnegative integer")
+        if not 0 <= extraction_recovery_cooldown_seconds < float("inf"):
+            raise ValueError("extraction recovery cooldown must be finite and nonnegative")
+        self.retry_extraction_failures = retry_extraction_failures
+        self.extraction_recovery_rounds = extraction_recovery_rounds
+        self.extraction_recovery_cooldown_seconds = extraction_recovery_cooldown_seconds
+        self.clock_fn = clock_fn
 
     def _report_attempt(
         self,
@@ -208,6 +220,13 @@ class IngestionStageRunner:
                     LLMResponseParseError,
                     json.JSONDecodeError,
                 ):
+                    self.artifact_writer.save_failed_response(
+                        cache_path=cache_path, attempt=0, text=cached_resp.text,
+                    )
+                    self.log_fn(
+                        f"  {prefix}[INVALID CACHED RESPONSE] "
+                        f"request={logged_request} request_id={request_id}; regenerating"
+                    )
                     _safe_call_cache(
                         self.cache.delete,
                         prompt,

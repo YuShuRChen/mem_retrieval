@@ -64,6 +64,7 @@ def test_ingestion_package_owns_shared_ingestion_modules():
             "request_limiter.py",
             "registry.py",
         "results.py",
+        "source_artifacts.py",
         "retry.py",
         "runtime.py",
         "terminal_output.py",

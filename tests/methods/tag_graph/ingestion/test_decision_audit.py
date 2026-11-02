@@ -19,6 +19,11 @@ try:
     repair_note_prefix_mismatches_for_resume = getattr(
         decision_audit_mod, "repair_note_prefix_mismatches_for_resume", None
     )
+    quarantine_inconsistent_cases_for_resume = getattr(
+        decision_audit_mod,
+        "quarantine_inconsistent_cases_for_resume",
+        None,
+    )
 except ModuleNotFoundError as e:
     if e.name != "src.methods.tag_graph.ingestion.decision_audit":
         raise
@@ -29,6 +34,7 @@ except ModuleNotFoundError as e:
     write_decision_audit_atomic = None
     load_decision_audit = None
     repair_note_prefix_mismatches_for_resume = None
+    quarantine_inconsistent_cases_for_resume = None
 
 import src.methods.tag_graph.ingestion.contracts as ingestion_contracts
 FOUR_PASS_PIPELINE_VERSION = getattr(ingestion_contracts, "FOUR_PASS_PIPELINE_VERSION", None)
@@ -1597,6 +1603,113 @@ def test_retry_resume_repairs_only_a_verified_note_prefix_mismatch(tmp_path: Pat
     )
 
     assert loaded["note_prefix"] == expected_prefix
+
+
+def test_retry_resume_quarantines_entire_case_when_one_note_lacks_audit(
+    tmp_path: Path,
+):
+    assert quarantine_inconsistent_cases_for_resume is not None
+    case_dir = tmp_path / "case-1"
+    case_dir.mkdir()
+    orphan_prefix = "2026-07-21-001-"
+    verified_prefix = "2026-07-21-002-"
+    orphan_note = case_dir / f"{orphan_prefix}orphan.md"
+    verified_note = case_dir / f"{verified_prefix}verified.md"
+    orphan_note.write_text("orphan", encoding="utf-8")
+    verified_note.write_text("verified", encoding="utf-8")
+    (case_dir / "ontology.md").write_text("ontology", encoding="utf-8")
+    cache_marker = case_dir / ".cache" / "prompt.json"
+    cache_marker.parent.mkdir()
+    cache_marker.write_text("cached", encoding="utf-8")
+    write_decision_audit_atomic(
+        case_dir,
+        _make_valid_audit_dict(
+            case_id="case-1",
+            interaction_id="turn-2",
+            note_prefix=verified_prefix,
+        ),
+    )
+    case = SimpleNamespace(
+        source="locomo",
+        case_id="case-1",
+        artifact_name="case-1",
+        turns=(
+            SimpleNamespace(
+                turn_id="turn-1",
+                occurred_on=date(2026, 7, 21),
+                ordinal=1,
+            ),
+            SimpleNamespace(
+                turn_id="turn-2",
+                occurred_on=date(2026, 7, 21),
+                ordinal=2,
+            ),
+        ),
+    )
+
+    quarantined = quarantine_inconsistent_cases_for_resume((case,), tmp_path)
+
+    assert len(quarantined) == 1
+    assert quarantined[0]["case_id"] == "case-1"
+    assert not case_dir.exists()
+    destination = Path(str(quarantined[0]["destination"]))
+    assert (destination / orphan_note.name).read_text(encoding="utf-8") == "orphan"
+    assert (destination / verified_note.name).read_text(encoding="utf-8") == "verified"
+    assert (destination / "ontology.md").read_text(encoding="utf-8") == "ontology"
+    assert (destination / ".cache" / "prompt.json").read_text(
+        encoding="utf-8"
+    ) == "cached"
+    assert (destination / ".ingestion_audit").is_dir()
+    assert (destination / "full_case_reset.json").is_file()
+    assert quarantine_inconsistent_cases_for_resume((case,), tmp_path) == ()
+
+
+def test_retry_resume_quarantines_later_notes_after_an_earlier_gap(
+    tmp_path: Path,
+):
+    assert quarantine_inconsistent_cases_for_resume is not None
+    case_dir = tmp_path / "case-gap"
+    case_dir.mkdir()
+    first_prefix = "2026-07-21-001-"
+    third_prefix = "2026-07-21-003-"
+    first_note = case_dir / f"{first_prefix}first.md"
+    third_note = case_dir / f"{third_prefix}third.md"
+    first_note.write_text("first", encoding="utf-8")
+    third_note.write_text("third", encoding="utf-8")
+    for turn_id, prefix in (("turn-1", first_prefix), ("turn-3", third_prefix)):
+        write_decision_audit_atomic(
+            case_dir,
+            _make_valid_audit_dict(
+                case_id="case-gap",
+                interaction_id=turn_id,
+                note_prefix=prefix,
+            ),
+        )
+    case = SimpleNamespace(
+        source="locomo",
+        case_id="case-gap",
+        artifact_name="case-gap",
+        turns=tuple(
+            SimpleNamespace(
+                turn_id=f"turn-{ordinal}",
+                occurred_on=date(2026, 7, 21),
+                ordinal=ordinal,
+            )
+            for ordinal in (1, 2, 3)
+        ),
+    )
+
+    quarantined = quarantine_inconsistent_cases_for_resume((case,), tmp_path)
+
+    assert len(quarantined) == 1
+    assert not case_dir.exists()
+    assert any(
+        "non_contiguous_note:interaction=3:first_gap=2" in issue
+        for issue in quarantined[0]["issues"]
+    )
+    destination = Path(str(quarantined[0]["destination"]))
+    assert (destination / first_note.name).read_text(encoding="utf-8") == "first"
+    assert (destination / third_note.name).read_text(encoding="utf-8") == "third"
 
 
 def test_retry_resume_refuses_to_repoint_a_shared_duplicate_interaction_audit(

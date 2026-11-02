@@ -1,0 +1,88 @@
+version: 7  # Portable ingestion runtime configuration.
+
+# Continue Qwen independently while Gemma and GPT-OSS remain paused.
+run:
+  output_relative_base: "relation_hierarchy_v1"
+  max_parallel_runs: 1
+  max_total_provider_workers: null
+  benchmark_execution: per_model_sequential
+  continue_after_benchmark_failure: true
+  checkpoint_interval_seconds: 900
+  progress_email_interval_seconds: 900
+  email_required: true
+
+selection:
+  benchmarks:
+    - name: longmemeval_s_cleaned
+      limit: 500
+  models:
+    - qwen3-small
+
+ingestion:
+  mode: four-pass
+  provider_attempts: 3
+  validation_attempts: 3
+  case_attempts: 3
+  deferred_max_attempts: null
+  request_timeout_seconds: 120
+  retry_failed_cases_until_complete: true
+
+benchmark_catalog:
+  longmemeval_s_cleaned:
+    adapter: longmemeval
+    source:
+      type: huggingface
+      repository: xiaowu0162/longmemeval-cleaned
+      revision: 98d7416c24c778c2fee6e6f3006e7a073259d48f
+      checkout_path: benchmark/longmemeval_s_cleaned
+    dataset: longmemeval_s_cleaned.json
+    output_name: longmemeval/longmemeval_s_cleaned/tag_graph
+
+provider_catalog:
+  openai:
+    # One credential may serve multiple case workers. Request concurrency is
+    # still bounded independently by each model's request limiter below.
+    api_key_slots: [1]
+
+model_catalog:
+  gpt-oss:
+    provider: openai
+    api_key_slots: [1]
+    workers_per_key: 16
+    request_limiter:
+      initial_limit: 6
+      max_limit: 16
+      context_token_budget: 45875
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  gemma:
+    provider: openai
+    api_key_slots: [1]
+    workers_per_key: 8
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 91750
+      prompt_bytes_per_token: 2.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  qwen3-small:
+    provider: openai
+    api_key_slots: [1]
+    workers_per_key: 12
+    request_limiter:
+      initial_limit: 8
+      max_limit: 12
+      context_token_budget: 350000
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768

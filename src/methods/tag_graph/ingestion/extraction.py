@@ -6,6 +6,7 @@ import json
 import hashlib
 import math
 import re
+import copy
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
@@ -20,6 +21,7 @@ from src.methods.tag_graph.ingestion.extraction_contracts import (
     EVIDENCE_MATCHER_VERSION,
     EXTRACTION_POLICY_VERSION,
     EXTRACTION_SCHEMA_VERSION,
+    FAILURE_RECOVERY_POLICY_VERSION,
     EvidenceMatch,
     EvidenceStatus,
     ExtractionDiagnostics,
@@ -1274,6 +1276,7 @@ def _cache_envelope(
     diagnostics: ExtractionDiagnostics,
     reason: str | None = None,
     attempts: int | None = None,
+    failure_recovery: dict | None = None,
 ) -> dict:
     metadata: dict[str, Any] = {
         "status": status.value,
@@ -1288,6 +1291,8 @@ def _cache_envelope(
         metadata["reason"] = reason
     if attempts is not None:
         metadata["attempts"] = attempts
+    if failure_recovery is not None:
+        metadata["failure_recovery"] = copy.deepcopy(failure_recovery)
     return {
         "concepts": candidates,
         "non_memory_tags": non_memory_tags,
@@ -1305,6 +1310,21 @@ def _write_final_cache(
     text = json.dumps(envelope, ensure_ascii=False)
     get_method = getattr(runner.cache, "get", None)
     update_method = getattr(runner.cache, "update_text", None)
+    if envelope["_extraction"].get("failure_recovery") is not None:
+        # Recovery accounting is functional state, not best-effort cache
+        # cleanup. Use the atomic writer, which propagates write failures,
+        # rather than update_text's legacy best-effort behavior.
+        previous = (
+            _safe_call_cache(get_method, prompt, stage=cache_stage)
+            if get_method is not None else None
+        )
+        _safe_call_cache(
+            runner.cache.put, prompt, text=text, stage=cache_stage,
+            date=getattr(previous, "date", None),
+            prompt_tokens=getattr(previous, "prompt_tokens", None),
+            completion_tokens=getattr(previous, "completion_tokens", None),
+        )
+        return
     if get_method is not None and update_method is not None:
         cached = _safe_call_cache(
             get_method,
@@ -1406,6 +1426,71 @@ def _cached_response_has_exact_evidence_conflict(data: dict) -> bool:
         if isinstance(item, dict) and isinstance(item.get("evidence"), str)
     }
     return bool(concept_evidence & label_evidence)
+
+
+def _prepare_failed_extraction_refresh(
+    runner, *, data: dict, failure: ExtractionFailure,
+    prompt: str, cache_stage: str, pass_identity: str,
+) -> dict:
+    """Reserve a bounded fresh round without deleting its durable failure state.
+
+    A pending round survives provider failures and process restarts. Only a
+    completed extraction consumes a round, so outages cannot exhaust this
+    model-output budget. The base failure stays on disk during live calls.
+    """
+    metadata = data["_extraction"]
+    state = copy.deepcopy(metadata.get("failure_recovery"))
+    if not isinstance(state, dict) or state.get("policy_version") != FAILURE_RECOVERY_POLICY_VERSION:
+        state = {
+            "policy_version": FAILURE_RECOVERY_POLICY_VERSION,
+            "completed_fresh_rounds": 0,
+            "pending_round": False,
+            "retry_at": 0.0,
+            "previous_failures": [],
+        }
+    completed = state.get("completed_fresh_rounds")
+    retry_at = state.get("retry_at")
+    if (
+        type(completed) is not int or completed < 0
+        or type(state.get("pending_round")) is not bool
+        or not isinstance(state.get("previous_failures"), list)
+        or isinstance(retry_at, bool) or not isinstance(retry_at, (int, float))
+        or not math.isfinite(retry_at) or retry_at < 0
+    ):
+        raise ValueError("Invalid cached extraction recovery state")
+    failure.fresh_recovery_rounds = completed
+    if completed >= runner.extraction_recovery_rounds:
+        failure.recovery_exhausted = True
+        raise failure
+    now = runner.clock_fn()
+    if retry_at > now:
+        failure.retry_after_seconds = retry_at - now
+        runner.log_fn(
+            f"  [EXTRACTION CACHED FAILURE] pass={pass_identity} "
+            f"fresh_rounds={completed}/{runner.extraction_recovery_rounds} "
+            f"retry_after_seconds={failure.retry_after_seconds:.3f}"
+        )
+        raise failure
+    if not state["pending_round"]:
+        state["previous_failures"].append({
+            key: copy.deepcopy(value) for key, value in metadata.items()
+            if key != "failure_recovery"
+        })
+    state["pending_round"] = True
+    state["retry_at"] = now + runner.extraction_recovery_cooldown_seconds
+    reserved = copy.deepcopy(data)
+    reserved["_extraction"]["failure_recovery"] = state
+    _write_final_cache(runner, prompt=prompt, cache_stage=cache_stage, envelope=reserved)
+    _record_diagnostic(
+        runner, pass_identity=pass_identity, attempt=completed + 1,
+        kind="cached_failure_refresh",
+        payload={"previous_failure": metadata, "failure_recovery": state},
+    )
+    runner.log_fn(
+        f"  [EXTRACTION FRESH RECOVERY] pass={pass_identity} "
+        f"round={completed + 1}/{runner.extraction_recovery_rounds}"
+    )
+    return state
 
 
 def _result_from_cached_envelope(
@@ -1521,6 +1606,7 @@ def _result_from_cached_envelope(
             reason=metadata.get("reason", "cached_permanent_failure"),
             attempts=int(metadata.get("attempts", 0)),
             counts=diagnostics.as_cache_dict(),
+            cached=True,
         )
     concepts = data.get("concepts")
     if not isinstance(concepts, list):
@@ -1577,6 +1663,27 @@ def run_grounded_extraction(
     list_split_repair_attempted = False
     diagnostic_events: list[dict[str, Any]] = []
     last_structural_error: StructuralResponseError | None = None
+    failure_recovery: dict | None = None
+
+    def completed_recovery_state(*, failed: bool) -> dict | None:
+        if failure_recovery is None:
+            if not failed or getattr(runner, "retry_extraction_failures", False) is not True:
+                return None
+            state = {
+                "policy_version": FAILURE_RECOVERY_POLICY_VERSION,
+                "completed_fresh_rounds": 0,
+                "pending_round": False,
+                "previous_failures": [],
+            }
+        else:
+            state = copy.deepcopy(failure_recovery)
+            state["completed_fresh_rounds"] += int(state["pending_round"])
+            state["pending_round"] = False
+        state["retry_at"] = (
+            runner.clock_fn() + runner.extraction_recovery_cooldown_seconds
+            if failed else 0.0
+        )
+        return state
 
     def preserve_non_memory_tags(items: Iterable[dict[str, str]]) -> None:
         seen = {
@@ -1738,6 +1845,7 @@ def run_grounded_extraction(
             candidates=candidates,
             non_memory_tags=non_memory_tags,
             diagnostics=diagnostics,
+            failure_recovery=completed_recovery_state(failed=False),
         )
         _write_final_cache(
             runner,
@@ -1773,6 +1881,7 @@ def run_grounded_extraction(
                 "diagnostics": diagnostics.as_cache_dict(),
             },
         )
+        recovery = completed_recovery_state(failed=True)
         envelope = _cache_envelope(
             status=ExtractionStatus.PERMANENT_FAILURE,
             source_hash=source_hash,
@@ -1781,6 +1890,7 @@ def run_grounded_extraction(
             diagnostics=diagnostics,
             reason=reason,
             attempts=attempts,
+            failure_recovery=recovery,
         )
         _write_final_cache(
             runner,
@@ -1793,6 +1903,14 @@ def run_grounded_extraction(
             reason=reason,
             attempts=attempts,
             counts=diagnostics.as_cache_dict(),
+            retry_after_seconds=(
+                runner.extraction_recovery_cooldown_seconds if recovery is not None else 0.0
+            ),
+            fresh_recovery_rounds=(recovery["completed_fresh_rounds"] if recovery is not None else 0),
+            recovery_exhausted=(
+                recovery is not None
+                and recovery["completed_fresh_rounds"] >= runner.extraction_recovery_rounds
+            ),
         )
 
     for attempt in range(1, attempt_budget + 1):
@@ -1836,22 +1954,26 @@ def run_grounded_extraction(
                         pass_identity=pass_identity,
                         source_hash=source_hash,
                     )
-                except ExtractionFailure:
-                    # An exhausted envelope is authoritative for its exact
-                    # recovery policy. Deferred retries must not pay for the
-                    # same generation again. A policy-version mismatch returns
-                    # None instead and receives one fresh recovery budget.
-                    raise
+                except ExtractionFailure as failure:
+                    if getattr(runner, "retry_extraction_failures", False) is not True:
+                        raise
+                    failure_recovery = _prepare_failed_extraction_refresh(
+                        runner, data=stage_result.parsed, failure=failure,
+                        prompt=prompt, cache_stage=cache_stage,
+                        pass_identity=pass_identity,
+                    )
+                    cached_result = None
                 if cached_result is not None:
                     return cached_result
 
                 # A raw or differently versioned cache entry is not a hit for
                 # this policy, even in legacy caches whose filename omits stage.
-                _safe_call_cache(
-                    runner.cache.delete,
-                    prompt,
-                    stage=cache_stage,
-                )
+                if failure_recovery is None:
+                    _safe_call_cache(
+                        runner.cache.delete,
+                        prompt,
+                        stage=cache_stage,
+                    )
                 stage_result = runner.run(use_cache=False, **run_kwargs)
                 cached = False
         except StructuralResponseError as error:
