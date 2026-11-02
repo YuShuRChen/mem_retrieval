@@ -31,7 +31,9 @@ spec:
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
               git config --global --unset-all credential.helper
               cd /workspace/repo
-              exec bash deploy/ingestion/nautilus/entrypoint.sh
+              exec bash deploy/ingestion/launch.sh \
+                --config "${RUN_CONFIG_PATH}" \
+                --skip-repository-sync
           envFrom:
             - secretRef:
                 name: tree-ingestion-secrets
