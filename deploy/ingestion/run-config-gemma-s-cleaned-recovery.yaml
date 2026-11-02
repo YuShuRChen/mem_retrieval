@@ -56,13 +56,13 @@ benchmark_catalog:
 
 provider_catalog:
   openai:
-    api_key_slots: [4]
+    api_key_slots: [2, 4, 5, 6]
 
 model_catalog:
   gemma:
     provider: openai
-    api_key_slots: [4]
-    workers_per_key: 4
+    api_key_slots: [2, 4, 5, 6]
+    workers_per_key: 1
     request_limiter:
       initial_limit: 4
       max_limit: 4
