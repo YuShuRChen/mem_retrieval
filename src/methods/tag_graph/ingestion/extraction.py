@@ -55,6 +55,21 @@ NON_MEMORY_TAGS = frozenset({
     "request_or_question_only",
 })
 
+# Exact complete-source artifacts that communicate no retrievable proposition.
+# This is deliberately content-based rather than case-, benchmark-, or
+# model-specific. Surrounding whitespace is the only allowed normalization.
+_KNOWN_EMPTY_SOURCE_ARTIFACTS = {
+    "...": ("closing_or_filler", "standalone_ellipsis"),
+    "EmptyMarkdownContent": (
+        "format_or_navigation_language",
+        "empty_markdown_content",
+    ),
+    "[No response, as the conversation has ended]": (
+        "closing_or_filler",
+        "ended_conversation_placeholder",
+    ),
+}
+
 _LIST_ITEM_PREFIX_PATTERN = (
     r"[ \t]*(?:[-*+\u2022\u25aa\u25e6][ \t]+|"
     r"\(?\d{1,3}[.)\u3001:][ \t]+|[A-Za-z][.)][ \t]+)"
@@ -716,6 +731,42 @@ def _concepts_response_validator(current_source: str):
             )
 
     return validator
+
+
+def _known_empty_source_artifact(
+    current_source: str,
+    *,
+    source_format: str,
+) -> tuple[dict[str, str], NonMemoryTagAssessment, str] | None:
+    """Classify an exact known no-content source without consulting an LLM."""
+
+    evidence = current_source.strip()
+    classification = _KNOWN_EMPTY_SOURCE_ARTIFACTS.get(evidence)
+    if classification is None:
+        return None
+    tag, artifact_kind = classification
+    evidence_match = match_evidence(
+        evidence,
+        current_source=current_source,
+        source_format=source_format,
+    )
+    if not evidence_match.grounded:
+        raise StructuralResponseError(
+            "Known empty source artifact did not ground in its own source"
+        )
+    canonical_evidence = evidence_match.canonical_evidence
+    return (
+        {"tag": tag, "evidence": canonical_evidence},
+        NonMemoryTagAssessment(
+            raw_index=0,
+            raw={"tag": tag, "evidence": canonical_evidence},
+            extraction_attempt=0,
+            tag=tag,
+            evidence=canonical_evidence,
+            evidence_match=evidence_match,
+        ),
+        artifact_kind,
+    )
 
 
 def _full_retry_prompt(
@@ -1550,8 +1601,9 @@ def _result_from_cached_envelope(
     # empty extractions, and v8 adds grounded splitting of otherwise unsupported
     # aggregates over explicitly structured assistant lists. Repair-policy v9
     # preserves those aggregates by reconstructing and verifying their exact
-    # bounded source range. Failed and partial envelopes are regenerated
-    # because these policies can change their
+    # bounded source range. Repair-policy v10 deterministically classifies a
+    # closed set of exact no-content source artifacts. Failed and partial
+    # envelopes are regenerated because these policies can change their
     # recovery outcome. Evidence-matcher v4 envelopes remain invalid because
     # they may contain a now-rejected partial identifier. v3 did not create
     # pagination boundaries, so its successful envelopes remain safe.
@@ -1566,6 +1618,7 @@ def _result_from_cached_envelope(
         ("evidence_match_v6", "pass12_repair_v7"),
         ("evidence_match_v6", "pass12_repair_v8"),
         ("evidence_match_v7", "pass12_repair_v8"),
+        ("evidence_match_v7", "pass12_repair_v9"),
     }
     if not exact_policy and (
         not known_legacy_policy or status not in reusable_legacy_statuses
@@ -1959,6 +2012,30 @@ def run_grounded_extraction(
                 and recovery["completed_fresh_rounds"] >= runner.extraction_recovery_rounds
             ),
         )
+
+    known_empty_artifact = _known_empty_source_artifact(
+        current_source,
+        source_format=source_format,
+    )
+    if known_empty_artifact is not None:
+        non_memory_tag, non_memory_assessment, artifact_kind = (
+            known_empty_artifact
+        )
+        preserve_non_memory_tags([non_memory_tag])
+        non_memory_assessments.append(non_memory_assessment)
+        recovery_outcome = "known_empty_source_artifact"
+        diagnostic_events.append({
+            "kind": "known_empty_source_artifact",
+            "artifact_kind": artifact_kind,
+            "tag": non_memory_tag["tag"],
+            "evidence": non_memory_tag["evidence"],
+            "llm_called": False,
+        })
+        log_fn(
+            f"  [{context_log}] [KNOWN EMPTY SOURCE] "
+            f"pass={pass_identity} kind={artifact_kind}"
+        )
+        return finish(ExtractionStatus.SUCCESS_EMPTY)
 
     for attempt in range(1, attempt_budget + 1):
         attempt_prompt = (

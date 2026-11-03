@@ -168,6 +168,82 @@ def test_provider_failure_preserves_owning_extraction_pass(tmp_path):
     assert raised.value.ingestion_stage == "pass_1_user_concepts"
 
 
+@pytest.mark.parametrize(
+    ("source", "expected_evidence", "expected_tag", "pass_identity"),
+    [
+        (
+            " \n...\t",
+            "...",
+            "closing_or_filler",
+            "pass_1_user_concepts",
+        ),
+        (
+            "EmptyMarkdownContent",
+            "EmptyMarkdownContent",
+            "format_or_navigation_language",
+            "pass_2_assistant_concepts",
+        ),
+        (
+            "[No response, as the conversation has ended]",
+            "[No response, as the conversation has ended]",
+            "closing_or_filler",
+            "pass_1_user_concepts",
+        ),
+    ],
+)
+def test_known_empty_source_artifacts_bypass_llm(
+    tmp_path,
+    source,
+    expected_evidence,
+    expected_tag,
+    pass_identity,
+):
+    runner, client = _runner(tmp_path, [])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity=pass_identity,
+        prompt=f"prompt for {pass_identity}",
+        current_source=source,
+        allowed_types={"fact", "recommendation"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 0
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": expected_tag,
+        "evidence": expected_evidence,
+    }]
+    assert result.diagnostics.recovery_outcome == "known_empty_source_artifact"
+    recovery = runner.artifact_writer.diagnostics[-1]["payload"]
+    event = next(
+        item for item in recovery["events"]
+        if item["kind"] == "known_empty_source_artifact"
+    )
+    assert event["llm_called"] is False
+    assert event["evidence"] == expected_evidence
+
+
+def test_known_empty_source_artifact_must_match_complete_source(tmp_path):
+    source = "The literal placeholder is EmptyMarkdownContent."
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "literal EmptyMarkdownContent placeholder",
+            "EmptyMarkdownContent",
+        )),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["content"] == (
+        "literal EmptyMarkdownContent placeholder"
+    )
+
+
 def test_output_limit_salvages_completed_grounded_non_memory_label(tmp_path):
     truncated = (
         '{"concepts": [], "non_memory_tags": ['

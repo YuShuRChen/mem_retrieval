@@ -166,6 +166,25 @@ aggregate-range reconstruction and excluded from that detail-expansion path.
 The persisted `content`/`evidence` schema and strict single-contiguous-span
 invariant therefore remain unchanged.
 
+#### Exact no-content source artifacts
+
+Before a Pass 1 or Pass 2 provider call, repair policy v10 checks whether the
+complete source, after removing surrounding whitespace only, is exactly one of
+three known no-content forms:
+
+| Complete source | Deterministic non-memory label |
+| --- | --- |
+| `...` | `closing_or_filler` |
+| `EmptyMarkdownContent` | `format_or_navigation_language` |
+| `[No response, as the conversation has ended]` | `closing_or_filler` |
+
+A match produces a grounded `SUCCESS_EMPTY` result without an LLM call. The
+source remains verbatim in the stored note, the decision is recorded as
+`known_empty_source_artifact`, and the other speaker pass proceeds normally.
+The rule does not consult case IDs, benchmark names, model names, questions,
+answers, or retrieval results. A listed string embedded inside a longer source
+does not match. Empty model output for every other source remains invalid.
+
 
 ---
 
