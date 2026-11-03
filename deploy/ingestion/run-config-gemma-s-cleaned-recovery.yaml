@@ -1,8 +1,8 @@
 version: 7
 
-# Resume only the thirteen incomplete Gemma LongMemEval-S-cleaned cases. The
-# output path is the published relation_hierarchy_v1 corpus, so completed notes
-# and successful stage caches are reused in place.
+# Reingest the thirteen Gemma LongMemEval-S-cleaned recovery cases from
+# interaction 1 after the deployment has recoverably archived their prior
+# case directories. Other completed cases remain untouched.
 run:
   output_relative_base: "relation_hierarchy_v1"
   max_parallel_runs: 1
@@ -44,7 +44,10 @@ ingestion:
   deferred_max_attempts: null
   request_timeout_seconds: 120
   retry_failed_cases_until_complete: true
-  fallback_exhausted_extraction_to_empty: true
+  # The v9 bounded-range repair must either produce a strictly grounded
+  # aggregate or fail visibly. The provisional candidate-free escape hatch is
+  # disabled for the dependency-consistent final replay.
+  fallback_exhausted_extraction_to_empty: false
 
 benchmark_catalog:
   longmemeval_s_cleaned:

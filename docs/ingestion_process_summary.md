@@ -121,6 +121,51 @@ mixed with the historical positional corpus.
 1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v5`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair. Known export UI suffixes may form a boundary, but pagination text never forms an artificial boundary inside an alphanumeric token.
 2. **ID Assignment**: Alphanumeric IDs prefixed with `"u"` (e.g. `u1`, `u2`) or `"a"` (e.g. `a1`, `a2`) are programmatically assigned.
 
+#### Deferred design: source-reference evidence
+
+The frozen v6 schema asks the model to copy one contiguous evidence string.
+A future ingestion version may instead segment each source turn into stable,
+addressable spans (for example paragraphs, sentences, list items, and whole
+list blocks) and ask the model to return source references. Python would
+resolve those references to exact character ranges. Multiple noncontiguous
+spans would remain separate rather than being rendered as a synthetic quote
+joined by `...` or `…`. A literal ellipsis that actually occurs in the source
+would remain ordinary source text.
+
+This would jointly address long-list compression and model-generated omission
+ellipses while keeping grounding deterministic. It is intentionally deferred:
+adopting source references changes the extraction and evidence schema and
+would make a targeted recovery inconsistent with notes already produced by
+the frozen v6 run.
+
+For schema-compatible v6 recovery, an invalid ellipsis-bearing candidate may
+instead enter a narrow bounded-span reconstruction path. The candidate's
+semantic content and aggregate granularity remain unchanged. Python splits a
+model-added omission ellipsis into literal fragments, requires unique ordered
+matches inside one source turn and one coherent structural block, and expands
+the evidence to the complete exact source substring from the first matched
+fragment through the last. A numbered or bulleted list may therefore remain
+one aggregate concept whose exact evidence range covers the list. The
+reconstructed candidate is accepted only after ordinary exact grounding and
+a repair-only binary semantic support check over the complete range. That
+check receives the unchanged aggregate content and reconstructed exact source
+range and may return only `supported` or `unsupported`; it cannot rewrite,
+split, or broaden the concept. Matching endpoints alone is not sufficient.
+Ambiguous matches, crossed structural boundaries, reordered fragments, or
+unsupported aggregate content remain rejected and enter the ordinary repair
+path. The accepted candidate stores the complete reconstructed source range
+in its ordinary `evidence` field. Recovery diagnostics preserve the original
+abbreviated evidence, matched fragment offsets, reconstruction decision, and
+support verdict. Stored note bodies remain unchanged because they already
+contain the complete source conversation; evidence is retained in the
+extraction cache/artifact rather than duplicated into the note body. The
+expanded range supports the aggregate candidate only; it must not cause the
+deterministic structured-fact backstop to promote every number or date in the
+omitted interior as a separate candidate. Such a repair is marked as an
+aggregate-range reconstruction and excluded from that detail-expansion path.
+The persisted `content`/`evidence` schema and strict single-contiguous-span
+invariant therefore remain unchanged.
+
 
 ---
 

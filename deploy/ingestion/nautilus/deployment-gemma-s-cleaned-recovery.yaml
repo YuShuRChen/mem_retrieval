@@ -36,6 +36,25 @@ spec:
               git clone --depth 1 --branch "${SOURCE_REVISION}" "${SOURCE_REPOSITORY}" /workspace/repo
               git config --global --unset-all credential.helper
               cd /workspace/repo
+              CASE_BASE="${DATA_REPO_ROOT}/relation_hierarchy_v1/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma"
+              RESET_MARKER="/state/.gemma-s-cleaned-recovery-pass12-repair-v9-reset"
+              python deploy/ingestion/reset_selected_case_dirs.py \
+                --base-dir "${CASE_BASE}" \
+                --marker "${RESET_MARKER}" \
+                --reason "dependency-consistent replay under pass12_repair_v9" \
+                --case-id 5d3d2817 \
+                --case-id caf9ead2 \
+                --case-id gpt4_a56e767c \
+                --case-id 2b8f3739 \
+                --case-id c2ac3c61 \
+                --case-id edced276_abs \
+                --case-id 505af2f5 \
+                --case-id b46e15ed \
+                --case-id c9f37c46 \
+                --case-id gpt4_78cf46a3 \
+                --case-id gpt4_2f584639 \
+                --case-id 1d4da289 \
+                --case-id b759caee
               exec bash deploy/ingestion/launch.sh \
                 --config "${RUN_CONFIG_PATH}" \
                 --skip-repository-sync

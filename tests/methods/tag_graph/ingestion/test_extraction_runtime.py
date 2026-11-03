@@ -113,6 +113,12 @@ def _unsupported_repairs(*repair_ids):
     })
 
 
+def _aggregate_support(repair_id, status="supported"):
+    return json.dumps({
+        "supports": [{"repair_id": repair_id, "status": status}],
+    })
+
+
 def _run(runner, source="I like apples and tea.", *, source_format="plain"):
     return run_grounded_extraction(
         runner,
@@ -352,7 +358,7 @@ def test_evidence_not_found_gets_one_strict_evidence_only_repair(tmp_path):
     assert "one exact contiguous span" in repair_prompt
 
 
-def test_assistant_structured_list_aggregate_splits_into_exact_entries(tmp_path):
+def test_structured_list_aggregate_is_preserved_with_exact_range(tmp_path):
     source = "\n".join([
         "1. Welcome to our city.",
         "2. The terminal is straight ahead.",
@@ -365,18 +371,7 @@ def test_assistant_structured_list_aggregate_splits_into_exact_entries(tmp_path)
             "1. Welcome to our city. ... 25. Please wear your mask.",
             concept_type="recommendation",
         )),
-        _unsupported_repairs("a1_r1"),
-        json.dumps({
-            "splits": [{
-                "repair_id": "a1_r1",
-                "status": "split",
-                "entries": [
-                    "1. Welcome to our city.",
-                    "3. Your driver is waiting outside.",
-                    "25. Please wear your mask.",
-                ],
-            }],
-        }),
+        _aggregate_support("a1_r1"),
     ])
 
     result = run_grounded_extraction(
@@ -389,58 +384,73 @@ def test_assistant_structured_list_aggregate_splits_into_exact_entries(tmp_path)
         log_fn=lambda _message: None,
     )
 
-    assert client.call_count == 3
+    assert client.call_count == 2
     assert result.status is ExtractionStatus.SUCCESS
     assert result.diagnostics.full_retry_count == 0
-    assert [item["content"] for item in result.candidates] == [
-        "Welcome to our city.",
-        "Your driver is waiting outside.",
-        "Please wear your mask.",
-    ]
-    assert [item["evidence"] for item in result.candidates] == [
-        "1. Welcome to our city.",
-        "3. Your driver is waiting outside.",
-        "25. Please wear your mask.",
-    ]
-    split_prompt = client.calls[2]["prompt"]
-    assert "do not make an exhaustive outline" in split_prompt
-    assert "rather than a fixed item count" in split_prompt
-    assert "one short, exact, contiguous span" in split_prompt
+    assert result.candidates == [{
+        "type": "recommendation",
+        "category": "what",
+        "content": "useful phrases for airport drivers",
+        "evidence": source,
+        "_aggregate_range_reconstruction": True,
+    }]
+    support_prompt = client.calls[1]["prompt"]
+    assert "unchanged aggregate concept" in support_prompt
+    assert json.dumps(source, ensure_ascii=False)[1:-1] in support_prompt
+    diagnostic = runner.artifact_writer.diagnostics[-1]["payload"]
+    event = next(
+        item for item in diagnostic["events"]
+        if item["kind"] == "aggregate_range_reconstruction"
+    )
+    assert event["candidates"][0]["fragment_spans"][0][0] == 0
+    assert event["candidates"][0]["fragment_spans"][-1][1] == len(source)
+    assert event["candidates"][0]["support_status"] == "supported"
 
-
-def test_list_split_has_no_deterministic_candidate_cap(tmp_path):
-    entries = [f"{index}. Distinct item {index}." for index in range(1, 8)]
-    source = "\n".join(entries)
-    runner, _client = _runner(tmp_path, [
-        _response(_candidate(
-            "distinct recommendations",
-            f"{entries[0]} ... {entries[-1]}",
-            concept_type="recommendation",
-        )),
-        _unsupported_repairs("a1_r1"),
-        json.dumps({
-            "splits": [{
-                "repair_id": "a1_r1",
-                "status": "split",
-                "entries": entries,
-            }],
-        }),
-    ])
-
-    result = run_grounded_extraction(
-        runner,
+    resumed_runner, resumed_client = _runner(tmp_path, [])
+    resumed = run_grounded_extraction(
+        resumed_runner,
         pass_identity="pass_2_assistant_concepts",
         prompt="assistant extraction prompt",
         current_source=source,
-        allowed_types={"recommendation"},
+        wrong_speaker_source="Give me 25 airport-driver phrases.",
+        allowed_types={"fact", "recommendation"},
         log_fn=lambda _message: None,
     )
+    assert resumed.cached is True
+    assert resumed_client.call_count == 0
+    assert resumed.candidates == result.candidates
 
-    assert result.status is ExtractionStatus.SUCCESS
-    assert len(result.candidates) == len(entries)
+
+def test_aggregate_reconstruction_rejects_ambiguous_fragments(tmp_path):
+    source = "\n".join([
+        "1. Repeat this phrase.",
+        "2. Repeat this phrase.",
+        "3. Finish here.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "aggregate recommendation",
+            "Repeat this phrase. ... 3. Finish here.",
+            concept_type="recommendation",
+        )),
+        _unsupported_repairs("a1_r1"),
+    ], attempts=1)
+
+    with pytest.raises(ExtractionFailure):
+        run_grounded_extraction(
+            runner,
+            pass_identity="pass_2_assistant_concepts",
+            prompt="assistant extraction prompt",
+            current_source=source,
+            allowed_types={"recommendation"},
+            log_fn=lambda _message: None,
+        )
+
+    assert client.call_count == 2
+    assert "Verify whether each unchanged aggregate concept" not in client.calls[1]["prompt"]
 
 
-def test_list_split_rejects_source_text_outside_marked_list_items(tmp_path):
+def test_unsupported_aggregate_uses_ordinary_evidence_repair(tmp_path):
     source = "\n".join([
         "Useful phrases:",
         "1. Welcome to our city.",
@@ -452,28 +462,30 @@ def test_list_split_rejects_source_text_outside_marked_list_items(tmp_path):
             "airport driver phrase recommendations",
             "1. Welcome to our city. ... 3. Please wear your mask.",
         )),
-        _unsupported_repairs("a1_r1"),
+        _aggregate_support("a1_r1", status="unsupported"),
         json.dumps({
-            "splits": [{
+            "repairs": [{
                 "repair_id": "a1_r1",
-                "status": "split",
-                "entries": ["Useful phrases:"],
+                "status": "repaired",
+                "evidence": "Useful phrases:",
             }],
         }),
-    ], attempts=1)
+    ])
 
-    with pytest.raises(ExtractionFailure) as failure:
-        run_grounded_extraction(
-            runner,
-            pass_identity="pass_2_assistant_concepts",
-            prompt="assistant extraction prompt",
-            current_source=source,
-            allowed_types={"fact"},
-            log_fn=lambda _message: None,
-        )
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        allowed_types={"fact"},
+        log_fn=lambda _message: None,
+    )
 
     assert client.call_count == 3
-    assert failure.value.reason == "zero_usable_candidates_after_validation"
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["content"] == "airport driver phrase recommendations"
+    assert result.candidates[0]["evidence"] == "Useful phrases:"
+    assert "_aggregate_range_reconstruction" not in result.candidates[0]
 
 
 def test_exhausted_grounding_can_preserve_candidate_free_note(tmp_path):
@@ -494,42 +506,33 @@ def test_exhausted_grounding_can_preserve_candidate_free_note(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("pass_identity", "source"),
+    "pass_identity",
     [
-        (
-            "pass_1_user_concepts",
-            "1. First item.\n2. Second item.\n3. Third item.",
-        ),
-        (
-            "pass_2_assistant_concepts",
-            "First item. Second item. Third item.",
-        ),
+        "pass_1_user_concepts",
+        "pass_2_assistant_concepts",
     ],
 )
-def test_list_split_is_scoped_to_structured_assistant_lists(
-    tmp_path, pass_identity, source
+def test_aggregate_range_reconstruction_applies_to_both_speakers(
+    tmp_path, pass_identity
 ):
+    source = "First item. Supporting middle sentence. Third item."
     runner, client = _runner(tmp_path, [
         _response(_candidate("summary", "First item ... Third item")),
-        _unsupported_repairs("a1_r1"),
-    ], attempts=1)
+        _aggregate_support("a1_r1"),
+    ])
 
-    with pytest.raises(ExtractionFailure):
-        run_grounded_extraction(
-            runner,
-            pass_identity=pass_identity,
-            prompt="extraction prompt",
-            current_source=source,
-            allowed_types={"fact"},
-            log_fn=lambda _message: None,
-        )
+    result = run_grounded_extraction(
+        runner,
+        pass_identity=pass_identity,
+        prompt="extraction prompt",
+        current_source=source,
+        allowed_types={"fact"},
+        log_fn=lambda _message: None,
+    )
 
     assert client.call_count == 2
-    assert all(
-        "Replace each aggregate with separate retrieval anchors"
-        not in call["prompt"]
-        for call in client.calls
-    )
+    assert result.candidates[0]["content"] == "summary"
+    assert result.candidates[0]["evidence"] == source[:-1]
 
 
 def test_evidence_repair_is_revalidated_and_attempted_only_once(tmp_path):

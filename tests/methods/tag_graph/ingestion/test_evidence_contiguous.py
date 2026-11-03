@@ -172,6 +172,29 @@ def test_12_relevance_gate_receives_one_span():
     assert gated.eligible_facts[0].content == "$95 per month"
 
 
+def test_12a_aggregate_range_reconstruction_does_not_expand_structured_facts():
+    text = "1. Pay $20.\n2. Wait 3 days.\n3. Pay $40."
+    facts = extract_structured_facts(text, StructuredFactSource.USER)
+    candidate = {
+        "id": "u1",
+        "type": "fact",
+        "category": "what",
+        "content": "three payment and waiting instructions",
+        "evidence": text,
+        "_aggregate_range_reconstruction": True,
+    }
+
+    gated = gate_structured_facts(
+        facts,
+        [candidate],
+        text,
+        StructuredFactSource.USER,
+    )
+
+    assert gated.eligible_facts == ()
+    assert all(item.reason == "no_selected_evidence" for item in gated.diagnostics)
+
+
 @pytest.mark.parametrize(
     ("source", "evidence"),
     [
