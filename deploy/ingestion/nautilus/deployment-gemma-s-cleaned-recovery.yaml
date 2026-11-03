@@ -37,11 +37,11 @@ spec:
               git config --global --unset-all credential.helper
               cd /workspace/repo
               CASE_BASE="${DATA_REPO_ROOT}/relation_hierarchy_v1/longmemeval/longmemeval_s_cleaned/tag_graph/openai/gemma"
-              RESET_MARKER="/state/.gemma-s-cleaned-recovery-pass12-repair-v9-reset"
+              RESET_MARKER="/state/.gemma-s-cleaned-recovery-pass12-repair-v10-reset"
               python deploy/ingestion/reset_selected_case_dirs.py \
                 --base-dir "${CASE_BASE}" \
                 --marker "${RESET_MARKER}" \
-                --reason "dependency-consistent replay under pass12_repair_v9" \
+                --reason "dependency-consistent replay under pass12_repair_v10" \
                 --case-id 5d3d2817 \
                 --case-id caf9ead2 \
                 --case-id gpt4_a56e767c \

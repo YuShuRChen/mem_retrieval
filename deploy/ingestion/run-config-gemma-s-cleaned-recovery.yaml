@@ -44,9 +44,10 @@ ingestion:
   deferred_max_attempts: null
   request_timeout_seconds: 120
   retry_failed_cases_until_complete: true
-  # The v9 bounded-range repair must either produce a strictly grounded
-  # aggregate or fail visibly. The provisional candidate-free escape hatch is
-  # disabled for the dependency-consistent final replay.
+  # The v10 extraction recovery policy must either produce a strictly grounded
+  # aggregate or an exact known-empty classification, or fail visibly. The
+  # provisional candidate-free escape hatch is disabled for the
+  # dependency-consistent final replay.
   fallback_exhausted_extraction_to_empty: false
 
 benchmark_catalog:
