@@ -98,6 +98,14 @@ def test_canonical_cli_multikey_run_and_resume(
         "src.methods.tag_graph.ingestion.runtime.FourPassCaseRunner.ingest_case",
         fake_ingest_case,
     )
+    # This test replaces the case runner with a worker/key observation stub.
+    # The stub intentionally creates neither benchmark interactions nor
+    # canonical decision audits, so resume-integrity validation is outside the
+    # behavior under test here.
+    monkeypatch.setattr(
+        "src.methods.tag_graph.ingestion.method.validate_sidecars_for_resume",
+        lambda **_kwargs: None,
+    )
 
     dataset = tmp_path / "dataset.json"
     dataset.write_text("[]", encoding="utf-8")
@@ -152,10 +160,14 @@ def test_canonical_cli_multikey_run_and_resume(
         captured.err,
         repr(first_run),
         *(str(path) for path in generated_files),
-        *(path.read_text(encoding="utf-8") for path in generated_files),
     ]
     assert all(
         secret not in surface
         for secret in secrets
         for surface in public_surfaces
+    )
+    assert all(
+        secret.encode("utf-8") not in path.read_bytes()
+        for secret in secrets
+        for path in generated_files
     )
