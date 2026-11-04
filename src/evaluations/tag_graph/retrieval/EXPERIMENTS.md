@@ -108,8 +108,9 @@ Held-out exact-benchmark macro Every@12 is 86.67% for Qwen and 87.43% for
 Gemma. Every held-out gold note survives the standard filter, so the remaining
 gap is ranking, dominated by LoCoMo multi-gold questions. ATANT remains a
 separate answer-marker diagnostic because it lacks exact source-turn labels.
-Targeted auxiliary/set reranking and Experiment 6 graph ranking can now start
-from this shared base.
+Targeted auxiliary/set reranking and graph-ranking follow-up work can start
+from this shared base. The unfinished Experiment 6 runner is preserved on the
+`codex/experiment-6-wip` branch and is not part of the paper workflow.
 
 ## Qwen3-small Experiments 1–5 paper snapshot
 
@@ -150,7 +151,7 @@ not a literal reproduction of the older submitted run.
 | 3. Tag and note-text candidate fusion | Complete; final two-model result | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Complete; final two-model, two-track note-level result | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
 | 5. Ranking, complete-note context packing, and downstream answering | Shared 43-condition Qwen/Gemma base selection and held-out retrieval evaluation complete; corrected 325-query held-out and descriptive all-500 Qwen top-12 answering complete; targeted auxiliary/set reranking remains | [`ranking.py`](experiments/ranking.py), [`joint_ranking_selection.py`](experiments/joint_ranking_selection.py), [`answer_ranked.py`](experiments/answer_ranked.py) | [`ranking.md`](experiments/ranking.md), [`answer_ranked.md`](experiments/answer_ranked.md), [`exact_evidence_packing.md`](experiments/exact_evidence_packing.md) |
-| 6. Graph ranking methods | Runner corrected for frozen note candidates and final-gold-rank selection; full rerun pending | [`ranking_methods.py`](experiments/ranking_methods.py) | [`ranking_methods.md`](experiments/ranking_methods.md) |
+| 6. Graph ranking methods | Deferred; unfinished work preserved on `codex/experiment-6-wip` | WIP branch | WIP branch |
 | 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |
 | 9. Robustness and generalization | Planned | [`robustness.py`](experiments/robustness.py) | `robustness.md` |
@@ -1342,9 +1343,7 @@ caveats, and per-type results are in `answer_ranked.md`; the compatibility expor
 
 ## Paper scope for the current submission
 
-Experiments 1–6 are the intended submission scope. Experiment 6 requires a
-fresh run against the corrected Experiment 5 baseline before its numbers can
-enter the paper. The paper treats the graph as a
+Experiments 1–5 are the intended submission scope. The paper treats the graph as a
 structured candidate index: direct hierarchical tags, 5W-facet recovery, and
 bounded parent/child/sibling traversal are evaluated in Experiments 2–4.
 Experiment 5 evaluates ranking and context packing over the frozen candidate
@@ -1352,78 +1351,17 @@ pipeline. We report the full metric set, including every-gold coverage,
 recall, MRR, Hit@k, candidate counts, and latency. A macro average does not
 hide a benchmark below the target threshold.
 
-Experiment 6 tests whether graph evidence improves the final note order. Later
-filter-ranking interaction studies remain follow-up work.
+Experiment 6 and later filter-ranking interaction studies remain follow-up
+work and are not included in the reviewer command.
 
-## Experiment 6: graph ranking methods — runner ready, full rerun pending
+## Experiment 6: graph ranking methods — deferred
 
-**Runner:** [`experiments/ranking_methods.py`](experiments/ranking_methods.py)
-
-**Report:** [`experiments/ranking_methods.md`](experiments/ranking_methods.md)
-
-**Status:** The runner now consumes the exact frozen Experiment 3 note
-candidates, reproduces the corrected Experiment 5 score, uses body-only token
-accounting, and selects by final-gold-note rank. Existing result shards used
-the superseded session filter and remain historical diagnostics.
-
-**Question:** Which graph ranking mechanisms improve on the selected ranking
-configuration from Experiment 5?
-
-Experiment 6 evaluates graph evidence at the individual-note level using the
-same fixed candidate set, MiniLM representation, note cutoffs, and token
-budgets as Experiment 5. The runner exactly reproduces Experiment 5's selected
-non-graph score before adding graph evidence. This isolates ranking changes
-from filtering changes.
-
-The 73-condition sweep covers localized TagGraph scoring, TF-IDF variants,
-recency and specificity ablations, branch caps, adaptive diffusion, graph-only
-ranking, reciprocal-rank fusion, and graph weights of 5%, 10%, 25%, and 50%.
-Controlled relation ablations compare direct matches, ancestors, descendants,
-and siblings. Configuration selection uses the corrected Experiment 5
-development objective: preserve every-exact-note candidate reachability, then
-minimize mean final-gold rank and multi-gold final rank, with Every@4,
-Every@8, Every@12, and concentration as tie breakers. ATANT remains a
-separate answer-marker Hit@k diagnostic.
-
-The adaptive condition here is a static personalized PageRank-style random
-walk over the graph already built for one case. It does not update weights
-from prior simulated retrieval outcomes. Chronological graph growth and
-feedback remain Experiment 8.
-
-Run:
-
-```bash
-.venv/bin/python -m src.evaluations.tag_graph.retrieval.experiments.ranking_methods \
-  --benchmark atant --benchmark locomo --benchmark longmemeval --benchmark longmemeval_s_cleaned \
-  --ingestion-model qwen3-small \
-  --corpus-version main \
-  --corpus-root data/four_pass_ingestion/relation_hierarchy_v1 \
-  --experiment5-selection artifacts/evaluation_results/reviewer_full/qwen3-small/ranking/selected.json \
-  --candidate-results artifacts/evaluation_results/reviewer_full/qwen3-small/tag_text_fusion/every/channel_candidates.csv \
-  --candidate-condition tags_gated_facet \
-  --output-dir artifacts/evaluation_results/reviewer_full/qwen3-small/ranking_methods
-```
-
-Primary outputs are `summary.csv`, note-level `per_query.csv`, development
-selection, graph diagnostics, the selected configuration, and run metadata.
-The historical session-level diagnostic is preserved in
-`ranking_methods_session.py` and `ranking_methods_session.md`.
-
-**Historical Qwen-only preliminary result (rerun required):** Development selects a 5% localized graph contribution
-with sibling propagation disabled. On held-out LoCoMo, exact-source coverage
-within 2,048 tokens rises from 88.91% to 89.47%, a net gain of five queries;
-coverage within 4,096 tokens rises from 93.17% to 93.39%. ATANT and LongMemEval
-oracle are unchanged at these budgets. Macro 2,048-token coverage rises from
-95.62% to 95.80%.
-
-Relation ablations show that direct graph matches provide most of the gain and
-descendant propagation adds the final recovery. Ancestors are neutral and
-siblings introduce distracting notes. Larger graph weights reduce performance,
-so the graph works best as a small correction to the stronger Experiment 5
-semantic hybrid. The selected localized graph adds 26.8 ms per LoCoMo query;
-adaptive diffusion is stronger by itself but adds 126.3 ms and was not selected
-on development. The graph gain is real but does not close LoCoMo's remaining
-gap to 95%. Filtering and context-packing interactions remain follow-up work.
+**Status:** Unfinished note-level graph-ranking work is preserved on the
+`codex/experiment-6-wip` branch. It is excluded from `main`, the paper tables,
+and the reviewer runner until its full two-model rerun and report are complete.
+The historical session-level diagnostic remains available in
+`ranking_methods_session.py` and `ranking_methods_session.md` for provenance;
+it is not a paper result.
 
 ## Experiment 7: filtering, ranking, and context packing (follow-up paper)
 

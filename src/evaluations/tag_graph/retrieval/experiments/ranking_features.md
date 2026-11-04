@@ -238,9 +238,9 @@ of queries, a missing additional gold session.
 
 ## Decision for the next stage
 
-Carry the selected structured score into Experiment 6 as the main
-interpretable baseline. Keep the earlier 5A score, text-only score, and BM25 as
-ablations. Experiment 6 will compare them with localized TagGraph, adaptive
-graph, graph diffusion, embeddings, and rerankers on the same fixed candidate
-sets. Experiment 7 will test whether the ranking result changes under smaller
-filters and optional hierarchy expansion.
+Carry the selected structured score into the deferred Experiment 6 follow-up
+as the main interpretable baseline. Keep the earlier 5A score, text-only score,
+and BM25 as ablations. The WIP experiment will compare them with localized
+TagGraph, adaptive graph, graph diffusion, embeddings, and rerankers on the
+same fixed candidate sets. Experiment 7 will test whether the ranking result
+changes under smaller filters and optional hierarchy expansion.

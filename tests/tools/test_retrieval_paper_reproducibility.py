@@ -4,8 +4,6 @@ import hashlib
 import struct
 from pathlib import Path
 
-import pytest
-
 from tools.prepare_retrieval_paper_data import corpus_content_digest
 from tools.run_retrieval_paper_experiments import build_command
 from src.evaluations.tag_graph.retrieval.experiments.baselines import _catalog
@@ -83,30 +81,8 @@ def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
     assert command[command.index("--candidate-condition") + 1] == "tags_gated_facet"
 
 
-def test_graph_ranking_uses_same_model_experiment5_selection(tmp_path: Path) -> None:
-    command = build_command(
-        6,
-        output_root=tmp_path,
-        python="python",
-        smoke=False,
-        benchmarks=(),
-        allow_download=False,
-        ingestion_model="gemma",
-    )
-
-    assert command[command.index("--experiment5-selection") + 1] == str(
-        tmp_path / "gemma/ranking/selected.json"
-    )
-    assert command[command.index("--candidate-results") + 1] == str(
-        tmp_path / "gemma/tag_text_fusion/every/channel_candidates.csv"
-    )
-    assert command[command.index("--candidate-condition") + 1] == "tags_gated_facet"
-
-
-@pytest.mark.parametrize("experiment", (5, 6))
 def test_ranking_experiments_add_existing_completed_case_candidate_supplement(
     tmp_path: Path,
-    experiment: int,
 ) -> None:
     supplement = (
         tmp_path
@@ -117,7 +93,7 @@ def test_ranking_experiments_add_existing_completed_case_candidate_supplement(
     supplement.write_text("candidate shard", encoding="utf-8")
 
     command = build_command(
-        experiment,
+        5,
         output_root=tmp_path,
         python="python",
         smoke=False,

@@ -18,9 +18,8 @@ EXPERIMENTS = {
     3: ("tag_text_fusion", "tag_text_fusion"),
     4: ("hierarchy_expansion", "hierarchy_expansion"),
     5: ("ranking", "ranking"),
-    6: ("ranking_methods", "ranking_methods"),
 }
-NEURAL_EXPERIMENTS = {2, 3, 4, 5, 6}
+NEURAL_EXPERIMENTS = {2, 3, 4, 5}
 INGESTION_MODELS = ("qwen3-small", "gemma")
 
 
@@ -62,11 +61,7 @@ def build_command(
             str(output),
         ]
     )
-    if experiment == 6:
-        command.extend(
-            ["--experiment5-selection", str(model_root / "ranking/selected.json")]
-        )
-    if experiment in {5, 6}:
+    if experiment == 5:
         primary_candidates = (
             model_root / "tag_text_fusion/every/channel_candidates.csv"
         )
@@ -118,7 +113,7 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
         type=int,
         nargs="+",
         choices=tuple(EXPERIMENTS),
-        default=list(range(1, 7)),
+        default=list(EXPERIMENTS),
     )
     parser.add_argument(
         "--ingestion-model",

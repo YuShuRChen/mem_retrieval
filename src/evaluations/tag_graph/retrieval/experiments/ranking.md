@@ -153,7 +153,7 @@ S-cleaned. These motivate the next targeted sweep:
 1. answer-bearing and temporal weights around the shared base;
 2. complementary-evidence and duplicate/repeated-session reranking over the
    first 24 notes; and
-3. graph-specific ranking signals in Experiment 6.
+3. graph-specific ranking signals in the deferred Experiment 6 follow-up.
 
 ## How to reproduce
 

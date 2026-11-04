@@ -2,7 +2,7 @@
 
 Report date: 2026-10-10
 
-**Paired runner:** `ranking_methods.py`
+**Historical runner:** `ranking_methods_session.py`
 
 **Status:** The deterministic graph, ablation, fusion, and native-retrieval
 comparison is complete on the frozen `relation_hierarchy_v1` Qwen3-small
@@ -82,7 +82,7 @@ From the repository root:
 
 ```bash
 .venv/bin/python -m \
-  src.evaluations.tag_graph.retrieval.experiments.ranking_methods \
+  src.evaluations.tag_graph.retrieval.experiments.ranking_methods_session \
   --benchmark atant --benchmark locomo --benchmark longmemeval \
   --corpus-version relation_hierarchy_v1 \
   --output-dir \
