@@ -2,725 +2,725 @@
 
 Morphological normalization is fixed. No note-body matching or ranking is used.
 
-| benchmark | split | strategy | tag_budget | evaluable_queries | any_gold_reached | all_gold_reached | mean_gold_recall | mean_candidate_units | p95_candidate_units | mean_removed_fraction |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| atant | core | deepest_backoff | 1 | 304 | 0.6875 | 0.4934 | 0.5753 | 0.9638 | 2.0000 | 0.8773 |
-| atant | core | deepest_backoff | 3 | 304 | 0.7730 | 0.5888 | 0.6729 | 1.4309 | 3.0000 | 0.8176 |
-| atant | core | deepest_backoff | 5 | 304 | 0.7928 | 0.6184 | 0.7006 | 1.6118 | 4.0000 | 0.7947 |
-| atant | core | deepest_backoff | 10 | 304 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
-| atant | core | deepest_backoff | 20 | 304 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
-| atant | core | deepest_backoff | 50 | 304 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
-| atant | core | full_path | 1 | 304 | 0.7204 | 0.5066 | 0.5947 | 1.0033 | 1.0000 | 0.8725 |
-| atant | core | full_path | 3 | 304 | 0.8849 | 0.7039 | 0.7907 | 1.8454 | 3.0000 | 0.7654 |
-| atant | core | full_path | 5 | 304 | 0.9243 | 0.7763 | 0.8538 | 2.4276 | 4.0000 | 0.6911 |
-| atant | core | full_path | 10 | 304 | 0.9342 | 0.8224 | 0.8792 | 2.9803 | 5.0000 | 0.6211 |
-| atant | core | full_path | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5971 |
-| atant | core | full_path | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 3.1974 | 6.0000 | 0.5929 |
-| atant | core | hybrid_specificity | 1 | 304 | 0.7599 | 0.5230 | 0.6204 | 1.0230 | 1.0000 | 0.8699 |
-| atant | core | hybrid_specificity | 3 | 304 | 0.8586 | 0.6480 | 0.7405 | 1.5559 | 3.0000 | 0.8022 |
-| atant | core | hybrid_specificity | 5 | 304 | 0.9112 | 0.7204 | 0.8169 | 2.0559 | 4.0000 | 0.7389 |
-| atant | core | hybrid_specificity | 10 | 304 | 0.9342 | 0.7895 | 0.8650 | 2.7368 | 5.0000 | 0.6523 |
-| atant | core | hybrid_specificity | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.1743 | 6.0000 | 0.5974 |
-| atant | core | hybrid_specificity | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
-| atant | core | hybrid_specificity_diverse | 1 | 304 | 0.7599 | 0.5230 | 0.6204 | 1.0230 | 1.0000 | 0.8699 |
-| atant | core | hybrid_specificity_diverse | 3 | 304 | 0.9013 | 0.7138 | 0.8056 | 1.9046 | 3.0000 | 0.7582 |
-| atant | core | hybrid_specificity_diverse | 5 | 304 | 0.9408 | 0.7829 | 0.8646 | 2.4605 | 4.0000 | 0.6879 |
-| atant | core | hybrid_specificity_diverse | 10 | 304 | 0.9441 | 0.8158 | 0.8816 | 3.0461 | 5.0000 | 0.6138 |
-| atant | core | hybrid_specificity_diverse | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.2632 | 6.0000 | 0.5855 |
-| atant | core | hybrid_specificity_diverse | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
-| atant | core | idf_specificity | 1 | 304 | 0.7336 | 0.5066 | 0.6007 | 1.0164 | 1.8500 | 0.8708 |
-| atant | core | idf_specificity | 3 | 304 | 0.8586 | 0.6579 | 0.7468 | 1.5461 | 3.0000 | 0.8034 |
-| atant | core | idf_specificity | 5 | 304 | 0.9046 | 0.7270 | 0.8189 | 2.0033 | 4.0000 | 0.7457 |
-| atant | core | idf_specificity | 10 | 304 | 0.9243 | 0.7895 | 0.8600 | 2.6382 | 5.0000 | 0.6646 |
-| atant | core | idf_specificity | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.0625 | 6.0000 | 0.6109 |
-| atant | core | idf_specificity | 50 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1941 | 6.0000 | 0.5934 |
-| atant | core | idf_specificity_diverse | 1 | 304 | 0.7336 | 0.5066 | 0.6007 | 1.0164 | 1.8500 | 0.8708 |
-| atant | core | idf_specificity_diverse | 3 | 304 | 0.8914 | 0.7138 | 0.8009 | 1.8520 | 3.0000 | 0.7646 |
-| atant | core | idf_specificity_diverse | 5 | 304 | 0.9276 | 0.7829 | 0.8572 | 2.3783 | 4.0000 | 0.6980 |
-| atant | core | idf_specificity_diverse | 10 | 304 | 0.9342 | 0.8125 | 0.8756 | 2.9309 | 5.0000 | 0.6279 |
-| atant | core | idf_specificity_diverse | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1316 | 6.0000 | 0.6015 |
-| atant | core | idf_specificity_diverse | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 3.1974 | 6.0000 | 0.5929 |
-| atant | core | leaf_level_best | 1 | 304 | 0.7434 | 0.5230 | 0.6135 | 1.0099 | 1.0000 | 0.8714 |
-| atant | core | leaf_level_best | 3 | 304 | 0.9046 | 0.7171 | 0.8069 | 1.9013 | 3.0000 | 0.7585 |
-| atant | core | leaf_level_best | 5 | 304 | 0.9211 | 0.7599 | 0.8442 | 2.4211 | 4.0000 | 0.6925 |
-| atant | core | leaf_level_best | 10 | 304 | 0.9309 | 0.8158 | 0.8767 | 2.9868 | 6.0000 | 0.6209 |
-| atant | core | leaf_level_best | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5970 |
-| atant | core | leaf_level_best | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 3.1941 | 6.0000 | 0.5933 |
-| atant | core | leaf_level_sum | 1 | 304 | 0.7500 | 0.5263 | 0.6185 | 1.0099 | 1.0000 | 0.8714 |
-| atant | core | leaf_level_sum | 3 | 304 | 0.9079 | 0.7204 | 0.8101 | 1.9046 | 3.0000 | 0.7581 |
-| atant | core | leaf_level_sum | 5 | 304 | 0.9211 | 0.7599 | 0.8442 | 2.4243 | 4.0000 | 0.6921 |
-| atant | core | leaf_level_sum | 10 | 304 | 0.9309 | 0.8158 | 0.8767 | 2.9901 | 6.0000 | 0.6205 |
-| atant | core | leaf_level_sum | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5970 |
-| atant | core | leaf_level_sum | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 3.1941 | 6.0000 | 0.5933 |
-| atant | core | level_1 | 1 | 304 | 0.1414 | 0.0987 | 0.1176 | 0.3026 | 1.0000 | 0.9607 |
-| atant | core | level_1 | 3 | 304 | 0.1776 | 0.1283 | 0.1543 | 0.4671 | 3.0000 | 0.9399 |
-| atant | core | level_1 | 5 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
-| atant | core | level_1 | 10 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
-| atant | core | level_1 | 20 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
-| atant | core | level_1 | 50 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
-| atant | core | level_2 | 1 | 304 | 0.6250 | 0.4605 | 0.5272 | 0.9474 | 2.0000 | 0.8796 |
-| atant | core | level_2 | 3 | 304 | 0.7533 | 0.6086 | 0.6767 | 1.7730 | 4.0000 | 0.7747 |
-| atant | core | level_2 | 5 | 304 | 0.7697 | 0.6513 | 0.7116 | 2.1809 | 5.0000 | 0.7224 |
-| atant | core | level_2 | 10 | 304 | 0.7730 | 0.6743 | 0.7255 | 2.4671 | 6.0000 | 0.6846 |
-| atant | core | level_2 | 20 | 304 | 0.7730 | 0.6776 | 0.7263 | 2.4901 | 6.0000 | 0.6813 |
-| atant | core | level_2 | 50 | 304 | 0.7730 | 0.6776 | 0.7263 | 2.4901 | 6.0000 | 0.6813 |
-| atant | core | level_3 | 1 | 304 | 0.7204 | 0.5099 | 0.5960 | 0.9803 | 1.0000 | 0.8753 |
-| atant | core | level_3 | 3 | 304 | 0.8553 | 0.6579 | 0.7566 | 1.8224 | 3.0000 | 0.7689 |
-| atant | core | level_3 | 5 | 304 | 0.8684 | 0.7007 | 0.7906 | 2.2993 | 4.0000 | 0.7084 |
-| atant | core | level_3 | 10 | 304 | 0.8783 | 0.7566 | 0.8193 | 2.6941 | 5.0000 | 0.6580 |
-| atant | core | level_3 | 20 | 304 | 0.8783 | 0.7632 | 0.8220 | 2.7500 | 6.0000 | 0.6506 |
-| atant | core | level_3 | 50 | 304 | 0.8783 | 0.7632 | 0.8220 | 2.7500 | 6.0000 | 0.6506 |
-| atant | core | level_4 | 1 | 304 | 0.5987 | 0.3882 | 0.4735 | 0.8454 | 1.0000 | 0.8918 |
-| atant | core | level_4 | 3 | 304 | 0.7072 | 0.5296 | 0.6192 | 1.5592 | 3.0000 | 0.8003 |
-| atant | core | level_4 | 5 | 304 | 0.7303 | 0.5724 | 0.6574 | 1.9079 | 4.0000 | 0.7552 |
-| atant | core | level_4 | 10 | 304 | 0.7368 | 0.6086 | 0.6749 | 2.0822 | 5.0000 | 0.7328 |
-| atant | core | level_4 | 20 | 304 | 0.7368 | 0.6086 | 0.6749 | 2.1053 | 5.0000 | 0.7296 |
-| atant | core | level_4 | 50 | 304 | 0.7368 | 0.6086 | 0.6749 | 2.1053 | 5.0000 | 0.7296 |
-| atant | core | mixed_levels | 1 | 304 | 0.7105 | 0.4967 | 0.5849 | 1.0033 | 1.0000 | 0.8725 |
-| atant | core | mixed_levels | 3 | 304 | 0.8586 | 0.6612 | 0.7502 | 1.5724 | 3.0000 | 0.7997 |
-| atant | core | mixed_levels | 5 | 304 | 0.9145 | 0.7401 | 0.8293 | 2.0066 | 4.0000 | 0.7455 |
-| atant | core | mixed_levels | 10 | 304 | 0.9309 | 0.7961 | 0.8669 | 2.6349 | 5.0000 | 0.6652 |
-| atant | core | mixed_levels | 20 | 304 | 0.9342 | 0.8224 | 0.8798 | 3.0559 | 6.0000 | 0.6119 |
-| atant | core | mixed_levels | 50 | 304 | 0.9342 | 0.8257 | 0.8815 | 3.1941 | 6.0000 | 0.5934 |
-| atant | core | wordnet_specificity | 1 | 304 | 0.7533 | 0.5164 | 0.6138 | 1.0230 | 1.0000 | 0.8699 |
-| atant | core | wordnet_specificity | 3 | 304 | 0.8684 | 0.6447 | 0.7438 | 1.5625 | 3.0000 | 0.8016 |
-| atant | core | wordnet_specificity | 5 | 304 | 0.9046 | 0.7171 | 0.8115 | 2.0461 | 4.0000 | 0.7404 |
-| atant | core | wordnet_specificity | 10 | 304 | 0.9309 | 0.7862 | 0.8589 | 2.7039 | 5.0000 | 0.6568 |
-| atant | core | wordnet_specificity | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.2007 | 6.0000 | 0.5940 |
-| atant | core | wordnet_specificity | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
-| atant | core | wordnet_specificity_diverse | 1 | 304 | 0.7533 | 0.5164 | 0.6138 | 1.0230 | 1.0000 | 0.8699 |
-| atant | core | wordnet_specificity_diverse | 3 | 304 | 0.8914 | 0.7007 | 0.7933 | 1.8849 | 3.0000 | 0.7606 |
-| atant | core | wordnet_specificity_diverse | 5 | 304 | 0.9408 | 0.7829 | 0.8642 | 2.4671 | 4.0000 | 0.6874 |
-| atant | core | wordnet_specificity_diverse | 10 | 304 | 0.9441 | 0.8158 | 0.8823 | 3.0263 | 5.0000 | 0.6163 |
-| atant | core | wordnet_specificity_diverse | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 3.2664 | 6.0000 | 0.5851 |
-| atant | core | wordnet_specificity_diverse | 50 | 304 | 0.9441 | 0.8322 | 0.8883 | 3.3355 | 6.0000 | 0.5760 |
-| atant | stress_round_2 | deepest_backoff | 1 | 367 | 0.6240 | 0.5095 | 0.5561 | 0.8283 | 1.0000 | 0.8792 |
-| atant | stress_round_2 | deepest_backoff | 3 | 367 | 0.6839 | 0.5722 | 0.6211 | 1.0845 | 3.0000 | 0.8418 |
-| atant | stress_round_2 | deepest_backoff | 5 | 367 | 0.6948 | 0.5886 | 0.6357 | 1.1771 | 3.0000 | 0.8283 |
-| atant | stress_round_2 | deepest_backoff | 10 | 367 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
-| atant | stress_round_2 | deepest_backoff | 20 | 367 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
-| atant | stress_round_2 | deepest_backoff | 50 | 367 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
-| atant | stress_round_2 | full_path | 1 | 367 | 0.6485 | 0.5232 | 0.5735 | 0.8665 | 1.0000 | 0.8737 |
-| atant | stress_round_2 | full_path | 3 | 367 | 0.7411 | 0.6322 | 0.6816 | 1.5259 | 3.0000 | 0.7776 |
-| atant | stress_round_2 | full_path | 5 | 367 | 0.7875 | 0.6839 | 0.7302 | 1.8011 | 4.0000 | 0.7375 |
-| atant | stress_round_2 | full_path | 10 | 367 | 0.8065 | 0.7112 | 0.7548 | 2.0763 | 5.0000 | 0.6967 |
-| atant | stress_round_2 | full_path | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
-| atant | stress_round_2 | full_path | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
-| atant | stress_round_2 | hybrid_specificity | 1 | 367 | 0.6676 | 0.5395 | 0.5903 | 0.8910 | 1.0000 | 0.8700 |
-| atant | stress_round_2 | hybrid_specificity | 3 | 367 | 0.7575 | 0.6322 | 0.6847 | 1.3651 | 3.0000 | 0.8011 |
-| atant | stress_round_2 | hybrid_specificity | 5 | 367 | 0.7902 | 0.6757 | 0.7268 | 1.6676 | 3.0000 | 0.7571 |
-| atant | stress_round_2 | hybrid_specificity | 10 | 367 | 0.8174 | 0.7193 | 0.7639 | 2.0954 | 5.0000 | 0.6944 |
-| atant | stress_round_2 | hybrid_specificity | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2452 | 5.0000 | 0.6721 |
-| atant | stress_round_2 | hybrid_specificity | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 1 | 367 | 0.6676 | 0.5395 | 0.5903 | 0.8910 | 1.0000 | 0.8700 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 3 | 367 | 0.7766 | 0.6649 | 0.7127 | 1.5858 | 3.0000 | 0.7691 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 5 | 367 | 0.8038 | 0.6948 | 0.7450 | 1.9074 | 4.0000 | 0.7219 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 10 | 367 | 0.8202 | 0.7193 | 0.7673 | 2.2071 | 5.0000 | 0.6776 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2534 | 5.0000 | 0.6709 |
-| atant | stress_round_2 | hybrid_specificity_diverse | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
-| atant | stress_round_2 | idf_specificity | 1 | 367 | 0.6594 | 0.5341 | 0.5844 | 0.8692 | 1.0000 | 0.8733 |
-| atant | stress_round_2 | idf_specificity | 3 | 367 | 0.7411 | 0.6240 | 0.6733 | 1.3270 | 3.0000 | 0.8067 |
-| atant | stress_round_2 | idf_specificity | 5 | 367 | 0.7738 | 0.6649 | 0.7141 | 1.6049 | 3.0000 | 0.7663 |
-| atant | stress_round_2 | idf_specificity | 10 | 367 | 0.8011 | 0.7057 | 0.7487 | 1.9837 | 5.0000 | 0.7106 |
-| atant | stress_round_2 | idf_specificity | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1090 | 5.0000 | 0.6917 |
-| atant | stress_round_2 | idf_specificity | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
-| atant | stress_round_2 | idf_specificity_diverse | 1 | 367 | 0.6594 | 0.5341 | 0.5844 | 0.8692 | 1.0000 | 0.8733 |
-| atant | stress_round_2 | idf_specificity_diverse | 3 | 367 | 0.7520 | 0.6458 | 0.6921 | 1.5177 | 3.0000 | 0.7790 |
-| atant | stress_round_2 | idf_specificity_diverse | 5 | 367 | 0.7793 | 0.6785 | 0.7241 | 1.8093 | 4.0000 | 0.7361 |
-| atant | stress_round_2 | idf_specificity_diverse | 10 | 367 | 0.8065 | 0.7084 | 0.7539 | 2.0763 | 5.0000 | 0.6965 |
-| atant | stress_round_2 | idf_specificity_diverse | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1117 | 5.0000 | 0.6914 |
-| atant | stress_round_2 | idf_specificity_diverse | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
-| atant | stress_round_2 | leaf_level_best | 1 | 367 | 0.6567 | 0.5341 | 0.5830 | 0.8774 | 1.0000 | 0.8721 |
-| atant | stress_round_2 | leaf_level_best | 3 | 367 | 0.7602 | 0.6540 | 0.7018 | 1.5204 | 3.0000 | 0.7783 |
-| atant | stress_round_2 | leaf_level_best | 5 | 367 | 0.7956 | 0.6894 | 0.7377 | 1.8011 | 4.0000 | 0.7373 |
-| atant | stress_round_2 | leaf_level_best | 10 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.0627 | 5.0000 | 0.6991 |
-| atant | stress_round_2 | leaf_level_best | 20 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
-| atant | stress_round_2 | leaf_level_best | 50 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
-| atant | stress_round_2 | leaf_level_sum | 1 | 367 | 0.6540 | 0.5313 | 0.5803 | 0.8774 | 1.0000 | 0.8721 |
-| atant | stress_round_2 | leaf_level_sum | 3 | 367 | 0.7602 | 0.6540 | 0.7018 | 1.5368 | 3.0000 | 0.7757 |
-| atant | stress_round_2 | leaf_level_sum | 5 | 367 | 0.7956 | 0.6894 | 0.7377 | 1.8038 | 4.0000 | 0.7368 |
-| atant | stress_round_2 | leaf_level_sum | 10 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.0627 | 5.0000 | 0.6991 |
-| atant | stress_round_2 | leaf_level_sum | 20 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
-| atant | stress_round_2 | leaf_level_sum | 50 | 367 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
-| atant | stress_round_2 | level_1 | 1 | 367 | 0.1008 | 0.0926 | 0.0958 | 0.1689 | 1.0000 | 0.9755 |
-| atant | stress_round_2 | level_1 | 3 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.2207 | 2.0000 | 0.9680 |
-| atant | stress_round_2 | level_1 | 5 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
-| atant | stress_round_2 | level_1 | 10 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
-| atant | stress_round_2 | level_1 | 20 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
-| atant | stress_round_2 | level_1 | 50 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
-| atant | stress_round_2 | level_2 | 1 | 367 | 0.5422 | 0.4605 | 0.4923 | 0.8065 | 2.0000 | 0.8822 |
-| atant | stress_round_2 | level_2 | 3 | 367 | 0.6431 | 0.5613 | 0.5980 | 1.3406 | 3.0000 | 0.8042 |
-| atant | stress_round_2 | level_2 | 5 | 367 | 0.6649 | 0.5913 | 0.6269 | 1.5749 | 4.0000 | 0.7701 |
-| atant | stress_round_2 | level_2 | 10 | 367 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
-| atant | stress_round_2 | level_2 | 20 | 367 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
-| atant | stress_round_2 | level_2 | 50 | 367 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
-| atant | stress_round_2 | level_3 | 1 | 367 | 0.5940 | 0.4796 | 0.5262 | 0.8365 | 1.0000 | 0.8782 |
-| atant | stress_round_2 | level_3 | 3 | 367 | 0.6785 | 0.5749 | 0.6227 | 1.4223 | 3.0000 | 0.7926 |
-| atant | stress_round_2 | level_3 | 5 | 367 | 0.7030 | 0.6076 | 0.6529 | 1.6649 | 4.0000 | 0.7571 |
-| atant | stress_round_2 | level_3 | 10 | 367 | 0.7248 | 0.6376 | 0.6796 | 1.8338 | 5.0000 | 0.7321 |
-| atant | stress_round_2 | level_3 | 20 | 367 | 0.7248 | 0.6403 | 0.6805 | 1.8474 | 5.0000 | 0.7301 |
-| atant | stress_round_2 | level_3 | 50 | 367 | 0.7248 | 0.6403 | 0.6805 | 1.8474 | 5.0000 | 0.7301 |
-| atant | stress_round_2 | level_4 | 1 | 367 | 0.3896 | 0.3052 | 0.3393 | 0.6730 | 1.0000 | 0.9018 |
-| atant | stress_round_2 | level_4 | 3 | 367 | 0.4496 | 0.3733 | 0.4089 | 1.0845 | 3.0000 | 0.8416 |
-| atant | stress_round_2 | level_4 | 5 | 367 | 0.4877 | 0.4060 | 0.4448 | 1.2289 | 3.7000 | 0.8207 |
-| atant | stress_round_2 | level_4 | 10 | 367 | 0.5014 | 0.4223 | 0.4598 | 1.3161 | 4.0000 | 0.8078 |
-| atant | stress_round_2 | level_4 | 20 | 367 | 0.5014 | 0.4223 | 0.4598 | 1.3188 | 4.0000 | 0.8074 |
-| atant | stress_round_2 | level_4 | 50 | 367 | 0.5014 | 0.4223 | 0.4598 | 1.3188 | 4.0000 | 0.8074 |
-| atant | stress_round_2 | mixed_levels | 1 | 367 | 0.6485 | 0.5232 | 0.5735 | 0.8665 | 1.0000 | 0.8737 |
-| atant | stress_round_2 | mixed_levels | 3 | 367 | 0.7275 | 0.6104 | 0.6606 | 1.3324 | 3.0000 | 0.8057 |
-| atant | stress_round_2 | mixed_levels | 5 | 367 | 0.7711 | 0.6594 | 0.7100 | 1.6376 | 3.0000 | 0.7613 |
-| atant | stress_round_2 | mixed_levels | 10 | 367 | 0.7984 | 0.7003 | 0.7450 | 1.9837 | 5.0000 | 0.7104 |
-| atant | stress_round_2 | mixed_levels | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1117 | 5.0000 | 0.6914 |
-| atant | stress_round_2 | mixed_levels | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
-| atant | stress_round_2 | wordnet_specificity | 1 | 367 | 0.6649 | 0.5368 | 0.5876 | 0.8937 | 1.0000 | 0.8696 |
-| atant | stress_round_2 | wordnet_specificity | 3 | 367 | 0.7493 | 0.6294 | 0.6813 | 1.3787 | 3.0000 | 0.7991 |
-| atant | stress_round_2 | wordnet_specificity | 5 | 367 | 0.7902 | 0.6785 | 0.7282 | 1.6757 | 3.0000 | 0.7559 |
-| atant | stress_round_2 | wordnet_specificity | 10 | 367 | 0.8147 | 0.7166 | 0.7621 | 2.0899 | 5.0000 | 0.6952 |
-| atant | stress_round_2 | wordnet_specificity | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2480 | 5.0000 | 0.6717 |
-| atant | stress_round_2 | wordnet_specificity | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 1 | 367 | 0.6649 | 0.5368 | 0.5876 | 0.8937 | 1.0000 | 0.8696 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 3 | 367 | 0.7711 | 0.6567 | 0.7075 | 1.6022 | 3.0000 | 0.7668 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 5 | 367 | 0.8011 | 0.6894 | 0.7416 | 1.9128 | 4.0000 | 0.7212 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 10 | 367 | 0.8202 | 0.7193 | 0.7673 | 2.2098 | 5.0000 | 0.6773 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2534 | 5.0000 | 0.6709 |
-| atant | stress_round_2 | wordnet_specificity_diverse | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
-| atant | stress_round_3 | deepest_backoff | 1 | 386 | 0.6010 | 0.4352 | 0.4909 | 0.7772 | 1.0000 | 0.8763 |
-| atant | stress_round_3 | deepest_backoff | 3 | 386 | 0.6503 | 0.4948 | 0.5570 | 1.0181 | 3.0000 | 0.8380 |
-| atant | stress_round_3 | deepest_backoff | 5 | 386 | 0.6528 | 0.5000 | 0.5618 | 1.0518 | 3.0000 | 0.8326 |
-| atant | stress_round_3 | deepest_backoff | 10 | 386 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
-| atant | stress_round_3 | deepest_backoff | 20 | 386 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
-| atant | stress_round_3 | deepest_backoff | 50 | 386 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
-| atant | stress_round_3 | full_path | 1 | 386 | 0.6425 | 0.4508 | 0.5145 | 0.8161 | 1.0000 | 0.8698 |
-| atant | stress_round_3 | full_path | 3 | 386 | 0.7487 | 0.5674 | 0.6453 | 1.3420 | 3.0000 | 0.7858 |
-| atant | stress_round_3 | full_path | 5 | 386 | 0.7720 | 0.6114 | 0.6794 | 1.5337 | 4.0000 | 0.7552 |
-| atant | stress_round_3 | full_path | 10 | 386 | 0.7824 | 0.6399 | 0.6981 | 1.6917 | 5.0000 | 0.7303 |
-| atant | stress_round_3 | full_path | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | full_path | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | hybrid_specificity | 1 | 386 | 0.6710 | 0.4767 | 0.5417 | 0.8316 | 1.0000 | 0.8674 |
-| atant | stress_round_3 | hybrid_specificity | 3 | 386 | 0.7487 | 0.5622 | 0.6375 | 1.2435 | 3.0000 | 0.8022 |
-| atant | stress_round_3 | hybrid_specificity | 5 | 386 | 0.7850 | 0.6062 | 0.6802 | 1.4845 | 3.7500 | 0.7637 |
-| atant | stress_round_3 | hybrid_specificity | 10 | 386 | 0.7902 | 0.6399 | 0.7027 | 1.7617 | 4.0000 | 0.7197 |
-| atant | stress_round_3 | hybrid_specificity | 20 | 386 | 0.7953 | 0.6580 | 0.7148 | 1.8782 | 5.0000 | 0.7013 |
-| atant | stress_round_3 | hybrid_specificity | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 1 | 386 | 0.6710 | 0.4767 | 0.5417 | 0.8316 | 1.0000 | 0.8674 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 3 | 386 | 0.7668 | 0.5803 | 0.6601 | 1.3990 | 3.0000 | 0.7773 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 5 | 386 | 0.7850 | 0.6218 | 0.6930 | 1.6244 | 4.0000 | 0.7410 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 10 | 386 | 0.7953 | 0.6503 | 0.7122 | 1.8368 | 5.0000 | 0.7078 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 1.8731 | 5.0000 | 0.7023 |
-| atant | stress_round_3 | hybrid_specificity_diverse | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
-| atant | stress_round_3 | idf_specificity | 1 | 386 | 0.6606 | 0.4663 | 0.5313 | 0.8161 | 1.0000 | 0.8698 |
-| atant | stress_round_3 | idf_specificity | 3 | 386 | 0.7383 | 0.5518 | 0.6272 | 1.1995 | 3.0000 | 0.8090 |
-| atant | stress_round_3 | idf_specificity | 5 | 386 | 0.7720 | 0.5933 | 0.6677 | 1.3938 | 3.0000 | 0.7778 |
-| atant | stress_round_3 | idf_specificity | 10 | 386 | 0.7772 | 0.6269 | 0.6888 | 1.6347 | 4.0000 | 0.7394 |
-| atant | stress_round_3 | idf_specificity | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7254 | 5.0000 | 0.7253 |
-| atant | stress_round_3 | idf_specificity | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | idf_specificity_diverse | 1 | 386 | 0.6606 | 0.4663 | 0.5313 | 0.8161 | 1.0000 | 0.8698 |
-| atant | stress_round_3 | idf_specificity_diverse | 3 | 386 | 0.7565 | 0.5699 | 0.6492 | 1.3316 | 3.0000 | 0.7876 |
-| atant | stress_round_3 | idf_specificity_diverse | 5 | 386 | 0.7746 | 0.6088 | 0.6803 | 1.5233 | 4.0000 | 0.7567 |
-| atant | stress_round_3 | idf_specificity_diverse | 10 | 386 | 0.7824 | 0.6347 | 0.6964 | 1.6891 | 5.0000 | 0.7310 |
-| atant | stress_round_3 | idf_specificity_diverse | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | idf_specificity_diverse | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | leaf_level_best | 1 | 386 | 0.6736 | 0.4845 | 0.5468 | 0.8212 | 1.0000 | 0.8690 |
-| atant | stress_round_3 | leaf_level_best | 3 | 386 | 0.7642 | 0.5777 | 0.6583 | 1.3446 | 3.0000 | 0.7855 |
-| atant | stress_round_3 | leaf_level_best | 5 | 386 | 0.7746 | 0.6166 | 0.6823 | 1.5440 | 4.0000 | 0.7535 |
-| atant | stress_round_3 | leaf_level_best | 10 | 386 | 0.7824 | 0.6399 | 0.6985 | 1.7098 | 5.0000 | 0.7276 |
-| atant | stress_round_3 | leaf_level_best | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | leaf_level_best | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | leaf_level_sum | 1 | 386 | 0.6736 | 0.4819 | 0.5456 | 0.8212 | 1.0000 | 0.8690 |
-| atant | stress_round_3 | leaf_level_sum | 3 | 386 | 0.7617 | 0.5751 | 0.6557 | 1.3446 | 3.0000 | 0.7855 |
-| atant | stress_round_3 | leaf_level_sum | 5 | 386 | 0.7746 | 0.6166 | 0.6823 | 1.5492 | 4.0000 | 0.7526 |
-| atant | stress_round_3 | leaf_level_sum | 10 | 386 | 0.7824 | 0.6399 | 0.6985 | 1.7124 | 5.0000 | 0.7272 |
-| atant | stress_round_3 | leaf_level_sum | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | leaf_level_sum | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | level_1 | 1 | 386 | 0.0389 | 0.0337 | 0.0354 | 0.0959 | 1.0000 | 0.9846 |
-| atant | stress_round_3 | level_1 | 3 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
-| atant | stress_round_3 | level_1 | 5 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
-| atant | stress_round_3 | level_1 | 10 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
-| atant | stress_round_3 | level_1 | 20 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
-| atant | stress_round_3 | level_1 | 50 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
-| atant | stress_round_3 | level_2 | 1 | 386 | 0.4845 | 0.3653 | 0.4060 | 0.6969 | 1.7500 | 0.8890 |
-| atant | stress_round_3 | level_2 | 3 | 386 | 0.5518 | 0.4534 | 0.4985 | 1.1321 | 4.0000 | 0.8199 |
-| atant | stress_round_3 | level_2 | 5 | 386 | 0.5596 | 0.4663 | 0.5101 | 1.2332 | 4.0000 | 0.8037 |
-| atant | stress_round_3 | level_2 | 10 | 386 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
-| atant | stress_round_3 | level_2 | 20 | 386 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
-| atant | stress_round_3 | level_2 | 50 | 386 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
-| atant | stress_round_3 | level_3 | 1 | 386 | 0.5933 | 0.4352 | 0.4877 | 0.7617 | 1.0000 | 0.8781 |
-| atant | stress_round_3 | level_3 | 3 | 386 | 0.6762 | 0.5233 | 0.5908 | 1.2280 | 3.0000 | 0.8039 |
-| atant | stress_round_3 | level_3 | 5 | 386 | 0.6969 | 0.5570 | 0.6225 | 1.4223 | 4.0000 | 0.7731 |
-| atant | stress_round_3 | level_3 | 10 | 386 | 0.7047 | 0.5699 | 0.6320 | 1.5104 | 5.0000 | 0.7593 |
-| atant | stress_round_3 | level_3 | 20 | 386 | 0.7047 | 0.5699 | 0.6320 | 1.5130 | 5.0000 | 0.7589 |
-| atant | stress_round_3 | level_3 | 50 | 386 | 0.7047 | 0.5699 | 0.6320 | 1.5130 | 5.0000 | 0.7589 |
-| atant | stress_round_3 | level_4 | 1 | 386 | 0.4041 | 0.2617 | 0.3085 | 0.5751 | 1.0000 | 0.9086 |
-| atant | stress_round_3 | level_4 | 3 | 386 | 0.4870 | 0.3497 | 0.4099 | 0.9585 | 3.0000 | 0.8475 |
-| atant | stress_round_3 | level_4 | 5 | 386 | 0.4922 | 0.3627 | 0.4207 | 1.0544 | 3.0000 | 0.8325 |
-| atant | stress_round_3 | level_4 | 10 | 386 | 0.4974 | 0.3731 | 0.4285 | 1.1114 | 4.0000 | 0.8240 |
-| atant | stress_round_3 | level_4 | 20 | 386 | 0.4974 | 0.3731 | 0.4289 | 1.1166 | 4.0000 | 0.8232 |
-| atant | stress_round_3 | level_4 | 50 | 386 | 0.4974 | 0.3731 | 0.4289 | 1.1166 | 4.0000 | 0.8232 |
-| atant | stress_round_3 | mixed_levels | 1 | 386 | 0.6425 | 0.4508 | 0.5145 | 0.8161 | 1.0000 | 0.8698 |
-| atant | stress_round_3 | mixed_levels | 3 | 386 | 0.7332 | 0.5518 | 0.6256 | 1.1917 | 3.0000 | 0.8101 |
-| atant | stress_round_3 | mixed_levels | 5 | 386 | 0.7642 | 0.5907 | 0.6621 | 1.3886 | 3.0000 | 0.7785 |
-| atant | stress_round_3 | mixed_levels | 10 | 386 | 0.7772 | 0.6295 | 0.6901 | 1.6166 | 4.0000 | 0.7422 |
-| atant | stress_round_3 | mixed_levels | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7254 | 5.0000 | 0.7253 |
-| atant | stress_round_3 | mixed_levels | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
-| atant | stress_round_3 | wordnet_specificity | 1 | 386 | 0.6658 | 0.4741 | 0.5382 | 0.8316 | 1.0000 | 0.8674 |
-| atant | stress_round_3 | wordnet_specificity | 3 | 386 | 0.7513 | 0.5648 | 0.6400 | 1.2539 | 3.0000 | 0.8005 |
-| atant | stress_round_3 | wordnet_specificity | 5 | 386 | 0.7824 | 0.6036 | 0.6769 | 1.4819 | 3.7500 | 0.7642 |
-| atant | stress_round_3 | wordnet_specificity | 10 | 386 | 0.7876 | 0.6373 | 0.7010 | 1.7668 | 4.0000 | 0.7187 |
-| atant | stress_round_3 | wordnet_specificity | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 1.8705 | 5.0000 | 0.7026 |
-| atant | stress_round_3 | wordnet_specificity | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 1 | 386 | 0.6658 | 0.4741 | 0.5382 | 0.8316 | 1.0000 | 0.8674 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 3 | 386 | 0.7668 | 0.5803 | 0.6581 | 1.3886 | 3.0000 | 0.7790 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 5 | 386 | 0.7798 | 0.6166 | 0.6880 | 1.6192 | 4.0000 | 0.7419 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 10 | 386 | 0.7927 | 0.6477 | 0.7096 | 1.8316 | 5.0000 | 0.7087 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 1.8731 | 5.0000 | 0.7023 |
-| atant | stress_round_3 | wordnet_specificity_diverse | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
-| atant | stress_round_4 | deepest_backoff | 1 | 380 | 0.5789 | 0.4132 | 0.4782 | 0.7184 | 1.0000 | 0.8604 |
-| atant | stress_round_4 | deepest_backoff | 3 | 380 | 0.6211 | 0.4816 | 0.5425 | 0.9053 | 2.0500 | 0.8256 |
-| atant | stress_round_4 | deepest_backoff | 5 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.9184 | 3.0000 | 0.8231 |
-| atant | stress_round_4 | deepest_backoff | 10 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
-| atant | stress_round_4 | deepest_backoff | 20 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
-| atant | stress_round_4 | deepest_backoff | 50 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
-| atant | stress_round_4 | full_path | 1 | 380 | 0.7000 | 0.5079 | 0.5852 | 0.8263 | 1.0000 | 0.8384 |
-| atant | stress_round_4 | full_path | 3 | 380 | 0.7684 | 0.6289 | 0.6933 | 1.2158 | 3.0000 | 0.7636 |
-| atant | stress_round_4 | full_path | 5 | 380 | 0.7895 | 0.6763 | 0.7261 | 1.3395 | 3.0000 | 0.7408 |
-| atant | stress_round_4 | full_path | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4184 | 4.0000 | 0.7265 |
-| atant | stress_round_4 | full_path | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | full_path | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | hybrid_specificity | 1 | 380 | 0.7500 | 0.5447 | 0.6273 | 0.8789 | 1.0000 | 0.8283 |
-| atant | stress_round_4 | hybrid_specificity | 3 | 380 | 0.8053 | 0.6447 | 0.7167 | 1.2342 | 3.0000 | 0.7615 |
-| atant | stress_round_4 | hybrid_specificity | 5 | 380 | 0.8263 | 0.7000 | 0.7565 | 1.4184 | 3.0000 | 0.7265 |
-| atant | stress_round_4 | hybrid_specificity | 10 | 380 | 0.8368 | 0.7316 | 0.7773 | 1.5921 | 4.0000 | 0.6949 |
-| atant | stress_round_4 | hybrid_specificity | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | hybrid_specificity | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 1 | 380 | 0.7500 | 0.5447 | 0.6273 | 0.8789 | 1.0000 | 0.8283 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 3 | 380 | 0.8132 | 0.6684 | 0.7358 | 1.3368 | 3.0000 | 0.7410 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 5 | 380 | 0.8263 | 0.7053 | 0.7600 | 1.4947 | 3.0000 | 0.7126 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 10 | 380 | 0.8395 | 0.7342 | 0.7800 | 1.6237 | 4.0000 | 0.6894 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | hybrid_specificity_diverse | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | idf_specificity | 1 | 380 | 0.7132 | 0.5184 | 0.5971 | 0.8342 | 1.0000 | 0.8367 |
-| atant | stress_round_4 | idf_specificity | 3 | 380 | 0.7684 | 0.6132 | 0.6836 | 1.1447 | 2.0000 | 0.7777 |
-| atant | stress_round_4 | idf_specificity | 5 | 380 | 0.7816 | 0.6632 | 0.7151 | 1.2763 | 3.0000 | 0.7525 |
-| atant | stress_round_4 | idf_specificity | 10 | 380 | 0.7947 | 0.6947 | 0.7372 | 1.4053 | 4.0000 | 0.7290 |
-| atant | stress_round_4 | idf_specificity | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | idf_specificity | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | idf_specificity_diverse | 1 | 380 | 0.7132 | 0.5184 | 0.5971 | 0.8342 | 1.0000 | 0.8367 |
-| atant | stress_round_4 | idf_specificity_diverse | 3 | 380 | 0.7737 | 0.6368 | 0.6996 | 1.2132 | 3.0000 | 0.7641 |
-| atant | stress_round_4 | idf_specificity_diverse | 5 | 380 | 0.7868 | 0.6763 | 0.7247 | 1.3368 | 3.0000 | 0.7415 |
-| atant | stress_round_4 | idf_specificity_diverse | 10 | 380 | 0.7974 | 0.6974 | 0.7398 | 1.4132 | 4.0000 | 0.7276 |
-| atant | stress_round_4 | idf_specificity_diverse | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | idf_specificity_diverse | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_best | 1 | 380 | 0.7000 | 0.5079 | 0.5861 | 0.8316 | 1.0000 | 0.8375 |
-| atant | stress_round_4 | leaf_level_best | 3 | 380 | 0.7789 | 0.6368 | 0.7030 | 1.2211 | 3.0000 | 0.7627 |
-| atant | stress_round_4 | leaf_level_best | 5 | 380 | 0.7947 | 0.6842 | 0.7332 | 1.3526 | 3.0000 | 0.7383 |
-| atant | stress_round_4 | leaf_level_best | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_best | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_best | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_sum | 1 | 380 | 0.7000 | 0.5079 | 0.5861 | 0.8316 | 1.0000 | 0.8375 |
-| atant | stress_round_4 | leaf_level_sum | 3 | 380 | 0.7789 | 0.6368 | 0.7030 | 1.2211 | 3.0000 | 0.7627 |
-| atant | stress_round_4 | leaf_level_sum | 5 | 380 | 0.7947 | 0.6842 | 0.7332 | 1.3526 | 3.0000 | 0.7383 |
-| atant | stress_round_4 | leaf_level_sum | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_sum | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | leaf_level_sum | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | level_1 | 1 | 380 | 0.0579 | 0.0289 | 0.0410 | 0.1000 | 1.0000 | 0.9809 |
-| atant | stress_round_4 | level_1 | 3 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
-| atant | stress_round_4 | level_1 | 5 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
-| atant | stress_round_4 | level_1 | 10 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
-| atant | stress_round_4 | level_1 | 20 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
-| atant | stress_round_4 | level_1 | 50 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
-| atant | stress_round_4 | level_2 | 1 | 380 | 0.4368 | 0.2974 | 0.3548 | 0.5842 | 1.0500 | 0.8854 |
-| atant | stress_round_4 | level_2 | 3 | 380 | 0.4816 | 0.3763 | 0.4271 | 0.8474 | 3.0000 | 0.8363 |
-| atant | stress_round_4 | level_2 | 5 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.8974 | 3.0000 | 0.8271 |
-| atant | stress_round_4 | level_2 | 10 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
-| atant | stress_round_4 | level_2 | 20 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
-| atant | stress_round_4 | level_2 | 50 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
-| atant | stress_round_4 | level_3 | 1 | 380 | 0.6000 | 0.4211 | 0.4950 | 0.7421 | 1.0000 | 0.8547 |
-| atant | stress_round_4 | level_3 | 3 | 380 | 0.6605 | 0.5184 | 0.5882 | 1.0632 | 3.0000 | 0.7936 |
-| atant | stress_round_4 | level_3 | 5 | 380 | 0.6789 | 0.5526 | 0.6133 | 1.1553 | 3.0000 | 0.7764 |
-| atant | stress_round_4 | level_3 | 10 | 380 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
-| atant | stress_round_4 | level_3 | 20 | 380 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
-| atant | stress_round_4 | level_3 | 50 | 380 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
-| atant | stress_round_4 | level_4 | 1 | 380 | 0.3816 | 0.2632 | 0.3117 | 0.5000 | 1.0000 | 0.9018 |
-| atant | stress_round_4 | level_4 | 3 | 380 | 0.4263 | 0.3342 | 0.3784 | 0.7079 | 2.0000 | 0.8634 |
-| atant | stress_round_4 | level_4 | 5 | 380 | 0.4289 | 0.3395 | 0.3825 | 0.7447 | 3.0000 | 0.8571 |
-| atant | stress_round_4 | level_4 | 10 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
-| atant | stress_round_4 | level_4 | 20 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
-| atant | stress_round_4 | level_4 | 50 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
-| atant | stress_round_4 | mixed_levels | 1 | 380 | 0.7026 | 0.5105 | 0.5879 | 0.8289 | 1.0000 | 0.8378 |
-| atant | stress_round_4 | mixed_levels | 3 | 380 | 0.7632 | 0.6053 | 0.6776 | 1.1237 | 2.0000 | 0.7816 |
-| atant | stress_round_4 | mixed_levels | 5 | 380 | 0.7816 | 0.6605 | 0.7138 | 1.2842 | 3.0000 | 0.7509 |
-| atant | stress_round_4 | mixed_levels | 10 | 380 | 0.7947 | 0.6947 | 0.7372 | 1.4026 | 4.0000 | 0.7294 |
-| atant | stress_round_4 | mixed_levels | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | mixed_levels | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
-| atant | stress_round_4 | wordnet_specificity | 1 | 380 | 0.7316 | 0.5395 | 0.6201 | 0.8921 | 1.0000 | 0.8258 |
-| atant | stress_round_4 | wordnet_specificity | 3 | 380 | 0.8026 | 0.6395 | 0.7116 | 1.2500 | 3.0000 | 0.7584 |
-| atant | stress_round_4 | wordnet_specificity | 5 | 380 | 0.8263 | 0.6921 | 0.7526 | 1.4474 | 3.0000 | 0.7212 |
-| atant | stress_round_4 | wordnet_specificity | 10 | 380 | 0.8368 | 0.7263 | 0.7743 | 1.6026 | 4.0000 | 0.6931 |
-| atant | stress_round_4 | wordnet_specificity | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | wordnet_specificity | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 1 | 380 | 0.7316 | 0.5395 | 0.6201 | 0.8921 | 1.0000 | 0.8258 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 3 | 380 | 0.8132 | 0.6658 | 0.7319 | 1.3526 | 3.0000 | 0.7382 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 5 | 380 | 0.8263 | 0.7026 | 0.7583 | 1.5132 | 3.0500 | 0.7093 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 10 | 380 | 0.8395 | 0.7342 | 0.7800 | 1.6237 | 4.0000 | 0.6894 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_4 | wordnet_specificity_diverse | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
-| atant | stress_round_5 | deepest_backoff | 1 | 398 | 0.5955 | 0.4372 | 0.4996 | 0.7236 | 1.0000 | 0.8547 |
-| atant | stress_round_5 | deepest_backoff | 3 | 398 | 0.6206 | 0.4899 | 0.5471 | 0.8794 | 2.0000 | 0.8234 |
-| atant | stress_round_5 | deepest_backoff | 5 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
-| atant | stress_round_5 | deepest_backoff | 10 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
-| atant | stress_round_5 | deepest_backoff | 20 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
-| atant | stress_round_5 | deepest_backoff | 50 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
-| atant | stress_round_5 | full_path | 1 | 398 | 0.7060 | 0.5251 | 0.5942 | 0.8216 | 1.0000 | 0.8346 |
-| atant | stress_round_5 | full_path | 3 | 398 | 0.7739 | 0.6357 | 0.6991 | 1.2211 | 3.0000 | 0.7543 |
-| atant | stress_round_5 | full_path | 5 | 398 | 0.7789 | 0.6633 | 0.7146 | 1.3191 | 3.0000 | 0.7347 |
-| atant | stress_round_5 | full_path | 10 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | full_path | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | full_path | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | hybrid_specificity | 1 | 398 | 0.7462 | 0.5452 | 0.6221 | 0.8769 | 1.0000 | 0.8233 |
-| atant | stress_round_5 | hybrid_specificity | 3 | 398 | 0.8090 | 0.6482 | 0.7236 | 1.2538 | 3.0000 | 0.7471 |
-| atant | stress_round_5 | hybrid_specificity | 5 | 398 | 0.8216 | 0.6834 | 0.7460 | 1.4296 | 3.0000 | 0.7119 |
-| atant | stress_round_5 | hybrid_specificity | 10 | 398 | 0.8241 | 0.7035 | 0.7557 | 1.5402 | 3.0000 | 0.6898 |
-| atant | stress_round_5 | hybrid_specificity | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | hybrid_specificity | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 1 | 398 | 0.7462 | 0.5452 | 0.6221 | 0.8769 | 1.0000 | 0.8233 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 3 | 398 | 0.8191 | 0.6658 | 0.7368 | 1.3593 | 3.0000 | 0.7262 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 5 | 398 | 0.8216 | 0.6859 | 0.7475 | 1.4899 | 3.0000 | 0.6999 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 10 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5678 | 4.0000 | 0.6843 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | hybrid_specificity_diverse | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | idf_specificity | 1 | 398 | 0.7136 | 0.5327 | 0.6024 | 0.8317 | 1.0000 | 0.8326 |
-| atant | stress_round_5 | idf_specificity | 3 | 398 | 0.7663 | 0.6256 | 0.6914 | 1.1508 | 3.0000 | 0.7683 |
-| atant | stress_round_5 | idf_specificity | 5 | 398 | 0.7789 | 0.6583 | 0.7119 | 1.2839 | 3.0000 | 0.7418 |
-| atant | stress_round_5 | idf_specificity | 10 | 398 | 0.7814 | 0.6759 | 0.7209 | 1.3442 | 3.0000 | 0.7297 |
-| atant | stress_round_5 | idf_specificity | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | idf_specificity | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | idf_specificity_diverse | 1 | 398 | 0.7136 | 0.5327 | 0.6024 | 0.8317 | 1.0000 | 0.8326 |
-| atant | stress_round_5 | idf_specificity_diverse | 3 | 398 | 0.7764 | 0.6407 | 0.7029 | 1.2286 | 3.0000 | 0.7529 |
-| atant | stress_round_5 | idf_specificity_diverse | 5 | 398 | 0.7789 | 0.6608 | 0.7134 | 1.3090 | 3.0000 | 0.7368 |
-| atant | stress_round_5 | idf_specificity_diverse | 10 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | idf_specificity_diverse | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | idf_specificity_diverse | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | leaf_level_best | 1 | 398 | 0.7211 | 0.5402 | 0.6093 | 0.8342 | 1.0000 | 0.8321 |
-| atant | stress_round_5 | leaf_level_best | 3 | 398 | 0.7739 | 0.6482 | 0.7041 | 1.2286 | 3.0000 | 0.7529 |
-| atant | stress_round_5 | leaf_level_best | 5 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3317 | 3.0000 | 0.7322 |
-| atant | stress_round_5 | leaf_level_best | 10 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | leaf_level_best | 20 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | leaf_level_best | 50 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | leaf_level_sum | 1 | 398 | 0.7211 | 0.5377 | 0.6080 | 0.8342 | 1.0000 | 0.8321 |
-| atant | stress_round_5 | leaf_level_sum | 3 | 398 | 0.7739 | 0.6482 | 0.7041 | 1.2286 | 3.0000 | 0.7529 |
-| atant | stress_round_5 | leaf_level_sum | 5 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3317 | 3.0000 | 0.7322 |
-| atant | stress_round_5 | leaf_level_sum | 10 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | leaf_level_sum | 20 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | leaf_level_sum | 50 | 398 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
-| atant | stress_round_5 | level_1 | 1 | 398 | 0.0251 | 0.0176 | 0.0205 | 0.0377 | 0.0000 | 0.9925 |
-| atant | stress_round_5 | level_1 | 3 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
-| atant | stress_round_5 | level_1 | 5 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
-| atant | stress_round_5 | level_1 | 10 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
-| atant | stress_round_5 | level_1 | 20 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
-| atant | stress_round_5 | level_1 | 50 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
-| atant | stress_round_5 | level_2 | 1 | 398 | 0.4774 | 0.3392 | 0.3949 | 0.6131 | 2.0000 | 0.8770 |
-| atant | stress_round_5 | level_2 | 3 | 398 | 0.5126 | 0.4095 | 0.4577 | 0.8543 | 3.0000 | 0.8285 |
-| atant | stress_round_5 | level_2 | 5 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
-| atant | stress_round_5 | level_2 | 10 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
-| atant | stress_round_5 | level_2 | 20 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
-| atant | stress_round_5 | level_2 | 50 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
-| atant | stress_round_5 | level_3 | 1 | 398 | 0.6080 | 0.4347 | 0.5021 | 0.7362 | 1.0000 | 0.8520 |
-| atant | stress_round_5 | level_3 | 3 | 398 | 0.6658 | 0.5327 | 0.5930 | 1.0678 | 3.0000 | 0.7856 |
-| atant | stress_round_5 | level_3 | 5 | 398 | 0.6683 | 0.5528 | 0.6047 | 1.1307 | 3.0000 | 0.7729 |
-| atant | stress_round_5 | level_3 | 10 | 398 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
-| atant | stress_round_5 | level_3 | 20 | 398 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
-| atant | stress_round_5 | level_3 | 50 | 398 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
-| atant | stress_round_5 | level_4 | 1 | 398 | 0.4196 | 0.2940 | 0.3430 | 0.5402 | 1.0000 | 0.8914 |
-| atant | stress_round_5 | level_4 | 3 | 398 | 0.4648 | 0.3492 | 0.4024 | 0.7563 | 2.0000 | 0.8479 |
-| atant | stress_round_5 | level_4 | 5 | 398 | 0.4673 | 0.3618 | 0.4095 | 0.7814 | 3.0000 | 0.8429 |
-| atant | stress_round_5 | level_4 | 10 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
-| atant | stress_round_5 | level_4 | 20 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
-| atant | stress_round_5 | level_4 | 50 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
-| atant | stress_round_5 | mixed_levels | 1 | 398 | 0.7060 | 0.5251 | 0.5942 | 0.8216 | 1.0000 | 0.8346 |
-| atant | stress_round_5 | mixed_levels | 3 | 398 | 0.7688 | 0.6256 | 0.6920 | 1.1457 | 2.1500 | 0.7693 |
-| atant | stress_round_5 | mixed_levels | 5 | 398 | 0.7789 | 0.6558 | 0.7100 | 1.2839 | 3.0000 | 0.7418 |
-| atant | stress_round_5 | mixed_levels | 10 | 398 | 0.7814 | 0.6759 | 0.7209 | 1.3442 | 3.0000 | 0.7297 |
-| atant | stress_round_5 | mixed_levels | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | mixed_levels | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
-| atant | stress_round_5 | wordnet_specificity | 1 | 398 | 0.7387 | 0.5477 | 0.6212 | 0.8970 | 1.0000 | 0.8193 |
-| atant | stress_round_5 | wordnet_specificity | 3 | 398 | 0.8065 | 0.6558 | 0.7261 | 1.2764 | 3.0000 | 0.7426 |
-| atant | stress_round_5 | wordnet_specificity | 5 | 398 | 0.8216 | 0.6809 | 0.7448 | 1.4422 | 3.0000 | 0.7094 |
-| atant | stress_round_5 | wordnet_specificity | 10 | 398 | 0.8266 | 0.7035 | 0.7569 | 1.5503 | 4.0000 | 0.6877 |
-| atant | stress_round_5 | wordnet_specificity | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | wordnet_specificity | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 1 | 398 | 0.7387 | 0.5477 | 0.6212 | 0.8970 | 1.0000 | 0.8193 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 3 | 398 | 0.8166 | 0.6734 | 0.7385 | 1.3744 | 3.0000 | 0.7231 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 5 | 398 | 0.8216 | 0.6834 | 0.7462 | 1.4975 | 3.0000 | 0.6984 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 10 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5704 | 4.0000 | 0.6838 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| atant | stress_round_5 | wordnet_specificity_diverse | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
-| locomo | all | deepest_backoff | 1 | 1979 | 0.3229 | 0.2734 | 0.2941 | 1.0419 | 1.0000 | 0.9613 |
-| locomo | all | deepest_backoff | 3 | 1979 | 0.4229 | 0.3547 | 0.3837 | 1.9434 | 3.0000 | 0.9285 |
-| locomo | all | deepest_backoff | 5 | 1979 | 0.4477 | 0.3775 | 0.4084 | 2.4007 | 5.0000 | 0.9119 |
-| locomo | all | deepest_backoff | 10 | 1979 | 0.4639 | 0.3931 | 0.4251 | 2.9171 | 8.0000 | 0.8931 |
-| locomo | all | deepest_backoff | 20 | 1979 | 0.4770 | 0.4073 | 0.4390 | 3.2612 | 11.0000 | 0.8805 |
-| locomo | all | deepest_backoff | 50 | 1979 | 0.4805 | 0.4138 | 0.4438 | 3.4891 | 12.0000 | 0.8721 |
-| locomo | all | full_path | 1 | 1979 | 0.5715 | 0.5028 | 0.5311 | 1.0273 | 1.0000 | 0.9618 |
-| locomo | all | full_path | 3 | 1979 | 0.7398 | 0.6534 | 0.6909 | 2.3052 | 3.0000 | 0.9148 |
-| locomo | all | full_path | 5 | 1979 | 0.8115 | 0.7201 | 0.7616 | 3.4937 | 5.0000 | 0.8706 |
-| locomo | all | full_path | 10 | 1979 | 0.8888 | 0.8055 | 0.8474 | 6.2006 | 9.0000 | 0.7703 |
-| locomo | all | full_path | 20 | 1979 | 0.9454 | 0.8742 | 0.9137 | 10.4133 | 15.0000 | 0.6169 |
-| locomo | all | full_path | 50 | 1979 | 0.9833 | 0.9439 | 0.9678 | 18.4113 | 25.0000 | 0.3275 |
-| locomo | all | hybrid_specificity | 1 | 1979 | 0.5670 | 0.4987 | 0.5267 | 1.0445 | 1.0000 | 0.9611 |
-| locomo | all | hybrid_specificity | 3 | 1979 | 0.7216 | 0.6372 | 0.6748 | 2.1031 | 3.0000 | 0.9221 |
-| locomo | all | hybrid_specificity | 5 | 1979 | 0.7847 | 0.6943 | 0.7355 | 3.0945 | 5.0000 | 0.8853 |
-| locomo | all | hybrid_specificity | 10 | 1979 | 0.8656 | 0.7807 | 0.8231 | 5.2739 | 9.0000 | 0.8049 |
-| locomo | all | hybrid_specificity | 20 | 1979 | 0.9338 | 0.8555 | 0.8965 | 8.8691 | 14.0000 | 0.6724 |
-| locomo | all | hybrid_specificity | 50 | 1979 | 0.9818 | 0.9378 | 0.9644 | 16.3997 | 23.0000 | 0.3991 |
-| locomo | all | hybrid_specificity_diverse | 1 | 1979 | 0.5670 | 0.4987 | 0.5267 | 1.0445 | 1.0000 | 0.9611 |
-| locomo | all | hybrid_specificity_diverse | 3 | 1979 | 0.7383 | 0.6443 | 0.6867 | 2.3820 | 3.0000 | 0.9116 |
-| locomo | all | hybrid_specificity_diverse | 5 | 1979 | 0.8029 | 0.7084 | 0.7535 | 3.6311 | 5.0000 | 0.8653 |
-| locomo | all | hybrid_specificity_diverse | 10 | 1979 | 0.8858 | 0.7908 | 0.8391 | 6.5220 | 9.0000 | 0.7585 |
-| locomo | all | hybrid_specificity_diverse | 20 | 1979 | 0.9429 | 0.8671 | 0.9097 | 11.1703 | 15.0000 | 0.5884 |
-| locomo | all | hybrid_specificity_diverse | 50 | 1979 | 0.9803 | 0.9394 | 0.9640 | 17.0778 | 24.0000 | 0.3752 |
-| locomo | all | idf_specificity | 1 | 1979 | 0.5725 | 0.5008 | 0.5300 | 1.0435 | 1.0000 | 0.9612 |
-| locomo | all | idf_specificity | 3 | 1979 | 0.7226 | 0.6367 | 0.6751 | 2.1066 | 3.0000 | 0.9220 |
-| locomo | all | idf_specificity | 5 | 1979 | 0.7832 | 0.6943 | 0.7348 | 3.0642 | 5.0000 | 0.8865 |
-| locomo | all | idf_specificity | 10 | 1979 | 0.8661 | 0.7797 | 0.8223 | 5.2415 | 9.0000 | 0.8061 |
-| locomo | all | idf_specificity | 20 | 1979 | 0.9308 | 0.8514 | 0.8940 | 8.8277 | 14.0000 | 0.6740 |
-| locomo | all | idf_specificity | 50 | 1979 | 0.9793 | 0.9333 | 0.9611 | 16.1304 | 23.0000 | 0.4094 |
-| locomo | all | idf_specificity_diverse | 1 | 1979 | 0.5725 | 0.5008 | 0.5300 | 1.0435 | 1.0000 | 0.9612 |
-| locomo | all | idf_specificity_diverse | 3 | 1979 | 0.7372 | 0.6458 | 0.6869 | 2.3608 | 3.0000 | 0.9125 |
-| locomo | all | idf_specificity_diverse | 5 | 1979 | 0.8055 | 0.7110 | 0.7547 | 3.6064 | 5.0000 | 0.8662 |
-| locomo | all | idf_specificity_diverse | 10 | 1979 | 0.8853 | 0.7908 | 0.8393 | 6.5371 | 9.0000 | 0.7580 |
-| locomo | all | idf_specificity_diverse | 20 | 1979 | 0.9439 | 0.8666 | 0.9097 | 11.1541 | 15.0000 | 0.5890 |
-| locomo | all | idf_specificity_diverse | 50 | 1979 | 0.9833 | 0.9485 | 0.9705 | 19.6539 | 25.0000 | 0.2827 |
-| locomo | all | leaf_level_best | 1 | 1979 | 0.5417 | 0.4795 | 0.5060 | 1.0601 | 1.0000 | 0.9606 |
-| locomo | all | leaf_level_best | 3 | 1979 | 0.7236 | 0.6347 | 0.6730 | 2.2835 | 3.0000 | 0.9155 |
-| locomo | all | leaf_level_best | 5 | 1979 | 0.8085 | 0.7165 | 0.7584 | 3.4467 | 6.0000 | 0.8724 |
-| locomo | all | leaf_level_best | 10 | 1979 | 0.8969 | 0.8070 | 0.8518 | 6.2082 | 10.0000 | 0.7702 |
-| locomo | all | leaf_level_best | 20 | 1979 | 0.9515 | 0.8732 | 0.9161 | 10.4715 | 15.0000 | 0.6145 |
-| locomo | all | leaf_level_best | 50 | 1979 | 0.9869 | 0.9474 | 0.9721 | 18.4634 | 25.0000 | 0.3258 |
-| locomo | all | leaf_level_sum | 1 | 1979 | 0.5786 | 0.5083 | 0.5373 | 1.0470 | 1.0000 | 0.9611 |
-| locomo | all | leaf_level_sum | 3 | 1979 | 0.7479 | 0.6584 | 0.6973 | 2.3163 | 4.0000 | 0.9140 |
-| locomo | all | leaf_level_sum | 5 | 1979 | 0.8272 | 0.7352 | 0.7776 | 3.4891 | 6.0000 | 0.8707 |
-| locomo | all | leaf_level_sum | 10 | 1979 | 0.9045 | 0.8186 | 0.8636 | 6.2708 | 10.0000 | 0.7681 |
-| locomo | all | leaf_level_sum | 20 | 1979 | 0.9535 | 0.8823 | 0.9219 | 10.5366 | 15.0000 | 0.6121 |
-| locomo | all | leaf_level_sum | 50 | 1979 | 0.9879 | 0.9485 | 0.9731 | 18.6296 | 25.0000 | 0.3197 |
-| locomo | all | level_1 | 1 | 1979 | 0.1001 | 0.0783 | 0.0864 | 0.5953 | 1.0000 | 0.9784 |
-| locomo | all | level_1 | 3 | 1979 | 0.1854 | 0.1486 | 0.1640 | 1.5351 | 4.0000 | 0.9447 |
-| locomo | all | level_1 | 5 | 1979 | 0.2304 | 0.1915 | 0.2091 | 2.2885 | 8.0000 | 0.9176 |
-| locomo | all | level_1 | 10 | 1979 | 0.2577 | 0.2188 | 0.2369 | 3.2895 | 19.0000 | 0.8825 |
-| locomo | all | level_1 | 20 | 1979 | 0.2623 | 0.2254 | 0.2423 | 3.4138 | 21.0000 | 0.8781 |
-| locomo | all | level_1 | 50 | 1979 | 0.2623 | 0.2254 | 0.2423 | 3.4138 | 21.0000 | 0.8781 |
-| locomo | all | level_2 | 1 | 1979 | 0.3734 | 0.3214 | 0.3433 | 1.1753 | 2.0000 | 0.9565 |
-| locomo | all | level_2 | 3 | 1979 | 0.5786 | 0.4962 | 0.5307 | 3.1445 | 6.0000 | 0.8838 |
-| locomo | all | level_2 | 5 | 1979 | 0.6882 | 0.5942 | 0.6363 | 4.8474 | 9.0000 | 0.8204 |
-| locomo | all | level_2 | 10 | 1979 | 0.8060 | 0.7155 | 0.7591 | 8.4952 | 14.0000 | 0.6865 |
-| locomo | all | level_2 | 20 | 1979 | 0.8934 | 0.8201 | 0.8598 | 13.6165 | 21.0000 | 0.4992 |
-| locomo | all | level_2 | 50 | 1979 | 0.9697 | 0.9399 | 0.9580 | 21.8813 | 28.0000 | 0.2035 |
-| locomo | all | level_3 | 1 | 1979 | 0.5048 | 0.4371 | 0.4648 | 1.0723 | 2.0000 | 0.9603 |
-| locomo | all | level_3 | 3 | 1979 | 0.6837 | 0.5958 | 0.6345 | 2.5649 | 4.0000 | 0.9048 |
-| locomo | all | level_3 | 5 | 1979 | 0.7676 | 0.6741 | 0.7171 | 3.9864 | 6.0000 | 0.8521 |
-| locomo | all | level_3 | 10 | 1979 | 0.8585 | 0.7711 | 0.8162 | 7.0096 | 11.0000 | 0.7394 |
-| locomo | all | level_3 | 20 | 1979 | 0.9288 | 0.8585 | 0.8977 | 11.7938 | 16.0000 | 0.5638 |
-| locomo | all | level_3 | 50 | 1979 | 0.9773 | 0.9454 | 0.9642 | 20.0152 | 25.0000 | 0.2690 |
-| locomo | all | level_4 | 1 | 1979 | 0.4947 | 0.4351 | 0.4596 | 1.0379 | 1.0000 | 0.9614 |
-| locomo | all | level_4 | 3 | 1979 | 0.6842 | 0.5978 | 0.6369 | 2.5003 | 3.0000 | 0.9071 |
-| locomo | all | level_4 | 5 | 1979 | 0.7605 | 0.6710 | 0.7121 | 3.8388 | 5.0000 | 0.8576 |
-| locomo | all | level_4 | 10 | 1979 | 0.8509 | 0.7585 | 0.8046 | 6.8297 | 10.0000 | 0.7468 |
-| locomo | all | level_4 | 20 | 1979 | 0.9106 | 0.8363 | 0.8784 | 11.5831 | 15.0000 | 0.5721 |
-| locomo | all | level_4 | 50 | 1979 | 0.9742 | 0.9343 | 0.9580 | 19.7782 | 24.0000 | 0.2782 |
-| locomo | all | mixed_levels | 1 | 1979 | 0.5680 | 0.4997 | 0.5278 | 1.0293 | 1.0000 | 0.9617 |
-| locomo | all | mixed_levels | 3 | 1979 | 0.7155 | 0.6342 | 0.6697 | 2.0798 | 3.0000 | 0.9230 |
-| locomo | all | mixed_levels | 5 | 1979 | 0.7863 | 0.6953 | 0.7356 | 3.0419 | 5.0000 | 0.8874 |
-| locomo | all | mixed_levels | 10 | 1979 | 0.8641 | 0.7792 | 0.8210 | 5.2340 | 8.1000 | 0.8063 |
-| locomo | all | mixed_levels | 20 | 1979 | 0.9288 | 0.8514 | 0.8926 | 8.7822 | 14.0000 | 0.6761 |
-| locomo | all | mixed_levels | 50 | 1979 | 0.9752 | 0.9272 | 0.9562 | 16.0197 | 23.0000 | 0.4130 |
-| locomo | all | wordnet_specificity | 1 | 1979 | 0.5392 | 0.4715 | 0.4988 | 1.0541 | 1.0000 | 0.9608 |
-| locomo | all | wordnet_specificity | 3 | 1979 | 0.6857 | 0.6074 | 0.6415 | 2.1728 | 3.0000 | 0.9196 |
-| locomo | all | wordnet_specificity | 5 | 1979 | 0.7484 | 0.6604 | 0.7016 | 3.1395 | 5.0000 | 0.8839 |
-| locomo | all | wordnet_specificity | 10 | 1979 | 0.8423 | 0.7595 | 0.8009 | 5.3800 | 9.0000 | 0.8019 |
-| locomo | all | wordnet_specificity | 20 | 1979 | 0.9282 | 0.8509 | 0.8914 | 8.9924 | 14.0000 | 0.6686 |
-| locomo | all | wordnet_specificity | 50 | 1979 | 0.9773 | 0.9277 | 0.9565 | 16.1582 | 23.0000 | 0.4076 |
-| locomo | all | wordnet_specificity_diverse | 1 | 1979 | 0.5392 | 0.4715 | 0.4988 | 1.0541 | 1.0000 | 0.9608 |
-| locomo | all | wordnet_specificity_diverse | 3 | 1979 | 0.6978 | 0.6124 | 0.6512 | 2.4452 | 4.0000 | 0.9094 |
-| locomo | all | wordnet_specificity_diverse | 5 | 1979 | 0.7761 | 0.6812 | 0.7258 | 3.7196 | 6.0000 | 0.8625 |
-| locomo | all | wordnet_specificity_diverse | 10 | 1979 | 0.8732 | 0.7772 | 0.8263 | 6.6877 | 10.0000 | 0.7531 |
-| locomo | all | wordnet_specificity_diverse | 20 | 1979 | 0.9389 | 0.8600 | 0.9035 | 11.3315 | 16.0000 | 0.5827 |
-| locomo | all | wordnet_specificity_diverse | 50 | 1979 | 0.9853 | 0.9515 | 0.9727 | 19.7802 | 25.0000 | 0.2783 |
-| longmemeval | all | deepest_backoff | 1 | 500 | 0.9600 | 0.3400 | 0.6202 | 0.9800 | 1.0000 | 0.3798 |
-| longmemeval | all | deepest_backoff | 3 | 500 | 0.9600 | 0.5560 | 0.7456 | 1.2680 | 2.0000 | 0.2544 |
-| longmemeval | all | deepest_backoff | 5 | 500 | 0.9600 | 0.5760 | 0.7565 | 1.3000 | 2.0000 | 0.2435 |
-| longmemeval | all | deepest_backoff | 10 | 500 | 0.9600 | 0.5900 | 0.7634 | 1.3240 | 2.0000 | 0.2366 |
-| longmemeval | all | deepest_backoff | 20 | 500 | 0.9600 | 0.5920 | 0.7641 | 1.3280 | 2.0000 | 0.2359 |
-| longmemeval | all | deepest_backoff | 50 | 500 | 0.9600 | 0.5940 | 0.7648 | 1.3320 | 2.0000 | 0.2352 |
-| longmemeval | all | full_path | 1 | 500 | 0.9780 | 0.3540 | 0.6352 | 1.0040 | 1.0000 | 0.3648 |
-| longmemeval | all | full_path | 3 | 500 | 0.9780 | 0.6920 | 0.8355 | 1.4600 | 2.0000 | 0.1645 |
-| longmemeval | all | full_path | 5 | 500 | 0.9780 | 0.8020 | 0.8978 | 1.6220 | 3.0000 | 0.1022 |
-| longmemeval | all | full_path | 10 | 500 | 0.9780 | 0.9040 | 0.9490 | 1.7780 | 3.0000 | 0.0510 |
-| longmemeval | all | full_path | 20 | 500 | 0.9780 | 0.9320 | 0.9604 | 1.8120 | 4.0000 | 0.0396 |
-| longmemeval | all | full_path | 50 | 500 | 0.9780 | 0.9420 | 0.9638 | 1.8280 | 4.0000 | 0.0362 |
-| longmemeval | all | hybrid_specificity | 1 | 500 | 0.9900 | 0.3660 | 0.6472 | 1.0180 | 1.0000 | 0.3528 |
-| longmemeval | all | hybrid_specificity | 3 | 500 | 0.9900 | 0.6540 | 0.8196 | 1.4120 | 2.0000 | 0.1804 |
-| longmemeval | all | hybrid_specificity | 5 | 500 | 0.9900 | 0.7720 | 0.8874 | 1.5860 | 3.0000 | 0.1126 |
-| longmemeval | all | hybrid_specificity | 10 | 500 | 0.9900 | 0.8800 | 0.9440 | 1.7420 | 3.0000 | 0.0560 |
-| longmemeval | all | hybrid_specificity | 20 | 500 | 0.9900 | 0.9380 | 0.9705 | 1.8180 | 3.0000 | 0.0295 |
-| longmemeval | all | hybrid_specificity | 50 | 500 | 0.9900 | 0.9620 | 0.9799 | 1.8520 | 4.0000 | 0.0201 |
-| longmemeval | all | hybrid_specificity_diverse | 1 | 500 | 0.9900 | 0.3660 | 0.6472 | 1.0180 | 1.0000 | 0.3528 |
-| longmemeval | all | hybrid_specificity_diverse | 3 | 500 | 0.9900 | 0.7140 | 0.8529 | 1.4920 | 2.0000 | 0.1471 |
-| longmemeval | all | hybrid_specificity_diverse | 5 | 500 | 0.9900 | 0.8200 | 0.9156 | 1.6580 | 3.0000 | 0.0844 |
-| longmemeval | all | hybrid_specificity_diverse | 10 | 500 | 0.9900 | 0.9120 | 0.9621 | 1.7880 | 3.0000 | 0.0379 |
-| longmemeval | all | hybrid_specificity_diverse | 20 | 500 | 0.9900 | 0.9560 | 0.9781 | 1.8440 | 4.0000 | 0.0219 |
-| longmemeval | all | hybrid_specificity_diverse | 50 | 500 | 0.9900 | 0.9620 | 0.9802 | 1.8540 | 4.0000 | 0.0198 |
-| longmemeval | all | idf_specificity | 1 | 500 | 0.9780 | 0.3560 | 0.6362 | 1.0060 | 1.0000 | 0.3638 |
-| longmemeval | all | idf_specificity | 3 | 500 | 0.9780 | 0.6280 | 0.7997 | 1.3780 | 2.0000 | 0.2003 |
-| longmemeval | all | idf_specificity | 5 | 500 | 0.9780 | 0.7460 | 0.8674 | 1.5520 | 3.0000 | 0.1326 |
-| longmemeval | all | idf_specificity | 10 | 500 | 0.9780 | 0.8600 | 0.9279 | 1.7160 | 3.0000 | 0.0721 |
-| longmemeval | all | idf_specificity | 20 | 500 | 0.9780 | 0.9200 | 0.9559 | 1.7980 | 3.0500 | 0.0441 |
-| longmemeval | all | idf_specificity | 50 | 500 | 0.9780 | 0.9420 | 0.9637 | 1.8280 | 4.0000 | 0.0363 |
-| longmemeval | all | idf_specificity_diverse | 1 | 500 | 0.9780 | 0.3560 | 0.6362 | 1.0060 | 1.0000 | 0.3638 |
-| longmemeval | all | idf_specificity_diverse | 3 | 500 | 0.9780 | 0.6980 | 0.8387 | 1.4680 | 2.0000 | 0.1613 |
-| longmemeval | all | idf_specificity_diverse | 5 | 500 | 0.9780 | 0.8080 | 0.9021 | 1.6380 | 3.0000 | 0.0979 |
-| longmemeval | all | idf_specificity_diverse | 10 | 500 | 0.9780 | 0.8900 | 0.9459 | 1.7640 | 3.0000 | 0.0541 |
-| longmemeval | all | idf_specificity_diverse | 20 | 500 | 0.9780 | 0.9360 | 0.9619 | 1.8180 | 4.0000 | 0.0381 |
-| longmemeval | all | idf_specificity_diverse | 50 | 500 | 0.9780 | 0.9480 | 0.9649 | 1.8340 | 4.0000 | 0.0351 |
-| longmemeval | all | leaf_level_best | 1 | 500 | 0.9740 | 0.3540 | 0.6342 | 1.0020 | 1.0000 | 0.3658 |
-| longmemeval | all | leaf_level_best | 3 | 500 | 0.9740 | 0.6820 | 0.8302 | 1.4520 | 2.0000 | 0.1698 |
-| longmemeval | all | leaf_level_best | 5 | 500 | 0.9740 | 0.7860 | 0.8882 | 1.5980 | 3.0000 | 0.1118 |
-| longmemeval | all | leaf_level_best | 10 | 500 | 0.9740 | 0.8900 | 0.9414 | 1.7540 | 3.0000 | 0.0586 |
-| longmemeval | all | leaf_level_best | 20 | 500 | 0.9740 | 0.9360 | 0.9571 | 1.8040 | 4.0000 | 0.0429 |
-| longmemeval | all | leaf_level_best | 50 | 500 | 0.9740 | 0.9400 | 0.9601 | 1.8200 | 4.0000 | 0.0399 |
-| longmemeval | all | leaf_level_sum | 1 | 500 | 0.9740 | 0.3560 | 0.6352 | 1.0040 | 1.0000 | 0.3648 |
-| longmemeval | all | leaf_level_sum | 3 | 500 | 0.9740 | 0.7040 | 0.8421 | 1.4800 | 2.0000 | 0.1579 |
-| longmemeval | all | leaf_level_sum | 5 | 500 | 0.9740 | 0.7960 | 0.8929 | 1.6100 | 3.0000 | 0.1071 |
-| longmemeval | all | leaf_level_sum | 10 | 500 | 0.9740 | 0.8940 | 0.9432 | 1.7580 | 3.0000 | 0.0568 |
-| longmemeval | all | leaf_level_sum | 20 | 500 | 0.9740 | 0.9340 | 0.9567 | 1.8020 | 4.0000 | 0.0433 |
-| longmemeval | all | leaf_level_sum | 50 | 500 | 0.9740 | 0.9400 | 0.9601 | 1.8200 | 4.0000 | 0.0399 |
-| longmemeval | all | level_1 | 1 | 500 | 0.4300 | 0.1540 | 0.2785 | 0.4900 | 1.0500 | 0.7215 |
-| longmemeval | all | level_1 | 3 | 500 | 0.4300 | 0.2780 | 0.3511 | 0.6700 | 2.0000 | 0.6489 |
-| longmemeval | all | level_1 | 5 | 500 | 0.4300 | 0.2900 | 0.3573 | 0.6900 | 2.0000 | 0.6427 |
-| longmemeval | all | level_1 | 10 | 500 | 0.4300 | 0.3000 | 0.3614 | 0.7040 | 2.0000 | 0.6386 |
-| longmemeval | all | level_1 | 20 | 500 | 0.4300 | 0.3000 | 0.3614 | 0.7040 | 2.0000 | 0.6386 |
-| longmemeval | all | level_1 | 50 | 500 | 0.4300 | 0.3000 | 0.3614 | 0.7040 | 2.0000 | 0.6386 |
-| longmemeval | all | level_2 | 1 | 500 | 0.9460 | 0.3660 | 0.6281 | 1.0080 | 2.0000 | 0.3719 |
-| longmemeval | all | level_2 | 3 | 500 | 0.9460 | 0.6860 | 0.8209 | 1.4640 | 2.0000 | 0.1791 |
-| longmemeval | all | level_2 | 5 | 500 | 0.9460 | 0.8000 | 0.8807 | 1.6160 | 3.0000 | 0.1193 |
-| longmemeval | all | level_2 | 10 | 500 | 0.9460 | 0.8580 | 0.9087 | 1.7080 | 3.0000 | 0.0913 |
-| longmemeval | all | level_2 | 20 | 500 | 0.9460 | 0.8680 | 0.9126 | 1.7260 | 3.0500 | 0.0874 |
-| longmemeval | all | level_2 | 50 | 500 | 0.9460 | 0.8780 | 0.9153 | 1.7400 | 4.0000 | 0.0847 |
-| longmemeval | all | level_3 | 1 | 500 | 0.9700 | 0.3640 | 0.6374 | 1.0160 | 1.0000 | 0.3626 |
-| longmemeval | all | level_3 | 3 | 500 | 0.9700 | 0.7180 | 0.8459 | 1.4980 | 2.0000 | 0.1541 |
-| longmemeval | all | level_3 | 5 | 500 | 0.9700 | 0.8140 | 0.9013 | 1.6460 | 3.0000 | 0.0987 |
-| longmemeval | all | level_3 | 10 | 500 | 0.9700 | 0.8820 | 0.9353 | 1.7540 | 3.0000 | 0.0647 |
-| longmemeval | all | level_3 | 20 | 500 | 0.9700 | 0.9180 | 0.9490 | 1.7940 | 4.0000 | 0.0510 |
-| longmemeval | all | level_3 | 50 | 500 | 0.9700 | 0.9280 | 0.9515 | 1.8080 | 4.0000 | 0.0485 |
-| longmemeval | all | level_4 | 1 | 500 | 0.9200 | 0.3060 | 0.5828 | 0.9420 | 1.0000 | 0.4172 |
-| longmemeval | all | level_4 | 3 | 500 | 0.9200 | 0.6240 | 0.7775 | 1.3940 | 2.0000 | 0.2225 |
-| longmemeval | all | level_4 | 5 | 500 | 0.9200 | 0.7100 | 0.8271 | 1.5260 | 3.0000 | 0.1729 |
-| longmemeval | all | level_4 | 10 | 500 | 0.9200 | 0.7860 | 0.8637 | 1.6320 | 3.0000 | 0.1363 |
-| longmemeval | all | level_4 | 20 | 500 | 0.9200 | 0.7980 | 0.8688 | 1.6480 | 3.0000 | 0.1312 |
-| longmemeval | all | level_4 | 50 | 500 | 0.9200 | 0.8080 | 0.8715 | 1.6600 | 3.0000 | 0.1285 |
-| longmemeval | all | mixed_levels | 1 | 500 | 0.9780 | 0.3540 | 0.6352 | 1.0040 | 1.0000 | 0.3648 |
-| longmemeval | all | mixed_levels | 3 | 500 | 0.9780 | 0.6240 | 0.7986 | 1.3760 | 2.0000 | 0.2014 |
-| longmemeval | all | mixed_levels | 5 | 500 | 0.9780 | 0.7440 | 0.8657 | 1.5460 | 3.0000 | 0.1343 |
-| longmemeval | all | mixed_levels | 10 | 500 | 0.9780 | 0.8560 | 0.9263 | 1.7140 | 3.0000 | 0.0737 |
-| longmemeval | all | mixed_levels | 20 | 500 | 0.9780 | 0.9160 | 0.9545 | 1.7940 | 3.0500 | 0.0455 |
-| longmemeval | all | mixed_levels | 50 | 500 | 0.9780 | 0.9400 | 0.9631 | 1.8240 | 4.0000 | 0.0369 |
-| longmemeval | all | wordnet_specificity | 1 | 500 | 0.9900 | 0.3640 | 0.6457 | 1.0140 | 1.0000 | 0.3543 |
-| longmemeval | all | wordnet_specificity | 3 | 500 | 0.9900 | 0.6560 | 0.8209 | 1.4160 | 2.0000 | 0.1791 |
-| longmemeval | all | wordnet_specificity | 5 | 500 | 0.9900 | 0.7720 | 0.8889 | 1.5860 | 3.0000 | 0.1111 |
-| longmemeval | all | wordnet_specificity | 10 | 500 | 0.9900 | 0.8740 | 0.9407 | 1.7300 | 3.0000 | 0.0593 |
-| longmemeval | all | wordnet_specificity | 20 | 500 | 0.9900 | 0.9360 | 0.9688 | 1.8100 | 3.0000 | 0.0312 |
-| longmemeval | all | wordnet_specificity | 50 | 500 | 0.9900 | 0.9620 | 0.9799 | 1.8520 | 4.0000 | 0.0201 |
-| longmemeval | all | wordnet_specificity_diverse | 1 | 500 | 0.9900 | 0.3640 | 0.6457 | 1.0140 | 1.0000 | 0.3543 |
-| longmemeval | all | wordnet_specificity_diverse | 3 | 500 | 0.9900 | 0.7060 | 0.8522 | 1.4920 | 2.0000 | 0.1478 |
-| longmemeval | all | wordnet_specificity_diverse | 5 | 500 | 0.9900 | 0.8280 | 0.9193 | 1.6680 | 3.0000 | 0.0807 |
-| longmemeval | all | wordnet_specificity_diverse | 10 | 500 | 0.9900 | 0.9100 | 0.9615 | 1.7840 | 3.0000 | 0.0385 |
-| longmemeval | all | wordnet_specificity_diverse | 20 | 500 | 0.9900 | 0.9520 | 0.9766 | 1.8380 | 4.0000 | 0.0234 |
-| longmemeval | all | wordnet_specificity_diverse | 50 | 500 | 0.9900 | 0.9700 | 0.9817 | 1.8620 | 4.0000 | 0.0183 |
-| longmemeval_s_cleaned | all | deepest_backoff | 1 | 423 | 0.7849 | 0.2719 | 0.5078 | 1.0071 | 1.0000 | 0.9788 |
-| longmemeval_s_cleaned | all | deepest_backoff | 3 | 423 | 0.8345 | 0.4468 | 0.6269 | 1.4728 | 3.0000 | 0.9689 |
-| longmemeval_s_cleaned | all | deepest_backoff | 5 | 423 | 0.8440 | 0.4752 | 0.6499 | 1.6217 | 4.0000 | 0.9657 |
-| longmemeval_s_cleaned | all | deepest_backoff | 10 | 423 | 0.8558 | 0.4965 | 0.6679 | 1.7660 | 5.0000 | 0.9626 |
-| longmemeval_s_cleaned | all | deepest_backoff | 20 | 423 | 0.8558 | 0.5059 | 0.6712 | 1.8085 | 5.0000 | 0.9617 |
-| longmemeval_s_cleaned | all | deepest_backoff | 50 | 423 | 0.8558 | 0.5083 | 0.6719 | 1.8132 | 5.0000 | 0.9616 |
-| longmemeval_s_cleaned | all | full_path | 1 | 423 | 0.8038 | 0.2813 | 0.5235 | 1.0142 | 1.0000 | 0.9786 |
-| longmemeval_s_cleaned | all | full_path | 3 | 423 | 0.8960 | 0.5981 | 0.7380 | 1.9291 | 3.0000 | 0.9591 |
-| longmemeval_s_cleaned | all | full_path | 5 | 423 | 0.9243 | 0.6927 | 0.8045 | 2.5887 | 5.0000 | 0.9451 |
-| longmemeval_s_cleaned | all | full_path | 10 | 423 | 0.9527 | 0.7778 | 0.8705 | 4.1726 | 8.0000 | 0.9116 |
-| longmemeval_s_cleaned | all | full_path | 20 | 423 | 0.9764 | 0.8605 | 0.9277 | 7.0851 | 12.0000 | 0.8502 |
-| longmemeval_s_cleaned | all | full_path | 50 | 423 | 0.9858 | 0.9362 | 0.9670 | 11.7281 | 20.0000 | 0.7525 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 1 | 423 | 0.8180 | 0.2908 | 0.5342 | 1.0071 | 1.0000 | 0.9788 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 3 | 423 | 0.8794 | 0.5556 | 0.7097 | 1.7612 | 3.0000 | 0.9627 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 5 | 423 | 0.9196 | 0.6359 | 0.7757 | 2.2861 | 4.0000 | 0.9516 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 10 | 423 | 0.9480 | 0.7660 | 0.8634 | 3.4988 | 7.0000 | 0.9258 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 20 | 423 | 0.9716 | 0.8416 | 0.9127 | 5.8511 | 11.0000 | 0.8762 |
-| longmemeval_s_cleaned | all | hybrid_specificity | 50 | 423 | 0.9929 | 0.9362 | 0.9710 | 12.4728 | 20.0000 | 0.7366 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 1 | 423 | 0.8180 | 0.2908 | 0.5342 | 1.0071 | 1.0000 | 0.9788 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 3 | 423 | 0.8818 | 0.5768 | 0.7243 | 1.9811 | 3.0000 | 0.9581 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 5 | 423 | 0.9314 | 0.6738 | 0.8037 | 2.7730 | 5.0000 | 0.9413 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 10 | 423 | 0.9574 | 0.7872 | 0.8781 | 4.8723 | 8.0000 | 0.8970 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 20 | 423 | 0.9858 | 0.8771 | 0.9411 | 9.0189 | 14.0000 | 0.8095 |
-| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 50 | 423 | 0.9929 | 0.9480 | 0.9754 | 13.9314 | 23.0000 | 0.7060 |
-| longmemeval_s_cleaned | all | idf_specificity | 1 | 423 | 0.7991 | 0.2861 | 0.5234 | 1.0165 | 1.0000 | 0.9785 |
-| longmemeval_s_cleaned | all | idf_specificity | 3 | 423 | 0.8818 | 0.5579 | 0.7082 | 1.7683 | 3.0000 | 0.9625 |
-| longmemeval_s_cleaned | all | idf_specificity | 5 | 423 | 0.9125 | 0.6478 | 0.7752 | 2.2648 | 4.0000 | 0.9519 |
-| longmemeval_s_cleaned | all | idf_specificity | 10 | 423 | 0.9480 | 0.7376 | 0.8473 | 3.4397 | 7.0000 | 0.9271 |
-| longmemeval_s_cleaned | all | idf_specificity | 20 | 423 | 0.9764 | 0.8322 | 0.9106 | 5.7092 | 11.0000 | 0.8793 |
-| longmemeval_s_cleaned | all | idf_specificity | 50 | 423 | 0.9835 | 0.9220 | 0.9604 | 10.4090 | 18.0000 | 0.7802 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 1 | 423 | 0.7991 | 0.2861 | 0.5234 | 1.0165 | 1.0000 | 0.9785 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 3 | 423 | 0.8889 | 0.5816 | 0.7277 | 1.9929 | 3.0000 | 0.9578 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 5 | 423 | 0.9267 | 0.6667 | 0.7959 | 2.7778 | 5.0000 | 0.9411 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 10 | 423 | 0.9622 | 0.7730 | 0.8732 | 4.8085 | 8.0000 | 0.8984 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 20 | 423 | 0.9835 | 0.8676 | 0.9359 | 8.3853 | 13.0000 | 0.8228 |
-| longmemeval_s_cleaned | all | idf_specificity_diverse | 50 | 423 | 0.9858 | 0.9362 | 0.9660 | 12.3286 | 22.0000 | 0.7398 |
-| longmemeval_s_cleaned | all | leaf_level_best | 1 | 423 | 0.6998 | 0.2506 | 0.4585 | 1.0095 | 1.0000 | 0.9787 |
-| longmemeval_s_cleaned | all | leaf_level_best | 3 | 423 | 0.8487 | 0.5296 | 0.6792 | 1.9740 | 3.0000 | 0.9583 |
-| longmemeval_s_cleaned | all | leaf_level_best | 5 | 423 | 0.9078 | 0.6478 | 0.7748 | 2.6903 | 5.0000 | 0.9431 |
-| longmemeval_s_cleaned | all | leaf_level_best | 10 | 423 | 0.9574 | 0.7896 | 0.8773 | 4.3901 | 8.0000 | 0.9071 |
-| longmemeval_s_cleaned | all | leaf_level_best | 20 | 423 | 0.9811 | 0.8818 | 0.9416 | 6.9669 | 12.0000 | 0.8526 |
-| longmemeval_s_cleaned | all | leaf_level_best | 50 | 423 | 0.9835 | 0.9243 | 0.9593 | 10.8392 | 18.9000 | 0.7711 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 1 | 423 | 0.7943 | 0.2931 | 0.5247 | 1.0118 | 1.0000 | 0.9786 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 3 | 423 | 0.8842 | 0.6099 | 0.7424 | 1.9622 | 3.0000 | 0.9585 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 5 | 423 | 0.9220 | 0.6950 | 0.8080 | 2.6194 | 5.0000 | 0.9445 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 10 | 423 | 0.9693 | 0.8061 | 0.8955 | 4.1631 | 8.0000 | 0.9118 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 20 | 423 | 0.9811 | 0.8936 | 0.9454 | 6.8203 | 12.0000 | 0.8558 |
-| longmemeval_s_cleaned | all | leaf_level_sum | 50 | 423 | 0.9835 | 0.9243 | 0.9593 | 10.8109 | 19.0000 | 0.7717 |
-| longmemeval_s_cleaned | all | level_1 | 1 | 423 | 0.3428 | 0.0993 | 0.2064 | 0.7636 | 2.0000 | 0.9838 |
-| longmemeval_s_cleaned | all | level_1 | 3 | 423 | 0.4350 | 0.2364 | 0.3328 | 1.6170 | 4.0000 | 0.9657 |
-| longmemeval_s_cleaned | all | level_1 | 5 | 423 | 0.4563 | 0.2695 | 0.3626 | 2.1087 | 7.0000 | 0.9552 |
-| longmemeval_s_cleaned | all | level_1 | 10 | 423 | 0.4657 | 0.3026 | 0.3830 | 2.6076 | 10.9000 | 0.9446 |
-| longmemeval_s_cleaned | all | level_1 | 20 | 423 | 0.4657 | 0.3073 | 0.3846 | 2.6974 | 14.7000 | 0.9426 |
-| longmemeval_s_cleaned | all | level_1 | 50 | 423 | 0.4657 | 0.3073 | 0.3846 | 2.6974 | 14.7000 | 0.9426 |
-| longmemeval_s_cleaned | all | level_2 | 1 | 423 | 0.6927 | 0.2742 | 0.4683 | 1.0520 | 1.9000 | 0.9778 |
-| longmemeval_s_cleaned | all | level_2 | 3 | 423 | 0.8463 | 0.5201 | 0.6705 | 2.1631 | 4.0000 | 0.9543 |
-| longmemeval_s_cleaned | all | level_2 | 5 | 423 | 0.8960 | 0.6099 | 0.7508 | 3.0284 | 5.0000 | 0.9359 |
-| longmemeval_s_cleaned | all | level_2 | 10 | 423 | 0.9362 | 0.7447 | 0.8509 | 4.5957 | 8.0000 | 0.9029 |
-| longmemeval_s_cleaned | all | level_2 | 20 | 423 | 0.9409 | 0.8227 | 0.8877 | 5.9243 | 12.0000 | 0.8750 |
-| longmemeval_s_cleaned | all | level_2 | 50 | 423 | 0.9433 | 0.8322 | 0.8936 | 6.8109 | 16.0000 | 0.8561 |
-| longmemeval_s_cleaned | all | level_3 | 1 | 423 | 0.7612 | 0.2837 | 0.5053 | 1.0236 | 1.0000 | 0.9784 |
-| longmemeval_s_cleaned | all | level_3 | 3 | 423 | 0.8652 | 0.5603 | 0.7044 | 2.0142 | 3.0000 | 0.9573 |
-| longmemeval_s_cleaned | all | level_3 | 5 | 423 | 0.9007 | 0.6619 | 0.7815 | 2.8085 | 5.0000 | 0.9406 |
-| longmemeval_s_cleaned | all | level_3 | 10 | 423 | 0.9385 | 0.7636 | 0.8588 | 4.5296 | 8.0000 | 0.9042 |
-| longmemeval_s_cleaned | all | level_3 | 20 | 423 | 0.9551 | 0.8652 | 0.9215 | 7.1513 | 12.0000 | 0.8491 |
-| longmemeval_s_cleaned | all | level_3 | 50 | 423 | 0.9669 | 0.9125 | 0.9453 | 9.5910 | 18.0000 | 0.7975 |
-| longmemeval_s_cleaned | all | level_4 | 1 | 423 | 0.7730 | 0.2719 | 0.5036 | 1.0189 | 1.0000 | 0.9785 |
-| longmemeval_s_cleaned | all | level_4 | 3 | 423 | 0.8771 | 0.5603 | 0.7115 | 2.0780 | 3.0000 | 0.9560 |
-| longmemeval_s_cleaned | all | level_4 | 5 | 423 | 0.9054 | 0.6596 | 0.7777 | 2.9196 | 5.0000 | 0.9382 |
-| longmemeval_s_cleaned | all | level_4 | 10 | 423 | 0.9362 | 0.7541 | 0.8496 | 4.7494 | 8.0000 | 0.8996 |
-| longmemeval_s_cleaned | all | level_4 | 20 | 423 | 0.9622 | 0.8132 | 0.8972 | 6.9480 | 12.0000 | 0.8533 |
-| longmemeval_s_cleaned | all | level_4 | 50 | 423 | 0.9693 | 0.8605 | 0.9190 | 8.6785 | 17.0000 | 0.8168 |
-| longmemeval_s_cleaned | all | mixed_levels | 1 | 423 | 0.7991 | 0.2837 | 0.5223 | 1.0142 | 1.0000 | 0.9786 |
-| longmemeval_s_cleaned | all | mixed_levels | 3 | 423 | 0.8889 | 0.5437 | 0.7046 | 1.7400 | 3.0000 | 0.9631 |
-| longmemeval_s_cleaned | all | mixed_levels | 5 | 423 | 0.9149 | 0.6501 | 0.7778 | 2.2671 | 4.0000 | 0.9519 |
-| longmemeval_s_cleaned | all | mixed_levels | 10 | 423 | 0.9504 | 0.7352 | 0.8467 | 3.4350 | 7.0000 | 0.9272 |
-| longmemeval_s_cleaned | all | mixed_levels | 20 | 423 | 0.9740 | 0.8298 | 0.9082 | 5.7092 | 11.0000 | 0.8794 |
-| longmemeval_s_cleaned | all | mixed_levels | 50 | 423 | 0.9835 | 0.9220 | 0.9599 | 10.4137 | 18.0000 | 0.7801 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 1 | 423 | 0.8061 | 0.2766 | 0.5194 | 1.0071 | 1.0000 | 0.9787 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 3 | 423 | 0.8723 | 0.5461 | 0.6999 | 1.7967 | 3.0000 | 0.9620 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 5 | 423 | 0.9031 | 0.6288 | 0.7617 | 2.3664 | 4.9000 | 0.9499 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 10 | 423 | 0.9314 | 0.7281 | 0.8351 | 3.6643 | 7.0000 | 0.9225 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 20 | 423 | 0.9716 | 0.8298 | 0.9086 | 6.1348 | 11.0000 | 0.8702 |
-| longmemeval_s_cleaned | all | wordnet_specificity | 50 | 423 | 0.9905 | 0.9385 | 0.9683 | 12.1560 | 20.0000 | 0.7433 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 1 | 423 | 0.8061 | 0.2766 | 0.5194 | 1.0071 | 1.0000 | 0.9787 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 3 | 423 | 0.8818 | 0.5626 | 0.7170 | 2.0213 | 3.0000 | 0.9573 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 5 | 423 | 0.9125 | 0.6548 | 0.7864 | 2.8983 | 5.0000 | 0.9387 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 10 | 423 | 0.9433 | 0.7612 | 0.8601 | 4.9882 | 8.0000 | 0.8947 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 20 | 423 | 0.9835 | 0.8676 | 0.9324 | 9.0638 | 14.0000 | 0.8084 |
-| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 50 | 423 | 0.9953 | 0.9433 | 0.9749 | 16.4515 | 25.0000 | 0.6528 |
+| benchmark | split | strategy | tag_budget | evaluable_queries | any_gold_reached | all_gold_reached | mean_gold_recall | any_exact_evidence_note_reachable | all_exact_evidence_notes_reachable | mean_exact_evidence_note_recall | mean_candidate_units | p95_candidate_units | mean_removed_fraction |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| atant | core | deepest_backoff | 1 | 304 | 0.6875 | 0.4934 | 0.5753 | 0.6875 | 0.4934 | 0.5753 | 0.9638 | 2.0000 | 0.8773 |
+| atant | core | deepest_backoff | 3 | 304 | 0.7730 | 0.5888 | 0.6729 | 0.7730 | 0.5888 | 0.6729 | 1.4309 | 3.0000 | 0.8176 |
+| atant | core | deepest_backoff | 5 | 304 | 0.7928 | 0.6184 | 0.7006 | 0.7928 | 0.6184 | 0.7006 | 1.6118 | 4.0000 | 0.7947 |
+| atant | core | deepest_backoff | 10 | 304 | 0.7928 | 0.6184 | 0.7030 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
+| atant | core | deepest_backoff | 20 | 304 | 0.7928 | 0.6184 | 0.7030 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
+| atant | core | deepest_backoff | 50 | 304 | 0.7928 | 0.6184 | 0.7030 | 0.7928 | 0.6184 | 0.7030 | 1.7007 | 5.0000 | 0.7832 |
+| atant | core | full_path | 1 | 304 | 0.7204 | 0.5066 | 0.5947 | 0.7204 | 0.5066 | 0.5947 | 1.0033 | 1.0000 | 0.8725 |
+| atant | core | full_path | 3 | 304 | 0.8849 | 0.7039 | 0.7907 | 0.8849 | 0.7039 | 0.7907 | 1.8454 | 3.0000 | 0.7654 |
+| atant | core | full_path | 5 | 304 | 0.9243 | 0.7763 | 0.8538 | 0.9243 | 0.7763 | 0.8538 | 2.4276 | 4.0000 | 0.6911 |
+| atant | core | full_path | 10 | 304 | 0.9342 | 0.8224 | 0.8792 | 0.9342 | 0.8224 | 0.8792 | 2.9803 | 5.0000 | 0.6211 |
+| atant | core | full_path | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5971 |
+| atant | core | full_path | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 0.9342 | 0.8289 | 0.8823 | 3.1974 | 6.0000 | 0.5929 |
+| atant | core | hybrid_specificity | 1 | 304 | 0.7599 | 0.5230 | 0.6204 | 0.7599 | 0.5230 | 0.6204 | 1.0230 | 1.0000 | 0.8699 |
+| atant | core | hybrid_specificity | 3 | 304 | 0.8586 | 0.6480 | 0.7405 | 0.8586 | 0.6480 | 0.7405 | 1.5559 | 3.0000 | 0.8022 |
+| atant | core | hybrid_specificity | 5 | 304 | 0.9112 | 0.7204 | 0.8169 | 0.9112 | 0.7204 | 0.8169 | 2.0559 | 4.0000 | 0.7389 |
+| atant | core | hybrid_specificity | 10 | 304 | 0.9342 | 0.7895 | 0.8650 | 0.9342 | 0.7895 | 0.8650 | 2.7368 | 5.0000 | 0.6523 |
+| atant | core | hybrid_specificity | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.1743 | 6.0000 | 0.5974 |
+| atant | core | hybrid_specificity | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
+| atant | core | hybrid_specificity_diverse | 1 | 304 | 0.7599 | 0.5230 | 0.6204 | 0.7599 | 0.5230 | 0.6204 | 1.0230 | 1.0000 | 0.8699 |
+| atant | core | hybrid_specificity_diverse | 3 | 304 | 0.9013 | 0.7138 | 0.8056 | 0.9013 | 0.7138 | 0.8056 | 1.9046 | 3.0000 | 0.7582 |
+| atant | core | hybrid_specificity_diverse | 5 | 304 | 0.9408 | 0.7829 | 0.8646 | 0.9408 | 0.7829 | 0.8646 | 2.4605 | 4.0000 | 0.6879 |
+| atant | core | hybrid_specificity_diverse | 10 | 304 | 0.9441 | 0.8158 | 0.8816 | 0.9441 | 0.8158 | 0.8816 | 3.0461 | 5.0000 | 0.6138 |
+| atant | core | hybrid_specificity_diverse | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.2632 | 6.0000 | 0.5855 |
+| atant | core | hybrid_specificity_diverse | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
+| atant | core | idf_specificity | 1 | 304 | 0.7336 | 0.5066 | 0.6007 | 0.7336 | 0.5066 | 0.6007 | 1.0164 | 1.8500 | 0.8708 |
+| atant | core | idf_specificity | 3 | 304 | 0.8586 | 0.6579 | 0.7468 | 0.8586 | 0.6579 | 0.7468 | 1.5461 | 3.0000 | 0.8034 |
+| atant | core | idf_specificity | 5 | 304 | 0.9046 | 0.7270 | 0.8189 | 0.9046 | 0.7270 | 0.8189 | 2.0033 | 4.0000 | 0.7457 |
+| atant | core | idf_specificity | 10 | 304 | 0.9243 | 0.7895 | 0.8600 | 0.9243 | 0.7895 | 0.8600 | 2.6382 | 5.0000 | 0.6646 |
+| atant | core | idf_specificity | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.0625 | 6.0000 | 0.6109 |
+| atant | core | idf_specificity | 50 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1941 | 6.0000 | 0.5934 |
+| atant | core | idf_specificity_diverse | 1 | 304 | 0.7336 | 0.5066 | 0.6007 | 0.7336 | 0.5066 | 0.6007 | 1.0164 | 1.8500 | 0.8708 |
+| atant | core | idf_specificity_diverse | 3 | 304 | 0.8914 | 0.7138 | 0.8009 | 0.8914 | 0.7138 | 0.8009 | 1.8520 | 3.0000 | 0.7646 |
+| atant | core | idf_specificity_diverse | 5 | 304 | 0.9276 | 0.7829 | 0.8572 | 0.9276 | 0.7829 | 0.8572 | 2.3783 | 4.0000 | 0.6980 |
+| atant | core | idf_specificity_diverse | 10 | 304 | 0.9342 | 0.8125 | 0.8756 | 0.9342 | 0.8125 | 0.8756 | 2.9309 | 5.0000 | 0.6279 |
+| atant | core | idf_specificity_diverse | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1316 | 6.0000 | 0.6015 |
+| atant | core | idf_specificity_diverse | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 0.9342 | 0.8289 | 0.8823 | 3.1974 | 6.0000 | 0.5929 |
+| atant | core | leaf_level_best | 1 | 304 | 0.7434 | 0.5230 | 0.6135 | 0.7434 | 0.5230 | 0.6135 | 1.0099 | 1.0000 | 0.8714 |
+| atant | core | leaf_level_best | 3 | 304 | 0.9046 | 0.7171 | 0.8069 | 0.9046 | 0.7171 | 0.8069 | 1.9013 | 3.0000 | 0.7585 |
+| atant | core | leaf_level_best | 5 | 304 | 0.9211 | 0.7599 | 0.8442 | 0.9211 | 0.7599 | 0.8442 | 2.4211 | 4.0000 | 0.6925 |
+| atant | core | leaf_level_best | 10 | 304 | 0.9309 | 0.8158 | 0.8767 | 0.9309 | 0.8158 | 0.8767 | 2.9868 | 6.0000 | 0.6209 |
+| atant | core | leaf_level_best | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5970 |
+| atant | core | leaf_level_best | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 0.9342 | 0.8289 | 0.8823 | 3.1941 | 6.0000 | 0.5933 |
+| atant | core | leaf_level_sum | 1 | 304 | 0.7500 | 0.5263 | 0.6185 | 0.7500 | 0.5263 | 0.6185 | 1.0099 | 1.0000 | 0.8714 |
+| atant | core | leaf_level_sum | 3 | 304 | 0.9079 | 0.7204 | 0.8101 | 0.9079 | 0.7204 | 0.8101 | 1.9046 | 3.0000 | 0.7581 |
+| atant | core | leaf_level_sum | 5 | 304 | 0.9211 | 0.7599 | 0.8442 | 0.9211 | 0.7599 | 0.8442 | 2.4243 | 4.0000 | 0.6921 |
+| atant | core | leaf_level_sum | 10 | 304 | 0.9309 | 0.8158 | 0.8767 | 0.9309 | 0.8158 | 0.8767 | 2.9901 | 6.0000 | 0.6205 |
+| atant | core | leaf_level_sum | 20 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1678 | 6.0000 | 0.5970 |
+| atant | core | leaf_level_sum | 50 | 304 | 0.9342 | 0.8289 | 0.8823 | 0.9342 | 0.8289 | 0.8823 | 3.1941 | 6.0000 | 0.5933 |
+| atant | core | level_1 | 1 | 304 | 0.1414 | 0.0987 | 0.1176 | 0.1414 | 0.0987 | 0.1176 | 0.3026 | 1.0000 | 0.9607 |
+| atant | core | level_1 | 3 | 304 | 0.1776 | 0.1283 | 0.1543 | 0.1776 | 0.1283 | 0.1543 | 0.4671 | 3.0000 | 0.9399 |
+| atant | core | level_1 | 5 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
+| atant | core | level_1 | 10 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
+| atant | core | level_1 | 20 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
+| atant | core | level_1 | 50 | 304 | 0.1842 | 0.1382 | 0.1628 | 0.1842 | 0.1382 | 0.1628 | 0.5132 | 3.0000 | 0.9336 |
+| atant | core | level_2 | 1 | 304 | 0.6250 | 0.4605 | 0.5272 | 0.6250 | 0.4605 | 0.5272 | 0.9474 | 2.0000 | 0.8796 |
+| atant | core | level_2 | 3 | 304 | 0.7533 | 0.6086 | 0.6767 | 0.7533 | 0.6086 | 0.6767 | 1.7730 | 4.0000 | 0.7747 |
+| atant | core | level_2 | 5 | 304 | 0.7697 | 0.6513 | 0.7116 | 0.7697 | 0.6513 | 0.7116 | 2.1809 | 5.0000 | 0.7224 |
+| atant | core | level_2 | 10 | 304 | 0.7730 | 0.6743 | 0.7255 | 0.7730 | 0.6743 | 0.7255 | 2.4671 | 6.0000 | 0.6846 |
+| atant | core | level_2 | 20 | 304 | 0.7730 | 0.6776 | 0.7263 | 0.7730 | 0.6776 | 0.7263 | 2.4901 | 6.0000 | 0.6813 |
+| atant | core | level_2 | 50 | 304 | 0.7730 | 0.6776 | 0.7263 | 0.7730 | 0.6776 | 0.7263 | 2.4901 | 6.0000 | 0.6813 |
+| atant | core | level_3 | 1 | 304 | 0.7204 | 0.5099 | 0.5960 | 0.7204 | 0.5099 | 0.5960 | 0.9803 | 1.0000 | 0.8753 |
+| atant | core | level_3 | 3 | 304 | 0.8553 | 0.6579 | 0.7566 | 0.8553 | 0.6579 | 0.7566 | 1.8224 | 3.0000 | 0.7689 |
+| atant | core | level_3 | 5 | 304 | 0.8684 | 0.7007 | 0.7906 | 0.8684 | 0.7007 | 0.7906 | 2.2993 | 4.0000 | 0.7084 |
+| atant | core | level_3 | 10 | 304 | 0.8783 | 0.7566 | 0.8193 | 0.8783 | 0.7566 | 0.8193 | 2.6941 | 5.0000 | 0.6580 |
+| atant | core | level_3 | 20 | 304 | 0.8783 | 0.7632 | 0.8220 | 0.8783 | 0.7632 | 0.8220 | 2.7500 | 6.0000 | 0.6506 |
+| atant | core | level_3 | 50 | 304 | 0.8783 | 0.7632 | 0.8220 | 0.8783 | 0.7632 | 0.8220 | 2.7500 | 6.0000 | 0.6506 |
+| atant | core | level_4 | 1 | 304 | 0.5987 | 0.3882 | 0.4735 | 0.5987 | 0.3882 | 0.4735 | 0.8454 | 1.0000 | 0.8918 |
+| atant | core | level_4 | 3 | 304 | 0.7072 | 0.5296 | 0.6192 | 0.7072 | 0.5296 | 0.6192 | 1.5592 | 3.0000 | 0.8003 |
+| atant | core | level_4 | 5 | 304 | 0.7303 | 0.5724 | 0.6574 | 0.7303 | 0.5724 | 0.6574 | 1.9079 | 4.0000 | 0.7552 |
+| atant | core | level_4 | 10 | 304 | 0.7368 | 0.6086 | 0.6749 | 0.7368 | 0.6086 | 0.6749 | 2.0822 | 5.0000 | 0.7328 |
+| atant | core | level_4 | 20 | 304 | 0.7368 | 0.6086 | 0.6749 | 0.7368 | 0.6086 | 0.6749 | 2.1053 | 5.0000 | 0.7296 |
+| atant | core | level_4 | 50 | 304 | 0.7368 | 0.6086 | 0.6749 | 0.7368 | 0.6086 | 0.6749 | 2.1053 | 5.0000 | 0.7296 |
+| atant | core | mixed_levels | 1 | 304 | 0.7105 | 0.4967 | 0.5849 | 0.7105 | 0.4967 | 0.5849 | 1.0033 | 1.0000 | 0.8725 |
+| atant | core | mixed_levels | 3 | 304 | 0.8586 | 0.6612 | 0.7502 | 0.8586 | 0.6612 | 0.7502 | 1.5724 | 3.0000 | 0.7997 |
+| atant | core | mixed_levels | 5 | 304 | 0.9145 | 0.7401 | 0.8293 | 0.9145 | 0.7401 | 0.8293 | 2.0066 | 4.0000 | 0.7455 |
+| atant | core | mixed_levels | 10 | 304 | 0.9309 | 0.7961 | 0.8669 | 0.9309 | 0.7961 | 0.8669 | 2.6349 | 5.0000 | 0.6652 |
+| atant | core | mixed_levels | 20 | 304 | 0.9342 | 0.8224 | 0.8798 | 0.9342 | 0.8224 | 0.8798 | 3.0559 | 6.0000 | 0.6119 |
+| atant | core | mixed_levels | 50 | 304 | 0.9342 | 0.8257 | 0.8815 | 0.9342 | 0.8257 | 0.8815 | 3.1941 | 6.0000 | 0.5934 |
+| atant | core | wordnet_specificity | 1 | 304 | 0.7533 | 0.5164 | 0.6138 | 0.7533 | 0.5164 | 0.6138 | 1.0230 | 1.0000 | 0.8699 |
+| atant | core | wordnet_specificity | 3 | 304 | 0.8684 | 0.6447 | 0.7438 | 0.8684 | 0.6447 | 0.7438 | 1.5625 | 3.0000 | 0.8016 |
+| atant | core | wordnet_specificity | 5 | 304 | 0.9046 | 0.7171 | 0.8115 | 0.9046 | 0.7171 | 0.8115 | 2.0461 | 4.0000 | 0.7404 |
+| atant | core | wordnet_specificity | 10 | 304 | 0.9309 | 0.7862 | 0.8589 | 0.9309 | 0.7862 | 0.8589 | 2.7039 | 5.0000 | 0.6568 |
+| atant | core | wordnet_specificity | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.2007 | 6.0000 | 0.5940 |
+| atant | core | wordnet_specificity | 50 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.3322 | 6.0000 | 0.5765 |
+| atant | core | wordnet_specificity_diverse | 1 | 304 | 0.7533 | 0.5164 | 0.6138 | 0.7533 | 0.5164 | 0.6138 | 1.0230 | 1.0000 | 0.8699 |
+| atant | core | wordnet_specificity_diverse | 3 | 304 | 0.8914 | 0.7007 | 0.7933 | 0.8914 | 0.7007 | 0.7933 | 1.8849 | 3.0000 | 0.7606 |
+| atant | core | wordnet_specificity_diverse | 5 | 304 | 0.9408 | 0.7829 | 0.8642 | 0.9408 | 0.7829 | 0.8642 | 2.4671 | 4.0000 | 0.6874 |
+| atant | core | wordnet_specificity_diverse | 10 | 304 | 0.9441 | 0.8158 | 0.8823 | 0.9441 | 0.8158 | 0.8823 | 3.0263 | 5.0000 | 0.6163 |
+| atant | core | wordnet_specificity_diverse | 20 | 304 | 0.9441 | 0.8289 | 0.8875 | 0.9441 | 0.8289 | 0.8875 | 3.2664 | 6.0000 | 0.5851 |
+| atant | core | wordnet_specificity_diverse | 50 | 304 | 0.9441 | 0.8322 | 0.8883 | 0.9441 | 0.8322 | 0.8883 | 3.3355 | 6.0000 | 0.5760 |
+| atant | stress_round_2 | deepest_backoff | 1 | 367 | 0.6240 | 0.5095 | 0.5561 | 0.6240 | 0.5095 | 0.5561 | 0.8283 | 1.0000 | 0.8792 |
+| atant | stress_round_2 | deepest_backoff | 3 | 367 | 0.6839 | 0.5722 | 0.6211 | 0.6839 | 0.5722 | 0.6211 | 1.0845 | 3.0000 | 0.8418 |
+| atant | stress_round_2 | deepest_backoff | 5 | 367 | 0.6948 | 0.5886 | 0.6357 | 0.6948 | 0.5886 | 0.6357 | 1.1771 | 3.0000 | 0.8283 |
+| atant | stress_round_2 | deepest_backoff | 10 | 367 | 0.7003 | 0.5967 | 0.6421 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
+| atant | stress_round_2 | deepest_backoff | 20 | 367 | 0.7003 | 0.5967 | 0.6421 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
+| atant | stress_round_2 | deepest_backoff | 50 | 367 | 0.7003 | 0.5967 | 0.6421 | 0.7003 | 0.5967 | 0.6421 | 1.1962 | 3.7000 | 0.8255 |
+| atant | stress_round_2 | full_path | 1 | 367 | 0.6485 | 0.5232 | 0.5735 | 0.6485 | 0.5232 | 0.5735 | 0.8665 | 1.0000 | 0.8737 |
+| atant | stress_round_2 | full_path | 3 | 367 | 0.7411 | 0.6322 | 0.6816 | 0.7411 | 0.6322 | 0.6816 | 1.5259 | 3.0000 | 0.7776 |
+| atant | stress_round_2 | full_path | 5 | 367 | 0.7875 | 0.6839 | 0.7302 | 0.7875 | 0.6839 | 0.7302 | 1.8011 | 4.0000 | 0.7375 |
+| atant | stress_round_2 | full_path | 10 | 367 | 0.8065 | 0.7112 | 0.7548 | 0.8065 | 0.7112 | 0.7548 | 2.0763 | 5.0000 | 0.6967 |
+| atant | stress_round_2 | full_path | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
+| atant | stress_round_2 | full_path | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
+| atant | stress_round_2 | hybrid_specificity | 1 | 367 | 0.6676 | 0.5395 | 0.5903 | 0.6676 | 0.5395 | 0.5903 | 0.8910 | 1.0000 | 0.8700 |
+| atant | stress_round_2 | hybrid_specificity | 3 | 367 | 0.7575 | 0.6322 | 0.6847 | 0.7575 | 0.6322 | 0.6847 | 1.3651 | 3.0000 | 0.8011 |
+| atant | stress_round_2 | hybrid_specificity | 5 | 367 | 0.7902 | 0.6757 | 0.7268 | 0.7902 | 0.6757 | 0.7268 | 1.6676 | 3.0000 | 0.7571 |
+| atant | stress_round_2 | hybrid_specificity | 10 | 367 | 0.8174 | 0.7193 | 0.7639 | 0.8174 | 0.7193 | 0.7639 | 2.0954 | 5.0000 | 0.6944 |
+| atant | stress_round_2 | hybrid_specificity | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2452 | 5.0000 | 0.6721 |
+| atant | stress_round_2 | hybrid_specificity | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 1 | 367 | 0.6676 | 0.5395 | 0.5903 | 0.6676 | 0.5395 | 0.5903 | 0.8910 | 1.0000 | 0.8700 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 3 | 367 | 0.7766 | 0.6649 | 0.7127 | 0.7766 | 0.6649 | 0.7127 | 1.5858 | 3.0000 | 0.7691 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 5 | 367 | 0.8038 | 0.6948 | 0.7450 | 0.8038 | 0.6948 | 0.7450 | 1.9074 | 4.0000 | 0.7219 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 10 | 367 | 0.8202 | 0.7193 | 0.7673 | 0.8202 | 0.7193 | 0.7673 | 2.2071 | 5.0000 | 0.6776 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2534 | 5.0000 | 0.6709 |
+| atant | stress_round_2 | hybrid_specificity_diverse | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
+| atant | stress_round_2 | idf_specificity | 1 | 367 | 0.6594 | 0.5341 | 0.5844 | 0.6594 | 0.5341 | 0.5844 | 0.8692 | 1.0000 | 0.8733 |
+| atant | stress_round_2 | idf_specificity | 3 | 367 | 0.7411 | 0.6240 | 0.6733 | 0.7411 | 0.6240 | 0.6733 | 1.3270 | 3.0000 | 0.8067 |
+| atant | stress_round_2 | idf_specificity | 5 | 367 | 0.7738 | 0.6649 | 0.7141 | 0.7738 | 0.6649 | 0.7141 | 1.6049 | 3.0000 | 0.7663 |
+| atant | stress_round_2 | idf_specificity | 10 | 367 | 0.8011 | 0.7057 | 0.7487 | 0.8011 | 0.7057 | 0.7487 | 1.9837 | 5.0000 | 0.7106 |
+| atant | stress_round_2 | idf_specificity | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1090 | 5.0000 | 0.6917 |
+| atant | stress_round_2 | idf_specificity | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
+| atant | stress_round_2 | idf_specificity_diverse | 1 | 367 | 0.6594 | 0.5341 | 0.5844 | 0.6594 | 0.5341 | 0.5844 | 0.8692 | 1.0000 | 0.8733 |
+| atant | stress_round_2 | idf_specificity_diverse | 3 | 367 | 0.7520 | 0.6458 | 0.6921 | 0.7520 | 0.6458 | 0.6921 | 1.5177 | 3.0000 | 0.7790 |
+| atant | stress_round_2 | idf_specificity_diverse | 5 | 367 | 0.7793 | 0.6785 | 0.7241 | 0.7793 | 0.6785 | 0.7241 | 1.8093 | 4.0000 | 0.7361 |
+| atant | stress_round_2 | idf_specificity_diverse | 10 | 367 | 0.8065 | 0.7084 | 0.7539 | 0.8065 | 0.7084 | 0.7539 | 2.0763 | 5.0000 | 0.6965 |
+| atant | stress_round_2 | idf_specificity_diverse | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1117 | 5.0000 | 0.6914 |
+| atant | stress_round_2 | idf_specificity_diverse | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
+| atant | stress_round_2 | leaf_level_best | 1 | 367 | 0.6567 | 0.5341 | 0.5830 | 0.6567 | 0.5341 | 0.5830 | 0.8774 | 1.0000 | 0.8721 |
+| atant | stress_round_2 | leaf_level_best | 3 | 367 | 0.7602 | 0.6540 | 0.7018 | 0.7602 | 0.6540 | 0.7018 | 1.5204 | 3.0000 | 0.7783 |
+| atant | stress_round_2 | leaf_level_best | 5 | 367 | 0.7956 | 0.6894 | 0.7377 | 0.7956 | 0.6894 | 0.7377 | 1.8011 | 4.0000 | 0.7373 |
+| atant | stress_round_2 | leaf_level_best | 10 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.0627 | 5.0000 | 0.6991 |
+| atant | stress_round_2 | leaf_level_best | 20 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
+| atant | stress_round_2 | leaf_level_best | 50 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
+| atant | stress_round_2 | leaf_level_sum | 1 | 367 | 0.6540 | 0.5313 | 0.5803 | 0.6540 | 0.5313 | 0.5803 | 0.8774 | 1.0000 | 0.8721 |
+| atant | stress_round_2 | leaf_level_sum | 3 | 367 | 0.7602 | 0.6540 | 0.7018 | 0.7602 | 0.6540 | 0.7018 | 1.5368 | 3.0000 | 0.7757 |
+| atant | stress_round_2 | leaf_level_sum | 5 | 367 | 0.7956 | 0.6894 | 0.7377 | 0.7956 | 0.6894 | 0.7377 | 1.8038 | 4.0000 | 0.7368 |
+| atant | stress_round_2 | leaf_level_sum | 10 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.0627 | 5.0000 | 0.6991 |
+| atant | stress_round_2 | leaf_level_sum | 20 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
+| atant | stress_round_2 | leaf_level_sum | 50 | 367 | 0.8093 | 0.7166 | 0.7584 | 0.8093 | 0.7166 | 0.7584 | 2.1008 | 5.0000 | 0.6929 |
+| atant | stress_round_2 | level_1 | 1 | 367 | 0.1008 | 0.0926 | 0.0958 | 0.1008 | 0.0926 | 0.0958 | 0.1689 | 1.0000 | 0.9755 |
+| atant | stress_round_2 | level_1 | 3 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.1199 | 0.1090 | 0.1140 | 0.2207 | 2.0000 | 0.9680 |
+| atant | stress_round_2 | level_1 | 5 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
+| atant | stress_round_2 | level_1 | 10 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
+| atant | stress_round_2 | level_1 | 20 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
+| atant | stress_round_2 | level_1 | 50 | 367 | 0.1199 | 0.1090 | 0.1140 | 0.1199 | 0.1090 | 0.1140 | 0.2262 | 2.0000 | 0.9672 |
+| atant | stress_round_2 | level_2 | 1 | 367 | 0.5422 | 0.4605 | 0.4923 | 0.5422 | 0.4605 | 0.4923 | 0.8065 | 2.0000 | 0.8822 |
+| atant | stress_round_2 | level_2 | 3 | 367 | 0.6431 | 0.5613 | 0.5980 | 0.6431 | 0.5613 | 0.5980 | 1.3406 | 3.0000 | 0.8042 |
+| atant | stress_round_2 | level_2 | 5 | 367 | 0.6649 | 0.5913 | 0.6269 | 0.6649 | 0.5913 | 0.6269 | 1.5749 | 4.0000 | 0.7701 |
+| atant | stress_round_2 | level_2 | 10 | 367 | 0.6676 | 0.5995 | 0.6319 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
+| atant | stress_round_2 | level_2 | 20 | 367 | 0.6676 | 0.5995 | 0.6319 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
+| atant | stress_round_2 | level_2 | 50 | 367 | 0.6676 | 0.5995 | 0.6319 | 0.6676 | 0.5995 | 0.6319 | 1.6512 | 5.0000 | 0.7592 |
+| atant | stress_round_2 | level_3 | 1 | 367 | 0.5940 | 0.4796 | 0.5262 | 0.5940 | 0.4796 | 0.5262 | 0.8365 | 1.0000 | 0.8782 |
+| atant | stress_round_2 | level_3 | 3 | 367 | 0.6785 | 0.5749 | 0.6227 | 0.6785 | 0.5749 | 0.6227 | 1.4223 | 3.0000 | 0.7926 |
+| atant | stress_round_2 | level_3 | 5 | 367 | 0.7030 | 0.6076 | 0.6529 | 0.7030 | 0.6076 | 0.6529 | 1.6649 | 4.0000 | 0.7571 |
+| atant | stress_round_2 | level_3 | 10 | 367 | 0.7248 | 0.6376 | 0.6796 | 0.7248 | 0.6376 | 0.6796 | 1.8338 | 5.0000 | 0.7321 |
+| atant | stress_round_2 | level_3 | 20 | 367 | 0.7248 | 0.6403 | 0.6805 | 0.7248 | 0.6403 | 0.6805 | 1.8474 | 5.0000 | 0.7301 |
+| atant | stress_round_2 | level_3 | 50 | 367 | 0.7248 | 0.6403 | 0.6805 | 0.7248 | 0.6403 | 0.6805 | 1.8474 | 5.0000 | 0.7301 |
+| atant | stress_round_2 | level_4 | 1 | 367 | 0.3896 | 0.3052 | 0.3393 | 0.3896 | 0.3052 | 0.3393 | 0.6730 | 1.0000 | 0.9018 |
+| atant | stress_round_2 | level_4 | 3 | 367 | 0.4496 | 0.3733 | 0.4089 | 0.4496 | 0.3733 | 0.4089 | 1.0845 | 3.0000 | 0.8416 |
+| atant | stress_round_2 | level_4 | 5 | 367 | 0.4877 | 0.4060 | 0.4448 | 0.4877 | 0.4060 | 0.4448 | 1.2289 | 3.7000 | 0.8207 |
+| atant | stress_round_2 | level_4 | 10 | 367 | 0.5014 | 0.4223 | 0.4598 | 0.5014 | 0.4223 | 0.4598 | 1.3161 | 4.0000 | 0.8078 |
+| atant | stress_round_2 | level_4 | 20 | 367 | 0.5014 | 0.4223 | 0.4598 | 0.5014 | 0.4223 | 0.4598 | 1.3188 | 4.0000 | 0.8074 |
+| atant | stress_round_2 | level_4 | 50 | 367 | 0.5014 | 0.4223 | 0.4598 | 0.5014 | 0.4223 | 0.4598 | 1.3188 | 4.0000 | 0.8074 |
+| atant | stress_round_2 | mixed_levels | 1 | 367 | 0.6485 | 0.5232 | 0.5735 | 0.6485 | 0.5232 | 0.5735 | 0.8665 | 1.0000 | 0.8737 |
+| atant | stress_round_2 | mixed_levels | 3 | 367 | 0.7275 | 0.6104 | 0.6606 | 0.7275 | 0.6104 | 0.6606 | 1.3324 | 3.0000 | 0.8057 |
+| atant | stress_round_2 | mixed_levels | 5 | 367 | 0.7711 | 0.6594 | 0.7100 | 0.7711 | 0.6594 | 0.7100 | 1.6376 | 3.0000 | 0.7613 |
+| atant | stress_round_2 | mixed_levels | 10 | 367 | 0.7984 | 0.7003 | 0.7450 | 0.7984 | 0.7003 | 0.7450 | 1.9837 | 5.0000 | 0.7104 |
+| atant | stress_round_2 | mixed_levels | 20 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1117 | 5.0000 | 0.6914 |
+| atant | stress_round_2 | mixed_levels | 50 | 367 | 0.8093 | 0.7193 | 0.7598 | 0.8093 | 0.7193 | 0.7598 | 2.1144 | 5.0000 | 0.6910 |
+| atant | stress_round_2 | wordnet_specificity | 1 | 367 | 0.6649 | 0.5368 | 0.5876 | 0.6649 | 0.5368 | 0.5876 | 0.8937 | 1.0000 | 0.8696 |
+| atant | stress_round_2 | wordnet_specificity | 3 | 367 | 0.7493 | 0.6294 | 0.6813 | 0.7493 | 0.6294 | 0.6813 | 1.3787 | 3.0000 | 0.7991 |
+| atant | stress_round_2 | wordnet_specificity | 5 | 367 | 0.7902 | 0.6785 | 0.7282 | 0.7902 | 0.6785 | 0.7282 | 1.6757 | 3.0000 | 0.7559 |
+| atant | stress_round_2 | wordnet_specificity | 10 | 367 | 0.8147 | 0.7166 | 0.7621 | 0.8147 | 0.7166 | 0.7621 | 2.0899 | 5.0000 | 0.6952 |
+| atant | stress_round_2 | wordnet_specificity | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2480 | 5.0000 | 0.6717 |
+| atant | stress_round_2 | wordnet_specificity | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 1 | 367 | 0.6649 | 0.5368 | 0.5876 | 0.6649 | 0.5368 | 0.5876 | 0.8937 | 1.0000 | 0.8696 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 3 | 367 | 0.7711 | 0.6567 | 0.7075 | 0.7711 | 0.6567 | 0.7075 | 1.6022 | 3.0000 | 0.7668 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 5 | 367 | 0.8011 | 0.6894 | 0.7416 | 0.8011 | 0.6894 | 0.7416 | 1.9128 | 4.0000 | 0.7212 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 10 | 367 | 0.8202 | 0.7193 | 0.7673 | 0.8202 | 0.7193 | 0.7673 | 2.2098 | 5.0000 | 0.6773 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 20 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2534 | 5.0000 | 0.6709 |
+| atant | stress_round_2 | wordnet_specificity_diverse | 50 | 367 | 0.8256 | 0.7330 | 0.7759 | 0.8256 | 0.7330 | 0.7759 | 2.2561 | 5.0000 | 0.6705 |
+| atant | stress_round_3 | deepest_backoff | 1 | 386 | 0.6010 | 0.4352 | 0.4909 | 0.6010 | 0.4352 | 0.4909 | 0.7772 | 1.0000 | 0.8763 |
+| atant | stress_round_3 | deepest_backoff | 3 | 386 | 0.6503 | 0.4948 | 0.5570 | 0.6503 | 0.4948 | 0.5570 | 1.0181 | 3.0000 | 0.8380 |
+| atant | stress_round_3 | deepest_backoff | 5 | 386 | 0.6528 | 0.5000 | 0.5618 | 0.6528 | 0.5000 | 0.5618 | 1.0518 | 3.0000 | 0.8326 |
+| atant | stress_round_3 | deepest_backoff | 10 | 386 | 0.6528 | 0.5000 | 0.5618 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
+| atant | stress_round_3 | deepest_backoff | 20 | 386 | 0.6528 | 0.5000 | 0.5618 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
+| atant | stress_round_3 | deepest_backoff | 50 | 386 | 0.6528 | 0.5000 | 0.5618 | 0.6528 | 0.5000 | 0.5618 | 1.0622 | 3.7500 | 0.8311 |
+| atant | stress_round_3 | full_path | 1 | 386 | 0.6425 | 0.4508 | 0.5145 | 0.6425 | 0.4508 | 0.5145 | 0.8161 | 1.0000 | 0.8698 |
+| atant | stress_round_3 | full_path | 3 | 386 | 0.7487 | 0.5674 | 0.6453 | 0.7487 | 0.5674 | 0.6453 | 1.3420 | 3.0000 | 0.7858 |
+| atant | stress_round_3 | full_path | 5 | 386 | 0.7720 | 0.6114 | 0.6794 | 0.7720 | 0.6114 | 0.6794 | 1.5337 | 4.0000 | 0.7552 |
+| atant | stress_round_3 | full_path | 10 | 386 | 0.7824 | 0.6399 | 0.6981 | 0.7824 | 0.6399 | 0.6981 | 1.6917 | 5.0000 | 0.7303 |
+| atant | stress_round_3 | full_path | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | full_path | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | hybrid_specificity | 1 | 386 | 0.6710 | 0.4767 | 0.5417 | 0.6710 | 0.4767 | 0.5417 | 0.8316 | 1.0000 | 0.8674 |
+| atant | stress_round_3 | hybrid_specificity | 3 | 386 | 0.7487 | 0.5622 | 0.6375 | 0.7487 | 0.5622 | 0.6375 | 1.2435 | 3.0000 | 0.8022 |
+| atant | stress_round_3 | hybrid_specificity | 5 | 386 | 0.7850 | 0.6062 | 0.6802 | 0.7850 | 0.6062 | 0.6802 | 1.4845 | 3.7500 | 0.7637 |
+| atant | stress_round_3 | hybrid_specificity | 10 | 386 | 0.7902 | 0.6399 | 0.7027 | 0.7902 | 0.6399 | 0.7027 | 1.7617 | 4.0000 | 0.7197 |
+| atant | stress_round_3 | hybrid_specificity | 20 | 386 | 0.7953 | 0.6580 | 0.7148 | 0.7953 | 0.6580 | 0.7148 | 1.8782 | 5.0000 | 0.7013 |
+| atant | stress_round_3 | hybrid_specificity | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 1 | 386 | 0.6710 | 0.4767 | 0.5417 | 0.6710 | 0.4767 | 0.5417 | 0.8316 | 1.0000 | 0.8674 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 3 | 386 | 0.7668 | 0.5803 | 0.6601 | 0.7668 | 0.5803 | 0.6601 | 1.3990 | 3.0000 | 0.7773 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 5 | 386 | 0.7850 | 0.6218 | 0.6930 | 0.7850 | 0.6218 | 0.6930 | 1.6244 | 4.0000 | 0.7410 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 10 | 386 | 0.7953 | 0.6503 | 0.7122 | 0.7953 | 0.6503 | 0.7122 | 1.8368 | 5.0000 | 0.7078 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 0.7953 | 0.6554 | 0.7135 | 1.8731 | 5.0000 | 0.7023 |
+| atant | stress_round_3 | hybrid_specificity_diverse | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
+| atant | stress_round_3 | idf_specificity | 1 | 386 | 0.6606 | 0.4663 | 0.5313 | 0.6606 | 0.4663 | 0.5313 | 0.8161 | 1.0000 | 0.8698 |
+| atant | stress_round_3 | idf_specificity | 3 | 386 | 0.7383 | 0.5518 | 0.6272 | 0.7383 | 0.5518 | 0.6272 | 1.1995 | 3.0000 | 0.8090 |
+| atant | stress_round_3 | idf_specificity | 5 | 386 | 0.7720 | 0.5933 | 0.6677 | 0.7720 | 0.5933 | 0.6677 | 1.3938 | 3.0000 | 0.7778 |
+| atant | stress_round_3 | idf_specificity | 10 | 386 | 0.7772 | 0.6269 | 0.6888 | 0.7772 | 0.6269 | 0.6888 | 1.6347 | 4.0000 | 0.7394 |
+| atant | stress_round_3 | idf_specificity | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7254 | 5.0000 | 0.7253 |
+| atant | stress_round_3 | idf_specificity | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | idf_specificity_diverse | 1 | 386 | 0.6606 | 0.4663 | 0.5313 | 0.6606 | 0.4663 | 0.5313 | 0.8161 | 1.0000 | 0.8698 |
+| atant | stress_round_3 | idf_specificity_diverse | 3 | 386 | 0.7565 | 0.5699 | 0.6492 | 0.7565 | 0.5699 | 0.6492 | 1.3316 | 3.0000 | 0.7876 |
+| atant | stress_round_3 | idf_specificity_diverse | 5 | 386 | 0.7746 | 0.6088 | 0.6803 | 0.7746 | 0.6088 | 0.6803 | 1.5233 | 4.0000 | 0.7567 |
+| atant | stress_round_3 | idf_specificity_diverse | 10 | 386 | 0.7824 | 0.6347 | 0.6964 | 0.7824 | 0.6347 | 0.6964 | 1.6891 | 5.0000 | 0.7310 |
+| atant | stress_round_3 | idf_specificity_diverse | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | idf_specificity_diverse | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | leaf_level_best | 1 | 386 | 0.6736 | 0.4845 | 0.5468 | 0.6736 | 0.4845 | 0.5468 | 0.8212 | 1.0000 | 0.8690 |
+| atant | stress_round_3 | leaf_level_best | 3 | 386 | 0.7642 | 0.5777 | 0.6583 | 0.7642 | 0.5777 | 0.6583 | 1.3446 | 3.0000 | 0.7855 |
+| atant | stress_round_3 | leaf_level_best | 5 | 386 | 0.7746 | 0.6166 | 0.6823 | 0.7746 | 0.6166 | 0.6823 | 1.5440 | 4.0000 | 0.7535 |
+| atant | stress_round_3 | leaf_level_best | 10 | 386 | 0.7824 | 0.6399 | 0.6985 | 0.7824 | 0.6399 | 0.6985 | 1.7098 | 5.0000 | 0.7276 |
+| atant | stress_round_3 | leaf_level_best | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | leaf_level_best | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | leaf_level_sum | 1 | 386 | 0.6736 | 0.4819 | 0.5456 | 0.6736 | 0.4819 | 0.5456 | 0.8212 | 1.0000 | 0.8690 |
+| atant | stress_round_3 | leaf_level_sum | 3 | 386 | 0.7617 | 0.5751 | 0.6557 | 0.7617 | 0.5751 | 0.6557 | 1.3446 | 3.0000 | 0.7855 |
+| atant | stress_round_3 | leaf_level_sum | 5 | 386 | 0.7746 | 0.6166 | 0.6823 | 0.7746 | 0.6166 | 0.6823 | 1.5492 | 4.0000 | 0.7526 |
+| atant | stress_round_3 | leaf_level_sum | 10 | 386 | 0.7824 | 0.6399 | 0.6985 | 0.7824 | 0.6399 | 0.6985 | 1.7124 | 5.0000 | 0.7272 |
+| atant | stress_round_3 | leaf_level_sum | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | leaf_level_sum | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | level_1 | 1 | 386 | 0.0389 | 0.0337 | 0.0354 | 0.0389 | 0.0337 | 0.0354 | 0.0959 | 1.0000 | 0.9846 |
+| atant | stress_round_3 | level_1 | 3 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
+| atant | stress_round_3 | level_1 | 5 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
+| atant | stress_round_3 | level_1 | 10 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
+| atant | stress_round_3 | level_1 | 20 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
+| atant | stress_round_3 | level_1 | 50 | 386 | 0.0466 | 0.0415 | 0.0440 | 0.0466 | 0.0415 | 0.0440 | 0.1140 | 1.0000 | 0.9816 |
+| atant | stress_round_3 | level_2 | 1 | 386 | 0.4845 | 0.3653 | 0.4060 | 0.4845 | 0.3653 | 0.4060 | 0.6969 | 1.7500 | 0.8890 |
+| atant | stress_round_3 | level_2 | 3 | 386 | 0.5518 | 0.4534 | 0.4985 | 0.5518 | 0.4534 | 0.4985 | 1.1321 | 4.0000 | 0.8199 |
+| atant | stress_round_3 | level_2 | 5 | 386 | 0.5596 | 0.4663 | 0.5101 | 0.5596 | 0.4663 | 0.5101 | 1.2332 | 4.0000 | 0.8037 |
+| atant | stress_round_3 | level_2 | 10 | 386 | 0.5648 | 0.4741 | 0.5166 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
+| atant | stress_round_3 | level_2 | 20 | 386 | 0.5648 | 0.4741 | 0.5166 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
+| atant | stress_round_3 | level_2 | 50 | 386 | 0.5648 | 0.4741 | 0.5166 | 0.5648 | 0.4741 | 0.5166 | 1.2668 | 4.0000 | 0.7986 |
+| atant | stress_round_3 | level_3 | 1 | 386 | 0.5933 | 0.4352 | 0.4877 | 0.5933 | 0.4352 | 0.4877 | 0.7617 | 1.0000 | 0.8781 |
+| atant | stress_round_3 | level_3 | 3 | 386 | 0.6762 | 0.5233 | 0.5908 | 0.6762 | 0.5233 | 0.5908 | 1.2280 | 3.0000 | 0.8039 |
+| atant | stress_round_3 | level_3 | 5 | 386 | 0.6969 | 0.5570 | 0.6225 | 0.6969 | 0.5570 | 0.6225 | 1.4223 | 4.0000 | 0.7731 |
+| atant | stress_round_3 | level_3 | 10 | 386 | 0.7047 | 0.5699 | 0.6320 | 0.7047 | 0.5699 | 0.6320 | 1.5104 | 5.0000 | 0.7593 |
+| atant | stress_round_3 | level_3 | 20 | 386 | 0.7047 | 0.5699 | 0.6320 | 0.7047 | 0.5699 | 0.6320 | 1.5130 | 5.0000 | 0.7589 |
+| atant | stress_round_3 | level_3 | 50 | 386 | 0.7047 | 0.5699 | 0.6320 | 0.7047 | 0.5699 | 0.6320 | 1.5130 | 5.0000 | 0.7589 |
+| atant | stress_round_3 | level_4 | 1 | 386 | 0.4041 | 0.2617 | 0.3085 | 0.4041 | 0.2617 | 0.3085 | 0.5751 | 1.0000 | 0.9086 |
+| atant | stress_round_3 | level_4 | 3 | 386 | 0.4870 | 0.3497 | 0.4099 | 0.4870 | 0.3497 | 0.4099 | 0.9585 | 3.0000 | 0.8475 |
+| atant | stress_round_3 | level_4 | 5 | 386 | 0.4922 | 0.3627 | 0.4207 | 0.4922 | 0.3627 | 0.4207 | 1.0544 | 3.0000 | 0.8325 |
+| atant | stress_round_3 | level_4 | 10 | 386 | 0.4974 | 0.3731 | 0.4285 | 0.4974 | 0.3731 | 0.4285 | 1.1114 | 4.0000 | 0.8240 |
+| atant | stress_round_3 | level_4 | 20 | 386 | 0.4974 | 0.3731 | 0.4289 | 0.4974 | 0.3731 | 0.4289 | 1.1166 | 4.0000 | 0.8232 |
+| atant | stress_round_3 | level_4 | 50 | 386 | 0.4974 | 0.3731 | 0.4289 | 0.4974 | 0.3731 | 0.4289 | 1.1166 | 4.0000 | 0.8232 |
+| atant | stress_round_3 | mixed_levels | 1 | 386 | 0.6425 | 0.4508 | 0.5145 | 0.6425 | 0.4508 | 0.5145 | 0.8161 | 1.0000 | 0.8698 |
+| atant | stress_round_3 | mixed_levels | 3 | 386 | 0.7332 | 0.5518 | 0.6256 | 0.7332 | 0.5518 | 0.6256 | 1.1917 | 3.0000 | 0.8101 |
+| atant | stress_round_3 | mixed_levels | 5 | 386 | 0.7642 | 0.5907 | 0.6621 | 0.7642 | 0.5907 | 0.6621 | 1.3886 | 3.0000 | 0.7785 |
+| atant | stress_round_3 | mixed_levels | 10 | 386 | 0.7772 | 0.6295 | 0.6901 | 0.7772 | 0.6295 | 0.6901 | 1.6166 | 4.0000 | 0.7422 |
+| atant | stress_round_3 | mixed_levels | 20 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7254 | 5.0000 | 0.7253 |
+| atant | stress_round_3 | mixed_levels | 50 | 386 | 0.7824 | 0.6425 | 0.6990 | 0.7824 | 0.6425 | 0.6990 | 1.7280 | 5.0000 | 0.7250 |
+| atant | stress_round_3 | wordnet_specificity | 1 | 386 | 0.6658 | 0.4741 | 0.5382 | 0.6658 | 0.4741 | 0.5382 | 0.8316 | 1.0000 | 0.8674 |
+| atant | stress_round_3 | wordnet_specificity | 3 | 386 | 0.7513 | 0.5648 | 0.6400 | 0.7513 | 0.5648 | 0.6400 | 1.2539 | 3.0000 | 0.8005 |
+| atant | stress_round_3 | wordnet_specificity | 5 | 386 | 0.7824 | 0.6036 | 0.6769 | 0.7824 | 0.6036 | 0.6769 | 1.4819 | 3.7500 | 0.7642 |
+| atant | stress_round_3 | wordnet_specificity | 10 | 386 | 0.7876 | 0.6373 | 0.7010 | 0.7876 | 0.6373 | 0.7010 | 1.7668 | 4.0000 | 0.7187 |
+| atant | stress_round_3 | wordnet_specificity | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 0.7953 | 0.6554 | 0.7135 | 1.8705 | 5.0000 | 0.7026 |
+| atant | stress_round_3 | wordnet_specificity | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 1 | 386 | 0.6658 | 0.4741 | 0.5382 | 0.6658 | 0.4741 | 0.5382 | 0.8316 | 1.0000 | 0.8674 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 3 | 386 | 0.7668 | 0.5803 | 0.6581 | 0.7668 | 0.5803 | 0.6581 | 1.3886 | 3.0000 | 0.7790 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 5 | 386 | 0.7798 | 0.6166 | 0.6880 | 0.7798 | 0.6166 | 0.6880 | 1.6192 | 4.0000 | 0.7419 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 10 | 386 | 0.7927 | 0.6477 | 0.7096 | 0.7927 | 0.6477 | 0.7096 | 1.8316 | 5.0000 | 0.7087 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 20 | 386 | 0.7953 | 0.6554 | 0.7135 | 0.7953 | 0.6554 | 0.7135 | 1.8731 | 5.0000 | 0.7023 |
+| atant | stress_round_3 | wordnet_specificity_diverse | 50 | 386 | 0.7953 | 0.6580 | 0.7148 | 0.7953 | 0.6580 | 0.7148 | 1.8808 | 5.0000 | 0.7010 |
+| atant | stress_round_4 | deepest_backoff | 1 | 380 | 0.5789 | 0.4132 | 0.4782 | 0.5789 | 0.4132 | 0.4782 | 0.7184 | 1.0000 | 0.8604 |
+| atant | stress_round_4 | deepest_backoff | 3 | 380 | 0.6211 | 0.4816 | 0.5425 | 0.6211 | 0.4816 | 0.5425 | 0.9053 | 2.0500 | 0.8256 |
+| atant | stress_round_4 | deepest_backoff | 5 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.6211 | 0.4921 | 0.5461 | 0.9184 | 3.0000 | 0.8231 |
+| atant | stress_round_4 | deepest_backoff | 10 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
+| atant | stress_round_4 | deepest_backoff | 20 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
+| atant | stress_round_4 | deepest_backoff | 50 | 380 | 0.6211 | 0.4921 | 0.5461 | 0.6211 | 0.4921 | 0.5461 | 0.9237 | 3.0000 | 0.8222 |
+| atant | stress_round_4 | full_path | 1 | 380 | 0.7000 | 0.5079 | 0.5852 | 0.7000 | 0.5079 | 0.5852 | 0.8263 | 1.0000 | 0.8384 |
+| atant | stress_round_4 | full_path | 3 | 380 | 0.7684 | 0.6289 | 0.6933 | 0.7684 | 0.6289 | 0.6933 | 1.2158 | 3.0000 | 0.7636 |
+| atant | stress_round_4 | full_path | 5 | 380 | 0.7895 | 0.6763 | 0.7261 | 0.7895 | 0.6763 | 0.7261 | 1.3395 | 3.0000 | 0.7408 |
+| atant | stress_round_4 | full_path | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4184 | 4.0000 | 0.7265 |
+| atant | stress_round_4 | full_path | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | full_path | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | hybrid_specificity | 1 | 380 | 0.7500 | 0.5447 | 0.6273 | 0.7500 | 0.5447 | 0.6273 | 0.8789 | 1.0000 | 0.8283 |
+| atant | stress_round_4 | hybrid_specificity | 3 | 380 | 0.8053 | 0.6447 | 0.7167 | 0.8053 | 0.6447 | 0.7167 | 1.2342 | 3.0000 | 0.7615 |
+| atant | stress_round_4 | hybrid_specificity | 5 | 380 | 0.8263 | 0.7000 | 0.7565 | 0.8263 | 0.7000 | 0.7565 | 1.4184 | 3.0000 | 0.7265 |
+| atant | stress_round_4 | hybrid_specificity | 10 | 380 | 0.8368 | 0.7316 | 0.7773 | 0.8368 | 0.7316 | 0.7773 | 1.5921 | 4.0000 | 0.6949 |
+| atant | stress_round_4 | hybrid_specificity | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | hybrid_specificity | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 1 | 380 | 0.7500 | 0.5447 | 0.6273 | 0.7500 | 0.5447 | 0.6273 | 0.8789 | 1.0000 | 0.8283 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 3 | 380 | 0.8132 | 0.6684 | 0.7358 | 0.8132 | 0.6684 | 0.7358 | 1.3368 | 3.0000 | 0.7410 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 5 | 380 | 0.8263 | 0.7053 | 0.7600 | 0.8263 | 0.7053 | 0.7600 | 1.4947 | 3.0000 | 0.7126 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 10 | 380 | 0.8395 | 0.7342 | 0.7800 | 0.8395 | 0.7342 | 0.7800 | 1.6237 | 4.0000 | 0.6894 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | hybrid_specificity_diverse | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | idf_specificity | 1 | 380 | 0.7132 | 0.5184 | 0.5971 | 0.7132 | 0.5184 | 0.5971 | 0.8342 | 1.0000 | 0.8367 |
+| atant | stress_round_4 | idf_specificity | 3 | 380 | 0.7684 | 0.6132 | 0.6836 | 0.7684 | 0.6132 | 0.6836 | 1.1447 | 2.0000 | 0.7777 |
+| atant | stress_round_4 | idf_specificity | 5 | 380 | 0.7816 | 0.6632 | 0.7151 | 0.7816 | 0.6632 | 0.7151 | 1.2763 | 3.0000 | 0.7525 |
+| atant | stress_round_4 | idf_specificity | 10 | 380 | 0.7947 | 0.6947 | 0.7372 | 0.7947 | 0.6947 | 0.7372 | 1.4053 | 4.0000 | 0.7290 |
+| atant | stress_round_4 | idf_specificity | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | idf_specificity | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | idf_specificity_diverse | 1 | 380 | 0.7132 | 0.5184 | 0.5971 | 0.7132 | 0.5184 | 0.5971 | 0.8342 | 1.0000 | 0.8367 |
+| atant | stress_round_4 | idf_specificity_diverse | 3 | 380 | 0.7737 | 0.6368 | 0.6996 | 0.7737 | 0.6368 | 0.6996 | 1.2132 | 3.0000 | 0.7641 |
+| atant | stress_round_4 | idf_specificity_diverse | 5 | 380 | 0.7868 | 0.6763 | 0.7247 | 0.7868 | 0.6763 | 0.7247 | 1.3368 | 3.0000 | 0.7415 |
+| atant | stress_round_4 | idf_specificity_diverse | 10 | 380 | 0.7974 | 0.6974 | 0.7398 | 0.7974 | 0.6974 | 0.7398 | 1.4132 | 4.0000 | 0.7276 |
+| atant | stress_round_4 | idf_specificity_diverse | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | idf_specificity_diverse | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_best | 1 | 380 | 0.7000 | 0.5079 | 0.5861 | 0.7000 | 0.5079 | 0.5861 | 0.8316 | 1.0000 | 0.8375 |
+| atant | stress_round_4 | leaf_level_best | 3 | 380 | 0.7789 | 0.6368 | 0.7030 | 0.7789 | 0.6368 | 0.7030 | 1.2211 | 3.0000 | 0.7627 |
+| atant | stress_round_4 | leaf_level_best | 5 | 380 | 0.7947 | 0.6842 | 0.7332 | 0.7947 | 0.6842 | 0.7332 | 1.3526 | 3.0000 | 0.7383 |
+| atant | stress_round_4 | leaf_level_best | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_best | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_best | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_sum | 1 | 380 | 0.7000 | 0.5079 | 0.5861 | 0.7000 | 0.5079 | 0.5861 | 0.8316 | 1.0000 | 0.8375 |
+| atant | stress_round_4 | leaf_level_sum | 3 | 380 | 0.7789 | 0.6368 | 0.7030 | 0.7789 | 0.6368 | 0.7030 | 1.2211 | 3.0000 | 0.7627 |
+| atant | stress_round_4 | leaf_level_sum | 5 | 380 | 0.7947 | 0.6842 | 0.7332 | 0.7947 | 0.6842 | 0.7332 | 1.3526 | 3.0000 | 0.7383 |
+| atant | stress_round_4 | leaf_level_sum | 10 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_sum | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | leaf_level_sum | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | level_1 | 1 | 380 | 0.0579 | 0.0289 | 0.0410 | 0.0579 | 0.0289 | 0.0410 | 0.1000 | 1.0000 | 0.9809 |
+| atant | stress_round_4 | level_1 | 3 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
+| atant | stress_round_4 | level_1 | 5 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
+| atant | stress_round_4 | level_1 | 10 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
+| atant | stress_round_4 | level_1 | 20 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
+| atant | stress_round_4 | level_1 | 50 | 380 | 0.0605 | 0.0289 | 0.0439 | 0.0605 | 0.0289 | 0.0439 | 0.1184 | 1.0000 | 0.9776 |
+| atant | stress_round_4 | level_2 | 1 | 380 | 0.4368 | 0.2974 | 0.3548 | 0.4368 | 0.2974 | 0.3548 | 0.5842 | 1.0500 | 0.8854 |
+| atant | stress_round_4 | level_2 | 3 | 380 | 0.4816 | 0.3763 | 0.4271 | 0.4816 | 0.3763 | 0.4271 | 0.8474 | 3.0000 | 0.8363 |
+| atant | stress_round_4 | level_2 | 5 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.4842 | 0.3895 | 0.4342 | 0.8974 | 3.0000 | 0.8271 |
+| atant | stress_round_4 | level_2 | 10 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
+| atant | stress_round_4 | level_2 | 20 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
+| atant | stress_round_4 | level_2 | 50 | 380 | 0.4842 | 0.3895 | 0.4342 | 0.4842 | 0.3895 | 0.4342 | 0.9079 | 3.0000 | 0.8254 |
+| atant | stress_round_4 | level_3 | 1 | 380 | 0.6000 | 0.4211 | 0.4950 | 0.6000 | 0.4211 | 0.4950 | 0.7421 | 1.0000 | 0.8547 |
+| atant | stress_round_4 | level_3 | 3 | 380 | 0.6605 | 0.5184 | 0.5882 | 0.6605 | 0.5184 | 0.5882 | 1.0632 | 3.0000 | 0.7936 |
+| atant | stress_round_4 | level_3 | 5 | 380 | 0.6789 | 0.5526 | 0.6133 | 0.6789 | 0.5526 | 0.6133 | 1.1553 | 3.0000 | 0.7764 |
+| atant | stress_round_4 | level_3 | 10 | 380 | 0.6816 | 0.5605 | 0.6182 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
+| atant | stress_round_4 | level_3 | 20 | 380 | 0.6816 | 0.5605 | 0.6182 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
+| atant | stress_round_4 | level_3 | 50 | 380 | 0.6816 | 0.5605 | 0.6182 | 0.6816 | 0.5605 | 0.6182 | 1.1921 | 3.0500 | 0.7697 |
+| atant | stress_round_4 | level_4 | 1 | 380 | 0.3816 | 0.2632 | 0.3117 | 0.3816 | 0.2632 | 0.3117 | 0.5000 | 1.0000 | 0.9018 |
+| atant | stress_round_4 | level_4 | 3 | 380 | 0.4263 | 0.3342 | 0.3784 | 0.4263 | 0.3342 | 0.3784 | 0.7079 | 2.0000 | 0.8634 |
+| atant | stress_round_4 | level_4 | 5 | 380 | 0.4289 | 0.3395 | 0.3825 | 0.4289 | 0.3395 | 0.3825 | 0.7447 | 3.0000 | 0.8571 |
+| atant | stress_round_4 | level_4 | 10 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
+| atant | stress_round_4 | level_4 | 20 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
+| atant | stress_round_4 | level_4 | 50 | 380 | 0.4316 | 0.3447 | 0.3860 | 0.4316 | 0.3447 | 0.3860 | 0.7553 | 3.0000 | 0.8552 |
+| atant | stress_round_4 | mixed_levels | 1 | 380 | 0.7026 | 0.5105 | 0.5879 | 0.7026 | 0.5105 | 0.5879 | 0.8289 | 1.0000 | 0.8378 |
+| atant | stress_round_4 | mixed_levels | 3 | 380 | 0.7632 | 0.6053 | 0.6776 | 0.7632 | 0.6053 | 0.6776 | 1.1237 | 2.0000 | 0.7816 |
+| atant | stress_round_4 | mixed_levels | 5 | 380 | 0.7816 | 0.6605 | 0.7138 | 0.7816 | 0.6605 | 0.7138 | 1.2842 | 3.0000 | 0.7509 |
+| atant | stress_round_4 | mixed_levels | 10 | 380 | 0.7947 | 0.6947 | 0.7372 | 0.7947 | 0.6947 | 0.7372 | 1.4026 | 4.0000 | 0.7294 |
+| atant | stress_round_4 | mixed_levels | 20 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | mixed_levels | 50 | 380 | 0.7974 | 0.7000 | 0.7407 | 0.7974 | 0.7000 | 0.7407 | 1.4211 | 4.0000 | 0.7261 |
+| atant | stress_round_4 | wordnet_specificity | 1 | 380 | 0.7316 | 0.5395 | 0.6201 | 0.7316 | 0.5395 | 0.6201 | 0.8921 | 1.0000 | 0.8258 |
+| atant | stress_round_4 | wordnet_specificity | 3 | 380 | 0.8026 | 0.6395 | 0.7116 | 0.8026 | 0.6395 | 0.7116 | 1.2500 | 3.0000 | 0.7584 |
+| atant | stress_round_4 | wordnet_specificity | 5 | 380 | 0.8263 | 0.6921 | 0.7526 | 0.8263 | 0.6921 | 0.7526 | 1.4474 | 3.0000 | 0.7212 |
+| atant | stress_round_4 | wordnet_specificity | 10 | 380 | 0.8368 | 0.7263 | 0.7743 | 0.8368 | 0.7263 | 0.7743 | 1.6026 | 4.0000 | 0.6931 |
+| atant | stress_round_4 | wordnet_specificity | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | wordnet_specificity | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 1 | 380 | 0.7316 | 0.5395 | 0.6201 | 0.7316 | 0.5395 | 0.6201 | 0.8921 | 1.0000 | 0.8258 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 3 | 380 | 0.8132 | 0.6658 | 0.7319 | 0.8132 | 0.6658 | 0.7319 | 1.3526 | 3.0000 | 0.7382 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 5 | 380 | 0.8263 | 0.7026 | 0.7583 | 0.8263 | 0.7026 | 0.7583 | 1.5132 | 3.0500 | 0.7093 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 10 | 380 | 0.8395 | 0.7342 | 0.7800 | 0.8395 | 0.7342 | 0.7800 | 1.6237 | 4.0000 | 0.6894 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 20 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_4 | wordnet_specificity_diverse | 50 | 380 | 0.8395 | 0.7368 | 0.7808 | 0.8395 | 0.7368 | 0.7808 | 1.6316 | 4.0000 | 0.6879 |
+| atant | stress_round_5 | deepest_backoff | 1 | 398 | 0.5955 | 0.4372 | 0.4996 | 0.5955 | 0.4372 | 0.4996 | 0.7236 | 1.0000 | 0.8547 |
+| atant | stress_round_5 | deepest_backoff | 3 | 398 | 0.6206 | 0.4899 | 0.5471 | 0.6206 | 0.4899 | 0.5471 | 0.8794 | 2.0000 | 0.8234 |
+| atant | stress_round_5 | deepest_backoff | 5 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
+| atant | stress_round_5 | deepest_backoff | 10 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
+| atant | stress_round_5 | deepest_backoff | 20 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
+| atant | stress_round_5 | deepest_backoff | 50 | 398 | 0.6206 | 0.4975 | 0.5503 | 0.6206 | 0.4975 | 0.5503 | 0.8970 | 3.0000 | 0.8199 |
+| atant | stress_round_5 | full_path | 1 | 398 | 0.7060 | 0.5251 | 0.5942 | 0.7060 | 0.5251 | 0.5942 | 0.8216 | 1.0000 | 0.8346 |
+| atant | stress_round_5 | full_path | 3 | 398 | 0.7739 | 0.6357 | 0.6991 | 0.7739 | 0.6357 | 0.6991 | 1.2211 | 3.0000 | 0.7543 |
+| atant | stress_round_5 | full_path | 5 | 398 | 0.7789 | 0.6633 | 0.7146 | 0.7789 | 0.6633 | 0.7146 | 1.3191 | 3.0000 | 0.7347 |
+| atant | stress_round_5 | full_path | 10 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | full_path | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | full_path | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | hybrid_specificity | 1 | 398 | 0.7462 | 0.5452 | 0.6221 | 0.7462 | 0.5452 | 0.6221 | 0.8769 | 1.0000 | 0.8233 |
+| atant | stress_round_5 | hybrid_specificity | 3 | 398 | 0.8090 | 0.6482 | 0.7236 | 0.8090 | 0.6482 | 0.7236 | 1.2538 | 3.0000 | 0.7471 |
+| atant | stress_round_5 | hybrid_specificity | 5 | 398 | 0.8216 | 0.6834 | 0.7460 | 0.8216 | 0.6834 | 0.7460 | 1.4296 | 3.0000 | 0.7119 |
+| atant | stress_round_5 | hybrid_specificity | 10 | 398 | 0.8241 | 0.7035 | 0.7557 | 0.8241 | 0.7035 | 0.7557 | 1.5402 | 3.0000 | 0.6898 |
+| atant | stress_round_5 | hybrid_specificity | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | hybrid_specificity | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 1 | 398 | 0.7462 | 0.5452 | 0.6221 | 0.7462 | 0.5452 | 0.6221 | 0.8769 | 1.0000 | 0.8233 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 3 | 398 | 0.8191 | 0.6658 | 0.7368 | 0.8191 | 0.6658 | 0.7368 | 1.3593 | 3.0000 | 0.7262 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 5 | 398 | 0.8216 | 0.6859 | 0.7475 | 0.8216 | 0.6859 | 0.7475 | 1.4899 | 3.0000 | 0.6999 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 10 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5678 | 4.0000 | 0.6843 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | hybrid_specificity_diverse | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | idf_specificity | 1 | 398 | 0.7136 | 0.5327 | 0.6024 | 0.7136 | 0.5327 | 0.6024 | 0.8317 | 1.0000 | 0.8326 |
+| atant | stress_round_5 | idf_specificity | 3 | 398 | 0.7663 | 0.6256 | 0.6914 | 0.7663 | 0.6256 | 0.6914 | 1.1508 | 3.0000 | 0.7683 |
+| atant | stress_round_5 | idf_specificity | 5 | 398 | 0.7789 | 0.6583 | 0.7119 | 0.7789 | 0.6583 | 0.7119 | 1.2839 | 3.0000 | 0.7418 |
+| atant | stress_round_5 | idf_specificity | 10 | 398 | 0.7814 | 0.6759 | 0.7209 | 0.7814 | 0.6759 | 0.7209 | 1.3442 | 3.0000 | 0.7297 |
+| atant | stress_round_5 | idf_specificity | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | idf_specificity | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | idf_specificity_diverse | 1 | 398 | 0.7136 | 0.5327 | 0.6024 | 0.7136 | 0.5327 | 0.6024 | 0.8317 | 1.0000 | 0.8326 |
+| atant | stress_round_5 | idf_specificity_diverse | 3 | 398 | 0.7764 | 0.6407 | 0.7029 | 0.7764 | 0.6407 | 0.7029 | 1.2286 | 3.0000 | 0.7529 |
+| atant | stress_round_5 | idf_specificity_diverse | 5 | 398 | 0.7789 | 0.6608 | 0.7134 | 0.7789 | 0.6608 | 0.7134 | 1.3090 | 3.0000 | 0.7368 |
+| atant | stress_round_5 | idf_specificity_diverse | 10 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | idf_specificity_diverse | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | idf_specificity_diverse | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | leaf_level_best | 1 | 398 | 0.7211 | 0.5402 | 0.6093 | 0.7211 | 0.5402 | 0.6093 | 0.8342 | 1.0000 | 0.8321 |
+| atant | stress_round_5 | leaf_level_best | 3 | 398 | 0.7739 | 0.6482 | 0.7041 | 0.7739 | 0.6482 | 0.7041 | 1.2286 | 3.0000 | 0.7529 |
+| atant | stress_round_5 | leaf_level_best | 5 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3317 | 3.0000 | 0.7322 |
+| atant | stress_round_5 | leaf_level_best | 10 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | leaf_level_best | 20 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | leaf_level_best | 50 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | leaf_level_sum | 1 | 398 | 0.7211 | 0.5377 | 0.6080 | 0.7211 | 0.5377 | 0.6080 | 0.8342 | 1.0000 | 0.8321 |
+| atant | stress_round_5 | leaf_level_sum | 3 | 398 | 0.7739 | 0.6482 | 0.7041 | 0.7739 | 0.6482 | 0.7041 | 1.2286 | 3.0000 | 0.7529 |
+| atant | stress_round_5 | leaf_level_sum | 5 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3317 | 3.0000 | 0.7322 |
+| atant | stress_round_5 | leaf_level_sum | 10 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | leaf_level_sum | 20 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | leaf_level_sum | 50 | 398 | 0.7789 | 0.6784 | 0.7207 | 0.7789 | 0.6784 | 0.7207 | 1.3492 | 3.0000 | 0.7288 |
+| atant | stress_round_5 | level_1 | 1 | 398 | 0.0251 | 0.0176 | 0.0205 | 0.0251 | 0.0176 | 0.0205 | 0.0377 | 0.0000 | 0.9925 |
+| atant | stress_round_5 | level_1 | 3 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
+| atant | stress_round_5 | level_1 | 5 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
+| atant | stress_round_5 | level_1 | 10 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
+| atant | stress_round_5 | level_1 | 20 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
+| atant | stress_round_5 | level_1 | 50 | 398 | 0.0276 | 0.0201 | 0.0230 | 0.0276 | 0.0201 | 0.0230 | 0.0452 | 0.0000 | 0.9910 |
+| atant | stress_round_5 | level_2 | 1 | 398 | 0.4774 | 0.3392 | 0.3949 | 0.4774 | 0.3392 | 0.3949 | 0.6131 | 2.0000 | 0.8770 |
+| atant | stress_round_5 | level_2 | 3 | 398 | 0.5126 | 0.4095 | 0.4577 | 0.5126 | 0.4095 | 0.4577 | 0.8543 | 3.0000 | 0.8285 |
+| atant | stress_round_5 | level_2 | 5 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
+| atant | stress_round_5 | level_2 | 10 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
+| atant | stress_round_5 | level_2 | 20 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
+| atant | stress_round_5 | level_2 | 50 | 398 | 0.5126 | 0.4196 | 0.4617 | 0.5126 | 0.4196 | 0.4617 | 0.8844 | 3.0000 | 0.8225 |
+| atant | stress_round_5 | level_3 | 1 | 398 | 0.6080 | 0.4347 | 0.5021 | 0.6080 | 0.4347 | 0.5021 | 0.7362 | 1.0000 | 0.8520 |
+| atant | stress_round_5 | level_3 | 3 | 398 | 0.6658 | 0.5327 | 0.5930 | 0.6658 | 0.5327 | 0.5930 | 1.0678 | 3.0000 | 0.7856 |
+| atant | stress_round_5 | level_3 | 5 | 398 | 0.6683 | 0.5528 | 0.6047 | 0.6683 | 0.5528 | 0.6047 | 1.1307 | 3.0000 | 0.7729 |
+| atant | stress_round_5 | level_3 | 10 | 398 | 0.6709 | 0.5603 | 0.6085 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
+| atant | stress_round_5 | level_3 | 20 | 398 | 0.6709 | 0.5603 | 0.6085 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
+| atant | stress_round_5 | level_3 | 50 | 398 | 0.6709 | 0.5603 | 0.6085 | 0.6709 | 0.5603 | 0.6085 | 1.1457 | 3.0000 | 0.7699 |
+| atant | stress_round_5 | level_4 | 1 | 398 | 0.4196 | 0.2940 | 0.3430 | 0.4196 | 0.2940 | 0.3430 | 0.5402 | 1.0000 | 0.8914 |
+| atant | stress_round_5 | level_4 | 3 | 398 | 0.4648 | 0.3492 | 0.4024 | 0.4648 | 0.3492 | 0.4024 | 0.7563 | 2.0000 | 0.8479 |
+| atant | stress_round_5 | level_4 | 5 | 398 | 0.4673 | 0.3618 | 0.4095 | 0.4673 | 0.3618 | 0.4095 | 0.7814 | 3.0000 | 0.8429 |
+| atant | stress_round_5 | level_4 | 10 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
+| atant | stress_round_5 | level_4 | 20 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
+| atant | stress_round_5 | level_4 | 50 | 398 | 0.4673 | 0.3643 | 0.4102 | 0.4673 | 0.3643 | 0.4102 | 0.7839 | 3.0000 | 0.8424 |
+| atant | stress_round_5 | mixed_levels | 1 | 398 | 0.7060 | 0.5251 | 0.5942 | 0.7060 | 0.5251 | 0.5942 | 0.8216 | 1.0000 | 0.8346 |
+| atant | stress_round_5 | mixed_levels | 3 | 398 | 0.7688 | 0.6256 | 0.6920 | 0.7688 | 0.6256 | 0.6920 | 1.1457 | 2.1500 | 0.7693 |
+| atant | stress_round_5 | mixed_levels | 5 | 398 | 0.7789 | 0.6558 | 0.7100 | 0.7789 | 0.6558 | 0.7100 | 1.2839 | 3.0000 | 0.7418 |
+| atant | stress_round_5 | mixed_levels | 10 | 398 | 0.7814 | 0.6759 | 0.7209 | 0.7814 | 0.6759 | 0.7209 | 1.3442 | 3.0000 | 0.7297 |
+| atant | stress_round_5 | mixed_levels | 20 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | mixed_levels | 50 | 398 | 0.7814 | 0.6784 | 0.7215 | 0.7814 | 0.6784 | 0.7215 | 1.3518 | 3.0000 | 0.7283 |
+| atant | stress_round_5 | wordnet_specificity | 1 | 398 | 0.7387 | 0.5477 | 0.6212 | 0.7387 | 0.5477 | 0.6212 | 0.8970 | 1.0000 | 0.8193 |
+| atant | stress_round_5 | wordnet_specificity | 3 | 398 | 0.8065 | 0.6558 | 0.7261 | 0.8065 | 0.6558 | 0.7261 | 1.2764 | 3.0000 | 0.7426 |
+| atant | stress_round_5 | wordnet_specificity | 5 | 398 | 0.8216 | 0.6809 | 0.7448 | 0.8216 | 0.6809 | 0.7448 | 1.4422 | 3.0000 | 0.7094 |
+| atant | stress_round_5 | wordnet_specificity | 10 | 398 | 0.8266 | 0.7035 | 0.7569 | 0.8266 | 0.7035 | 0.7569 | 1.5503 | 4.0000 | 0.6877 |
+| atant | stress_round_5 | wordnet_specificity | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | wordnet_specificity | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 1 | 398 | 0.7387 | 0.5477 | 0.6212 | 0.7387 | 0.5477 | 0.6212 | 0.8970 | 1.0000 | 0.8193 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 3 | 398 | 0.8166 | 0.6734 | 0.7385 | 0.8166 | 0.6734 | 0.7385 | 1.3744 | 3.0000 | 0.7231 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 5 | 398 | 0.8216 | 0.6834 | 0.7462 | 0.8216 | 0.6834 | 0.7462 | 1.4975 | 3.0000 | 0.6984 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 10 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5704 | 4.0000 | 0.6838 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 20 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| atant | stress_round_5 | wordnet_specificity_diverse | 50 | 398 | 0.8266 | 0.7085 | 0.7588 | 0.8266 | 0.7085 | 0.7588 | 1.5729 | 4.0000 | 0.6833 |
+| locomo | all | deepest_backoff | 1 | 1979 | 0.3229 | 0.2734 | 0.2941 | 0.3229 | 0.2734 | 0.2941 | 1.0419 | 1.0000 | 0.9613 |
+| locomo | all | deepest_backoff | 3 | 1979 | 0.4229 | 0.3547 | 0.3837 | 0.4229 | 0.3547 | 0.3845 | 1.9434 | 3.0000 | 0.9285 |
+| locomo | all | deepest_backoff | 5 | 1979 | 0.4477 | 0.3775 | 0.4084 | 0.4477 | 0.3775 | 0.4090 | 2.4007 | 5.0000 | 0.9119 |
+| locomo | all | deepest_backoff | 10 | 1979 | 0.4639 | 0.3931 | 0.4251 | 0.4639 | 0.3931 | 0.4260 | 2.9171 | 8.0000 | 0.8931 |
+| locomo | all | deepest_backoff | 20 | 1979 | 0.4770 | 0.4073 | 0.4390 | 0.4770 | 0.4073 | 0.4397 | 3.2612 | 11.0000 | 0.8805 |
+| locomo | all | deepest_backoff | 50 | 1979 | 0.4805 | 0.4138 | 0.4438 | 0.4805 | 0.4138 | 0.4445 | 3.4891 | 12.0000 | 0.8721 |
+| locomo | all | full_path | 1 | 1979 | 0.5715 | 0.5028 | 0.5311 | 0.5715 | 0.5028 | 0.5320 | 1.0273 | 1.0000 | 0.9618 |
+| locomo | all | full_path | 3 | 1979 | 0.7398 | 0.6534 | 0.6909 | 0.7398 | 0.6534 | 0.6922 | 2.3052 | 3.0000 | 0.9148 |
+| locomo | all | full_path | 5 | 1979 | 0.8115 | 0.7201 | 0.7616 | 0.8115 | 0.7201 | 0.7632 | 3.4937 | 5.0000 | 0.8706 |
+| locomo | all | full_path | 10 | 1979 | 0.8888 | 0.8055 | 0.8474 | 0.8888 | 0.8055 | 0.8480 | 6.2006 | 9.0000 | 0.7703 |
+| locomo | all | full_path | 20 | 1979 | 0.9454 | 0.8742 | 0.9137 | 0.9454 | 0.8742 | 0.9146 | 10.4133 | 15.0000 | 0.6169 |
+| locomo | all | full_path | 50 | 1979 | 0.9833 | 0.9439 | 0.9678 | 0.9833 | 0.9439 | 0.9684 | 18.4113 | 25.0000 | 0.3275 |
+| locomo | all | hybrid_specificity | 1 | 1979 | 0.5670 | 0.4987 | 0.5267 | 0.5670 | 0.4987 | 0.5275 | 1.0445 | 1.0000 | 0.9611 |
+| locomo | all | hybrid_specificity | 3 | 1979 | 0.7216 | 0.6372 | 0.6748 | 0.7216 | 0.6372 | 0.6764 | 2.1031 | 3.0000 | 0.9221 |
+| locomo | all | hybrid_specificity | 5 | 1979 | 0.7847 | 0.6943 | 0.7355 | 0.7847 | 0.6943 | 0.7366 | 3.0945 | 5.0000 | 0.8853 |
+| locomo | all | hybrid_specificity | 10 | 1979 | 0.8656 | 0.7807 | 0.8231 | 0.8656 | 0.7807 | 0.8241 | 5.2739 | 9.0000 | 0.8049 |
+| locomo | all | hybrid_specificity | 20 | 1979 | 0.9338 | 0.8555 | 0.8965 | 0.9338 | 0.8555 | 0.8973 | 8.8691 | 14.0000 | 0.6724 |
+| locomo | all | hybrid_specificity | 50 | 1979 | 0.9818 | 0.9378 | 0.9644 | 0.9818 | 0.9378 | 0.9650 | 16.3997 | 23.0000 | 0.3991 |
+| locomo | all | hybrid_specificity_diverse | 1 | 1979 | 0.5670 | 0.4987 | 0.5267 | 0.5670 | 0.4987 | 0.5275 | 1.0445 | 1.0000 | 0.9611 |
+| locomo | all | hybrid_specificity_diverse | 3 | 1979 | 0.7383 | 0.6443 | 0.6867 | 0.7383 | 0.6443 | 0.6879 | 2.3820 | 3.0000 | 0.9116 |
+| locomo | all | hybrid_specificity_diverse | 5 | 1979 | 0.8029 | 0.7084 | 0.7535 | 0.8029 | 0.7084 | 0.7551 | 3.6311 | 5.0000 | 0.8653 |
+| locomo | all | hybrid_specificity_diverse | 10 | 1979 | 0.8858 | 0.7908 | 0.8391 | 0.8858 | 0.7908 | 0.8402 | 6.5220 | 9.0000 | 0.7585 |
+| locomo | all | hybrid_specificity_diverse | 20 | 1979 | 0.9429 | 0.8671 | 0.9097 | 0.9429 | 0.8671 | 0.9110 | 11.1703 | 15.0000 | 0.5884 |
+| locomo | all | hybrid_specificity_diverse | 50 | 1979 | 0.9803 | 0.9394 | 0.9640 | 0.9803 | 0.9394 | 0.9645 | 17.0778 | 24.0000 | 0.3752 |
+| locomo | all | idf_specificity | 1 | 1979 | 0.5725 | 0.5008 | 0.5300 | 0.5725 | 0.5008 | 0.5309 | 1.0435 | 1.0000 | 0.9612 |
+| locomo | all | idf_specificity | 3 | 1979 | 0.7226 | 0.6367 | 0.6751 | 0.7226 | 0.6367 | 0.6765 | 2.1066 | 3.0000 | 0.9220 |
+| locomo | all | idf_specificity | 5 | 1979 | 0.7832 | 0.6943 | 0.7348 | 0.7832 | 0.6943 | 0.7360 | 3.0642 | 5.0000 | 0.8865 |
+| locomo | all | idf_specificity | 10 | 1979 | 0.8661 | 0.7797 | 0.8223 | 0.8661 | 0.7797 | 0.8233 | 5.2415 | 9.0000 | 0.8061 |
+| locomo | all | idf_specificity | 20 | 1979 | 0.9308 | 0.8514 | 0.8940 | 0.9308 | 0.8514 | 0.8948 | 8.8277 | 14.0000 | 0.6740 |
+| locomo | all | idf_specificity | 50 | 1979 | 0.9793 | 0.9333 | 0.9611 | 0.9793 | 0.9333 | 0.9616 | 16.1304 | 23.0000 | 0.4094 |
+| locomo | all | idf_specificity_diverse | 1 | 1979 | 0.5725 | 0.5008 | 0.5300 | 0.5725 | 0.5008 | 0.5309 | 1.0435 | 1.0000 | 0.9612 |
+| locomo | all | idf_specificity_diverse | 3 | 1979 | 0.7372 | 0.6458 | 0.6869 | 0.7372 | 0.6458 | 0.6879 | 2.3608 | 3.0000 | 0.9125 |
+| locomo | all | idf_specificity_diverse | 5 | 1979 | 0.8055 | 0.7110 | 0.7547 | 0.8055 | 0.7110 | 0.7567 | 3.6064 | 5.0000 | 0.8662 |
+| locomo | all | idf_specificity_diverse | 10 | 1979 | 0.8853 | 0.7908 | 0.8393 | 0.8853 | 0.7908 | 0.8407 | 6.5371 | 9.0000 | 0.7580 |
+| locomo | all | idf_specificity_diverse | 20 | 1979 | 0.9439 | 0.8666 | 0.9097 | 0.9439 | 0.8666 | 0.9108 | 11.1541 | 15.0000 | 0.5890 |
+| locomo | all | idf_specificity_diverse | 50 | 1979 | 0.9833 | 0.9485 | 0.9705 | 0.9833 | 0.9485 | 0.9708 | 19.6539 | 25.0000 | 0.2827 |
+| locomo | all | leaf_level_best | 1 | 1979 | 0.5417 | 0.4795 | 0.5060 | 0.5417 | 0.4795 | 0.5072 | 1.0601 | 1.0000 | 0.9606 |
+| locomo | all | leaf_level_best | 3 | 1979 | 0.7236 | 0.6347 | 0.6730 | 0.7236 | 0.6347 | 0.6752 | 2.2835 | 3.0000 | 0.9155 |
+| locomo | all | leaf_level_best | 5 | 1979 | 0.8085 | 0.7165 | 0.7584 | 0.8085 | 0.7165 | 0.7603 | 3.4467 | 6.0000 | 0.8724 |
+| locomo | all | leaf_level_best | 10 | 1979 | 0.8969 | 0.8070 | 0.8518 | 0.8969 | 0.8070 | 0.8530 | 6.2082 | 10.0000 | 0.7702 |
+| locomo | all | leaf_level_best | 20 | 1979 | 0.9515 | 0.8732 | 0.9161 | 0.9515 | 0.8732 | 0.9167 | 10.4715 | 15.0000 | 0.6145 |
+| locomo | all | leaf_level_best | 50 | 1979 | 0.9869 | 0.9474 | 0.9721 | 0.9869 | 0.9474 | 0.9725 | 18.4634 | 25.0000 | 0.3258 |
+| locomo | all | leaf_level_sum | 1 | 1979 | 0.5786 | 0.5083 | 0.5373 | 0.5786 | 0.5083 | 0.5383 | 1.0470 | 1.0000 | 0.9611 |
+| locomo | all | leaf_level_sum | 3 | 1979 | 0.7479 | 0.6584 | 0.6973 | 0.7479 | 0.6584 | 0.6992 | 2.3163 | 4.0000 | 0.9140 |
+| locomo | all | leaf_level_sum | 5 | 1979 | 0.8272 | 0.7352 | 0.7776 | 0.8272 | 0.7352 | 0.7791 | 3.4891 | 6.0000 | 0.8707 |
+| locomo | all | leaf_level_sum | 10 | 1979 | 0.9045 | 0.8186 | 0.8636 | 0.9045 | 0.8186 | 0.8645 | 6.2708 | 10.0000 | 0.7681 |
+| locomo | all | leaf_level_sum | 20 | 1979 | 0.9535 | 0.8823 | 0.9219 | 0.9535 | 0.8823 | 0.9224 | 10.5366 | 15.0000 | 0.6121 |
+| locomo | all | leaf_level_sum | 50 | 1979 | 0.9879 | 0.9485 | 0.9731 | 0.9879 | 0.9485 | 0.9735 | 18.6296 | 25.0000 | 0.3197 |
+| locomo | all | level_1 | 1 | 1979 | 0.1001 | 0.0783 | 0.0864 | 0.1001 | 0.0783 | 0.0864 | 0.5953 | 1.0000 | 0.9784 |
+| locomo | all | level_1 | 3 | 1979 | 0.1854 | 0.1486 | 0.1640 | 0.1854 | 0.1486 | 0.1648 | 1.5351 | 4.0000 | 0.9447 |
+| locomo | all | level_1 | 5 | 1979 | 0.2304 | 0.1915 | 0.2091 | 0.2304 | 0.1915 | 0.2097 | 2.2885 | 8.0000 | 0.9176 |
+| locomo | all | level_1 | 10 | 1979 | 0.2577 | 0.2188 | 0.2369 | 0.2577 | 0.2188 | 0.2375 | 3.2895 | 19.0000 | 0.8825 |
+| locomo | all | level_1 | 20 | 1979 | 0.2623 | 0.2254 | 0.2423 | 0.2623 | 0.2254 | 0.2429 | 3.4138 | 21.0000 | 0.8781 |
+| locomo | all | level_1 | 50 | 1979 | 0.2623 | 0.2254 | 0.2423 | 0.2623 | 0.2254 | 0.2429 | 3.4138 | 21.0000 | 0.8781 |
+| locomo | all | level_2 | 1 | 1979 | 0.3734 | 0.3214 | 0.3433 | 0.3734 | 0.3214 | 0.3437 | 1.1753 | 2.0000 | 0.9565 |
+| locomo | all | level_2 | 3 | 1979 | 0.5786 | 0.4962 | 0.5307 | 0.5786 | 0.4962 | 0.5314 | 3.1445 | 6.0000 | 0.8838 |
+| locomo | all | level_2 | 5 | 1979 | 0.6882 | 0.5942 | 0.6363 | 0.6882 | 0.5942 | 0.6373 | 4.8474 | 9.0000 | 0.8204 |
+| locomo | all | level_2 | 10 | 1979 | 0.8060 | 0.7155 | 0.7591 | 0.8060 | 0.7155 | 0.7600 | 8.4952 | 14.0000 | 0.6865 |
+| locomo | all | level_2 | 20 | 1979 | 0.8934 | 0.8201 | 0.8598 | 0.8934 | 0.8201 | 0.8600 | 13.6165 | 21.0000 | 0.4992 |
+| locomo | all | level_2 | 50 | 1979 | 0.9697 | 0.9399 | 0.9580 | 0.9697 | 0.9399 | 0.9581 | 21.8813 | 28.0000 | 0.2035 |
+| locomo | all | level_3 | 1 | 1979 | 0.5048 | 0.4371 | 0.4648 | 0.5048 | 0.4371 | 0.4660 | 1.0723 | 2.0000 | 0.9603 |
+| locomo | all | level_3 | 3 | 1979 | 0.6837 | 0.5958 | 0.6345 | 0.6837 | 0.5958 | 0.6347 | 2.5649 | 4.0000 | 0.9048 |
+| locomo | all | level_3 | 5 | 1979 | 0.7676 | 0.6741 | 0.7171 | 0.7676 | 0.6741 | 0.7172 | 3.9864 | 6.0000 | 0.8521 |
+| locomo | all | level_3 | 10 | 1979 | 0.8585 | 0.7711 | 0.8162 | 0.8585 | 0.7711 | 0.8162 | 7.0096 | 11.0000 | 0.7394 |
+| locomo | all | level_3 | 20 | 1979 | 0.9288 | 0.8585 | 0.8977 | 0.9288 | 0.8585 | 0.8987 | 11.7938 | 16.0000 | 0.5638 |
+| locomo | all | level_3 | 50 | 1979 | 0.9773 | 0.9454 | 0.9642 | 0.9773 | 0.9454 | 0.9647 | 20.0152 | 25.0000 | 0.2690 |
+| locomo | all | level_4 | 1 | 1979 | 0.4947 | 0.4351 | 0.4596 | 0.4947 | 0.4351 | 0.4603 | 1.0379 | 1.0000 | 0.9614 |
+| locomo | all | level_4 | 3 | 1979 | 0.6842 | 0.5978 | 0.6369 | 0.6842 | 0.5978 | 0.6376 | 2.5003 | 3.0000 | 0.9071 |
+| locomo | all | level_4 | 5 | 1979 | 0.7605 | 0.6710 | 0.7121 | 0.7605 | 0.6710 | 0.7127 | 3.8388 | 5.0000 | 0.8576 |
+| locomo | all | level_4 | 10 | 1979 | 0.8509 | 0.7585 | 0.8046 | 0.8509 | 0.7585 | 0.8050 | 6.8297 | 10.0000 | 0.7468 |
+| locomo | all | level_4 | 20 | 1979 | 0.9106 | 0.8363 | 0.8784 | 0.9106 | 0.8363 | 0.8791 | 11.5831 | 15.0000 | 0.5721 |
+| locomo | all | level_4 | 50 | 1979 | 0.9742 | 0.9343 | 0.9580 | 0.9742 | 0.9343 | 0.9585 | 19.7782 | 24.0000 | 0.2782 |
+| locomo | all | mixed_levels | 1 | 1979 | 0.5680 | 0.4997 | 0.5278 | 0.5680 | 0.4997 | 0.5286 | 1.0293 | 1.0000 | 0.9617 |
+| locomo | all | mixed_levels | 3 | 1979 | 0.7155 | 0.6342 | 0.6697 | 0.7155 | 0.6342 | 0.6713 | 2.0798 | 3.0000 | 0.9230 |
+| locomo | all | mixed_levels | 5 | 1979 | 0.7863 | 0.6953 | 0.7356 | 0.7863 | 0.6953 | 0.7373 | 3.0419 | 5.0000 | 0.8874 |
+| locomo | all | mixed_levels | 10 | 1979 | 0.8641 | 0.7792 | 0.8210 | 0.8641 | 0.7792 | 0.8222 | 5.2340 | 8.1000 | 0.8063 |
+| locomo | all | mixed_levels | 20 | 1979 | 0.9288 | 0.8514 | 0.8926 | 0.9288 | 0.8514 | 0.8930 | 8.7822 | 14.0000 | 0.6761 |
+| locomo | all | mixed_levels | 50 | 1979 | 0.9752 | 0.9272 | 0.9562 | 0.9752 | 0.9272 | 0.9570 | 16.0197 | 23.0000 | 0.4130 |
+| locomo | all | wordnet_specificity | 1 | 1979 | 0.5392 | 0.4715 | 0.4988 | 0.5392 | 0.4715 | 0.4997 | 1.0541 | 1.0000 | 0.9608 |
+| locomo | all | wordnet_specificity | 3 | 1979 | 0.6857 | 0.6074 | 0.6415 | 0.6857 | 0.6074 | 0.6431 | 2.1728 | 3.0000 | 0.9196 |
+| locomo | all | wordnet_specificity | 5 | 1979 | 0.7484 | 0.6604 | 0.7016 | 0.7484 | 0.6604 | 0.7029 | 3.1395 | 5.0000 | 0.8839 |
+| locomo | all | wordnet_specificity | 10 | 1979 | 0.8423 | 0.7595 | 0.8009 | 0.8423 | 0.7595 | 0.8021 | 5.3800 | 9.0000 | 0.8019 |
+| locomo | all | wordnet_specificity | 20 | 1979 | 0.9282 | 0.8509 | 0.8914 | 0.9282 | 0.8509 | 0.8924 | 8.9924 | 14.0000 | 0.6686 |
+| locomo | all | wordnet_specificity | 50 | 1979 | 0.9773 | 0.9277 | 0.9565 | 0.9773 | 0.9277 | 0.9571 | 16.1582 | 23.0000 | 0.4076 |
+| locomo | all | wordnet_specificity_diverse | 1 | 1979 | 0.5392 | 0.4715 | 0.4988 | 0.5392 | 0.4715 | 0.4997 | 1.0541 | 1.0000 | 0.9608 |
+| locomo | all | wordnet_specificity_diverse | 3 | 1979 | 0.6978 | 0.6124 | 0.6512 | 0.6978 | 0.6124 | 0.6525 | 2.4452 | 4.0000 | 0.9094 |
+| locomo | all | wordnet_specificity_diverse | 5 | 1979 | 0.7761 | 0.6812 | 0.7258 | 0.7761 | 0.6812 | 0.7274 | 3.7196 | 6.0000 | 0.8625 |
+| locomo | all | wordnet_specificity_diverse | 10 | 1979 | 0.8732 | 0.7772 | 0.8263 | 0.8732 | 0.7772 | 0.8278 | 6.6877 | 10.0000 | 0.7531 |
+| locomo | all | wordnet_specificity_diverse | 20 | 1979 | 0.9389 | 0.8600 | 0.9035 | 0.9389 | 0.8600 | 0.9046 | 11.3315 | 16.0000 | 0.5827 |
+| locomo | all | wordnet_specificity_diverse | 50 | 1979 | 0.9853 | 0.9515 | 0.9727 | 0.9853 | 0.9515 | 0.9733 | 19.7802 | 25.0000 | 0.2783 |
+| longmemeval | all | deepest_backoff | 1 | 479 | 0.9332 | 0.3737 | 0.6318 | 0.9332 | 0.3737 | 0.6339 | 0.9854 | 1.0000 | 0.3733 |
+| longmemeval | all | deepest_backoff | 3 | 479 | 0.9436 | 0.5846 | 0.7543 | 0.9436 | 0.5846 | 0.7559 | 1.2672 | 2.0000 | 0.2510 |
+| longmemeval | all | deepest_backoff | 5 | 479 | 0.9478 | 0.6033 | 0.7669 | 0.9478 | 0.6033 | 0.7683 | 1.3006 | 2.0000 | 0.2395 |
+| longmemeval | all | deepest_backoff | 10 | 479 | 0.9478 | 0.6159 | 0.7723 | 0.9478 | 0.6159 | 0.7737 | 1.3257 | 2.0000 | 0.2324 |
+| longmemeval | all | deepest_backoff | 20 | 479 | 0.9478 | 0.6159 | 0.7727 | 0.9478 | 0.6159 | 0.7740 | 1.3299 | 2.0000 | 0.2316 |
+| longmemeval | all | deepest_backoff | 50 | 479 | 0.9478 | 0.6180 | 0.7733 | 0.9478 | 0.6180 | 0.7747 | 1.3340 | 2.0000 | 0.2309 |
+| longmemeval | all | full_path | 1 | 479 | 0.9499 | 0.3841 | 0.6438 | 0.9499 | 0.3841 | 0.6442 | 1.0063 | 1.0000 | 0.3618 |
+| longmemeval | all | full_path | 3 | 479 | 0.9666 | 0.7265 | 0.8450 | 0.9666 | 0.7265 | 0.8454 | 1.4614 | 2.0000 | 0.1619 |
+| longmemeval | all | full_path | 5 | 479 | 0.9729 | 0.8309 | 0.9076 | 0.9729 | 0.8309 | 0.9092 | 1.6242 | 3.0000 | 0.0997 |
+| longmemeval | all | full_path | 10 | 479 | 0.9791 | 0.9269 | 0.9590 | 0.9791 | 0.9269 | 0.9599 | 1.7829 | 3.0000 | 0.0481 |
+| longmemeval | all | full_path | 20 | 479 | 0.9791 | 0.9520 | 0.9688 | 0.9791 | 0.9520 | 0.9689 | 1.8184 | 4.0000 | 0.0361 |
+| longmemeval | all | full_path | 50 | 479 | 0.9791 | 0.9603 | 0.9719 | 0.9791 | 0.9603 | 0.9723 | 1.8351 | 4.0000 | 0.0326 |
+| longmemeval | all | hybrid_specificity | 1 | 479 | 0.9603 | 0.3946 | 0.6542 | 0.9603 | 0.3946 | 0.6551 | 1.0188 | 1.0000 | 0.3514 |
+| longmemeval | all | hybrid_specificity | 3 | 479 | 0.9708 | 0.6806 | 0.8222 | 0.9708 | 0.6806 | 0.8221 | 1.4134 | 2.0000 | 0.1789 |
+| longmemeval | all | hybrid_specificity | 5 | 479 | 0.9791 | 0.7975 | 0.8927 | 0.9791 | 0.7975 | 0.8940 | 1.5887 | 3.0000 | 0.1109 |
+| longmemeval | all | hybrid_specificity | 10 | 479 | 0.9896 | 0.9040 | 0.9536 | 0.9896 | 0.9040 | 0.9544 | 1.7453 | 3.0000 | 0.0546 |
+| longmemeval | all | hybrid_specificity | 20 | 479 | 0.9896 | 0.9562 | 0.9770 | 0.9896 | 0.9562 | 0.9772 | 1.8225 | 3.1000 | 0.0277 |
+| longmemeval | all | hybrid_specificity | 50 | 479 | 0.9896 | 0.9749 | 0.9846 | 0.9896 | 0.9749 | 0.9846 | 1.8539 | 4.0000 | 0.0189 |
+| longmemeval | all | hybrid_specificity_diverse | 1 | 479 | 0.9603 | 0.3946 | 0.6542 | 0.9603 | 0.3946 | 0.6551 | 1.0188 | 1.0000 | 0.3514 |
+| longmemeval | all | hybrid_specificity_diverse | 3 | 479 | 0.9791 | 0.7411 | 0.8590 | 0.9791 | 0.7411 | 0.8591 | 1.4948 | 2.0000 | 0.1448 |
+| longmemeval | all | hybrid_specificity_diverse | 5 | 479 | 0.9875 | 0.8434 | 0.9228 | 0.9875 | 0.8434 | 0.9241 | 1.6597 | 3.0000 | 0.0832 |
+| longmemeval | all | hybrid_specificity_diverse | 10 | 479 | 0.9896 | 0.9311 | 0.9689 | 0.9896 | 0.9311 | 0.9692 | 1.7912 | 3.0000 | 0.0364 |
+| longmemeval | all | hybrid_specificity_diverse | 20 | 479 | 0.9896 | 0.9708 | 0.9831 | 0.9896 | 0.9708 | 0.9831 | 1.8455 | 4.0000 | 0.0208 |
+| longmemeval | all | hybrid_specificity_diverse | 50 | 479 | 0.9896 | 0.9749 | 0.9849 | 0.9896 | 0.9749 | 0.9849 | 1.8559 | 4.0000 | 0.0185 |
+| longmemeval | all | idf_specificity | 1 | 479 | 0.9499 | 0.3862 | 0.6448 | 0.9499 | 0.3862 | 0.6452 | 1.0084 | 1.0000 | 0.3608 |
+| longmemeval | all | idf_specificity | 3 | 479 | 0.9624 | 0.6555 | 0.8049 | 0.9624 | 0.6555 | 0.8054 | 1.3800 | 2.0000 | 0.1976 |
+| longmemeval | all | idf_specificity | 5 | 479 | 0.9666 | 0.7766 | 0.8741 | 0.9666 | 0.7766 | 0.8753 | 1.5553 | 3.0000 | 0.1297 |
+| longmemeval | all | idf_specificity | 10 | 479 | 0.9791 | 0.8873 | 0.9402 | 0.9791 | 0.8873 | 0.9411 | 1.7203 | 3.0000 | 0.0693 |
+| longmemeval | all | idf_specificity | 20 | 479 | 0.9791 | 0.9415 | 0.9651 | 0.9791 | 0.9415 | 0.9651 | 1.8038 | 4.0000 | 0.0408 |
+| longmemeval | all | idf_specificity | 50 | 479 | 0.9791 | 0.9603 | 0.9719 | 0.9791 | 0.9603 | 0.9722 | 1.8351 | 4.0000 | 0.0326 |
+| longmemeval | all | idf_specificity_diverse | 1 | 479 | 0.9499 | 0.3862 | 0.6448 | 0.9499 | 0.3862 | 0.6452 | 1.0084 | 1.0000 | 0.3608 |
+| longmemeval | all | idf_specificity_diverse | 3 | 479 | 0.9708 | 0.7286 | 0.8479 | 0.9708 | 0.7286 | 0.8486 | 1.4697 | 2.0000 | 0.1586 |
+| longmemeval | all | idf_specificity_diverse | 5 | 479 | 0.9770 | 0.8372 | 0.9125 | 0.9770 | 0.8372 | 0.9142 | 1.6388 | 3.0000 | 0.0963 |
+| longmemeval | all | idf_specificity_diverse | 10 | 479 | 0.9791 | 0.9123 | 0.9547 | 0.9791 | 0.9123 | 0.9555 | 1.7683 | 3.0000 | 0.0513 |
+| longmemeval | all | idf_specificity_diverse | 20 | 479 | 0.9791 | 0.9562 | 0.9704 | 0.9791 | 0.9562 | 0.9707 | 1.8246 | 4.0000 | 0.0345 |
+| longmemeval | all | idf_specificity_diverse | 50 | 479 | 0.9791 | 0.9645 | 0.9726 | 0.9791 | 0.9645 | 0.9730 | 1.8413 | 4.0000 | 0.0315 |
+| longmemeval | all | leaf_level_best | 1 | 479 | 0.9457 | 0.3841 | 0.6417 | 0.9457 | 0.3841 | 0.6429 | 1.0021 | 1.0000 | 0.3635 |
+| longmemeval | all | leaf_level_best | 3 | 479 | 0.9624 | 0.7056 | 0.8367 | 0.9624 | 0.7056 | 0.8372 | 1.4489 | 2.0000 | 0.1696 |
+| longmemeval | all | leaf_level_best | 5 | 479 | 0.9666 | 0.8142 | 0.8969 | 0.9666 | 0.8142 | 0.8985 | 1.6013 | 3.0000 | 0.1090 |
+| longmemeval | all | leaf_level_best | 10 | 479 | 0.9708 | 0.9165 | 0.9503 | 0.9708 | 0.9165 | 0.9505 | 1.7578 | 3.0000 | 0.0559 |
+| longmemeval | all | leaf_level_best | 20 | 479 | 0.9749 | 0.9541 | 0.9650 | 0.9749 | 0.9541 | 0.9657 | 1.8100 | 4.0000 | 0.0396 |
+| longmemeval | all | leaf_level_best | 50 | 479 | 0.9749 | 0.9582 | 0.9681 | 0.9749 | 0.9582 | 0.9684 | 1.8267 | 4.0000 | 0.0364 |
+| longmemeval | all | leaf_level_sum | 1 | 479 | 0.9457 | 0.3841 | 0.6417 | 0.9457 | 0.3841 | 0.6422 | 1.0042 | 1.0000 | 0.3628 |
+| longmemeval | all | leaf_level_sum | 3 | 479 | 0.9624 | 0.7349 | 0.8510 | 0.9624 | 0.7349 | 0.8518 | 1.4802 | 2.0000 | 0.1558 |
+| longmemeval | all | leaf_level_sum | 5 | 479 | 0.9666 | 0.8267 | 0.9022 | 0.9666 | 0.8267 | 0.9034 | 1.6117 | 3.0000 | 0.1049 |
+| longmemeval | all | leaf_level_sum | 10 | 479 | 0.9708 | 0.9165 | 0.9508 | 0.9708 | 0.9165 | 0.9510 | 1.7620 | 3.0000 | 0.0540 |
+| longmemeval | all | leaf_level_sum | 20 | 479 | 0.9749 | 0.9520 | 0.9645 | 0.9749 | 0.9520 | 0.9652 | 1.8079 | 4.0000 | 0.0400 |
+| longmemeval | all | leaf_level_sum | 50 | 479 | 0.9749 | 0.9582 | 0.9681 | 0.9749 | 0.9582 | 0.9684 | 1.8267 | 4.0000 | 0.0364 |
+| longmemeval | all | level_1 | 1 | 479 | 0.4196 | 0.1649 | 0.2824 | 0.4196 | 0.1649 | 0.2826 | 0.4906 | 1.0000 | 0.7204 |
+| longmemeval | all | level_1 | 3 | 479 | 0.4301 | 0.2860 | 0.3552 | 0.4301 | 0.2860 | 0.3553 | 0.6701 | 2.0000 | 0.6481 |
+| longmemeval | all | level_1 | 5 | 479 | 0.4301 | 0.2965 | 0.3618 | 0.4301 | 0.2965 | 0.3617 | 0.6910 | 2.0000 | 0.6416 |
+| longmemeval | all | level_1 | 10 | 479 | 0.4301 | 0.3069 | 0.3660 | 0.4301 | 0.3069 | 0.3661 | 0.7056 | 2.0000 | 0.6374 |
+| longmemeval | all | level_1 | 20 | 479 | 0.4301 | 0.3069 | 0.3660 | 0.4301 | 0.3069 | 0.3661 | 0.7056 | 2.0000 | 0.6374 |
+| longmemeval | all | level_1 | 50 | 479 | 0.4301 | 0.3069 | 0.3660 | 0.4301 | 0.3069 | 0.3661 | 0.7056 | 2.0000 | 0.6374 |
+| longmemeval | all | level_2 | 1 | 479 | 0.9228 | 0.4008 | 0.6407 | 0.9228 | 0.4008 | 0.6402 | 1.0146 | 2.0000 | 0.3650 |
+| longmemeval | all | level_2 | 3 | 479 | 0.9436 | 0.7182 | 0.8346 | 0.9436 | 0.7182 | 0.8355 | 1.4656 | 2.0000 | 0.1744 |
+| longmemeval | all | level_2 | 5 | 479 | 0.9499 | 0.8267 | 0.8953 | 0.9499 | 0.8267 | 0.8954 | 1.6221 | 3.0000 | 0.1130 |
+| longmemeval | all | level_2 | 10 | 479 | 0.9499 | 0.8873 | 0.9221 | 0.9499 | 0.8873 | 0.9223 | 1.7182 | 3.0000 | 0.0839 |
+| longmemeval | all | level_2 | 20 | 479 | 0.9499 | 0.8956 | 0.9260 | 0.9499 | 0.8956 | 0.9259 | 1.7370 | 4.0000 | 0.0797 |
+| longmemeval | all | level_2 | 50 | 479 | 0.9499 | 0.9040 | 0.9284 | 0.9499 | 0.9040 | 0.9286 | 1.7516 | 4.0000 | 0.0770 |
+| longmemeval | all | level_3 | 1 | 479 | 0.9436 | 0.3967 | 0.6474 | 0.9436 | 0.3967 | 0.6479 | 1.0230 | 1.0000 | 0.3564 |
+| longmemeval | all | level_3 | 3 | 479 | 0.9624 | 0.7474 | 0.8562 | 0.9624 | 0.7474 | 0.8572 | 1.4990 | 2.0000 | 0.1508 |
+| longmemeval | all | level_3 | 5 | 479 | 0.9708 | 0.8434 | 0.9153 | 0.9708 | 0.8434 | 0.9161 | 1.6534 | 3.0000 | 0.0930 |
+| longmemeval | all | level_3 | 10 | 479 | 0.9749 | 0.9102 | 0.9496 | 0.9749 | 0.9102 | 0.9502 | 1.7641 | 3.0000 | 0.0582 |
+| longmemeval | all | level_3 | 20 | 479 | 0.9749 | 0.9395 | 0.9610 | 0.9749 | 0.9395 | 0.9614 | 1.8058 | 4.0000 | 0.0438 |
+| longmemeval | all | level_3 | 50 | 479 | 0.9749 | 0.9478 | 0.9632 | 0.9749 | 0.9478 | 0.9636 | 1.8205 | 4.0000 | 0.0412 |
+| longmemeval | all | level_4 | 1 | 479 | 0.8935 | 0.3361 | 0.5918 | 0.8935 | 0.3361 | 0.5939 | 0.9436 | 1.0000 | 0.4144 |
+| longmemeval | all | level_4 | 3 | 479 | 0.9123 | 0.6576 | 0.7891 | 0.9123 | 0.6576 | 0.7899 | 1.3967 | 2.0000 | 0.2199 |
+| longmemeval | all | level_4 | 5 | 479 | 0.9165 | 0.7432 | 0.8401 | 0.9165 | 0.7432 | 0.8420 | 1.5344 | 3.0000 | 0.1682 |
+| longmemeval | all | level_4 | 10 | 479 | 0.9165 | 0.8163 | 0.8743 | 0.9165 | 0.8163 | 0.8753 | 1.6409 | 3.0000 | 0.1316 |
+| longmemeval | all | level_4 | 20 | 479 | 0.9165 | 0.8288 | 0.8796 | 0.9165 | 0.8288 | 0.8805 | 1.6576 | 3.0000 | 0.1263 |
+| longmemeval | all | level_4 | 50 | 479 | 0.9165 | 0.8372 | 0.8822 | 0.9165 | 0.8372 | 0.8827 | 1.6701 | 3.0000 | 0.1236 |
+| longmemeval | all | mixed_levels | 1 | 479 | 0.9499 | 0.3841 | 0.6438 | 0.9499 | 0.3841 | 0.6442 | 1.0063 | 1.0000 | 0.3618 |
+| longmemeval | all | mixed_levels | 3 | 479 | 0.9624 | 0.6534 | 0.8040 | 0.9624 | 0.6534 | 0.8045 | 1.3758 | 2.0000 | 0.1995 |
+| longmemeval | all | mixed_levels | 5 | 479 | 0.9666 | 0.7745 | 0.8730 | 0.9666 | 0.7745 | 0.8743 | 1.5491 | 3.0000 | 0.1315 |
+| longmemeval | all | mixed_levels | 10 | 479 | 0.9770 | 0.8831 | 0.9376 | 0.9770 | 0.8831 | 0.9383 | 1.7182 | 3.0000 | 0.0710 |
+| longmemeval | all | mixed_levels | 20 | 479 | 0.9791 | 0.9374 | 0.9637 | 0.9791 | 0.9374 | 0.9638 | 1.7996 | 4.0000 | 0.0422 |
+| longmemeval | all | mixed_levels | 50 | 479 | 0.9791 | 0.9582 | 0.9712 | 0.9791 | 0.9582 | 0.9715 | 1.8309 | 4.0000 | 0.0333 |
+| longmemeval | all | wordnet_specificity | 1 | 479 | 0.9582 | 0.3904 | 0.6506 | 0.9582 | 0.3904 | 0.6515 | 1.0146 | 1.0000 | 0.3529 |
+| longmemeval | all | wordnet_specificity | 3 | 479 | 0.9729 | 0.6785 | 0.8233 | 0.9729 | 0.6785 | 0.8233 | 1.4154 | 2.0000 | 0.1786 |
+| longmemeval | all | wordnet_specificity | 5 | 479 | 0.9791 | 0.7933 | 0.8923 | 0.9791 | 0.7933 | 0.8934 | 1.5866 | 3.0000 | 0.1104 |
+| longmemeval | all | wordnet_specificity | 10 | 479 | 0.9896 | 0.8977 | 0.9501 | 0.9896 | 0.8977 | 0.9509 | 1.7328 | 3.0000 | 0.0581 |
+| longmemeval | all | wordnet_specificity | 20 | 479 | 0.9896 | 0.9541 | 0.9753 | 0.9896 | 0.9541 | 0.9755 | 1.8142 | 3.0000 | 0.0294 |
+| longmemeval | all | wordnet_specificity | 50 | 479 | 0.9896 | 0.9749 | 0.9846 | 0.9896 | 0.9749 | 0.9846 | 1.8539 | 4.0000 | 0.0189 |
+| longmemeval | all | wordnet_specificity_diverse | 1 | 479 | 0.9582 | 0.3904 | 0.6506 | 0.9582 | 0.3904 | 0.6515 | 1.0146 | 1.0000 | 0.3529 |
+| longmemeval | all | wordnet_specificity_diverse | 3 | 479 | 0.9791 | 0.7307 | 0.8569 | 0.9791 | 0.7307 | 0.8570 | 1.4948 | 2.0000 | 0.1456 |
+| longmemeval | all | wordnet_specificity_diverse | 5 | 479 | 0.9854 | 0.8476 | 0.9238 | 0.9854 | 0.8476 | 0.9253 | 1.6701 | 3.0000 | 0.0794 |
+| longmemeval | all | wordnet_specificity_diverse | 10 | 479 | 0.9896 | 0.9290 | 0.9683 | 0.9896 | 0.9290 | 0.9687 | 1.7871 | 3.0000 | 0.0370 |
+| longmemeval | all | wordnet_specificity_diverse | 20 | 479 | 0.9896 | 0.9666 | 0.9816 | 0.9896 | 0.9666 | 0.9813 | 1.8392 | 4.0000 | 0.0223 |
+| longmemeval | all | wordnet_specificity_diverse | 50 | 479 | 0.9896 | 0.9812 | 0.9860 | 0.9896 | 0.9812 | 0.9860 | 1.8643 | 4.0000 | 0.0170 |
+| longmemeval_s_cleaned | all | deepest_backoff | 1 | 405 | 0.7679 | 0.2815 | 0.5078 | 0.7679 | 0.2815 | 0.5105 | 1.0099 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | deepest_backoff | 3 | 405 | 0.8148 | 0.4642 | 0.6306 | 0.8148 | 0.4642 | 0.6319 | 1.4716 | 3.0000 | 0.9689 |
+| longmemeval_s_cleaned | all | deepest_backoff | 5 | 405 | 0.8247 | 0.4988 | 0.6553 | 0.8247 | 0.4988 | 0.6570 | 1.6222 | 4.0000 | 0.9657 |
+| longmemeval_s_cleaned | all | deepest_backoff | 10 | 405 | 0.8395 | 0.5210 | 0.6744 | 0.8395 | 0.5210 | 0.6761 | 1.7728 | 5.0000 | 0.9624 |
+| longmemeval_s_cleaned | all | deepest_backoff | 20 | 405 | 0.8395 | 0.5284 | 0.6773 | 0.8395 | 0.5284 | 0.6790 | 1.8173 | 5.0000 | 0.9615 |
+| longmemeval_s_cleaned | all | deepest_backoff | 50 | 405 | 0.8395 | 0.5309 | 0.6781 | 0.8395 | 0.5309 | 0.6798 | 1.8222 | 5.0000 | 0.9614 |
+| longmemeval_s_cleaned | all | full_path | 1 | 405 | 0.8025 | 0.3037 | 0.5374 | 0.8025 | 0.3037 | 0.5380 | 1.0148 | 1.0000 | 0.9786 |
+| longmemeval_s_cleaned | all | full_path | 3 | 405 | 0.8840 | 0.6272 | 0.7493 | 0.8840 | 0.6272 | 0.7492 | 1.9185 | 3.0000 | 0.9593 |
+| longmemeval_s_cleaned | all | full_path | 5 | 405 | 0.9160 | 0.7235 | 0.8168 | 0.9160 | 0.7235 | 0.8179 | 2.5679 | 5.0000 | 0.9455 |
+| longmemeval_s_cleaned | all | full_path | 10 | 405 | 0.9506 | 0.8247 | 0.8886 | 0.9506 | 0.8247 | 0.8894 | 4.1728 | 8.0000 | 0.9116 |
+| longmemeval_s_cleaned | all | full_path | 20 | 405 | 0.9778 | 0.8914 | 0.9402 | 0.9778 | 0.8914 | 0.9412 | 7.1185 | 12.0000 | 0.8495 |
+| longmemeval_s_cleaned | all | full_path | 50 | 405 | 0.9827 | 0.9556 | 0.9727 | 0.9827 | 0.9556 | 0.9731 | 11.8198 | 20.0000 | 0.7506 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 1 | 405 | 0.8123 | 0.3111 | 0.5460 | 0.8123 | 0.3111 | 0.5461 | 1.0074 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 3 | 405 | 0.8741 | 0.5753 | 0.7182 | 0.8741 | 0.5753 | 0.7187 | 1.7432 | 3.0000 | 0.9631 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 5 | 405 | 0.9160 | 0.6593 | 0.7859 | 0.9160 | 0.6593 | 0.7867 | 2.2642 | 4.0000 | 0.9520 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 10 | 405 | 0.9432 | 0.7975 | 0.8764 | 0.9432 | 0.7975 | 0.8776 | 3.4864 | 7.0000 | 0.9261 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 20 | 405 | 0.9654 | 0.8667 | 0.9209 | 0.9654 | 0.8667 | 0.9219 | 5.8642 | 11.0000 | 0.8759 |
+| longmemeval_s_cleaned | all | hybrid_specificity | 50 | 405 | 0.9877 | 0.9580 | 0.9773 | 0.9877 | 0.9580 | 0.9773 | 12.5901 | 20.0000 | 0.7341 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 1 | 405 | 0.8123 | 0.3111 | 0.5460 | 0.8123 | 0.3111 | 0.5461 | 1.0074 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 3 | 405 | 0.8765 | 0.6025 | 0.7355 | 0.8765 | 0.6025 | 0.7352 | 1.9728 | 3.0000 | 0.9582 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 5 | 405 | 0.9235 | 0.7012 | 0.8144 | 0.9235 | 0.7012 | 0.8145 | 2.7531 | 5.0000 | 0.9417 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 10 | 405 | 0.9531 | 0.8148 | 0.8887 | 0.9531 | 0.8148 | 0.8895 | 4.8790 | 8.0000 | 0.8969 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 20 | 405 | 0.9778 | 0.8988 | 0.9460 | 0.9778 | 0.8988 | 0.9461 | 9.1062 | 14.0000 | 0.8076 |
+| longmemeval_s_cleaned | all | hybrid_specificity_diverse | 50 | 405 | 0.9877 | 0.9679 | 0.9798 | 0.9877 | 0.9679 | 0.9798 | 14.0494 | 23.0000 | 0.7034 |
+| longmemeval_s_cleaned | all | idf_specificity | 1 | 405 | 0.7975 | 0.3062 | 0.5367 | 0.7975 | 0.3062 | 0.5370 | 1.0173 | 1.0000 | 0.9785 |
+| longmemeval_s_cleaned | all | idf_specificity | 3 | 405 | 0.8741 | 0.5827 | 0.7201 | 0.8741 | 0.5827 | 0.7202 | 1.7481 | 3.0000 | 0.9629 |
+| longmemeval_s_cleaned | all | idf_specificity | 5 | 405 | 0.9037 | 0.6741 | 0.7858 | 0.9037 | 0.6741 | 0.7864 | 2.2469 | 4.0000 | 0.9523 |
+| longmemeval_s_cleaned | all | idf_specificity | 10 | 405 | 0.9383 | 0.7753 | 0.8608 | 0.9383 | 0.7753 | 0.8620 | 3.4247 | 7.0000 | 0.9274 |
+| longmemeval_s_cleaned | all | idf_specificity | 20 | 405 | 0.9753 | 0.8667 | 0.9238 | 0.9753 | 0.8667 | 0.9246 | 5.7383 | 11.0000 | 0.8787 |
+| longmemeval_s_cleaned | all | idf_specificity | 50 | 405 | 0.9802 | 0.9432 | 0.9665 | 0.9802 | 0.9432 | 0.9673 | 10.4617 | 18.0000 | 0.7790 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 1 | 405 | 0.7975 | 0.3062 | 0.5367 | 0.7975 | 0.3062 | 0.5370 | 1.0173 | 1.0000 | 0.9785 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 3 | 405 | 0.8815 | 0.6123 | 0.7423 | 0.8815 | 0.6123 | 0.7418 | 1.9778 | 3.0000 | 0.9581 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 5 | 405 | 0.9185 | 0.6988 | 0.8082 | 0.9185 | 0.6988 | 0.8089 | 2.7556 | 5.0000 | 0.9416 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 10 | 405 | 0.9556 | 0.8148 | 0.8870 | 0.9556 | 0.8148 | 0.8877 | 4.8247 | 8.0000 | 0.8980 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 20 | 405 | 0.9802 | 0.8963 | 0.9461 | 0.9802 | 0.8963 | 0.9469 | 8.4469 | 13.0000 | 0.8216 |
+| longmemeval_s_cleaned | all | idf_specificity_diverse | 50 | 405 | 0.9827 | 0.9605 | 0.9737 | 0.9827 | 0.9605 | 0.9741 | 12.4494 | 22.0000 | 0.7372 |
+| longmemeval_s_cleaned | all | leaf_level_best | 1 | 405 | 0.7012 | 0.2716 | 0.4736 | 0.7012 | 0.2716 | 0.4739 | 1.0099 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | leaf_level_best | 3 | 405 | 0.8370 | 0.5506 | 0.6888 | 0.8370 | 0.5506 | 0.6893 | 1.9630 | 3.0000 | 0.9585 |
+| longmemeval_s_cleaned | all | leaf_level_best | 5 | 405 | 0.8988 | 0.6815 | 0.7884 | 0.8988 | 0.6815 | 0.7890 | 2.6765 | 5.0000 | 0.9433 |
+| longmemeval_s_cleaned | all | leaf_level_best | 10 | 405 | 0.9506 | 0.8198 | 0.8882 | 0.9506 | 0.8198 | 0.8893 | 4.4000 | 8.0000 | 0.9069 |
+| longmemeval_s_cleaned | all | leaf_level_best | 20 | 405 | 0.9778 | 0.9111 | 0.9514 | 0.9778 | 0.9111 | 0.9520 | 7.0173 | 12.0000 | 0.8515 |
+| longmemeval_s_cleaned | all | leaf_level_best | 50 | 405 | 0.9778 | 0.9457 | 0.9647 | 0.9778 | 0.9457 | 0.9657 | 10.9383 | 19.0000 | 0.7690 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 1 | 405 | 0.7901 | 0.3160 | 0.5385 | 0.7901 | 0.3160 | 0.5403 | 1.0123 | 1.0000 | 0.9786 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 3 | 405 | 0.8667 | 0.6370 | 0.7500 | 0.8667 | 0.6370 | 0.7519 | 1.9506 | 3.0000 | 0.9587 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 5 | 405 | 0.9111 | 0.7309 | 0.8206 | 0.9111 | 0.7309 | 0.8218 | 2.5975 | 5.0000 | 0.9450 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 10 | 405 | 0.9605 | 0.8420 | 0.9065 | 0.9605 | 0.8420 | 0.9075 | 4.1704 | 8.0000 | 0.9116 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 20 | 405 | 0.9778 | 0.9210 | 0.9540 | 0.9778 | 0.9210 | 0.9546 | 6.8617 | 12.0000 | 0.8549 |
+| longmemeval_s_cleaned | all | leaf_level_sum | 50 | 405 | 0.9778 | 0.9457 | 0.9647 | 0.9778 | 0.9457 | 0.9657 | 10.9136 | 19.0000 | 0.7695 |
+| longmemeval_s_cleaned | all | level_1 | 1 | 405 | 0.3358 | 0.1111 | 0.2123 | 0.3358 | 0.1111 | 0.2130 | 0.7753 | 2.0000 | 0.9836 |
+| longmemeval_s_cleaned | all | level_1 | 3 | 405 | 0.4272 | 0.2469 | 0.3345 | 0.4272 | 0.2469 | 0.3351 | 1.6395 | 4.0000 | 0.9652 |
+| longmemeval_s_cleaned | all | level_1 | 5 | 405 | 0.4444 | 0.2790 | 0.3619 | 0.4444 | 0.2790 | 0.3625 | 2.1309 | 7.0000 | 0.9547 |
+| longmemeval_s_cleaned | all | level_1 | 10 | 405 | 0.4568 | 0.3062 | 0.3807 | 0.4568 | 0.3062 | 0.3815 | 2.6395 | 10.8000 | 0.9438 |
+| longmemeval_s_cleaned | all | level_1 | 20 | 405 | 0.4593 | 0.3086 | 0.3831 | 0.4593 | 0.3086 | 0.3840 | 2.7333 | 15.0000 | 0.9418 |
+| longmemeval_s_cleaned | all | level_1 | 50 | 405 | 0.4593 | 0.3086 | 0.3831 | 0.4593 | 0.3086 | 0.3840 | 2.7333 | 15.0000 | 0.9418 |
+| longmemeval_s_cleaned | all | level_2 | 1 | 405 | 0.6815 | 0.2938 | 0.4767 | 0.6815 | 0.2938 | 0.4759 | 1.0568 | 2.0000 | 0.9777 |
+| longmemeval_s_cleaned | all | level_2 | 3 | 405 | 0.8272 | 0.5457 | 0.6774 | 0.8272 | 0.5457 | 0.6769 | 2.1679 | 4.0000 | 0.9542 |
+| longmemeval_s_cleaned | all | level_2 | 5 | 405 | 0.8741 | 0.6395 | 0.7550 | 0.8741 | 0.6395 | 0.7550 | 3.0296 | 5.0000 | 0.9359 |
+| longmemeval_s_cleaned | all | level_2 | 10 | 405 | 0.9235 | 0.7728 | 0.8565 | 0.9235 | 0.7728 | 0.8566 | 4.6370 | 8.0000 | 0.9020 |
+| longmemeval_s_cleaned | all | level_2 | 20 | 405 | 0.9333 | 0.8469 | 0.8938 | 0.9333 | 0.8469 | 0.8944 | 5.9901 | 12.0000 | 0.8736 |
+| longmemeval_s_cleaned | all | level_2 | 50 | 405 | 0.9383 | 0.8543 | 0.8995 | 0.9383 | 0.8543 | 0.9002 | 6.8988 | 16.0000 | 0.8542 |
+| longmemeval_s_cleaned | all | level_3 | 1 | 405 | 0.7630 | 0.3160 | 0.5256 | 0.7630 | 0.3160 | 0.5268 | 1.0247 | 1.0000 | 0.9784 |
+| longmemeval_s_cleaned | all | level_3 | 3 | 405 | 0.8691 | 0.5951 | 0.7253 | 0.8691 | 0.5951 | 0.7257 | 2.0074 | 3.0000 | 0.9574 |
+| longmemeval_s_cleaned | all | level_3 | 5 | 405 | 0.9012 | 0.7012 | 0.8012 | 0.9012 | 0.7012 | 0.8012 | 2.8000 | 5.0000 | 0.9407 |
+| longmemeval_s_cleaned | all | level_3 | 10 | 405 | 0.9432 | 0.8049 | 0.8803 | 0.9432 | 0.8049 | 0.8809 | 4.5383 | 8.0000 | 0.9041 |
+| longmemeval_s_cleaned | all | level_3 | 20 | 405 | 0.9556 | 0.8963 | 0.9339 | 0.9556 | 0.8963 | 0.9341 | 7.1951 | 12.0000 | 0.8482 |
+| longmemeval_s_cleaned | all | level_3 | 50 | 405 | 0.9654 | 0.9358 | 0.9536 | 0.9654 | 0.9358 | 0.9540 | 9.6815 | 18.0000 | 0.7956 |
+| longmemeval_s_cleaned | all | level_4 | 1 | 405 | 0.7679 | 0.2914 | 0.5130 | 0.7679 | 0.2914 | 0.5145 | 1.0198 | 1.0000 | 0.9785 |
+| longmemeval_s_cleaned | all | level_4 | 3 | 405 | 0.8617 | 0.5901 | 0.7193 | 0.8617 | 0.5901 | 0.7207 | 2.0741 | 3.0000 | 0.9561 |
+| longmemeval_s_cleaned | all | level_4 | 5 | 405 | 0.8988 | 0.6914 | 0.7917 | 0.8988 | 0.6914 | 0.7929 | 2.9235 | 5.0000 | 0.9381 |
+| longmemeval_s_cleaned | all | level_4 | 10 | 405 | 0.9284 | 0.7778 | 0.8583 | 0.9284 | 0.7778 | 0.8593 | 4.7630 | 8.0000 | 0.8993 |
+| longmemeval_s_cleaned | all | level_4 | 20 | 405 | 0.9580 | 0.8321 | 0.9026 | 0.9580 | 0.8321 | 0.9036 | 6.9728 | 12.0000 | 0.8528 |
+| longmemeval_s_cleaned | all | level_4 | 50 | 405 | 0.9679 | 0.8741 | 0.9247 | 0.9679 | 0.8741 | 0.9258 | 8.7481 | 17.8000 | 0.8153 |
+| longmemeval_s_cleaned | all | mixed_levels | 1 | 405 | 0.7975 | 0.3037 | 0.5349 | 0.7975 | 0.3037 | 0.5355 | 1.0148 | 1.0000 | 0.9786 |
+| longmemeval_s_cleaned | all | mixed_levels | 3 | 405 | 0.8741 | 0.5679 | 0.7127 | 0.8741 | 0.5679 | 0.7128 | 1.7235 | 3.0000 | 0.9634 |
+| longmemeval_s_cleaned | all | mixed_levels | 5 | 405 | 0.9062 | 0.6765 | 0.7874 | 0.9062 | 0.6765 | 0.7881 | 2.2494 | 4.0000 | 0.9522 |
+| longmemeval_s_cleaned | all | mixed_levels | 10 | 405 | 0.9383 | 0.7679 | 0.8579 | 0.9383 | 0.7679 | 0.8591 | 3.4198 | 7.0000 | 0.9275 |
+| longmemeval_s_cleaned | all | mixed_levels | 20 | 405 | 0.9728 | 0.8642 | 0.9217 | 0.9728 | 0.8642 | 0.9225 | 5.7383 | 11.0000 | 0.8788 |
+| longmemeval_s_cleaned | all | mixed_levels | 50 | 405 | 0.9802 | 0.9432 | 0.9669 | 0.9802 | 0.9432 | 0.9675 | 10.4667 | 18.0000 | 0.7790 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 1 | 405 | 0.7951 | 0.2963 | 0.5288 | 0.7951 | 0.2963 | 0.5286 | 1.0074 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 3 | 405 | 0.8716 | 0.5654 | 0.7096 | 0.8716 | 0.5654 | 0.7093 | 1.7827 | 3.0000 | 0.9623 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 5 | 405 | 0.9012 | 0.6494 | 0.7714 | 0.9012 | 0.6494 | 0.7717 | 2.3481 | 4.8000 | 0.9503 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 10 | 405 | 0.9284 | 0.7580 | 0.8473 | 0.9284 | 0.7580 | 0.8486 | 3.6593 | 7.0000 | 0.9226 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 20 | 405 | 0.9630 | 0.8568 | 0.9160 | 0.9630 | 0.8568 | 0.9167 | 6.1481 | 11.0000 | 0.8699 |
+| longmemeval_s_cleaned | all | wordnet_specificity | 50 | 405 | 0.9852 | 0.9580 | 0.9738 | 0.9852 | 0.9580 | 0.9740 | 12.2914 | 20.8000 | 0.7403 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 1 | 405 | 0.7951 | 0.2963 | 0.5288 | 0.7951 | 0.2963 | 0.5286 | 1.0074 | 1.0000 | 0.9787 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 3 | 405 | 0.8815 | 0.5901 | 0.7311 | 0.8815 | 0.5901 | 0.7302 | 2.0123 | 3.0000 | 0.9574 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 5 | 405 | 0.9111 | 0.6815 | 0.7980 | 0.9111 | 0.6815 | 0.7983 | 2.8914 | 5.0000 | 0.9388 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 10 | 405 | 0.9358 | 0.7926 | 0.8702 | 0.9358 | 0.7926 | 0.8709 | 4.9951 | 8.0000 | 0.8945 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 20 | 405 | 0.9753 | 0.8864 | 0.9372 | 0.9753 | 0.8864 | 0.9370 | 9.1358 | 14.0000 | 0.8068 |
+| longmemeval_s_cleaned | all | wordnet_specificity_diverse | 50 | 405 | 0.9901 | 0.9654 | 0.9814 | 0.9901 | 0.9654 | 0.9815 | 16.6420 | 25.0000 | 0.6486 |
