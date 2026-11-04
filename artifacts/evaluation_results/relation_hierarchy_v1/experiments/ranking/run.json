@@ -1135,7 +1135,7 @@
   },
   "max_sequence_length": 256,
   "model": "sentence-transformers/all-MiniLM-L6-v2",
-  "model_cache": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/huggingface",
+  "model_cache": "data/model_cache/huggingface",
   "model_parameter_count": 22713216,
   "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
   "phase": "all",

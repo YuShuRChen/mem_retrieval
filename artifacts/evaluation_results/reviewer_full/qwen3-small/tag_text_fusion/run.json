@@ -67,362 +67,362 @@
     "device": "cpu",
     "parameter_count": 22713216,
     "model_load_seconds": 0.13271354197058827,
-    "model_cache": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/huggingface",
-    "tag_embedding_cache": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings",
+    "model_cache": "data/model_cache/huggingface",
+    "tag_embedding_cache": "data/model_cache/tag_embeddings",
     "case_chunk_size": 25,
     "cache_records": [
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-core-cases-00000-e1394ac7ca3721d3.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-core-cases-00000-e1394ac7ca3721d3.npz",
         "hit": true,
         "seconds": 0.011354583082720637,
         "bytes": 3412526,
         "tag_texts": 2368
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-core-cases-00025-88500f9cd9485987.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-core-cases-00025-88500f9cd9485987.npz",
         "hit": true,
         "seconds": 0.011368792038410902,
         "bytes": 4080191,
         "tag_texts": 2833
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_2-cases-00000-405cbe91eb916752.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_2-cases-00000-405cbe91eb916752.npz",
         "hit": true,
         "seconds": 0.00981833296827972,
         "bytes": 3082534,
         "tag_texts": 2141
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_2-cases-00025-1d9fb170dbd8c72d.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_2-cases-00025-1d9fb170dbd8c72d.npz",
         "hit": true,
         "seconds": 0.009503207984380424,
         "bytes": 3330951,
         "tag_texts": 2312
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_3-cases-00000-73cd5de1cb2875ee.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_3-cases-00000-73cd5de1cb2875ee.npz",
         "hit": true,
         "seconds": 0.009149207966402173,
         "bytes": 3052762,
         "tag_texts": 2119
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_3-cases-00025-171dfb9080ff28d7.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_3-cases-00025-171dfb9080ff28d7.npz",
         "hit": true,
         "seconds": 0.008997166063636541,
         "bytes": 3014996,
         "tag_texts": 2094
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_4-cases-00000-88c55de92f1de41f.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_4-cases-00000-88c55de92f1de41f.npz",
         "hit": true,
         "seconds": 0.008105249959044158,
         "bytes": 2502260,
         "tag_texts": 1737
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_4-cases-00025-1877e29b610bd945.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_4-cases-00025-1877e29b610bd945.npz",
         "hit": true,
         "seconds": 0.006614041049033403,
         "bytes": 2068889,
         "tag_texts": 1437
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_5-cases-00000-4995230e6d4dc128.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_5-cases-00000-4995230e6d4dc128.npz",
         "hit": true,
         "seconds": 0.006619499996304512,
         "bytes": 2032463,
         "tag_texts": 1411
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_5-cases-00025-badbd5777cf3ff66.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-atant-stress_round_5-cases-00025-badbd5777cf3ff66.npz",
         "hit": true,
         "seconds": 0.006761958007700741,
         "bytes": 2229361,
         "tag_texts": 1548
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-locomo-all-cases-00000-95ef4b3da8046e33.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-locomo-all-cases-00000-95ef4b3da8046e33.npz",
         "hit": true,
         "seconds": 0.167083999956958,
         "bytes": 58489435,
         "tag_texts": 40569
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00000-7112b1b36685b4f6.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00000-7112b1b36685b4f6.npz",
         "hit": true,
         "seconds": 0.04594383295625448,
         "bytes": 16794860,
         "tag_texts": 11602
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00025-b6f80c2208097245.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00025-b6f80c2208097245.npz",
         "hit": true,
         "seconds": 0.03966370795387775,
         "bytes": 15189630,
         "tag_texts": 10497
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00050-435a59089c0b4aea.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00050-435a59089c0b4aea.npz",
         "hit": true,
         "seconds": 0.04748049995396286,
         "bytes": 17377173,
         "tag_texts": 12008
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00075-f643704a32a66c37.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00075-f643704a32a66c37.npz",
         "hit": true,
         "seconds": 0.06201379094272852,
         "bytes": 22322566,
         "tag_texts": 15417
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00100-104fd33b5a3ef24c.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00100-104fd33b5a3ef24c.npz",
         "hit": true,
         "seconds": 0.051764208008535206,
         "bytes": 19328624,
         "tag_texts": 13358
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00125-ba1503782aa0ee05.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00125-ba1503782aa0ee05.npz",
         "hit": true,
         "seconds": 0.036046958062797785,
         "bytes": 13600327,
         "tag_texts": 9389
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00150-9eb4e4ae646057bd.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00150-9eb4e4ae646057bd.npz",
         "hit": true,
         "seconds": 0.03522891690954566,
         "bytes": 13405640,
         "tag_texts": 9265
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00175-8af3c38bc5df4b01.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00175-8af3c38bc5df4b01.npz",
         "hit": true,
         "seconds": 0.03446483297739178,
         "bytes": 13110905,
         "tag_texts": 9061
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00200-97294114681660a3.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00200-97294114681660a3.npz",
         "hit": true,
         "seconds": 0.02132379193790257,
         "bytes": 7811480,
         "tag_texts": 5396
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00225-c09552c91f0a793d.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00225-c09552c91f0a793d.npz",
         "hit": true,
         "seconds": 0.012686666916124523,
         "bytes": 4456122,
         "tag_texts": 3082
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00250-a04e5e7c5e33c554.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00250-a04e5e7c5e33c554.npz",
         "hit": true,
         "seconds": 0.010546665987931192,
         "bytes": 3684004,
         "tag_texts": 2549
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00275-b96dca67276ba9bd.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00275-b96dca67276ba9bd.npz",
         "hit": true,
         "seconds": 0.015647499938495457,
         "bytes": 5751620,
         "tag_texts": 3977
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00300-29b815cd93a194fd.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00300-29b815cd93a194fd.npz",
         "hit": true,
         "seconds": 0.019859583000652492,
         "bytes": 7027797,
         "tag_texts": 4857
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00325-69251e597dcdfdfc.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00325-69251e597dcdfdfc.npz",
         "hit": true,
         "seconds": 0.020528041059151292,
         "bytes": 7435612,
         "tag_texts": 5138
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00350-d58ca9dba1320645.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00350-d58ca9dba1320645.npz",
         "hit": true,
         "seconds": 0.03680108301341534,
         "bytes": 13594159,
         "tag_texts": 9389
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00375-3b36ff213fc5fe17.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00375-3b36ff213fc5fe17.npz",
         "hit": true,
         "seconds": 0.04117716697510332,
         "bytes": 15364315,
         "tag_texts": 10612
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00400-c792a85da2c823c3.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00400-c792a85da2c823c3.npz",
         "hit": true,
         "seconds": 0.039757041027769446,
         "bytes": 14608519,
         "tag_texts": 10095
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00425-9f0661962671aa4e.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00425-9f0661962671aa4e.npz",
         "hit": true,
         "seconds": 0.03382187499664724,
         "bytes": 12254467,
         "tag_texts": 8469
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00450-bde4eda4ce654385.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00450-bde4eda4ce654385.npz",
         "hit": true,
         "seconds": 0.03491187503095716,
         "bytes": 12710857,
         "tag_texts": 8778
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00475-d0779b92daa6687d.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval-all-cases-00475-d0779b92daa6687d.npz",
         "hit": true,
         "seconds": 0.03451666689943522,
         "bytes": 12895074,
         "tag_texts": 8912
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00000-6ec740752d08cbdf.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00000-6ec740752d08cbdf.npz",
         "hit": true,
         "seconds": 0.6887182920472696,
         "bytes": 227764818,
         "tag_texts": 157037
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00025-f3dfe6547cb51493.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00025-f3dfe6547cb51493.npz",
         "hit": true,
         "seconds": 0.6689294999232516,
         "bytes": 226682125,
         "tag_texts": 156143
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00050-bfc37e0fce6ac17a.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00050-bfc37e0fce6ac17a.npz",
         "hit": true,
         "seconds": 0.6793371249223128,
         "bytes": 227955068,
         "tag_texts": 157297
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00075-faa0e2e4e6238fad.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00075-faa0e2e4e6238fad.npz",
         "hit": true,
         "seconds": 0.6110546250129119,
         "bytes": 223675586,
         "tag_texts": 154408
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00100-25ebf3cd428584ba.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00100-25ebf3cd428584ba.npz",
         "hit": true,
         "seconds": 0.6370667499722913,
         "bytes": 220443833,
         "tag_texts": 152127
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00125-37c9e6504ca03a93.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00125-37c9e6504ca03a93.npz",
         "hit": true,
         "seconds": 0.6696636659326032,
         "bytes": 225535072,
         "tag_texts": 155455
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00150-d1b57514f7f574d8.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00150-d1b57514f7f574d8.npz",
         "hit": true,
         "seconds": 0.7094264579936862,
         "bytes": 228638861,
         "tag_texts": 157606
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00175-ed2fd20b2d31bcb4.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00175-ed2fd20b2d31bcb4.npz",
         "hit": true,
         "seconds": 0.6587377079995349,
         "bytes": 225531731,
         "tag_texts": 155576
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00200-de5bfa50e45e6b09.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00200-de5bfa50e45e6b09.npz",
         "hit": true,
         "seconds": 0.6622632499784231,
         "bytes": 225514877,
         "tag_texts": 155569
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00225-a1b210ec9e75705e.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00225-a1b210ec9e75705e.npz",
         "hit": true,
         "seconds": 0.6159042089711875,
         "bytes": 224542452,
         "tag_texts": 154933
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00250-ec7dcfe063a68a89.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00250-ec7dcfe063a68a89.npz",
         "hit": true,
         "seconds": 0.6227741671027616,
         "bytes": 222180469,
         "tag_texts": 153344
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00275-9bec10b2d52ad820.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00275-9bec10b2d52ad820.npz",
         "hit": true,
         "seconds": 0.6192994170123711,
         "bytes": 224545490,
         "tag_texts": 154945
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00300-bb969034f806e6f0.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00300-bb969034f806e6f0.npz",
         "hit": true,
         "seconds": 0.6068347089458257,
         "bytes": 223745010,
         "tag_texts": 154362
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00325-fc175253e2a8a5a9.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00325-fc175253e2a8a5a9.npz",
         "hit": true,
         "seconds": 0.6289935420500115,
         "bytes": 224273571,
         "tag_texts": 154497
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00350-67174c2642821ac7.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00350-67174c2642821ac7.npz",
         "hit": true,
         "seconds": 0.6248059169156477,
         "bytes": 225069316,
         "tag_texts": 155319
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00375-c7d432eb641c57dc.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00375-c7d432eb641c57dc.npz",
         "hit": true,
         "seconds": 0.6144073749892414,
         "bytes": 224048582,
         "tag_texts": 154595
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00400-662a43816833a45d.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00400-662a43816833a45d.npz",
         "hit": true,
         "seconds": 0.6414629160426557,
         "bytes": 223645158,
         "tag_texts": 154228
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00425-43e0b9f4d59da834.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00425-43e0b9f4d59da834.npz",
         "hit": true,
         "seconds": 0.6879134170012549,
         "bytes": 227340485,
         "tag_texts": 156620
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00450-d8c05a9bc58f5454.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00450-d8c05a9bc58f5454.npz",
         "hit": true,
         "seconds": 0.627837665961124,
         "bytes": 224935209,
         "tag_texts": 155196
       },
       {
-        "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00475-6c460671932d0aad.npz",
+        "path": "data/model_cache/tag_embeddings/sentence-transformers--all-MiniLM-L6-v2/main-qwen3-small-longmemeval_s_cleaned-all-cases-00475-6c460671932d0aad.npz",
         "hit": true,
         "seconds": 0.39761270792223513,
         "bytes": 140136530,
@@ -494,9 +494,9 @@
   "figure": "artifacts/evaluation_results/reviewer_full/qwen3-small/tag_text_fusion/figures/coverage_vs_candidate_fraction.svg",
   "datasets": {
     "atant": {
-      "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/ATANT/atant-corpus.jsonl",
+      "path": "benchmark/ATANT/atant-corpus.jsonl",
       "sha256": "ef7d03da8e91e3b4ab149e62d6a483a5c6335e6135e5f60b95500c5e7c486d8a",
-      "corpus": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/atant/tag_graph/openai/qwen3-small",
+      "corpus": "data/four_pass_ingestion/atant/tag_graph/openai/qwen3-small",
       "identity": {
         "config_fingerprint": "dfc8680059bd3dad",
         "model": "qwen3-small",
@@ -521,9 +521,9 @@
       }
     },
     "locomo": {
-      "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/locomo/data/locomo10.json",
+      "path": "benchmark/locomo/data/locomo10.json",
       "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
-      "corpus": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/locomo/locomo10/tag_graph/openai/qwen3-small",
+      "corpus": "data/four_pass_ingestion/locomo/locomo10/tag_graph/openai/qwen3-small",
       "identity": {
         "config_fingerprint": "61c2a14974fe51fe",
         "model": "qwen3-small",
@@ -548,9 +548,9 @@
       }
     },
     "longmemeval": {
-      "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/longmemeval/longmemeval_oracle.json",
+      "path": "benchmark/longmemeval/longmemeval_oracle.json",
       "sha256": "821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c",
-      "corpus": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small",
+      "corpus": "data/four_pass_ingestion/longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small",
       "identity": {
         "config_fingerprint": "6559faa94e303b11",
         "model": "qwen3-small",
@@ -575,9 +575,9 @@
       }
     },
     "longmemeval_s_cleaned": {
-      "path": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/longmemeval/longmemeval_s_cleaned.json",
+      "path": "benchmark/longmemeval/longmemeval_s_cleaned.json",
       "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
-      "corpus": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small",
+      "corpus": "data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small",
       "identity": {
         "config_fingerprint": "6559faa94e303b11",
         "model": "qwen3-small",

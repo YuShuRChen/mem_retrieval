@@ -43,7 +43,7 @@ def test_collect_bundle_requires_run_manifest(tmp_path: Path):
 def test_collect_bundle_rejects_plaintext_credentials(tmp_path: Path):
     (tmp_path / "run.json").write_text("{}")
     (tmp_path / "responses.jsonl").write_text(
-        '{"OPENAI_API_KEY":"sk-proj-abcdefghijklmnopqrstuvwxyz012345"}\n'
+        '{"environment":"OPENAI_API_KEY=synthetic-test-value"}\n'
     )
     with pytest.raises(ValueError, match="credential"):
         collect_bundle_files(tmp_path)

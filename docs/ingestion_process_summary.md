@@ -1,6 +1,6 @@
 # TagGraph Ingestion Process & Design Summary
 
-This document provides a comprehensive technical walkthrough of the **TagGraph Ingestion Pipeline** (`FourPassIngestionPipeline` in [`src/methods/tag_graph/ingestion/pipeline.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pipeline.py)), detailing its architectural design, prompt structures, candidate transformations, deterministic fact integrations, preference tag mirroring, alias derivation, error recovery / deferred retry mechanisms, and evolution since commit `3f5a5c0`.
+This document provides a comprehensive technical walkthrough of the **TagGraph Ingestion Pipeline** (`FourPassIngestionPipeline` in [`src/methods/tag_graph/ingestion/pipeline.py`](../src/methods/tag_graph/ingestion/pipeline.py)), detailing its architectural design, prompt structures, candidate transformations, deterministic fact integrations, preference tag mirroring, alias derivation, error recovery / deferred retry mechanisms, and evolution since commit `3f5a5c0`.
 
 ---
 
@@ -91,11 +91,11 @@ mixed with the historical positional corpus.
 
 ### Pass 1: User Concept Extraction (`extract_user_concepts`)
 
-* **Module**: [`src/methods/tag_graph/ingestion/concepts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/concepts.py#L86)
+* **Module**: [`src/methods/tag_graph/ingestion/concepts.py`](../src/methods/tag_graph/ingestion/concepts.py#L86)
 * **Role**: User Concept Extractor. Identifies retrieval-relevant memory concepts explicitly stated in the current user turn.
 
 #### Input & Prompt Structure
-* **Prompt Template**: `USER_CONCEPT_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L7)
+* **Prompt Template**: `USER_CONCEPT_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py#L7)
 * **Formatted via**: `format_user_concept_prompt(user_text, history_context)`
 * **Variables Provided**:
   * `history_context`: Previous dialogue context (used strictly for resolving coreferences/pronouns like "that project" or "yes, I live there").
@@ -118,7 +118,7 @@ mixed with the historical positional corpus.
 ```
 
 #### Post-LLM Processing & Validation
-1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v5`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair. Known export UI suffixes may form a boundary, but pagination text never forms an artificial boundary inside an alphanumeric token.
+1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](../src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v5`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair. Known export UI suffixes may form a boundary, but pagination text never forms an artificial boundary inside an alphanumeric token.
 2. **ID Assignment**: Alphanumeric IDs prefixed with `"u"` (e.g. `u1`, `u2`) or `"a"` (e.g. `a1`, `a2`) are programmatically assigned.
 
 #### Deferred design: source-reference evidence
@@ -190,11 +190,11 @@ does not match. Empty model output for every other source remains invalid.
 
 ### Pass 2: Assistant Concept Extraction (`extract_assistant_concepts`)
 
-* **Module**: [`src/methods/tag_graph/ingestion/concepts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/concepts.py#L111)
+* **Module**: [`src/methods/tag_graph/ingestion/concepts.py`](../src/methods/tag_graph/ingestion/concepts.py#L111)
 * **Role**: Assistant Concept Extractor. Identifies facts, recommendations, or claims introduced by the assistant response. (Skipped if assistant response is empty).
 
 #### Input & Prompt Structure
-* **Prompt Template**: `ASSISTANT_CONCEPT_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L297)
+* **Prompt Template**: `ASSISTANT_CONCEPT_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py#L297)
 * **Formatted via**: `format_assistant_concept_prompt(user_text, assistant_text)`
 * **Variables Provided**: `user_text` (for reference context), `assistant_text`.
 * **Constraints**: No fixed concept-count cap. Grounded, independently useful
@@ -211,11 +211,11 @@ does not match. Empty model output for every other source remains invalid.
 ### Deterministic Fact Extraction, Relevance Gating & Merging
 
 * **Modules**:
-  * [`src/methods/tag_graph/ingestion/structured_facts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_facts.py)
-  * [`src/methods/tag_graph/ingestion/structured_extraction.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_extraction.py)
-  * [`src/methods/tag_graph/ingestion/structured_fact_gating.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_fact_gating.py)
-  * [`src/methods/tag_graph/ingestion/structured_candidates.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_candidates.py)
-  * [`src/methods/tag_graph/ingestion/candidate_dedup.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/candidate_dedup.py)
+  * [`src/methods/tag_graph/ingestion/structured_facts.py`](../src/methods/tag_graph/ingestion/structured_facts.py)
+  * [`src/methods/tag_graph/ingestion/structured_extraction.py`](../src/methods/tag_graph/ingestion/structured_extraction.py)
+  * [`src/methods/tag_graph/ingestion/structured_fact_gating.py`](../src/methods/tag_graph/ingestion/structured_fact_gating.py)
+  * [`src/methods/tag_graph/ingestion/structured_candidates.py`](../src/methods/tag_graph/ingestion/structured_candidates.py)
+  * [`src/methods/tag_graph/ingestion/candidate_dedup.py`](../src/methods/tag_graph/ingestion/candidate_dedup.py)
 
 #### Core Invariant & Guiding Principles
 > **1. Pass 1/2 remain the only components allowed to decide whether a part of the turn is memory-worthy. Deterministic structured extraction may recover explicit details only from evidence spans that Pass 1/2 already selected. It must never create a new memory-worthy concept from text the LLM did not select.**
@@ -235,11 +235,11 @@ does not match. Empty model output for every other source remains invalid.
 
 ### Pass 3: Concept Mapping (`map_concepts`)
 
-* **Module**: [`src/methods/tag_graph/ingestion/mapping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/mapping.py#L59)
+* **Module**: [`src/methods/tag_graph/ingestion/mapping.py`](../src/methods/tag_graph/ingestion/mapping.py#L59)
 * **Role**: Concept Mapper. Maps candidate concepts into 2-to-4 level hierarchical taxonomy tag paths (e.g., `activity/running`, `technology/database/postgresql`).
 
 #### Input & Prompt Structure
-* **Prompt Template**: `CONCEPT_MAPPING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L539)
+* **Prompt Template**: `CONCEPT_MAPPING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py#L539)
 * **Candidate Batching**: Input candidates are split into independent batches of up to 8 (`MAPPING_BATCH_SIZE = 8`) to maintain high precision and prevent context overflow.
 * **Variables Provided**: `batch` candidates (evidence omitted to focus model), filtered existing ontology tags (up to 48 tags max), `user_text`, `assistant_text`.
 * **Ontology Selection Identity**: Existing-path selection uses the shared tag comparison tokenizer. Progressive comparison forms are intentionally available during ingestion (for example, `existing` contributes both `existing` and `exist`). Therefore retrieval-token refactors are not assumed to be orthogonal to ingestion. This accepted behavior is recorded as `mapping_ontology_selection_v2` in the ingestion manifest policy versions.
@@ -278,11 +278,11 @@ proposed_mapping = {
 
 ### Pass 4: Canonicalization & Consolidation (`prune_mappings`)
 
-* **Module**: [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py#L55)
+* **Module**: [`src/methods/tag_graph/ingestion/pruning.py`](../src/methods/tag_graph/ingestion/pruning.py#L55)
 * **Role**: Canonicalizer & Consolidation Engine. Judges semantic equivalence and consolidates synonymous tags across candidates. Every supplied candidate ID must survive exactly once (no candidate removal). Retains legacy module and function names (`pruning.py`, `prune_mappings()`) for codebase compatibility.
 
 #### Input & Prompt Structure
-* **Prompt Template**: `PRUNING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py#L769)
+* **Prompt Template**: `PRUNING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py#L769)
 * **Variables Provided**: `proposed_mappings` array, filtered existing ontology tags (up to 64 tags max).
 
 #### Expected Output Schema
@@ -299,16 +299,16 @@ proposed_mapping = {
 1. **Partition Validation**: Ensures candidate IDs in value arrays form a strict partition of original candidate IDs.
 2. **Category Assignment**: Each retained canonical tag is assigned to the 5W+Extra category of its underlying candidate(s).
 3. **Preference Tag Mirroring (`retained_preference_tags`)**:
-   * Module: [`src/methods/tag_graph/ingestion/preference_tags.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/preference_tags.py)
+   * Module: [`src/methods/tag_graph/ingestion/preference_tags.py`](../src/methods/tag_graph/ingestion/preference_tags.py)
    * Any retained mapping referencing at least one originating candidate with `type == "preference"` automatically generates a mirrored retrieval tag:
      `tag` ──► `preference/<tag>` (e.g., `style/concise` ──► `preference/style/concise`).
    * Appends these mirrored preference tags into the `"extra"` tag category list. Non-preference candidate groups (`type != "preference"`) never generate preference mirrors.
 
 4. **Turn Aliases Derivation (`derive_turn_aliases`)**:
-   * Module: [`src/methods/tag_graph/ingestion/aliases.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/aliases.py)
+   * Module: [`src/methods/tag_graph/ingestion/aliases.py`](../src/methods/tag_graph/ingestion/aliases.py)
    * Generates exact concept aliases and entity lookup variants for downstream TagGraph indexing.
 5. **Preservation Audit (`audit_turn_preservation`)**:
-   * Module: [`src/methods/tag_graph/ingestion/structured_preservation.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_preservation.py)
+   * Module: [`src/methods/tag_graph/ingestion/structured_preservation.py`](../src/methods/tag_graph/ingestion/structured_preservation.py)
    * Audits whether deterministic structured facts identified prior to Pass 3 were successfully preserved in the final retained tag mappings.
 
 ---
@@ -329,7 +329,7 @@ proposed_mapping = {
 
 ## 4. Deferred Ingestion Retry System & Error Handling
 
-The evaluation framework incorporates an opt-in **Deferred Ingestion Retry System** ([`src/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/ingestion/deferred_runtime.py)) to ensure robust execution during large-scale benchmark ingestion.
+The evaluation framework incorporates an opt-in **Deferred Ingestion Retry System** ([`src/ingestion/deferred_runtime.py`](../src/ingestion/deferred_runtime.py)) to ensure robust execution during large-scale benchmark ingestion.
 
 ```
                          Turn Processing Attempt
@@ -497,23 +497,23 @@ Below is the chronological evolution of the TagGraph Ingestion & Evaluation syst
 
 | Module Path | Role & Responsibility |
 | :--- | :--- |
-| [`src/methods/tag_graph/ingestion/pipeline.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pipeline.py) | Main 4-pass pipeline coordinator (`FourPassIngestionPipeline`) |
-| [`src/methods/tag_graph/ingestion/concepts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/concepts.py) | User (Pass 1) and Assistant (Pass 2) LLM concept extraction |
-| [`src/methods/tag_graph/ingestion/mapping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/mapping.py) | Pass 3 candidate mapping to ontology paths (batch size 8) |
-| [`src/methods/tag_graph/ingestion/pruning.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag canonicalization and consolidation (retains legacy module name) |
-| [`src/methods/tag_graph/ingestion/tag_grouping.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/tag_grouping.py) | Builds disjoint similarity groups; defines `TagResolutionGroup` and structural limits |
-| [`src/methods/tag_graph/ingestion/group_resolution.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/group_resolution.py) | `resolve_tag_groups`, response validation, `GroupResolutionResult`, reason/denylist enforcement |
-| [`src/methods/tag_graph/ingestion/contracts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v6`) |
-| [`src/methods/tag_graph/ingestion/prompts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/prompts.py) | Prompt templates for Passes 1-4 including `GROUP_RESOLUTION_PROMPT` |
-| [`src/methods/tag_graph/ingestion/metrics.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/metrics.py) | `INGESTION_METRIC_KEYS` and `TURN_TO_CASE_METRIC_KEYS` (pass4_* aggregated metrics) |
-| [`src/methods/tag_graph/ingestion/decision_audit.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/decision_audit.py) | Sidecar schema, `decision_audit_path`, `validate_sidecars_for_resume` |
-| [`src/methods/tag_graph/ingestion/runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/runtime.py) | Evaluation run orchestration |
-| [`src/methods/tag_graph/ingestion/manifest.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/manifest.py) | `IngestionManifest`, `extraction_prompt_hashes` |
-| [`src/evaluations/ingestion_canonical_reuse_quality.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion_canonical_reuse_quality.py) | Canonical reuse quality evaluation (`QUALITY_SCHEMA_VERSION`, `EXPECTED_MEASURE_KEYS`) |
-| [`src/evaluations/ingestion_quality.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/evaluations/ingestion_quality.py) | Overall ingestion quality CLI entrypoint |
-| [`src/methods/tag_graph/ingestion/preference_tags.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/preference_tags.py) | Deterministic preference tag mirroring (`preference/<base_tag>`) |
-| [`src/methods/tag_graph/ingestion/structured_facts.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/structured_facts.py) | Deterministic rule-based fact extraction |
-| [`src/methods/tag_graph/ingestion/candidate_dedup.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/candidate_dedup.py) | Deterministic candidate merging & provenance tracking |
-| [`src/methods/tag_graph/ingestion/aliases.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/methods/tag_graph/ingestion/aliases.py) | Turn concept alias derivation |
-| [`src/ingestion/deferred_runtime.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/ingestion/deferred_runtime.py) | Deferred ingestion retry queue and failure classification |
-| [`src/commands/ingest_benchmark.py`](file:///Users/tree/Programming/research/long%20term%20memory/memory_retrieval/src/commands/ingest_benchmark.py) | Benchmark ingestion CLI entrypoint |
+| [`src/methods/tag_graph/ingestion/pipeline.py`](../src/methods/tag_graph/ingestion/pipeline.py) | Main 4-pass pipeline coordinator (`FourPassIngestionPipeline`) |
+| [`src/methods/tag_graph/ingestion/concepts.py`](../src/methods/tag_graph/ingestion/concepts.py) | User (Pass 1) and Assistant (Pass 2) LLM concept extraction |
+| [`src/methods/tag_graph/ingestion/mapping.py`](../src/methods/tag_graph/ingestion/mapping.py) | Pass 3 candidate mapping to ontology paths (batch size 8) |
+| [`src/methods/tag_graph/ingestion/pruning.py`](../src/methods/tag_graph/ingestion/pruning.py) | Pass 4 tag canonicalization and consolidation (retains legacy module name) |
+| [`src/methods/tag_graph/ingestion/tag_grouping.py`](../src/methods/tag_graph/ingestion/tag_grouping.py) | Builds disjoint similarity groups; defines `TagResolutionGroup` and structural limits |
+| [`src/methods/tag_graph/ingestion/group_resolution.py`](../src/methods/tag_graph/ingestion/group_resolution.py) | `resolve_tag_groups`, response validation, `GroupResolutionResult`, reason/denylist enforcement |
+| [`src/methods/tag_graph/ingestion/contracts.py`](../src/methods/tag_graph/ingestion/contracts.py) | Pipeline version constant (`four_pass_hierarchical_v6`) |
+| [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py) | Prompt templates for Passes 1-4 including `GROUP_RESOLUTION_PROMPT` |
+| [`src/methods/tag_graph/ingestion/metrics.py`](../src/methods/tag_graph/ingestion/metrics.py) | `INGESTION_METRIC_KEYS` and `TURN_TO_CASE_METRIC_KEYS` (pass4_* aggregated metrics) |
+| [`src/methods/tag_graph/ingestion/decision_audit.py`](../src/methods/tag_graph/ingestion/decision_audit.py) | Sidecar schema, `decision_audit_path`, `validate_sidecars_for_resume` |
+| [`src/methods/tag_graph/ingestion/runtime.py`](../src/methods/tag_graph/ingestion/runtime.py) | Evaluation run orchestration |
+| [`src/methods/tag_graph/ingestion/manifest.py`](../src/methods/tag_graph/ingestion/manifest.py) | `IngestionManifest`, `extraction_prompt_hashes` |
+| [`src/evaluations/ingestion_canonical_reuse_quality.py`](../src/evaluations/ingestion_canonical_reuse_quality.py) | Canonical reuse quality evaluation (`QUALITY_SCHEMA_VERSION`, `EXPECTED_MEASURE_KEYS`) |
+| [`src/evaluations/ingestion_quality.py`](../src/evaluations/ingestion_quality.py) | Overall ingestion quality CLI entrypoint |
+| [`src/methods/tag_graph/ingestion/preference_tags.py`](../src/methods/tag_graph/ingestion/preference_tags.py) | Deterministic preference tag mirroring (`preference/<base_tag>`) |
+| [`src/methods/tag_graph/ingestion/structured_facts.py`](../src/methods/tag_graph/ingestion/structured_facts.py) | Deterministic rule-based fact extraction |
+| [`src/methods/tag_graph/ingestion/candidate_dedup.py`](../src/methods/tag_graph/ingestion/candidate_dedup.py) | Deterministic candidate merging & provenance tracking |
+| [`src/methods/tag_graph/ingestion/aliases.py`](../src/methods/tag_graph/ingestion/aliases.py) | Turn concept alias derivation |
+| [`src/ingestion/deferred_runtime.py`](../src/ingestion/deferred_runtime.py) | Deferred ingestion retry queue and failure classification |
+| [`src/commands/ingest_benchmark.py`](../src/commands/ingest_benchmark.py) | Benchmark ingestion CLI entrypoint |
