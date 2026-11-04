@@ -13,6 +13,28 @@ Evaluation outputs are first written locally beneath
 `artifacts/evaluation_results/`. The `data/` tree remains reserved for input
 benchmarks, published notes, and model caches.
 
+## Git tracking policy
+
+`artifacts/evaluation_results/` is ignored by default. Full generated outputs
+belong on the Hugging Face `evaluation-results` branch, not in normal Git
+history. In particular, do not force-add reader responses, per-query rankings,
+candidate matrices, raw retrieval exports, or other reproducible intermediate
+files.
+
+Paper-facing interpretation and final tables live beside their runners under
+`src/evaluations/tag_graph/retrieval/experiments/`. Git may retain a compact
+historical result only when it is useful without the full generated bundle:
+
+- Markdown reports and verification notes;
+- small SVG figures;
+- `run.json`, `selected.json`, and aggregate `summary.json` manifests; and
+- compact aggregate or selection CSVs such as `summary.csv` and
+  `development_selection.csv`.
+
+This boundary keeps reviewer guidance and selected configurations in the code
+repository while the publication manifest preserves the complete evidence and
+its exact code/corpus revisions on Hugging Face.
+
 ## Initialize the remote branch
 
 This is idempotent:

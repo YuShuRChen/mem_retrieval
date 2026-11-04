@@ -76,16 +76,18 @@ The provenance of annotated gold sessions explains the limited upside. In
 development, 737 gold sessions match both body and tags, 18 match body only,
 one matches tags only, and two match neither. In test, the counts are 163,
 four, zero, and three. Thus the tag tier rescues just one gold session beyond
-body filtering across development and none in test. These counts come from
-the [morphological filter per-query data](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned_morphological/per_query_all_configs.csv)
-at one-token overlap.
+body filtering across development and none in test. These counts come from the
+generated morphological-filter artifact
+`artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned_morphological/per_query_all_configs.csv`
+at one-token overlap; full generated artifacts are intentionally not tracked
+in Git.
 
 The small bonus moves the second gold session of `gpt4_fe651585_abs` into the
 test top 5. Strict tag first makes the same gain but also pushes the body-only
 gold session of `195a1a1b` out of the top 5. This accounts for its unchanged
-aggregate all-gold@5 and lower any-gold@5. The
-[per-query results](../artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_tag_prior/per_query.csv)
-contain every top-k session list and missed gold ID.
+aggregate all-gold@5 and lower any-gold@5. The generated artifact
+`artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_tag_prior/per_query.csv`
+contains every top-k session list and missed gold ID.
 
 For this frozen v6 corpus and ranker, **tag-first priority is not supported as
 the default**. Keeping the body-or-tag union is still useful for candidate

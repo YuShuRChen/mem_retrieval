@@ -42,6 +42,7 @@ env/
 # Project Data & Artifacts
 benchmark/
 data/
+/artifacts/evaluation_results/
 notebooks/*
 !notebooks/tag_graph_retrieval_trace.ipynb
 references/

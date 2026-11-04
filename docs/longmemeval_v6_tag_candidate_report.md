@@ -96,7 +96,8 @@ Against the baseline, the selected setting gains all-gold@5 in eight
 development cases and loses one; gold recall rises in thirteen and falls in
 two. On the inspected test split it gains one all-gold case and loses none;
 first-gold reciprocal rank improves in five cases and falls in none. The
-[selected per-query file](../artifacts/evaluation_results/tag_candidates/qwen3-small_v6_s_cleaned/selected_per_query.csv)
+generated artifact
+`artifacts/evaluation_results/tag_candidates/qwen3-small_v6_s_cleaned/selected_per_query.csv`
 records those changes and the selected level-2 tags.
 
 Full-path and mixed-depth bonuses do not improve development all-gold@5.

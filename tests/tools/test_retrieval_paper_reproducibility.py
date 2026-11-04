@@ -11,6 +11,15 @@ from tools.run_retrieval_paper_experiments import build_command
 from src.evaluations.tag_graph.retrieval.experiments.baselines import _catalog
 
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_generated_evaluation_results_are_ignored_by_default() -> None:
+    ignore = (REPOSITORY_ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    assert "/artifacts/evaluation_results/" in ignore.splitlines()
+
+
 def test_corpus_content_digest_uses_sorted_relative_paths_and_content(
     tmp_path: Path,
 ) -> None:
