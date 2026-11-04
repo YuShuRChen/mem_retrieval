@@ -41,22 +41,36 @@ def test_score_condition_fuses_graph_without_changing_unit_set():
     })
 
 
-def test_selection_uses_development_token_coverage_first():
+def test_selection_minimizes_development_final_gold_rank():
     rows = [
         {
             "benchmark": benchmark,
             "condition": condition,
             "evaluation_split": "development",
+            "all_gold_reachable": 1.0,
+            "mean_notes_to_all_gold": final_gold_rank,
+            "multi_gold_mean_notes_to_all_gold": final_gold_rank + 1,
+            "mean_all_gold_note_concentration": concentration,
+            "multi_gold_mean_all_gold_note_concentration": concentration,
+            "note_every_gold_at_4": every4,
+            "note_every_gold_at_8": every8,
+            "note_every_gold_at_12": every12,
+            "note_every_gold_at_16": every12,
+            "note_every_gold_at_20": every12,
+            "note_every_gold_at_24": every12,
             "hit_tokens_2048": hit,
             "recall_tokens_2048": recall,
-                "all_gold_tokens_2048": recall,
+            "all_gold_tokens_2048": recall,
             "note_mrr_at_20": mrr,
             "note_hit_at_5": mrr,
         }
         for benchmark in ("atant", "locomo")
-        for condition, hit, recall, mrr in (
-            ("experiment5_selected", .90, .80, .90),
-            ("graph_fusion", .95, .70, .70),
+        for (
+            condition, final_gold_rank, concentration, every4, every8, every12,
+            hit, recall, mrr,
+        ) in (
+            ("experiment5_selected", 8.0, .40, .60, .80, .90, .95, .90, .95),
+            ("graph_fusion", 6.0, .45, .62, .82, .91, .90, .85, .90),
         )
     ]
 

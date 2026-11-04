@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from src.evaluations.evaluation.answer_generation import render_note_body
 from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     ATANT_SPLITS,
     BENCHMARKS,
@@ -29,18 +30,20 @@ from src.evaluations.tag_graph.retrieval.experiments.query_normalization import 
     _sha256,
 )
 from src.evaluations.tag_graph.retrieval.experiments.ranking import (
-    DETERMINISTIC_WEIGHTS,
+    CONCENTRATION_CUTOFFS,
+    DETERMINISTIC_PROFILES,
     DEFAULT_CORPUS_VERSION,
     DEFAULT_TOKEN_BUDGETS,
+    NOTE_CUTOFFS,
     RankingCondition,
     _budget_metrics,
     _cached_model_revision,
-    _filter_case_query,
     _gold_notes,
     _load_note_case,
-    _note_provenance,
+    _portable_path,
     _ranking_metrics,
     _session_metrics,
+    load_frozen_candidate_sets_many,
     selected_ranking_scores,
 )
 from src.evaluations.tag_graph.retrieval.experiments.ranking_features import _split
@@ -51,8 +54,7 @@ from src.evaluations.tag_graph.retrieval.experiments.ranking_methods_session imp
 )
 from src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion import _pipe
 from src.methods.tag_graph.graph import TagGraph
-from src.methods.tag_graph.retrieval.features import build_session_features
-from src.methods.tag_graph.retrieval.filtering import SessionFilter
+from src.methods.tag_graph.retrieval.filtering import FusedCandidate
 from src.methods.tag_graph.retrieval.method_ranking import (
     positive_candidates,
     rank_score_map,
@@ -74,7 +76,6 @@ from src.methods.tag_graph.retrieval.ranking_signals import (
     normalize_signals,
     weighted_scores,
 )
-from src.methods.tag_graph.retrieval.tag_candidates import build_tag_nodes
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -169,6 +170,9 @@ def run_benchmark(
     case_limit: int | None,
     query_limit: int | None,
     ranking_condition: RankingCondition,
+    budget_encoding: Any,
+    frozen_candidates: Mapping[tuple[str, str, str, str], Sequence[str]],
+    evaluation_split_filter: str = "all",
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Any]:
     loaded_condition = _load_condition(
         benchmark=benchmark,
@@ -177,6 +181,24 @@ def run_benchmark(
         case_limit=case_limit,
         query_limit=query_limit,
     )
+    expected_keys = {
+        (benchmark, split or "all", case.case_id, query.query_id)
+        for case in loaded_condition.cases
+        for query in loaded_condition.queries_by_case.get(case.case_id, ())
+        if (
+            evaluation_split_filter == "all"
+            or _split(benchmark, split or "all", case.case_id, query.query_id)
+            == evaluation_split_filter
+        )
+    }
+    missing_keys = sorted(expected_keys - frozen_candidates.keys())
+    if missing_keys:
+        examples = ", ".join(str(key) for key in missing_keys[:3])
+        raise ValueError(
+            f"frozen candidate inputs omit {len(missing_keys)} requested "
+            f"queries; examples: {examples}"
+        )
+
     rows: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
     graph_methods = {
@@ -186,21 +208,36 @@ def run_benchmark(
     }
 
     for case in loaded_condition.cases:
-        note_case = _load_note_case(condition=loaded_condition, case=case)
+        case_queries = [
+            (
+                query,
+                _split(benchmark, split or "all", case.case_id, query.query_id),
+            )
+            for query in loaded_condition.queries_by_case.get(case.case_id, ())
+        ]
+        if evaluation_split_filter != "all":
+            case_queries = [
+                (query, evaluation_split)
+                for query, evaluation_split in case_queries
+                if evaluation_split == evaluation_split_filter
+            ]
+        if not case_queries:
+            continue
+        note_case = _load_note_case(
+            condition=loaded_condition,
+            case=case,
+            budget_encoding=budget_encoding,
+        )
         document_by_id = {
             document.unit_id: document for document in note_case.documents
         }
         ranker.index(note_case.documents)
         token_counts = {
-            note_id: ranker.token_count(
-                f"Tags: {' | '.join(sorted(document.tag_paths))}\n"
-                f"Note: {document.body_text}"
+            note.filename: len(
+                budget_encoding.encode(render_note_body(note), disallowed_special=())
             )
-            for note_id, document in document_by_id.items()
+            for note in note_case.notes
         }
-        features = build_session_features(note_case.session_units.units)
-        nodes = build_tag_nodes(features)
-        body_filter = SessionFilter(features, normalization="morphological")
         extractor = RankingSignalExtractor(note_case.documents)
 
         graph = TagGraph(
@@ -219,7 +256,7 @@ def run_benchmark(
 
             retrieval_package.date = FixedDate
 
-        for query in loaded_condition.queries_by_case.get(case.case_id, ()):
+        for query, evaluation_split in case_queries:
             gold_notes, note_status, note_details = _gold_notes(
                 benchmark=benchmark,
                 query=query,
@@ -233,23 +270,32 @@ def run_benchmark(
                 adapter=loaded_condition.adapter,
             )
             shared_started = time.perf_counter()
-            fused = _filter_case_query(
-                query.question,
-                features=features,
-                nodes=nodes,
-                body_filter=body_filter,
-            )
-            candidate_ids = tuple(sorted(
-                note_id
-                for session_id in fused.candidate_ids
-                for note_id in note_case.notes_by_session.get(session_id, ())
-            ))
-            provenance = _note_provenance(
-                candidate_ids, note_case.note_sessions, fused.provenance
-            )
+            key = (benchmark, split or "all", case.case_id, query.query_id)
+            candidate_ids = tuple(frozen_candidates[key])
+            known_ids = set(note_case.note_sessions)
+            unknown_ids = set(candidate_ids) - known_ids
+            if unknown_ids:
+                raise ValueError(
+                    f"frozen candidates for {key} contain unknown notes: "
+                    + ", ".join(sorted(unknown_ids))
+                )
+            provenance = {
+                note_id: FusedCandidate(
+                    session_id=note_id,
+                    matched_by_tags=True,
+                    matched_by_body=False,
+                    matched_by_facet=False,
+                    tier=1,
+                )
+                for note_id in candidate_ids
+            }
+            candidate_session_count = len({
+                note_case.note_sessions[note_id] for note_id in candidate_ids
+            })
             raw = extractor.score_query(query.question, provenance)
             deterministic_all = weighted_scores(
-                normalize_signals(raw), DETERMINISTIC_WEIGHTS
+                normalize_signals(raw),
+                DETERMINISTIC_PROFILES[ranking_condition.deterministic_profile],
             )
             deterministic = minmax_normalize({
                 note_id: deterministic_all[note_id] for note_id in candidate_ids
@@ -297,9 +343,7 @@ def run_benchmark(
                 diagnostics.append({
                     "benchmark": benchmark,
                     "benchmark_split": split or "all",
-                    "evaluation_split": _split(
-                        benchmark, split or "all", case.case_id, query.query_id
-                    ),
+                    "evaluation_split": evaluation_split,
                     "case_id": case.case_id,
                     "query_id": query.query_id,
                     "question_type": query.question_type,
@@ -325,20 +369,30 @@ def run_benchmark(
                 scores = _score_condition(condition, baseline_scores, graph_scores)
                 ranked = rank_score_map(scores, candidate_ids) if scores else ()
                 ranking_seconds = time.perf_counter() - started
-                metrics = _ranking_metrics(ranked, gold_notes) if evaluable else {
+                metrics = _ranking_metrics(
+                    ranked, gold_notes, token_counts
+                ) if evaluable else {
                     "first_gold_note_rank": None,
                     "note_mrr_at_20": None,
+                    "all_gold_reachable": None,
+                    "last_gold_note_rank": None,
+                    "notes_to_all_gold": None,
+                    "excess_notes_to_all_gold": None,
+                    "all_gold_note_concentration": None,
+                    "tokens_to_all_gold": None,
+                    "excess_tokens_to_all_gold": None,
+                    "all_gold_token_concentration": None,
                     **{
                         f"note_hit_at_{cutoff}": None
-                        for cutoff in (1, 3, 5, 10, 20)
+                        for cutoff in NOTE_CUTOFFS
                     },
                     **{
                         f"note_recall_at_{cutoff}": None
-                        for cutoff in (1, 3, 5, 10, 20)
+                        for cutoff in NOTE_CUTOFFS
                     },
                     **{
                         f"note_every_gold_at_{cutoff}": None
-                        for cutoff in (1, 3, 5, 10, 20)
+                        for cutoff in NOTE_CUTOFFS
                     },
                 }
                 session_metrics = _session_metrics(
@@ -354,6 +408,10 @@ def run_benchmark(
                     note_case.note_sessions,
                     token_counts,
                     budgets,
+                    evidence_answer_ends=(
+                        note_case.evidence_answer_ends
+                        if benchmark.startswith("longmemeval") else None
+                    ),
                 ) if evaluable else {
                     key: None
                     for budget in budgets
@@ -375,9 +433,7 @@ def run_benchmark(
                 rows.append({
                     "benchmark": benchmark,
                     "benchmark_split": split or "all",
-                    "evaluation_split": _split(
-                        benchmark, split or "all", case.case_id, query.query_id
-                    ),
+                    "evaluation_split": evaluation_split,
                     "condition": condition.name,
                     "family": condition.family,
                     "graph_method": condition.graph_method or "none",
@@ -391,7 +447,7 @@ def run_benchmark(
                     "annotation_details": _pipe((*note_details, *session_details)),
                     "evaluable": evaluable,
                     "candidate_notes": len(candidate_ids),
-                    "candidate_sessions": len(fused.candidate_ids),
+                    "candidate_sessions": candidate_session_count,
                     "candidate_any_gold_note": (
                         bool(set(candidate_ids) & gold_notes) if evaluable else None
                     ),
@@ -406,6 +462,7 @@ def run_benchmark(
                     "gold_note_ids": _pipe(gold_notes),
                     "gold_session_ids": _pipe(gold_sessions),
                     "top_20_note_ids": "|".join(ranked[:20]),
+                    "ranked_note_ids": "|".join(ranked),
                     **metrics,
                     **session_metrics,
                     **budget_metrics,
@@ -437,9 +494,17 @@ def summarize(
     output = []
     for (benchmark, condition, evaluation_split), group in sorted(groups.items()):
         evaluable = [row for row in group if row["evaluable"]]
+        reachable = [row for row in evaluable if row["all_gold_reachable"]]
+        multi_gold = [row for row in evaluable if int(row["gold_notes"] or 0) > 1]
+        multi_gold_reachable = [
+            row for row in multi_gold if row["all_gold_reachable"]
+        ]
         first = group[0]
         summary = {
             "benchmark": benchmark,
+            "evidence_target": (
+                "any_answer_marker" if benchmark == "atant" else "every_exact_note"
+            ),
             "condition": condition,
             "family": first["family"],
             "graph_method": first["graph_method"],
@@ -464,6 +529,34 @@ def summarize(
                 row["candidate_sessions"] for row in evaluable
             ),
             "note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in evaluable),
+            "mean_target_rank": _mean(
+                (
+                    row["first_gold_note_rank"]
+                    if benchmark == "atant" else row["notes_to_all_gold"]
+                )
+                for row in (
+                    evaluable if benchmark == "atant" else reachable
+                )
+            ),
+            "all_gold_reachable": _mean(
+                row["all_gold_reachable"] for row in evaluable
+            ),
+            "mean_notes_to_all_gold": _mean(
+                row["notes_to_all_gold"] for row in reachable
+            ),
+            "mean_excess_notes_to_all_gold": _mean(
+                row["excess_notes_to_all_gold"] for row in reachable
+            ),
+            "mean_all_gold_note_concentration": _mean(
+                row["all_gold_note_concentration"] for row in evaluable
+            ),
+            "multi_gold_queries": len(multi_gold),
+            "multi_gold_mean_notes_to_all_gold": _mean(
+                row["notes_to_all_gold"] for row in multi_gold_reachable
+            ),
+            "multi_gold_mean_all_gold_note_concentration": _mean(
+                row["all_gold_note_concentration"] for row in multi_gold
+            ),
             "session_mrr_at_5": _mean(row["session_mrr_at_5"] for row in evaluable),
             "mean_shared_seconds": _mean(row["shared_seconds"] for row in evaluable),
             "mean_embedding_seconds": _mean(
@@ -473,7 +566,7 @@ def summarize(
             "mean_ranking_seconds": _mean(row["ranking_seconds"] for row in evaluable),
             "mean_total_seconds": _mean(row["total_seconds"] for row in evaluable),
         }
-        for cutoff in (1, 3, 5, 10, 20):
+        for cutoff in NOTE_CUTOFFS:
             summary[f"note_hit_at_{cutoff}"] = _mean(
                 row[f"note_hit_at_{cutoff}"] for row in evaluable
             )
@@ -482,6 +575,14 @@ def summarize(
             )
             summary[f"note_every_gold_at_{cutoff}"] = _mean(
                 row[f"note_every_gold_at_{cutoff}"] for row in evaluable
+            )
+            summary[f"target_at_{cutoff}"] = (
+                summary[f"note_hit_at_{cutoff}"]
+                if benchmark == "atant"
+                else summary[f"note_every_gold_at_{cutoff}"]
+            )
+            summary[f"multi_gold_every_at_{cutoff}"] = _mean(
+                row[f"note_every_gold_at_{cutoff}"] for row in multi_gold
             )
         for budget in budgets:
             for prefix in (
@@ -505,9 +606,37 @@ def select_condition(
     grouped: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for row in development:
         grouped[str(row["condition"])].append(row)
-    macro = [{
+    macro = []
+    for condition, group in sorted(grouped.items()):
+        exact_group = [row for row in group if row["benchmark"] != "atant"]
+        if not exact_group:
+            exact_group = group
+        macro.append({
         "condition": condition,
         "benchmarks": len(group),
+        "exact_evidence_benchmarks": len(exact_group),
+        "macro_all_gold_reachable": _mean(
+            row["all_gold_reachable"] for row in exact_group
+        ),
+        "macro_mean_notes_to_all_gold": _mean(
+            row["mean_notes_to_all_gold"] for row in exact_group
+        ),
+        "macro_multi_gold_mean_notes_to_all_gold": _mean(
+            row["multi_gold_mean_notes_to_all_gold"] for row in exact_group
+        ),
+        "macro_all_gold_note_concentration": _mean(
+            row["mean_all_gold_note_concentration"] for row in exact_group
+        ),
+        "macro_multi_gold_note_concentration": _mean(
+            row["multi_gold_mean_all_gold_note_concentration"]
+            for row in exact_group
+        ),
+        **{
+            f"macro_note_every_gold_at_{cutoff}": _mean(
+                row[f"note_every_gold_at_{cutoff}"] for row in exact_group
+            )
+            for cutoff in CONCENTRATION_CUTOFFS
+        },
         "macro_hit_tokens_2048": _mean(
             row["hit_tokens_2048"] for row in group
         ),
@@ -519,15 +648,21 @@ def select_condition(
         ),
         "macro_note_mrr_at_20": _mean(row["note_mrr_at_20"] for row in group),
         "macro_note_hit_at_5": _mean(row["note_hit_at_5"] for row in group),
-    } for condition, group in sorted(grouped.items())]
+        })
     if not macro:
         raise ValueError("development split produced no results")
+
+    def negative(value: Any) -> float:
+        return -float(value) if value is not None else float("-inf")
+
     selected = max(macro, key=lambda row: (
-        row["macro_hit_tokens_2048"] or 0.0,
-        row["macro_recall_tokens_2048"] or 0.0,
-        row["macro_all_gold_tokens_2048"] or 0.0,
-        row["macro_note_mrr_at_20"] or 0.0,
-        row["macro_note_hit_at_5"] or 0.0,
+        row["macro_all_gold_reachable"] or 0.0,
+        negative(row["macro_mean_notes_to_all_gold"]),
+        negative(row["macro_multi_gold_mean_notes_to_all_gold"]),
+        row["macro_note_every_gold_at_4"] or 0.0,
+        row["macro_note_every_gold_at_8"] or 0.0,
+        row["macro_note_every_gold_at_12"] or 0.0,
+        row["macro_all_gold_note_concentration"] or 0.0,
         row["condition"],
     ))
     return str(selected["condition"]), macro
@@ -550,17 +685,20 @@ def _write_report(
         "",
         f"Development-selected condition: `{selected}`.",
         "",
-        "| Benchmark | Condition | MRR@20 | Hit@5 | Hit@20 | Hit@2048 tokens | Hit@4096 tokens |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Benchmark | Condition | Evidence target | Candidate ceiling | Mean target rank | Target@4 | Target@8 | Target@12 | Target@20 | Target@24 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in rows:
         lines.append(
             f"| {row['benchmark']} | {row['condition']} | "
-            f"{float(row['note_mrr_at_20']):.4f} | "
-            f"{float(row['note_hit_at_5']):.4f} | "
-            f"{float(row['note_hit_at_20']):.4f} | "
-            f"{float(row['hit_tokens_2048']):.4f} | "
-            f"{float(row['hit_tokens_4096']):.4f} |"
+            f"{row['evidence_target']} | "
+            f"{float(row['candidate_any_gold_note'] if row['benchmark'] == 'atant' else row['all_gold_reachable']):.4f} | "
+            f"{float(row['mean_target_rank']):.2f} | "
+            f"{float(row['target_at_4']):.4f} | "
+            f"{float(row['target_at_8']):.4f} | "
+            f"{float(row['target_at_12']):.4f} | "
+            f"{float(row['target_at_20']):.4f} | "
+            f"{float(row['target_at_24']):.4f} |"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -577,6 +715,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--experiment5-selection", type=Path, required=True)
+    parser.add_argument(
+        "--candidate-results",
+        type=Path,
+        action="append",
+        required=True,
+        help="Experiment 3 channel_candidates.csv; repeat for supplemental shards",
+    )
+    parser.add_argument(
+        "--candidate-condition",
+        choices=("tags", "tags_gated_facet", "lexical_tags", "dense_tags"),
+        default="tags",
+    )
+    parser.add_argument(
+        "--evaluation-split",
+        choices=("all", "development", "evaluation"),
+        default="all",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--model", default=DEFAULT_EMBEDDING_MODELS[0])
     parser.add_argument("--model-cache", type=Path, default=DEFAULT_MODEL_CACHE)
@@ -590,6 +745,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> None:
+    import tiktoken
+
     args = parse_args(argv)
     selection = json.loads(args.experiment5_selection.read_text(encoding="utf-8"))
     if selection.get("ingestion_model") != args.ingestion_model:
@@ -607,12 +764,16 @@ def main(argv: list[str] | None = None) -> None:
         if not chosen or condition.name in chosen
     )
     budgets = tuple(sorted(set(args.token_budget or DEFAULT_TOKEN_BUDGETS)))
-    if 2048 not in budgets:
-        raise SystemExit("selection requires the 2048-token budget")
     benchmarks = tuple(args.benchmark or BENCHMARKS)
     case_limit = 1 if args.smoke else args.limit
     query_limit = 5 if args.smoke else args.query_limit
+    frozen_candidates = load_frozen_candidate_sets_many(
+        args.candidate_results,
+        condition=args.candidate_condition,
+        expected_ingestion_model=args.ingestion_model,
+    )
     catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
+    budget_encoding = tiktoken.get_encoding("o200k_base")
     ranker = MultiFieldEmbeddingRanker(
         args.model,
         fields=("tags", "body", "combined"),
@@ -640,6 +801,9 @@ def main(argv: list[str] | None = None) -> None:
                 case_limit=case_limit,
                 query_limit=query_limit,
                 ranking_condition=ranking_condition,
+                budget_encoding=budget_encoding,
+                frozen_candidates=frozen_candidates,
+                evaluation_split_filter=args.evaluation_split,
             )
             rows.extend(benchmark_rows)
             diagnostics.extend(benchmark_diagnostics)
@@ -658,7 +822,10 @@ def main(argv: list[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for stale_name in ("development_macro.csv", "diagnostics.csv", "conditions.csv"):
         (args.output_dir / stale_name).unlink(missing_ok=True)
-    bulky = {"question", "annotation_details", "gold_note_ids", "gold_session_ids", "top_20_note_ids"}
+    bulky = {
+        "question", "annotation_details", "gold_note_ids", "gold_session_ids",
+        "top_20_note_ids", "ranked_note_ids",
+    }
     graph_only = {method.name for method in GRAPH_METHODS}
     compact_rows = [
         {key: value for key, value in row.items() if key not in bulky}
@@ -685,12 +852,19 @@ def main(argv: list[str] | None = None) -> None:
         "condition": selected,
         "configuration": selected_condition.__dict__,
         "selection_rule": [
-            "macro_hit_tokens_2048",
-            "macro_recall_tokens_2048",
-            "macro_all_gold_tokens_2048",
-            "macro_note_mrr_at_20",
-            "macro_note_hit_at_5",
+            "macro_all_gold_reachable",
+            "minimum_macro_mean_notes_to_all_gold",
+            "minimum_macro_multi_gold_mean_notes_to_all_gold",
+            "macro_note_every_gold_at_4",
+            "macro_note_every_gold_at_8",
+            "macro_note_every_gold_at_12",
+            "macro_all_gold_note_concentration",
         ],
+        "primary_objective": "minimum mean rank of the final gold note",
+        "exact_evidence_selection_benchmarks": [
+            benchmark for benchmark in benchmarks if benchmark != "atant"
+        ],
+        "atant_selection_role": "secondary answer-marker Hit@k diagnostic",
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (args.output_dir / "run.json").write_text(json.dumps({
         "experiment": "ranking_methods",
@@ -699,6 +873,7 @@ def main(argv: list[str] | None = None) -> None:
         "git_head": _git_head(),
         "corpus_version": args.corpus_version,
         "ingestion_model": args.ingestion_model,
+        "evaluation_split_filter": args.evaluation_split,
         "experiment5_selection": str(args.experiment5_selection.resolve()),
         "experiment5_configuration": ranking_condition.__dict__,
         "benchmarks": benchmarks,
@@ -712,6 +887,16 @@ def main(argv: list[str] | None = None) -> None:
         "local_files_only": not args.allow_download,
         "max_sequence_length": ranker.max_sequence_length,
         "token_budgets": budgets,
+        "note_cutoffs": NOTE_CUTOFFS,
+        "budget_tokenizer": "o200k_base",
+        "token_accounting": "note body only; generated tag/date heading excluded",
+        "candidate_results": [
+            _portable_path(path) for path in args.candidate_results
+        ],
+        "candidate_results_sha256": [
+            _sha256(path) for path in args.candidate_results
+        ],
+        "candidate_condition": args.candidate_condition,
         "conditions": [condition.__dict__ for condition in conditions],
         "selected_condition": selected,
         "case_limit": case_limit,

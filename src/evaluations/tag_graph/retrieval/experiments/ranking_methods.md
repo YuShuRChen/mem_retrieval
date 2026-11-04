@@ -1,21 +1,19 @@
 # Experiment 6: note-level graph ranking methods
 
-> **Result status:** The checked-in Qwen3-small ATANT, LoCoMo, and LongMemEval
-> oracle results are verified on the frozen paper corpus. Qwen3-small
-> LongMemEval-S-cleaned and the independent Gemma condition remain pending, so
-> the cross-benchmark graph selection is not yet final.
+> **Result status:** The runner is corrected and smoke-tested against the
+> frozen Experiment 3 note candidates and corrected Experiment 5 selection.
+> The checked-in result tables below used the superseded session filter and
+> 2,048-token objective, so they are historical diagnostics. A new full result
+> has not been run yet.
 
 
-Report date: 2026-10-13
+Report date: 2026-10-19
 
 **Runner:** `ranking_methods.py`
 
-**Verified result coverage:** The checked-in tables cover Qwen3-small ATANT,
-LoCoMo, and LongMemEval oracle. Their dataset hashes and ingestion identities
-match the verified Experiment 5 run. These three shards do not need to be
-rerun. The remaining Qwen3-small S-cleaned shard must be added before the
-development selection is recomputed across all four benchmarks. Gemma then
-uses its own Experiment 5 selection and graph sweep. The earlier synthetic
+**Required rerun:** All four Qwen3-small benchmarks must be rerun because the
+candidate input and selection objective changed. Gemma then uses its own
+corrected Experiment 5 selection and graph sweep. The earlier synthetic
 session experiment is preserved in `ranking_methods_session.py` and
 `ranking_methods_session.md` as a historical diagnostic.
 
@@ -24,10 +22,15 @@ session experiment is preserved in `ranking_methods_session.py` and
 Does information from the TagGraph improve the individual-note ranking chosen
 in Experiment 5, and which graph relations provide useful evidence?
 
-Experiment 6 keeps the Experiment 3 candidate set fixed. It reproduces the
-selected Experiment 5 note score, computes graph scores without looking at
-gold annotations, and tests graph-only ranking, weighted fusion, and
-reciprocal-rank fusion at the same note cutoffs and token budgets.
+Experiment 6 keeps the exact Experiment 3 note candidate set fixed. It
+reproduces the corrected Experiment 5 note score, computes graph scores
+without looking at gold annotations, and tests graph-only ranking, weighted
+fusion, and reciprocal-rank fusion at the same note cutoffs and token budgets.
+Development selection first preserves every-gold reachability, then minimizes
+the mean rank of the final gold note. Every@4, Every@8, and Every@12 are the
+main tie breakers. These exact-evidence selection fields cover LoCoMo and the
+two LongMemEval variants. ATANT remains a separately reported answer-marker
+Hit@k benchmark because it does not identify source turns.
 
 ## Graph used in this experiment
 
@@ -62,9 +65,11 @@ The sweep contains 73 configurations:
 - 5%, 10%, 25%, and 50% graph-score mixtures with Experiment 5; and
 - reciprocal-rank fusion with each graph ranking.
 
-Development selection uses the same ordered objective as Experiment 5: macro
-exact-source coverage within 2,048 proxy tokens, gold recall within that
-budget, every-gold coverage within that budget, note MRR@20, and Hit@5.
+Development selection uses the same ordered objective as corrected Experiment
+5: every-gold candidate reachability, lowest macro mean final-gold rank,
+lowest multi-gold mean final-gold rank, and then Every@4, Every@8, Every@12,
+and gold-note concentration. MRR and token-budget coverage remain secondary
+diagnostics.
 
 ## How to run
 
@@ -77,8 +82,12 @@ From the repository root:
   --benchmark longmemeval_s_cleaned \
   --ingestion-model qwen3-small \
   --corpus-version main \
+  --corpus-root data/four_pass_ingestion/relation_hierarchy_v1 \
   --experiment5-selection \
   artifacts/evaluation_results/reviewer_full/qwen3-small/ranking/selected.json \
+  --candidate-results \
+  artifacts/evaluation_results/reviewer_full/qwen3-small/tag_text_fusion/every/channel_candidates.csv \
+  --candidate-condition tags_gated_facet \
   --output-dir \
   artifacts/evaluation_results/reviewer_full/qwen3-small/ranking_methods
 ```
@@ -88,7 +97,11 @@ writes `summary.csv`, `per_query.csv`, `selected_per_query.csv`,
 `development_selection.csv`, `graph_diagnostics.csv`, `selected.json`,
 `run.json`, and a generated `summary.md`.
 
-## Development selection
+## Historical development selection — superseded
+
+The remaining tables were produced before the frozen-note and final-gold-rank
+corrections. They may guide which graph variants to retain, but they cannot be
+reported as the current Experiment 6 result.
 
 | Configuration | 2,048-token coverage | 2,048-token recall | Note MRR@20 | Hit@5 |
 | --- | ---: | ---: | ---: | ---: |
