@@ -85,6 +85,18 @@ def expand_tag_hierarchy(
 
     by_id = {node.node_id: node for node in nodes}
     seeds = tuple(by_id[node_id] for node_id in seed_node_ids if node_id in by_id)
+    children_by_parent: dict[str, list[TagNode]] = {}
+    descendants_by_ancestor: dict[str, list[TagNode]] = {}
+    for node in nodes:
+        parent_id = _ancestor_id(node, 1)
+        if parent_id is not None:
+            children_by_parent.setdefault(parent_id, []).append(node)
+        # Index every ancestor once. This changes repeated seed-by-node scans
+        # into direct lookups while preserving the original traversal set.
+        for hops in range(1, node.depth):
+            ancestor_id = _ancestor_id(node, hops)
+            if ancestor_id is not None:
+                descendants_by_ancestor.setdefault(ancestor_id, []).append(node)
     candidate_ids: set[str] = set()
     evidence: dict[str, set[str]] = {}
     traversed: set[str] = set()
@@ -131,14 +143,8 @@ def expand_tag_hierarchy(
             parent = by_id.get(parent_id)
             if parent is None:
                 continue
-            prefix = f"{parent.path}/"
-            for sibling in nodes:
-                if (
-                    sibling.facet == seed.facet
-                    and sibling.depth == seed.depth
-                    and sibling.path.startswith(prefix)
-                    and sibling.node_id != seed.node_id
-                ):
+            for sibling in children_by_parent.get(parent_id, ()):
+                if sibling.node_id != seed.node_id:
                     _record_node(
                         related=sibling,
                         label="sibling:1",
@@ -152,13 +158,7 @@ def expand_tag_hierarchy(
             continue
 
         if config.relation == "descendants":
-            prefix = f"{seed.path}/"
-            for descendant in nodes:
-                if (
-                    descendant.facet == seed.facet
-                    and descendant.depth > seed.depth
-                    and descendant.path.startswith(prefix)
-                ):
+            for descendant in descendants_by_ancestor.get(seed.node_id, ()):
                     _record_node(
                         related=descendant,
                         label=f"descendant:{descendant.depth - seed.depth}",

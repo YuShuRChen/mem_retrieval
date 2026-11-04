@@ -17,6 +17,11 @@ def test_public_runner_invokes_all_sweeps_and_report(monkeypatch, tmp_path: Path
         lambda argv: calls.append(("tag_matching", argv)),
     )
     monkeypatch.setattr(
+        query_to_tag_matching.embedding_tag_matching,
+        "main",
+        lambda argv: calls.append(("embedding", argv)),
+    )
+    monkeypatch.setattr(
         query_to_tag_matching.query_to_tag_matching_report,
         "main",
         lambda argv: calls.append(("report", argv)),
@@ -32,12 +37,13 @@ def test_public_runner_invokes_all_sweeps_and_report(monkeypatch, tmp_path: Path
     )
 
     assert [name for name, _ in calls] == [
-        "normalization", "tag_matching", "tag_matching", "validate", "report"
+        "normalization", "tag_matching", "tag_matching", "validate", "embedding", "report"
     ]
     all_matching = calls[2][1]
     assert "--tag-budget" in all_matching
     assert str(query_to_tag_matching.ALL_MATCHING_LIMIT) in all_matching
     assert all_matching.count("--strategy") == 3
+    assert "--embedding-dir" in calls[-1][1]
     assert calls[-1][1][-1] == str(tmp_path)
 
 

@@ -100,6 +100,8 @@ class TestRealFilesystemIntegration(unittest.TestCase):
         self.assertEqual(n1.text, "Hello note 1")
         self.assertEqual(n1.score, 0.95)
         self.assertEqual(n1.source_id, "session-a")
+        self.assertEqual(n1.metadata["interaction_id"], "i1")
+        self.assertEqual(n1.metadata["session_id"], "session-a")
         self.assertEqual(n1.rank, 1)
 
         # Note 2 check

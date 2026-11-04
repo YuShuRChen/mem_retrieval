@@ -54,6 +54,7 @@ class AnswerScorer(Protocol):
         *,
         predicted: str,
         gold: str,
+        query: BenchmarkQuery | None = None,
     ) -> Mapping[str, float | None]:
-        """Compute semantic or lexical metrics comparing predicted and gold answers."""
+        """Compute benchmark-native and diagnostic answer metrics."""
         ...

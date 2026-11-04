@@ -4,6 +4,8 @@ import hashlib
 import struct
 from pathlib import Path
 
+import pytest
+
 from tools.prepare_retrieval_paper_data import corpus_content_digest
 from tools.run_retrieval_paper_experiments import build_command
 from src.evaluations.tag_graph.retrieval.experiments.baselines import _catalog
@@ -66,6 +68,10 @@ def test_build_smoke_command_for_neural_experiment(tmp_path: Path) -> None:
     ]
     assert str(tmp_path / "gemma/ranking") in command
     assert command[command.index("--ingestion-model") + 1] == "gemma"
+    assert command[command.index("--candidate-results") + 1] == str(
+        tmp_path / "gemma/tag_text_fusion/every/channel_candidates.csv"
+    )
+    assert command[command.index("--candidate-condition") + 1] == "tags_gated_facet"
 
 
 def test_graph_ranking_uses_same_model_experiment5_selection(tmp_path: Path) -> None:
@@ -82,3 +88,64 @@ def test_graph_ranking_uses_same_model_experiment5_selection(tmp_path: Path) -> 
     assert command[command.index("--experiment5-selection") + 1] == str(
         tmp_path / "gemma/ranking/selected.json"
     )
+    assert command[command.index("--candidate-results") + 1] == str(
+        tmp_path / "gemma/tag_text_fusion/every/channel_candidates.csv"
+    )
+    assert command[command.index("--candidate-condition") + 1] == "tags_gated_facet"
+
+
+@pytest.mark.parametrize("experiment", (5, 6))
+def test_ranking_experiments_add_existing_completed_case_candidate_supplement(
+    tmp_path: Path,
+    experiment: int,
+) -> None:
+    supplement = (
+        tmp_path
+        / "qwen3-small/tag_text_fusion_current/every/"
+        "newly_completed_s_cleaned_cases/channel_candidates.csv"
+    )
+    supplement.parent.mkdir(parents=True)
+    supplement.write_text("candidate shard", encoding="utf-8")
+
+    command = build_command(
+        experiment,
+        output_root=tmp_path,
+        python="python",
+        smoke=False,
+        benchmarks=(),
+        allow_download=False,
+        ingestion_model="qwen3-small",
+    )
+
+    candidate_inputs = [
+        command[index + 1]
+        for index, value in enumerate(command)
+        if value == "--candidate-results"
+    ]
+    assert candidate_inputs == [
+        str(tmp_path / "qwen3-small/tag_text_fusion/every/channel_candidates.csv"),
+        str(supplement),
+    ]
+
+
+def test_tag_text_fusion_uses_same_model_experiment2_selection(
+    tmp_path: Path,
+) -> None:
+    command = build_command(
+        3,
+        output_root=tmp_path,
+        python="python",
+        smoke=False,
+        benchmarks=(),
+        allow_download=True,
+        ingestion_model="gemma",
+        filter_track="any",
+    )
+
+    assert command[command.index("--experiment2-selection") + 1] == str(
+        tmp_path
+        / "gemma/query_to_tag_matching/note_filtering/dense/selected_any.json"
+    )
+    assert command[command.index("--selection-objective") + 1] == "any"
+    assert str(tmp_path / "gemma/tag_text_fusion/any") in command
+    assert "--allow-model-download" in command

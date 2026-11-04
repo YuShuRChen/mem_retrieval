@@ -2,7 +2,12 @@ import pytest
 import sys
 from pathlib import Path
 
-from src.evaluations.evaluate_benchmark import parse_evaluation_args, run_evaluation, main
+from src.evaluations.evaluate_benchmark import (
+    main,
+    parse_evaluation_args,
+    resolve_evaluation_api_key,
+    run_evaluation,
+)
 from src.benchmarks.selection import CaseSelection
 from src.evaluations.cli_contracts import EvaluationOptions
 
@@ -23,6 +28,62 @@ def test_evaluate_cli_parsing():
     assert parsed.output == "dummy_out.csv"
     assert parsed.method == "tag_graph"
     assert parsed.k == 3
+
+
+def test_evaluation_api_key_uses_first_numbered_key(tmp_path):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "OPENAI_API_KEY_2=second\nOPENAI_API_KEY_1=first\n",
+        encoding="utf-8",
+    )
+
+    assert resolve_evaluation_api_key(
+        "openai",
+        explicit=None,
+        environ={},
+        environment_file=dotenv,
+    ) == "first"
+    assert resolve_evaluation_api_key(
+        "openai",
+        explicit="explicit",
+        environ={},
+        environment_file=dotenv,
+    ) == "explicit"
+
+
+def test_evaluation_api_key_prefers_env_local_by_default(tmp_path, monkeypatch):
+    env_local = tmp_path / ".env.local"
+    dotenv = tmp_path / ".env"
+    env_local.write_text("OPENAI_API_KEY=local\n", encoding="utf-8")
+    dotenv.write_text("OPENAI_API_KEY=legacy\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "src.evaluations.evaluate_benchmark.REPOSITORY_ROOT",
+        tmp_path,
+    )
+
+    assert resolve_evaluation_api_key(
+        "openai",
+        explicit=None,
+        environ={},
+    ) == "local"
+
+
+def test_evaluation_api_key_prefers_local_singular_over_legacy_numbered(
+    tmp_path, monkeypatch
+):
+    (tmp_path / ".env.local").write_text(
+        "OPENAI_API_KEY=local\n", encoding="utf-8"
+    )
+    (tmp_path / ".env").write_text(
+        "OPENAI_API_KEY_1=legacy\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        "src.evaluations.evaluate_benchmark.REPOSITORY_ROOT", tmp_path
+    )
+
+    assert resolve_evaluation_api_key(
+        "openai", explicit=None, environ={}
+    ) == "local"
 
 
 def test_evaluate_cli_validation_errors(tmp_path):

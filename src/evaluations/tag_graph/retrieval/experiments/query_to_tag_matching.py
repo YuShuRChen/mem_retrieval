@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Sequence
 
 from src.evaluations.tag_graph.retrieval.experiments import (
+    embedding_tag_matching,
     query_normalization,
     query_to_tag_matching_report,
     tag_matching,
@@ -49,6 +50,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default="main")
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--candidate-unit",
+        choices=("note", "session"),
+        default="note",
+        help="Filter generated notes directly (default) or expand tags to sessions.",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--query-limit", type=int)
     parser.add_argument(
@@ -61,6 +68,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Rebuild the combined tables from existing sweep outputs.",
     )
+    parser.add_argument(
+        "--embedding-only",
+        action="store_true",
+        help="Run only the dense-tag sweep, then rebuild the combined report.",
+    )
+    parser.add_argument("--embedding-model", default=embedding_tag_matching.DEFAULT_DENSE_TAG_MODEL)
+    parser.add_argument("--model-cache", type=Path, default=embedding_tag_matching.DEFAULT_MODEL_CACHE)
+    parser.add_argument(
+        "--tag-embedding-cache",
+        type=Path,
+        default=embedding_tag_matching.DEFAULT_TAG_EMBEDDING_CACHE,
+    )
+    parser.add_argument("--embedding-device", default="cpu")
+    parser.add_argument("--allow-model-download", action="store_true")
+    parser.add_argument("--embedding-threshold", action="append", type=float)
     return parser.parse_args(argv)
 
 
@@ -70,6 +92,7 @@ def _common_args(args: argparse.Namespace) -> list[str]:
         values.extend(("--benchmark", benchmark))
     values.extend(("--corpus-version", args.corpus_version))
     values.extend(("--ingestion-model", args.ingestion_model))
+    values.extend(("--candidate-unit", args.candidate_unit))
     if args.corpus_root is not None:
         values.extend(("--corpus-root", str(args.corpus_root)))
     if args.limit is not None:
@@ -125,8 +148,16 @@ def main(argv: list[str] | None = None) -> None:
         report_only=args.report_only,
     )
     all_matching_dir = output / "all_matching"
+    embedding_dir = (
+        output / "note_filtering/dense"
+        if args.candidate_unit == "note"
+        else output / "embedding"
+    )
 
-    if not args.report_only:
+    if args.report_only and args.embedding_only:
+        raise SystemExit("--report-only and --embedding-only cannot be combined")
+
+    if not args.report_only and not args.embedding_only:
         common = _common_args(args)
         query_normalization.main(
             common + ["--output-dir", str(normalization_dir)]
@@ -150,6 +181,24 @@ def main(argv: list[str] | None = None) -> None:
         tag_matching.main(all_matching_args)
 
     _validate_all_matching_not_truncated(all_matching_dir)
+    if not args.report_only:
+        embedding_args = _common_args(args) + [
+            "--model",
+            args.embedding_model,
+            "--model-cache",
+            str(args.model_cache),
+            "--embedding-cache",
+            str(args.tag_embedding_cache),
+            "--device",
+            args.embedding_device,
+            "--output-dir",
+            str(embedding_dir),
+        ]
+        if args.allow_model_download:
+            embedding_args.append("--allow-download")
+        for threshold in args.embedding_threshold or ():
+            embedding_args.extend(("--threshold", str(threshold)))
+        embedding_tag_matching.main(embedding_args)
     query_to_tag_matching_report.main(
         [
             "--normalization-dir",
@@ -158,6 +207,8 @@ def main(argv: list[str] | None = None) -> None:
             str(budget_dir),
             "--all-matching-dir",
             str(all_matching_dir),
+            "--embedding-dir",
+            str(embedding_dir),
             "--output-dir",
             str(output),
         ]

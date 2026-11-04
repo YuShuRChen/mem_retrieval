@@ -1,9 +1,8 @@
 """Measure how conservative query normalization changes tag-only filtering.
 
-The experiment deliberately stops before hierarchy expansion and ranking.  It
-uses notes as candidate units for ATANT and source sessions for LoCoMo and
-LongMemEval oracle.  Gold annotations are used only after candidate generation
-to score survival.
+The experiment deliberately stops before hierarchy expansion and ranking.
+Candidate granularity is explicit and defaults to generated notes. Gold
+annotations are used only after candidate generation to score survival.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ import statistics
 import subprocess
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
@@ -74,6 +73,21 @@ class LoadedCaseUnits:
     units: tuple[CandidateUnit, ...]
     source_ids: frozenset[str]
     indexed_session_ids: frozenset[str]
+    interaction_ids: frozenset[str] = frozenset()
+    candidate_by_interaction_id: Mapping[str, str] = field(default_factory=dict)
+    candidate_unit: str = "session"
+
+
+@dataclass(frozen=True)
+class GoldEvidence:
+    """Exact note labels and the candidate units that make them reachable."""
+
+    candidate_units: frozenset[str]
+    exact_note_ids: frozenset[str]
+    candidate_by_exact_note_id: Mapping[str, str]
+    status: str
+    details: tuple[str, ...]
+    basis: str
 
 
 def _header_tag_text(note_text: str) -> str:
@@ -90,7 +104,10 @@ def _load_case_units(
     *,
     condition: LoadedCondition,
     case: BenchmarkCase,
+    candidate_unit: str = "session",
 ) -> LoadedCaseUnits:
+    if candidate_unit not in {"note", "session"}:
+        raise ValueError("candidate_unit must be 'note' or 'session'")
     case_dir = condition.case_dirs[case.case_id]
     source_index = build_note_source_index(
         case,
@@ -105,10 +122,12 @@ def _load_case_units(
         )
         for rank, path in enumerate(_note_paths(case_dir), start=1)
     )
-    entry_by_source = {entry.source_id: entry for entry in source_index.entries}
     source_ids = frozenset(interaction.source_id for interaction in case.interactions)
+    interaction_ids = frozenset(
+        interaction.interaction_id for interaction in case.interactions
+    )
 
-    if condition.benchmark == "atant":
+    if condition.benchmark == "atant" or candidate_unit == "note":
         units = tuple(
             CandidateUnit(
                 unit_id=note.filename,
@@ -117,12 +136,32 @@ def _load_case_units(
             )
             for note in notes
         )
-        return LoadedCaseUnits(units, source_ids, frozenset())
+        by_interaction: dict[str, str] = {}
+        for note in notes:
+            interaction_id = note.metadata.get("interaction_id")
+            if not isinstance(interaction_id, str):
+                continue
+            previous = by_interaction.setdefault(interaction_id, note.filename)
+            if previous != note.filename:
+                raise ValueError(
+                    f"Multiple generated notes map to interaction {interaction_id}"
+                )
+        return LoadedCaseUnits(
+            units=units,
+            source_ids=source_ids,
+            indexed_session_ids=frozenset(
+                str(note.metadata["session_id"])
+                for note in notes
+                if note.metadata.get("session_id") is not None
+            ),
+            interaction_ids=interaction_ids,
+            candidate_by_interaction_id=by_interaction,
+            candidate_unit="note",
+        )
 
     grouped: dict[str, list[RetrievedNote]] = defaultdict(list)
     for note in notes:
-        entry = entry_by_source.get(note.source_id or "")
-        session_id = entry.session_id if entry is not None else None
+        session_id = note.metadata.get("session_id")
         if session_id is None:
             raise ValueError(
                 f"Cannot map indexed note {note.filename} to a source session"
@@ -140,6 +179,14 @@ def _load_case_units(
         units=units,
         source_ids=source_ids,
         indexed_session_ids=frozenset(grouped),
+        interaction_ids=interaction_ids,
+        candidate_by_interaction_id={
+            str(note.metadata["interaction_id"]): unit.unit_id
+            for unit in units
+            for note in unit.notes
+            if isinstance(note.metadata.get("interaction_id"), str)
+        },
+        candidate_unit="session",
     )
 
 
@@ -181,6 +228,98 @@ def _atant_gold_units(
     return manual, "reviewed_alias" if manual else "unresolved"
 
 
+def _gold_evidence(
+    *,
+    benchmark: str,
+    query: BenchmarkQuery,
+    loaded: LoadedCaseUnits,
+    adapter: Any,
+) -> GoldEvidence:
+    if benchmark == "atant":
+        gold, basis = _atant_gold_units(query, loaded.units, adapter)
+        return GoldEvidence(
+            candidate_units=gold,
+            exact_note_ids=gold,
+            candidate_by_exact_note_id={note_id: note_id for note_id in gold},
+            status="evaluable" if gold else "unresolved_gold_note",
+            details=(basis,),
+            basis=basis,
+        )
+
+    source_evidence_ids = frozenset(
+        str(value)
+        for value in query.relevance.evidence_ids
+        if str(value)
+    )
+    basis = "dialogue_turn_id" if benchmark == "locomo" else "message_has_answer"
+    if not source_evidence_ids:
+        return GoldEvidence(
+            candidate_units=frozenset(),
+            exact_note_ids=frozenset(),
+            candidate_by_exact_note_id={},
+            status=(
+                "no_positive_message_label"
+                if benchmark.startswith("longmemeval")
+                else "no_gold_annotation"
+            ),
+            details=(),
+            basis=basis,
+        )
+
+    invalid = tuple(sorted(source_evidence_ids - loaded.interaction_ids))
+    if invalid:
+        return GoldEvidence(
+            candidate_units=frozenset(),
+            exact_note_ids=source_evidence_ids,
+            candidate_by_exact_note_id={},
+            status="invalid_gold_source_id",
+            details=invalid,
+            basis=basis,
+        )
+    missing = tuple(
+        sorted(source_evidence_ids - loaded.candidate_by_interaction_id.keys())
+    )
+    if missing:
+        return GoldEvidence(
+            candidate_units=frozenset(),
+            exact_note_ids=source_evidence_ids,
+            candidate_by_exact_note_id={},
+            status="gold_note_not_indexed",
+            details=missing,
+            basis=basis,
+        )
+    source_mapping = {
+        evidence_id: loaded.candidate_by_interaction_id[evidence_id]
+        for evidence_id in source_evidence_ids
+    }
+    candidate_units = frozenset(source_mapping.values())
+    indexed_units = frozenset(unit.unit_id for unit in loaded.units)
+    missing_units = tuple(sorted(candidate_units - indexed_units))
+    if missing_units:
+        return GoldEvidence(
+            candidate_units=frozenset(),
+            exact_note_ids=source_evidence_ids,
+            candidate_by_exact_note_id=source_mapping,
+            status=f"gold_{loaded.candidate_unit}_not_indexed",
+            details=missing_units,
+            basis=basis,
+        )
+    if loaded.candidate_unit == "note":
+        exact_note_ids = candidate_units
+        mapping = {note_id: note_id for note_id in exact_note_ids}
+    else:
+        exact_note_ids = source_evidence_ids
+        mapping = source_mapping
+    return GoldEvidence(
+        candidate_units=candidate_units,
+        exact_note_ids=exact_note_ids,
+        candidate_by_exact_note_id=mapping,
+        status="evaluable",
+        details=(),
+        basis=basis,
+    )
+
+
 def _gold_units(
     *,
     benchmark: str,
@@ -188,33 +327,14 @@ def _gold_units(
     loaded: LoadedCaseUnits,
     adapter: Any,
 ) -> tuple[frozenset[str], str, tuple[str, ...]]:
-    if benchmark == "atant":
-        gold, basis = _atant_gold_units(query, loaded.units, adapter)
-        return gold, "evaluable" if gold else "unresolved_gold_note", (basis,)
-
-    annotated_sources = frozenset(
-        str(value)
-        for value in (query.relevance.source_ids or query.relevance.evidence_ids)
-        if str(value)
+    """Compatibility view used by later session-candidate experiments."""
+    evidence = _gold_evidence(
+        benchmark=benchmark,
+        query=query,
+        loaded=loaded,
+        adapter=adapter,
     )
-    if not annotated_sources:
-        return frozenset(), "no_gold_annotation", ()
-    invalid_sources = tuple(sorted(annotated_sources - loaded.source_ids))
-    if invalid_sources:
-        return frozenset(), "invalid_gold_source_id", invalid_sources
-
-    if benchmark == "locomo":
-        sessions = frozenset(
-            str(value) for value in query.metadata.get("session_references", ())
-        )
-    else:
-        sessions = annotated_sources
-    if not sessions:
-        return frozenset(), "missing_gold_session_mapping", ()
-    missing_sessions = tuple(sorted(sessions - loaded.indexed_session_ids))
-    if missing_sessions:
-        return frozenset(), "gold_session_not_indexed", missing_sessions
-    return sessions, "evaluable", ()
+    return evidence.candidate_units, evidence.status, evidence.details
 
 
 def _pipe(values: Iterable[str]) -> str:
@@ -232,12 +352,15 @@ def _evaluate_query(
     normalization: TagNormalizationConfig,
     min_overlap: int,
 ) -> dict[str, Any]:
-    gold, status, details = _gold_units(
+    evidence = _gold_evidence(
         benchmark=benchmark,
         query=query,
         loaded=loaded,
         adapter=adapter,
     )
+    gold = evidence.candidate_units
+    status = evidence.status
+    details = evidence.details
     started = time.perf_counter()
     candidates, matches = match_tagged_units(
         query.question,
@@ -247,6 +370,11 @@ def _evaluate_query(
     )
     elapsed = time.perf_counter() - started
     retained_gold = gold & candidates
+    retained_exact_notes = frozenset(
+        note_id
+        for note_id, candidate_id in evidence.candidate_by_exact_note_id.items()
+        if candidate_id in candidates
+    )
     evaluable = status == "evaluable"
     total_units = len(loaded.units)
     candidate_count = len(candidates)
@@ -254,13 +382,14 @@ def _evaluate_query(
         "benchmark": benchmark,
         "split": split,
         "normalization": normalization.name,
-        "candidate_unit": "note" if benchmark == "atant" else "session",
+        "candidate_unit": loaded.candidate_unit,
         "case_id": case.case_id,
         "query_id": query.query_id,
         "question_type": query.question_type,
         "question": query.question,
         "annotation_status": status,
         "annotation_details": _pipe(details),
+        "gold_basis": evidence.basis,
         "evaluable": evaluable,
         "total_units": total_units,
         "candidate_units": candidate_count,
@@ -277,6 +406,22 @@ def _evaluate_query(
         "gold_unit_ids": _pipe(gold),
         "retained_gold_unit_ids": _pipe(retained_gold),
         "candidate_unit_ids": _pipe(candidates),
+        "exact_evidence_notes": len(evidence.exact_note_ids) if evaluable else None,
+        "reachable_exact_evidence_notes": (
+            len(retained_exact_notes) if evaluable else None
+        ),
+        "any_exact_evidence_note_reachable": (
+            bool(retained_exact_notes) if evaluable else None
+        ),
+        "all_exact_evidence_notes_reachable": (
+            evidence.exact_note_ids <= retained_exact_notes if evaluable else None
+        ),
+        "exact_evidence_note_recall": (
+            len(retained_exact_notes) / len(evidence.exact_note_ids)
+            if evaluable and evidence.exact_note_ids else None
+        ),
+        "exact_evidence_note_ids": _pipe(evidence.exact_note_ids),
+        "reachable_exact_evidence_note_ids": _pipe(retained_exact_notes),
         "matched_query_terms": _pipe(
             term for unit_matches in matches.values() for term in unit_matches
         ),
@@ -293,6 +438,7 @@ def run_condition(
     case_limit: int | None,
     query_limit: int | None,
     min_overlap: int,
+    candidate_unit: str = "note",
 ) -> tuple[list[dict[str, Any]], LoadedCondition]:
     condition = _load_condition(
         benchmark=benchmark,
@@ -303,7 +449,9 @@ def run_condition(
     )
     rows: list[dict[str, Any]] = []
     for case in condition.cases:
-        loaded = _load_case_units(condition=condition, case=case)
+        loaded = _load_case_units(
+            condition=condition, case=case, candidate_unit=candidate_unit
+        )
         for query in condition.queries_by_case.get(case.case_id, ()):
             for normalization in normalizations:
                 rows.append(
@@ -352,13 +500,11 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     for (benchmark, split, normalization), group in sorted(grouped.items()):
         evaluable = [row for row in group if row["evaluable"]]
         counts = [int(row["candidate_units"]) for row in evaluable]
-        paired = [
-            (
-                row,
-                exact_by_query[(benchmark, split, row["case_id"], row["query_id"])],
-            )
-            for row in evaluable
-        ]
+        paired = []
+        for row in evaluable:
+            key = (benchmark, split, row["case_id"], row["query_id"])
+            if key in exact_by_query:
+                paired.append((row, exact_by_query[key]))
         summaries.append(
             {
                 "benchmark": benchmark,
@@ -375,6 +521,15 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                     row["all_gold_retained"] for row in evaluable
                 ),
                 "mean_gold_recall": _mean(row["gold_recall"] for row in evaluable),
+                "any_exact_evidence_note_reachable": _mean(
+                    row["any_exact_evidence_note_reachable"] for row in evaluable
+                ),
+                "all_exact_evidence_notes_reachable": _mean(
+                    row["all_exact_evidence_notes_reachable"] for row in evaluable
+                ),
+                "mean_exact_evidence_note_recall": _mean(
+                    row["exact_evidence_note_recall"] for row in evaluable
+                ),
                 "mean_candidate_units": _mean(counts),
                 "median_candidate_units": statistics.median(counts) if counts else None,
                 "p95_candidate_units": _percentile(counts, 0.95),
@@ -455,6 +610,9 @@ def _write_summary(path: Path, summaries: Sequence[Mapping[str, Any]]) -> None:
         "any_gold_retained",
         "all_gold_retained",
         "mean_gold_recall",
+        "any_exact_evidence_note_reachable",
+        "all_exact_evidence_notes_reachable",
+        "mean_exact_evidence_note_recall",
         "mean_candidate_units",
         "p95_candidate_units",
         "mean_removed_fraction",
@@ -491,6 +649,8 @@ def _write_paired_changes(
         if row["normalization"] == "exact" or not row["evaluable"]:
             continue
         key = (row["benchmark"], row["split"], row["case_id"], row["query_id"])
+        if key not in exact:
+            continue
         reference = exact[key]
         candidate_delta = int(row["candidate_units"]) - int(reference["candidate_units"])
         any_changed = row["any_gold_retained"] != reference["any_gold_retained"]
@@ -686,6 +846,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--candidate-unit", choices=("note", "session"), default="note"
+    )
     parser.add_argument("--min-overlap", type=int, default=1)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--query-limit", type=int)
@@ -730,6 +893,7 @@ def main(argv: list[str] | None = None) -> None:
                 case_limit=case_limit,
                 query_limit=query_limit,
                 min_overlap=args.min_overlap,
+                candidate_unit=args.candidate_unit,
             )
             rows.extend(condition_rows)
             benchmark_case_dirs.extend(loaded.case_dirs.values())
@@ -791,6 +955,7 @@ def main(argv: list[str] | None = None) -> None:
         "benchmarks": benchmarks,
         "normalizations": [condition.name for condition in normalizations],
         "candidate_channel": "tags_only",
+        "candidate_unit": args.candidate_unit,
         "hierarchy_expansion": False,
         "ranking": False,
         "min_overlap": args.min_overlap,

@@ -2,6 +2,9 @@ from src.evaluations.tag_graph.retrieval.experiments.tag_matching import (
     _budget_fields,
     summarize,
 )
+from src.evaluations.tag_graph.retrieval.experiments.query_normalization import (
+    GoldEvidence,
+)
 from src.methods.tag_graph.retrieval.filtering import SessionFeatures
 from src.methods.tag_graph.retrieval.tag_matching import expand_query_with_wordnet
 from src.methods.tag_graph.retrieval.tag_candidates import (
@@ -35,7 +38,17 @@ def test_budget_fields_measure_direct_candidate_survival() -> None:
     )
     fields = _budget_fields(
         ranked=ranked,
-        gold=frozenset({"gold"}),
+        evidence=GoldEvidence(
+            candidate_units=frozenset({"gold"}),
+            exact_note_ids=frozenset({"evidence-note-1", "evidence-note-2"}),
+            candidate_by_exact_note_id={
+                "evidence-note-1": "gold",
+                "evidence-note-2": "gold",
+            },
+            status="evaluable",
+            details=(),
+            basis="dialogue_turn_id",
+        ),
         total_units=2,
         evaluable=True,
         budgets=(1, 3),
@@ -43,6 +56,8 @@ def test_budget_fields_measure_direct_candidate_survival() -> None:
     assert fields["any_gold_reached_at_1"] is True
     assert fields["all_gold_reached_at_1"] is True
     assert fields["candidate_units_at_1"] == 1
+    assert fields["all_exact_evidence_notes_reachable_at_1"] is True
+    assert fields["exact_evidence_note_recall_at_1"] == 1.0
 
 
 def test_summary_expands_each_saved_budget() -> None:
@@ -66,6 +81,11 @@ def test_summary_expands_each_saved_budget() -> None:
                 f"any_gold_reached_{suffix}": True,
                 f"all_gold_reached_{suffix}": budget == 3,
                 f"gold_recall_{suffix}": 1.0 if budget == 3 else 0.5,
+                f"any_exact_evidence_note_reachable_{suffix}": True,
+                f"all_exact_evidence_notes_reachable_{suffix}": budget == 3,
+                f"exact_evidence_note_recall_{suffix}": (
+                    1.0 if budget == 3 else 0.5
+                ),
             }
         )
 

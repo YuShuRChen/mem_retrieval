@@ -6,7 +6,9 @@ from src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion import (
     normalized_query_rows,
     paired_changes,
     remaining_any_gold_misses,
+    select_primary_condition,
     summarize,
+    tag_baseline_conditions,
 )
 
 
@@ -33,8 +35,40 @@ def test_build_facet_conditions_extend_only_the_primary_body_threshold() -> None
     assert [condition.name for condition in build_facet_conditions((1, 2))] == [
         "two_tier_body_o1_facet_if_empty",
         "two_tier_body_o1_facet_if_le_1",
+        "two_tier_body_o1_facet_if_le_2",
         "two_tier_body_o1_facet_always",
     ]
+
+
+def test_tag_baselines_keep_lexical_dense_and_selected_union_separate() -> None:
+    assert [
+        (condition.name, condition.tag_source)
+        for condition in tag_baseline_conditions()
+    ] == [
+        ("lexical_tags", "lexical"),
+        ("dense_tags", "dense"),
+        ("tags", "combined"),
+    ]
+
+
+def test_tag_baselines_can_freeze_dense_only_experiment2_selection() -> None:
+    assert [
+        (condition.name, condition.tag_source)
+        for condition in tag_baseline_conditions("dense")
+    ] == [
+        ("lexical_tags", "lexical"),
+        ("dense_tags", "dense"),
+        ("tags", "dense"),
+    ]
+    assert all(
+        condition.tag_source == "dense"
+        for condition in build_conditions(
+            strategies=("tags", "two_tier"),
+            body_overlaps=(1,),
+            fallback_thresholds=(0,),
+            selected_tag_source="dense",
+        )
+    )
 
 
 def _row(condition: str, *, any_gold: bool, candidates: int) -> dict:
@@ -43,6 +77,7 @@ def _row(condition: str, *, any_gold: bool, candidates: int) -> dict:
         "split": "all",
         "condition": condition,
         "strategy": "tags" if condition == "tags" else "union",
+        "tag_source": "combined",
         "body_min_overlap": None if condition == "tags" else 1,
         "fallback_max_tag_candidates": None,
         "facet_expansion": "none",
@@ -150,3 +185,43 @@ def test_remaining_misses_distinguish_empty_from_wrong_candidates() -> None:
         "no_channel_candidates",
         "non_gold_candidates_only",
     ]
+
+
+def test_primary_selection_uses_development_coverage_then_candidate_size() -> None:
+    rows = []
+    for condition, any_gold, candidates in (
+        ("two_tier_body_o1", False, 1),
+        ("two_tier_body_o1_facet_if_empty", True, 2),
+        ("two_tier_body_o1_facet_if_le_1", True, 3),
+    ):
+        rows.append(
+            {
+                **_row(condition, any_gold=any_gold, candidates=candidates),
+                "evaluation_split": "development",
+            }
+        )
+
+    selected = select_primary_condition(rows)
+
+    assert selected["condition"] == "two_tier_body_o1_facet_if_empty"
+    assert selected["selection_scope"] == "development"
+
+
+def test_primary_selection_can_prioritize_every_gold() -> None:
+    rows = []
+    for condition, any_gold, all_gold, candidates in (
+        ("tags", True, False, 1),
+        ("two_tier_body_o1", True, True, 3),
+    ):
+        row = {
+            **_row(condition, any_gold=any_gold, candidates=candidates),
+            "evaluation_split": "development",
+            "all_gold_retained": all_gold,
+            "gold_recall": 0.5 if not all_gold else 1.0,
+        }
+        rows.append(row)
+
+    selected = select_primary_condition(rows, objective="every")
+
+    assert selected["condition"] == "two_tier_body_o1"
+    assert selected["objective"] == "every"

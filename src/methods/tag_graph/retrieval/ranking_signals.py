@@ -103,6 +103,12 @@ class RankingSignalExtractor:
             document.unit_id: _surface_tokens(document.body_text)
             for document in self.documents
         }
+        self.body_token_counts = {
+            unit_id: Counter(tokens) for unit_id, tokens in self.body_tokens.items()
+        }
+        self.body_surface_document_frequency: Counter[str] = Counter()
+        for tokens in self.body_tokens.values():
+            self.body_surface_document_frequency.update(set(tokens))
         self.body_forms = {
             unit_id: _forms(tokens) for unit_id, tokens in self.body_tokens.items()
         }
@@ -123,25 +129,15 @@ class RankingSignalExtractor:
             unit_id: self.body_forms[unit_id] | self.tag_forms[unit_id]
             for unit_id in ids
         }
-        self.similarities: dict[tuple[str, str], float] = {}
-        for left_index, left in enumerate(ids):
-            for right in ids[left_index + 1:]:
-                union = self.signatures[left] | self.signatures[right]
-                self.similarities[tuple(sorted((left, right)))] = (
-                    len(self.signatures[left] & self.signatures[right]) / len(union)
-                    if union else 0.0
-                )
         count = len(self.documents)
-        vocabulary = set().union(*(set(tokens) for tokens in self.body_tokens.values())) if count else set()
-        vocabulary.update(
-            token for tokens in self.tag_tokens.values() for token in tokens
-        )
+        surface_document_frequency: Counter[str] = Counter()
+        for unit_id in ids:
+            surface_document_frequency.update(
+                set(self.body_tokens[unit_id]) | set(self.tag_tokens[unit_id])
+            )
         self.surface_idf = {
-            token: math.log((count + 1) / (1 + sum(
-                token in self.body_tokens[unit_id] or token in self.tag_tokens[unit_id]
-                for unit_id in ids
-            ))) + 1
-            for token in vocabulary
+            token: math.log((count + 1) / (1 + document_frequency)) + 1
+            for token, document_frequency in surface_document_frequency.items()
         }
         self.body_idf = self._channel_idf(self.body_forms)
         self.tag_idf = self._channel_idf(self.tag_forms)
@@ -162,10 +158,12 @@ class RankingSignalExtractor:
         self, channel: Mapping[str, frozenset[str]]
     ) -> dict[str, float]:
         count = len(channel)
-        vocabulary = set().union(*channel.values()) if channel else set()
+        document_frequency: Counter[str] = Counter()
+        for terms in channel.values():
+            document_frequency.update(terms)
         return {
-            token: math.log((count + 1) / (1 + sum(token in terms for terms in channel.values()))) + 1
-            for token in vocabulary
+            token: math.log((count + 1) / (1 + frequency)) + 1
+            for token, frequency in document_frequency.items()
         }
 
     @staticmethod
@@ -180,7 +178,7 @@ class RankingSignalExtractor:
 
     def _bm25(self, unit_id: str, query_tokens: tuple[str, ...]) -> float:
         tokens = self.body_tokens[unit_id]
-        frequencies = Counter(tokens)
+        frequencies = self.body_token_counts[unit_id]
         length_ratio = len(tokens) / self.average_body_length if self.average_body_length else 0.0
         score = 0.0
         count = len(self.documents)
@@ -188,7 +186,7 @@ class RankingSignalExtractor:
             frequency = frequencies.get(token, 0)
             if not frequency:
                 continue
-            document_frequency = sum(token in body for body in self.body_tokens.values())
+            document_frequency = self.body_surface_document_frequency[token]
             idf = math.log(1 + (count - document_frequency + 0.5) / (document_frequency + 0.5))
             score += idf * (frequency * 2.5) / (
                 frequency + 1.5 * (0.25 + 0.75 * length_ratio)
@@ -281,8 +279,11 @@ class RankingSignalExtractor:
         date_terms = self._date_terms(query_surface)
         query_status = self._status_categories(query_surface)
         output = {}
-        for document in self.documents:
-            unit_id = document.unit_id
+        unknown = set(provenance) - self.by_id.keys()
+        if unknown:
+            raise ValueError(f"Unknown candidate IDs: {sorted(unknown)}")
+        for unit_id in provenance:
+            document = self.by_id[unit_id]
             body_matched = self._matched_query_terms(query_terms, self.body_forms[unit_id])
             tag_matched = self._matched_query_terms(query_terms, self.tag_forms[unit_id])
             denominator = max(1, len(query_terms))

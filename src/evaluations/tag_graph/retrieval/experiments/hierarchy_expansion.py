@@ -1,14 +1,15 @@
-"""Run Experiment 4: expand the frozen filter through tag hierarchy relations.
+"""Run Experiment 4: test hierarchy expansion after note-level tag filtering.
 
-The experiment starts from Experiment 3's selected candidate rule: unbounded
-WordNet tag matching, one-word note-body matching, and 5W expansion only when
-that union is empty. It then adds candidates reached through explicit tag-tree
-relations. Gold labels are consulted only after each candidate set is built.
+The experiment consumes either Experiment 2's answerability-first or
+completeness-first dense tag selection.  It crosses three controlled candidate
+sources (tags, tags plus body, and tags plus gated 5W facets) with explicit
+tag-tree relations. Gold labels are consulted only after candidates are built.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import statistics
 import time
@@ -29,6 +30,10 @@ from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     _catalog,
     _load_condition,
 )
+from src.evaluations.tag_graph.retrieval.experiments.embedding_tag_matching import (
+    SELECTION_TOLERANCE,
+    _evaluation_split,
+)
 from src.evaluations.tag_graph.retrieval.experiments.query_normalization import (
     _git_head,
     _gold_units,
@@ -43,6 +48,14 @@ from src.evaluations.tag_graph.retrieval.experiments.tag_text_fusion import (
     _write_csv,
 )
 from src.methods.tag_graph.retrieval.features import build_session_features
+from src.methods.tag_graph.retrieval.dense_tag_matching import (
+    DEFAULT_DENSE_TAG_MODEL,
+    DEFAULT_TAG_EMBEDDING_CACHE,
+    DenseTagIndex,
+    DenseTextEncoder,
+    required_tag_texts,
+)
+from src.methods.tag_graph.retrieval.neural_ranking import DEFAULT_MODEL_CACHE
 from src.methods.tag_graph.retrieval.filtering import (
     SessionFilter,
     expand_candidates_by_facet,
@@ -59,10 +72,6 @@ from src.methods.tag_graph.retrieval.tag_candidates import (
     build_tag_nodes,
     candidate_sessions,
 )
-from src.methods.tag_graph.retrieval.tag_matching import (
-    TAG_MATCHING_CONFIGS,
-    rank_tag_matches,
-)
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -75,11 +84,31 @@ DEFAULT_OUTPUT_DIR = (
 
 @dataclass(frozen=True)
 class ExpansionCondition:
-    """One expansion rule applied after the frozen Experiment 3 filter."""
+    """One graph rule; candidate-source factors are crossed separately."""
 
     name: str
     config: HierarchyExpansionConfig | None = None
     max_base_candidates: int | None = None
+
+
+SOURCE_CONDITIONS = ("tags", "tags_body_o1", "tags_facet_le_2")
+
+
+@dataclass(frozen=True)
+class MatrixCondition:
+    """One candidate-source and graph-rule combination."""
+
+    name: str
+    source: str
+    graph: ExpansionCondition
+
+
+def build_matrix_conditions() -> tuple[MatrixCondition, ...]:
+    return tuple(
+        MatrixCondition(f"{source}__{graph.name}", source, graph)
+        for source in SOURCE_CONDITIONS
+        for graph in build_conditions()
+    )
 
 
 def build_conditions() -> tuple[ExpansionCondition, ...]:
@@ -128,7 +157,7 @@ def _evaluate_result(
     split: str,
     case: BenchmarkCase,
     query: BenchmarkQuery,
-    condition: ExpansionCondition,
+    condition: MatrixCondition,
     base_ids: frozenset[str],
     expansion: HierarchyExpansionResult,
     expansion_applied: bool,
@@ -148,14 +177,17 @@ def _evaluate_result(
     return {
         "benchmark": benchmark,
         "split": split,
+        "evaluation_split": _evaluation_split(benchmark, split, case.case_id),
         "condition": condition.name,
-        "relation": condition.config.relation if condition.config else "none",
-        "hops": condition.config.hops if condition.config else 0,
+        "candidate_source": condition.source,
+        "graph_condition": condition.graph.name,
+        "relation": condition.graph.config.relation if condition.graph.config else "none",
+        "hops": condition.graph.config.hops if condition.graph.config else 0,
         "max_relation_units": (
-            condition.config.max_relation_units if condition.config else None
+            condition.graph.config.max_relation_units if condition.graph.config else None
         ),
-        "max_base_candidates": condition.max_base_candidates,
-        "candidate_unit": "note" if benchmark == "atant" else "session",
+        "max_base_candidates": condition.graph.max_base_candidates,
+        "candidate_unit": "note",
         "case_id": case.case_id,
         "query_id": query.query_id,
         "question_type": query.question_type,
@@ -204,10 +236,16 @@ def run_condition(
     benchmark: str,
     split: str | None,
     paths: BenchmarkPaths,
-    conditions: Sequence[ExpansionCondition],
+    conditions: Sequence[MatrixCondition],
     case_limit: int | None,
     query_limit: int | None,
-) -> tuple[list[dict[str, Any]], LoadedCondition]:
+    encoder: DenseTextEncoder,
+    dense_threshold: float,
+    dense_representation: str,
+    corpus_version: str,
+    ingestion_model: str,
+    case_chunk_size: int,
+) -> tuple[list[dict[str, Any]], LoadedCondition, list[dict[str, Any]]]:
     loaded_condition = _load_condition(
         benchmark=benchmark,
         split=split,
@@ -216,82 +254,136 @@ def run_condition(
         query_limit=query_limit,
     )
     rows: list[dict[str, Any]] = []
-    for case in loaded_condition.cases:
-        loaded = _load_case_units(condition=loaded_condition, case=case)
-        features = build_session_features(loaded.units)
-        nodes = build_tag_nodes(features)
-        body_filter = SessionFilter(features, normalization="morphological")
-        for query in loaded_condition.queries_by_case.get(case.case_id, ()):
-            gold, status, details = _gold_units(
-                benchmark=benchmark,
-                query=query,
-                loaded=loaded,
-                adapter=loaded_condition.adapter,
+    cache_records: list[dict[str, Any]] = []
+    cases = tuple(loaded_condition.cases)
+    for chunk_start in range(0, len(cases), case_chunk_size):
+        chunk = cases[chunk_start : chunk_start + case_chunk_size]
+        prepared = []
+        tag_texts: set[str] = set()
+        query_texts: set[str] = set()
+        for case in chunk:
+            loaded = _load_case_units(
+                condition=loaded_condition, case=case, candidate_unit="note"
             )
-            started = time.perf_counter()
-            ranked_tags = rank_tag_matches(
-                query.question,
-                nodes,
-                config=TAG_MATCHING_CONFIGS["wordnet_specificity"],
-                limit=max(1, len(nodes)),
+            features = build_session_features(loaded.units)
+            nodes = build_tag_nodes(features)
+            prepared.append((case, loaded, features, nodes))
+            tag_texts.update(required_tag_texts(nodes))
+            query_texts.update(
+                query.question
+                for query in loaded_condition.queries_by_case.get(case.case_id, ())
             )
-            tag_ids = candidate_sessions(ranked_tags)
-            body_ids = body_filter.filter(
-                query.question, mode="lexical", min_overlap=1
-            )
-            base_result = fuse_candidate_channels(
-                tag_ids, body_ids, strategy="two_tier"
-            )
-            query_facets = infer_query_facets(query.question)
-            base_result = expand_candidates_by_facet(
-                base_result,
-                facet_candidate_ids(features, query_facets),
-                max_base_candidates=0,
-            )
-            base_ids = base_result.candidate_ids
-            seed_node_ids = frozenset(
-                candidate.node.node_id
-                for candidate in ranked_tags
-                if candidate.node.exact_session_ids
-            )
-            matching_elapsed = time.perf_counter() - started
-            for condition in conditions:
+        namespace = (
+            f"{corpus_version}-{ingestion_model}-{benchmark}-"
+            f"{split or 'all'}-cases-{chunk_start:05d}"
+        )
+        cached = encoder.encode_tag_texts(tag_texts, namespace=namespace)
+        ordered_queries = tuple(sorted(query_texts))
+        query_matrix, query_seconds = encoder.encode_queries(ordered_queries)
+        query_embeddings = {
+            value: query_matrix[index] for index, value in enumerate(ordered_queries)
+        }
+        cache_records.append(
+            {
+                "path": str(cached.cache_path),
+                "hit": cached.cache_hit,
+                "seconds": cached.elapsed_seconds,
+                "bytes": cached.size_bytes,
+                "tag_texts": len(tag_texts),
+            }
+        )
+        amortized_query_seconds = (
+            query_seconds / len(ordered_queries) if ordered_queries else 0.0
+        )
+        for case, loaded, features, nodes in prepared:
+            body_filter = SessionFilter(features, normalization="morphological")
+            dense_index = DenseTagIndex.build(nodes, cached.embeddings)
+            for query in loaded_condition.queries_by_case.get(case.case_id, ()):
+                gold, status, details = _gold_units(
+                    benchmark=benchmark,
+                    query=query,
+                    loaded=loaded,
+                    adapter=loaded_condition.adapter,
+                )
                 started = time.perf_counter()
-                allowed = (
-                    condition.config is not None
-                    and (
-                        condition.max_base_candidates is None
-                        or len(base_ids) <= condition.max_base_candidates
-                    )
+                dense_matches = dense_index.ranked(
+                    query_embeddings[query.question],
+                    representation=dense_representation,
+                    threshold=dense_threshold,
                 )
-                expansion = (
-                    expand_tag_hierarchy(
-                        nodes, seed_node_ids, config=condition.config
-                    )
-                    if allowed and condition.config is not None
-                    else _empty_expansion()
+                tag_ids = candidate_sessions(dense_matches)
+                body_ids = body_filter.filter(
+                    query.question, mode="lexical", min_overlap=1
                 )
-                rows.append(
-                    _evaluate_result(
-                        benchmark=benchmark,
-                        split=split or "all",
-                        case=case,
-                        query=query,
-                        condition=condition,
-                        base_ids=base_ids,
-                        expansion=expansion,
-                        expansion_applied=allowed,
-                        seed_node_ids=seed_node_ids,
-                        gold=gold,
-                        annotation_status=status,
-                        annotation_details=details,
-                        total_units=len(loaded.units),
-                        elapsed_seconds=(
-                            matching_elapsed + time.perf_counter() - started
-                        ),
-                    )
+                tag_result = fuse_candidate_channels(
+                    tag_ids, frozenset(), strategy="tags"
                 )
-    return rows, loaded_condition
+                body_result = fuse_candidate_channels(
+                    tag_ids, body_ids, strategy="two_tier"
+                )
+                facet_result = expand_candidates_by_facet(
+                    tag_result,
+                    facet_candidate_ids(features, infer_query_facets(query.question)),
+                    max_base_candidates=2,
+                )
+                bases = {
+                    "tags": tag_result.candidate_ids,
+                    "tags_body_o1": body_result.candidate_ids,
+                    "tags_facet_le_2": facet_result.candidate_ids,
+                }
+                seed_node_ids = frozenset(
+                    candidate.node.node_id
+                    for candidate in dense_matches
+                    if candidate.node.exact_session_ids
+                )
+                matching_elapsed = (
+                    time.perf_counter() - started + amortized_query_seconds
+                )
+                graph_results = {
+                    graph.name: (
+                        expand_tag_hierarchy(
+                            nodes, seed_node_ids, config=graph.config
+                        )
+                        if graph.config is not None
+                        else _empty_expansion()
+                    )
+                    for graph in build_conditions()
+                }
+                for condition in conditions:
+                    started = time.perf_counter()
+                    base_ids = bases[condition.source]
+                    graph = condition.graph
+                    allowed = (
+                        graph.config is not None
+                        and (
+                            graph.max_base_candidates is None
+                            or len(base_ids) <= graph.max_base_candidates
+                        )
+                    )
+                    expansion = graph_results[graph.name] if allowed else _empty_expansion()
+                    rows.append(
+                        _evaluate_result(
+                            benchmark=benchmark,
+                            split=split or "all",
+                            case=case,
+                            query=query,
+                            condition=condition,
+                            base_ids=base_ids,
+                            expansion=expansion,
+                            expansion_applied=allowed,
+                            seed_node_ids=seed_node_ids,
+                            gold=gold,
+                            annotation_status=status,
+                            annotation_details=details,
+                            total_units=len(loaded.units),
+                            elapsed_seconds=(
+                                matching_elapsed + time.perf_counter() - started
+                            ),
+                        )
+                    )
+        del cached, query_matrix, query_embeddings, prepared
+        gc.collect()
+    return rows, loaded_condition, cache_records
 
 
 def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -306,6 +398,8 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             {
                 "benchmark": benchmark,
                 "condition": condition,
+                "candidate_source": group[0].get("candidate_source", "historical"),
+                "graph_condition": group[0].get("graph_condition", condition),
                 "relation": group[0]["relation"],
                 "hops": group[0]["hops"],
                 "max_relation_units": group[0]["max_relation_units"],
@@ -357,15 +451,21 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 def paired_changes(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     baseline = {
-        (row["benchmark"], row["split"], row["case_id"], row["query_id"]): row
+        (
+            row["benchmark"], row["split"], row["case_id"], row["query_id"],
+            row.get("candidate_source", "historical"),
+        ): row
         for row in rows
-        if row["condition"] == "none"
+        if row.get("graph_condition", row["condition"]) == "none"
     }
     output = []
     for row in rows:
-        if row["condition"] == "none" or not row["evaluable"]:
+        if row.get("graph_condition", row["condition"]) == "none" or not row["evaluable"]:
             continue
-        key = (row["benchmark"], row["split"], row["case_id"], row["query_id"])
+        key = (
+            row["benchmark"], row["split"], row["case_id"], row["query_id"],
+            row.get("candidate_source", "historical"),
+        )
         reference = baseline[key]
         if (
             row["any_gold_retained"] == reference["any_gold_retained"]
@@ -457,8 +557,105 @@ def expansion_candidate_rows(
             "added_candidate_unit_ids": row["added_candidate_unit_ids"],
         }
         for row in rows
-        if row["condition"] != "none" and row["added_candidate_units"]
+        if row.get("graph_condition", row["condition"]) != "none"
+        and row["added_candidate_units"]
     ]
+
+
+def select_condition(
+    rows: Sequence[Mapping[str, Any]], *, objective: str
+) -> dict[str, Any]:
+    """Choose a compact development condition under the declared objective."""
+    development = [
+        row for row in rows
+        if row.get("evaluation_split") == "development" and row["evaluable"]
+    ]
+    selection_scope = "development"
+    if not development:
+        # Small smoke/limit runs can contain no development history. This
+        # fallback keeps diagnostics runnable and is recorded explicitly.
+        development = [row for row in rows if row["evaluable"]]
+        selection_scope = "all_limited_rows"
+    summaries = summarize(development)
+    metric = "any_gold_retained" if objective == "any" else "all_gold_retained"
+    grouped: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in summaries:
+        grouped[str(row["condition"])].append(row)
+    candidates = []
+    for condition, condition_rows in grouped.items():
+        candidates.append(
+            {
+                "condition": condition,
+                "candidate_source": condition_rows[0]["candidate_source"],
+                "graph_condition": condition_rows[0]["graph_condition"],
+                "benchmarks": len(condition_rows),
+                "macro_any_gold_retained": statistics.fmean(
+                    float(row["any_gold_retained"]) for row in condition_rows
+                ),
+                "macro_every_gold_retained": statistics.fmean(
+                    float(row["all_gold_retained"]) for row in condition_rows
+                ),
+                "macro_gold_recall": statistics.fmean(
+                    float(row["mean_gold_recall"]) for row in condition_rows
+                ),
+                "macro_candidate_fraction": statistics.fmean(
+                    float(row["mean_candidate_fraction"]) for row in condition_rows
+                ),
+                "development_any_gold_gains": sum(
+                    int(row["any_gold_gained_vs_base"]) for row in condition_rows
+                ),
+                "development_every_gold_gains": sum(
+                    int(row["all_gold_gained_vs_base"]) for row in condition_rows
+                ),
+            }
+        )
+    if not candidates:
+        raise ValueError("no evaluable development rows")
+    best = max(
+        row[f"macro_{'any' if objective == 'any' else 'every'}_gold_retained"]
+        for row in candidates
+    )
+    eligible = [
+        row for row in candidates
+        if row[f"macro_{'any' if objective == 'any' else 'every'}_gold_retained"]
+        >= best - SELECTION_TOLERANCE
+    ]
+    selected = min(
+        eligible,
+        key=lambda row: (
+            row["macro_candidate_fraction"],
+            row["graph_condition"] != "none",
+            -row["macro_gold_recall"],
+            row["condition"],
+        ),
+    )
+    graph_candidates = [
+        row for row in candidates if row["graph_condition"] != "none"
+    ]
+    best_graph = max(
+        graph_candidates,
+        key=lambda row: (
+            row[
+                "development_any_gold_gains"
+                if objective == "any"
+                else "development_every_gold_gains"
+            ],
+            row[f"macro_{'any' if objective == 'any' else 'every'}_gold_retained"],
+            row["macro_gold_recall"],
+            -row["macro_candidate_fraction"],
+        ),
+    )
+    return {
+        **selected,
+        "objective": objective,
+        "selection_scope": selection_scope,
+        "selection_rule": (
+            "within 0.5 percentage points of the best macro development "
+            f"{objective}-gold coverage, then minimize retained-note fraction"
+        ),
+        "best_graph_recovery": best_graph,
+        "candidates": candidates,
+    }
 
 
 def _display(value: Any) -> str:
@@ -484,7 +681,7 @@ def _write_summary(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     lines = [
         "# Tag hierarchy expansion",
         "",
-        "Every condition starts from the frozen Experiment 3 filter. No final ranking is used.",
+        "Conditions cross the selected Experiment 2 note-level tag filter with body, gated 5W, and hierarchy recovery. No final ranking is used.",
         "",
         "| " + " | ".join(columns) + " |",
         "| " + " | ".join("---" for _ in columns) + " |",
@@ -559,6 +756,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--experiment2-selection", type=Path, required=True)
+    parser.add_argument("--selection-objective", choices=("any", "every"), required=True)
+    parser.add_argument("--embedding-model", default=DEFAULT_DENSE_TAG_MODEL)
+    parser.add_argument("--model-cache", type=Path, default=DEFAULT_MODEL_CACHE)
+    parser.add_argument("--tag-embedding-cache", type=Path, default=DEFAULT_TAG_EMBEDDING_CACHE)
+    parser.add_argument("--embedding-device", default="cpu")
+    parser.add_argument("--case-chunk-size", type=int, default=25)
+    parser.add_argument("--allow-model-download", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--query-limit", type=int)
     parser.add_argument(
@@ -571,7 +776,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
-    all_conditions = build_conditions()
+    all_conditions = build_matrix_conditions()
     selected = frozenset(args.condition or ())
     unknown = selected - {condition.name for condition in all_conditions}
     if unknown:
@@ -585,6 +790,27 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("--limit must be positive")
     if args.query_limit is not None and args.query_limit < 1:
         raise SystemExit("--query-limit must be positive")
+    if args.case_chunk_size < 1:
+        raise SystemExit("--case-chunk-size must be positive")
+
+    selection = json.loads(args.experiment2_selection.read_text(encoding="utf-8"))
+    configuration = str(selection.get("configuration", ""))
+    if configuration.startswith("lexical_union_dense_"):
+        dense_representation = configuration.removeprefix("lexical_union_dense_")
+    elif configuration.startswith("dense_"):
+        dense_representation = configuration.removeprefix("dense_")
+    else:
+        raise SystemExit(f"unsupported Experiment 2 selection: {configuration!r}")
+    if dense_representation not in {"full_path", "level_max"}:
+        raise SystemExit(f"unsupported dense representation: {dense_representation!r}")
+    dense_threshold = float(selection["similarity_threshold"])
+    encoder = DenseTextEncoder(
+        args.embedding_model,
+        device=args.embedding_device,
+        model_cache=args.model_cache,
+        embedding_cache=args.tag_embedding_cache,
+        local_files_only=not args.allow_model_download,
+    )
 
     benchmarks = tuple(args.benchmark or BENCHMARKS)
     case_limit = 1 if args.smoke else args.limit
@@ -592,19 +818,27 @@ def main(argv: list[str] | None = None) -> None:
     catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
     rows: list[dict[str, Any]] = []
     identities: dict[str, Any] = {}
+    cache_records: list[dict[str, Any]] = []
     for benchmark in benchmarks:
         splits: tuple[str | None, ...] = ATANT_SPLITS if benchmark == "atant" else (None,)
         case_dirs: list[Path] = []
         for split in splits:
-            condition_rows, loaded = run_condition(
+            condition_rows, loaded, condition_cache_records = run_condition(
                 benchmark=benchmark,
                 split=split,
                 paths=catalog[benchmark],
                 conditions=conditions,
                 case_limit=case_limit,
                 query_limit=query_limit,
+                encoder=encoder,
+                dense_threshold=dense_threshold,
+                dense_representation=dense_representation,
+                corpus_version=args.corpus_version,
+                ingestion_model=args.ingestion_model,
+                case_chunk_size=args.case_chunk_size,
             )
             rows.extend(condition_rows)
+            cache_records.extend(condition_cache_records)
             case_dirs.extend(loaded.case_dirs.values())
             print(
                 f"completed {benchmark}:{split or 'all'} "
@@ -622,6 +856,13 @@ def main(argv: list[str] | None = None) -> None:
     for row in rows:
         row["ingestion_model"] = args.ingestion_model
     summaries = summarize(rows)
+    development_summaries = summarize(
+        [row for row in rows if row["evaluation_split"] == "development"]
+    )
+    evaluation_summaries = summarize(
+        [row for row in rows if row["evaluation_split"] == "evaluation"]
+    )
+    selected_condition = select_condition(rows, objective=args.selection_objective)
     for row in summaries:
         row["ingestion_model"] = args.ingestion_model
     changes = paired_changes(rows)
@@ -633,17 +874,23 @@ def main(argv: list[str] | None = None) -> None:
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     _write_csv(output_dir / "summary.csv", summaries)
+    _write_csv(output_dir / "development_summary.csv", development_summaries)
+    _write_csv(output_dir / "evaluation_summary.csv", evaluation_summaries)
     _write_csv(output_dir / "per_query.csv", compact_per_query_rows(rows))
     _write_csv(output_dir / "queries.csv", queries)
     _write_csv(output_dir / "hierarchy_candidates.csv", expansion_rows)
     _write_csv(output_dir / "paired_changes.csv", changes)
     _write_summary(output_dir / "summary.md", summaries)
+    (output_dir / "selected.json").write_text(
+        json.dumps({**selected_condition, "ingestion_model": args.ingestion_model}, indent=2) + "\n",
+        encoding="utf-8",
+    )
     figure = _write_figure(output_dir, summaries)
 
     implementation = Path(__file__).resolve()
     manifest = {
         "status": "smoke" if args.smoke else "complete",
-        "experiment": "taggraph_hierarchy_expansion_v1",
+        "experiment": "taggraph_hierarchy_expansion_v2",
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": _git_head(),
         "implementation_sha256": _sha256(implementation),
@@ -658,8 +905,28 @@ def main(argv: list[str] | None = None) -> None:
         "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "conditions": [condition.name for condition in conditions],
-        "base_filter": "experiment_3_two_tier_body_o1_facet_if_empty",
-        "hierarchy_seed": "positive_matched_nodes_with_exact_units",
+        "candidate_sources": SOURCE_CONDITIONS,
+        "selection_objective": args.selection_objective,
+        "selected": selected_condition,
+        "experiment2_selection": {
+            "path": str(args.experiment2_selection),
+            "sha256": _sha256(args.experiment2_selection),
+            "configuration": configuration,
+            "similarity_threshold": dense_threshold,
+            "dense_representation": dense_representation,
+        },
+        "embedding": {
+            "model": encoder.model_name,
+            "revision": encoder.revision,
+            "device": encoder.device,
+            "parameter_count": encoder.parameter_count,
+            "model_load_seconds": encoder.load_seconds,
+            "model_cache": str(encoder.model_cache),
+            "tag_embedding_cache": str(encoder.embedding_cache),
+            "case_chunk_size": args.case_chunk_size,
+            "cache_records": cache_records,
+        },
+        "hierarchy_seed": "selected_dense_tag_nodes_with_exact_notes",
         "ranking": False,
         "case_limit": case_limit,
         "query_limit": query_limit,

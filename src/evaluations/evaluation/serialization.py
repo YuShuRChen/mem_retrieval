@@ -24,6 +24,7 @@ def query_result_to_row(
         "mrr": result.reciprocal_rank,
         "answer_f1": result.answer_f1 if result.answer_f1 is not None else "",
         "answer_em": result.answer_exact_match if result.answer_exact_match is not None else "",
+        "answer_score": result.answer_primary_score if result.answer_primary_score is not None else "",
         "error": result.error or ""
     }
 
@@ -47,7 +48,7 @@ def query_result_to_row(
     forbidden_keys = {
         "question_id", "question_type", "question", "predicted", "gold",
         "mrr", "predicted_answer", "error", "recall_at_1", "recall_at_3",
-        "recall_at_5", "answer_f1", "answer_em"
+        "recall_at_5", "answer_f1", "answer_em", "answer_score"
     }
     for i in range(1, k + 1):
         forbidden_keys.update({f"file_{i}", f"score_{i}", f"session_{i}"})
@@ -117,6 +118,7 @@ def write_result_json(
                 "recall_at": q.recall_at,
                 "answer_f1": q.answer_f1,
                 "answer_exact_match": q.answer_exact_match,
+                "answer_primary_score": q.answer_primary_score,
                 "error": q.error,
                 "metadata": q.metadata
             }

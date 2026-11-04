@@ -1,4 +1,4 @@
-"""Combine the normalization and tag-selection sweeps into one experiment report."""
+"""Combine lexical, tag-selection, and embedding sweeps for Experiment 2."""
 
 from __future__ import annotations
 
@@ -53,6 +53,9 @@ def _aggregate(
     budget_field: str | None,
     any_field: str,
     all_field: str,
+    exact_any_field: str,
+    exact_all_field: str,
+    exact_recall_field: str,
 ) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str, str, str], list[Mapping[str, str]]] = defaultdict(list)
     for row in rows:
@@ -60,6 +63,11 @@ def _aggregate(
         groups[(row.get("ingestion_model", "unknown"), row["benchmark"], row[config_field], budget)].append(row)
     output = []
     for (ingestion_model, benchmark, config, budget), group in sorted(groups.items()):
+        any_candidate = _weighted_mean(group, any_field, "evaluable_queries")
+        all_candidates = _weighted_mean(group, all_field, "evaluable_queries")
+        candidate_recall = _weighted_mean(
+            group, "mean_gold_recall", "evaluable_queries"
+        )
         output.append(
             {
                 "phase": phase,
@@ -67,6 +75,7 @@ def _aggregate(
                 "benchmark": benchmark,
                 "configuration": config,
                 "tag_budget": int(budget) if budget else None,
+                "similarity_threshold": None,
                 "candidate_unit": group[0]["candidate_unit"],
                 "queries": sum(int(row["queries"]) for row in group),
                 "evaluable_queries": sum(
@@ -75,10 +84,21 @@ def _aggregate(
                 "non_evaluable_queries": sum(
                     int(row["non_evaluable_queries"]) for row in group
                 ),
-                "any_gold": _weighted_mean(group, any_field, "evaluable_queries"),
-                "all_gold": _weighted_mean(group, all_field, "evaluable_queries"),
-                "mean_gold_recall": _weighted_mean(
-                    group, "mean_gold_recall", "evaluable_queries"
+                # Compatibility fields retained for earlier report readers.
+                "any_gold": any_candidate,
+                "all_gold": all_candidates,
+                "mean_gold_recall": candidate_recall,
+                "any_evidence_candidate_unit": any_candidate,
+                "all_evidence_candidate_units": all_candidates,
+                "mean_evidence_candidate_unit_recall": candidate_recall,
+                "any_exact_evidence_note": _weighted_mean(
+                    group, exact_any_field, "evaluable_queries"
+                ),
+                "all_exact_evidence_notes": _weighted_mean(
+                    group, exact_all_field, "evaluable_queries"
+                ),
+                "mean_exact_evidence_note_recall": _weighted_mean(
+                    group, exact_recall_field, "evaluable_queries"
                 ),
                 "mean_candidate_units": _weighted_mean(
                     group, "mean_candidate_units", "evaluable_queries"
@@ -98,8 +118,9 @@ def combine_summaries(
     normalization_rows: Sequence[Mapping[str, str]],
     selection_rows: Sequence[Mapping[str, str]],
     all_matching_rows: Sequence[Mapping[str, str]] = (),
+    embedding_rows: Sequence[Mapping[str, str]] = (),
 ) -> list[dict[str, Any]]:
-    """Return benchmark-level rows for both sweeps under one schema."""
+    """Return benchmark-level rows for all Experiment 2 sweeps under one schema."""
     rows = _aggregate(
         normalization_rows,
         phase="normalization",
@@ -107,6 +128,9 @@ def combine_summaries(
         budget_field=None,
         any_field="any_gold_retained",
         all_field="all_gold_retained",
+        exact_any_field="any_exact_evidence_note_reachable",
+        exact_all_field="all_exact_evidence_notes_reachable",
+        exact_recall_field="mean_exact_evidence_note_recall",
     ) + _aggregate(
         selection_rows,
         phase="tag_selection",
@@ -114,6 +138,9 @@ def combine_summaries(
         budget_field="tag_budget",
         any_field="any_gold_reached",
         all_field="all_gold_reached",
+        exact_any_field="any_exact_evidence_note_reachable",
+        exact_all_field="all_exact_evidence_notes_reachable",
+        exact_recall_field="mean_exact_evidence_note_recall",
     )
     if all_matching_rows:
         rows += _aggregate(
@@ -123,7 +150,44 @@ def combine_summaries(
             budget_field=None,
             any_field="any_gold_reached",
             all_field="all_gold_reached",
+            exact_any_field="any_exact_evidence_note_reachable",
+            exact_all_field="all_exact_evidence_notes_reachable",
+            exact_recall_field="mean_exact_evidence_note_recall",
         )
+    rows += [
+        {
+            "phase": "embedding",
+            "ingestion_model": row.get("ingestion_model", "unknown"),
+            "benchmark": row["benchmark"],
+            "configuration": row["configuration"],
+            "tag_budget": None,
+            "similarity_threshold": float(row["similarity_threshold"]),
+            "candidate_unit": row["candidate_unit"],
+            "queries": int(row["queries"]),
+            "evaluable_queries": int(row["evaluable_queries"]),
+            "non_evaluable_queries": int(row["non_evaluable_queries"]),
+            "any_gold": float(row["any_gold_reached"]),
+            "all_gold": float(row["all_gold_reached"]),
+            "mean_gold_recall": float(row["mean_gold_recall"]),
+            "any_evidence_candidate_unit": float(row["any_gold_reached"]),
+            "all_evidence_candidate_units": float(row["all_gold_reached"]),
+            "mean_evidence_candidate_unit_recall": float(row["mean_gold_recall"]),
+            "any_exact_evidence_note": float(
+                row["any_exact_evidence_note_reachable"]
+            ),
+            "all_exact_evidence_notes": float(
+                row["all_exact_evidence_notes_reachable"]
+            ),
+            "mean_exact_evidence_note_recall": float(
+                row["mean_exact_evidence_note_recall"]
+            ),
+            "mean_candidate_units": float(row["mean_candidate_units"]),
+            "mean_candidate_fraction": float(row["mean_candidate_fraction"]),
+            "mean_removed_fraction": float(row["mean_removed_fraction"]),
+        }
+        for row in embedding_rows
+        if row.get("scope") == "all"
+    ]
     return rows
 
 
@@ -200,17 +264,22 @@ def _write_markdown(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "benchmark",
         "configuration",
         "tag_budget",
+        "similarity_threshold",
         "evaluable_queries",
-        "any_gold",
-        "all_gold",
-        "mean_gold_recall",
+        "any_evidence_candidate_unit",
+        "all_evidence_candidate_units",
+        "mean_evidence_candidate_unit_recall",
+        "any_exact_evidence_note",
+        "all_exact_evidence_notes",
+        "mean_exact_evidence_note_recall",
         "mean_candidate_units",
+        "mean_candidate_fraction",
         "mean_removed_fraction",
     )
     lines = [
         "# Query-to-tag matching: complete summary",
         "",
-        "Normalization and tag selection are two controlled sweeps of the same pipeline stage.",
+        "Normalization, tag selection, and embedding are controlled sweeps of the same pipeline stage.",
         "",
         "| " + " | ".join(columns) + " |",
         "| " + " | ".join("---" for _ in columns) + " |",
@@ -229,6 +298,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--normalization-dir", type=Path)
     parser.add_argument("--tag-selection-dir", type=Path)
     parser.add_argument("--all-matching-dir", type=Path)
+    parser.add_argument("--embedding-dir", type=Path)
     parser.add_argument("--output-dir", type=Path)
     return parser.parse_args(argv)
 
@@ -240,6 +310,7 @@ def main(argv: list[str] | None = None) -> None:
     normalization = args.normalization_dir or root / "query_normalization"
     selection = args.tag_selection_dir or root / "tag_matching"
     all_matching = args.all_matching_dir or output / "all_matching"
+    embedding = args.embedding_dir or output / "embedding"
     sources = {
         "normalization_summary": normalization / "summary.csv",
         "normalization_run": normalization / "run.json",
@@ -248,6 +319,9 @@ def main(argv: list[str] | None = None) -> None:
         "tag_selection_run": selection / "run.json",
         "all_matching_summary": all_matching / "summary.csv",
         "all_matching_run": all_matching / "run.json",
+        "embedding_summary": embedding / "summary.csv",
+        "embedding_run": embedding / "run.json",
+        "embedding_selected_misses": embedding / "selected_misses.csv",
     }
     for name, path in sources.items():
         if not path.is_file():
@@ -269,6 +343,7 @@ def main(argv: list[str] | None = None) -> None:
         _read_csv(sources["normalization_summary"]),
         _read_csv(sources["tag_selection_summary"]),
         _read_csv(sources["all_matching_summary"]),
+        _read_csv(sources["embedding_summary"]),
     )
     output.mkdir(parents=True, exist_ok=True)
     _write_csv(output / "summary.csv", rows)
@@ -277,6 +352,8 @@ def main(argv: list[str] | None = None) -> None:
         _read_csv(sources["tag_selection_per_query"])
     )
     _write_csv(output / "hybrid_budget20_any_gold_misses.csv", misses)
+    embedding_misses = _read_csv(sources["embedding_selected_misses"])
+    _write_csv(output / "embedding_selected_misses.csv", embedding_misses)
     manifest = {
         "status": "complete" if statuses == {"complete"} else "smoke",
         "experiment": "query_to_tag_matching",
@@ -288,14 +365,16 @@ def main(argv: list[str] | None = None) -> None:
         },
         "rows": len(rows),
         "hybrid_budget20_any_gold_misses": len(misses),
+        "embedding_selected_missing_units": len(embedding_misses),
         "source_files": {
             name: {"path": str(path), "sha256": _sha256(path)}
             for name, path in sources.items()
         },
         "source_runs": source_runs,
         "note": (
-            "This report combines two controlled sweeps of the same pipeline "
-            "stage; raw per-query outputs remain in their source directories."
+            "This report combines normalization, tag-selection, all-matching, "
+            "and embedding sweeps of the same pipeline stage; raw per-query "
+            "outputs remain in their source directories."
         ),
     }
     (output / "run.json").write_text(

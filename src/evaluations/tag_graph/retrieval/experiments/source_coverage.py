@@ -2,8 +2,8 @@
 
 This experiment does not retrieve or rank notes. It separates invalid or
 missing benchmark annotations, source interactions that produced no indexed
-note, and content markers that fail only because exact string matching is too
-strict.
+note, exact answer-bearing interactions whose source text was not preserved,
+and content markers that fail only because exact string matching is too strict.
 """
 
 from __future__ import annotations
@@ -21,9 +21,17 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from src.benchmarks.bootstrap import get_builtin_adapter, register_builtin_adapters
-from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, RetrievedNote
+from src.benchmarks.contracts import (
+    BenchmarkCase,
+    BenchmarkInteraction,
+    BenchmarkQuery,
+    RetrievedNote,
+)
 from src.benchmarks.selection import CaseSelection, select_cases
-from src.evaluations.evaluation.note_index import build_note_source_index
+from src.evaluations.evaluation.note_index import (
+    build_note_source_index,
+    expected_note_count,
+)
 from src.evaluations.evaluation.protocols import RawRetrievedItem
 from src.evaluations.evaluation.runner import materialize_retrieved_note
 from src.evaluations.evaluation.runtime import resolve_case_directory
@@ -133,7 +141,7 @@ def _case_is_complete(
 ) -> bool:
     if benchmark != "longmemeval_s_cleaned":
         return True
-    return len(_note_paths(case_dir)) == len(case.interactions)
+    return len(_note_paths(case_dir)) == expected_note_count(case)
 
 
 def _note_paths(case_dir: Path) -> tuple[Path, ...]:
@@ -180,6 +188,183 @@ def _note_body(text: str) -> str:
 def _literal_markers_cover(markers: Iterable[str], text: str) -> bool:
     lowered = text.casefold()
     return all(marker.casefold() in lowered for marker in markers)
+
+
+def _canonical_source_text(text: str) -> str:
+    """Normalize only case and whitespace for a strict preservation check."""
+    return " ".join(text.casefold().split())
+
+
+def _source_text_is_preserved(source_text: str, note_text: str) -> bool:
+    source = _canonical_source_text(source_text)
+    return bool(source) and source in _canonical_source_text(note_text)
+
+
+def _longmemeval_answer_texts(
+    interaction: BenchmarkInteraction,
+) -> tuple[str, ...]:
+    """Return only source messages explicitly marked ``has_answer``."""
+    answer_indices = tuple(interaction.metadata.get("answer_message_indices") or ())
+    user_index = interaction.metadata.get("original_turn_index")
+    assistant_index = interaction.metadata.get("original_assistant_index")
+    texts: list[str] = []
+    for index in answer_indices:
+        if index == user_index and interaction.user_text:
+            texts.append(interaction.user_text)
+        if index == assistant_index and interaction.assistant_text:
+            texts.append(interaction.assistant_text)
+    return tuple(dict.fromkeys(texts))
+
+
+def _exact_evidence_interactions(
+    *,
+    benchmark: str,
+    case: BenchmarkCase,
+    valid_gold_sources: frozenset[str],
+) -> tuple[str, tuple[BenchmarkInteraction, ...]]:
+    """Resolve the finest benchmark-provided positive evidence labels.
+
+    LoCoMo labels dialogue turns directly. LongMemEval supplies session labels
+    for ordinary relevance evaluation, while its source messages additionally
+    carry ``has_answer`` labels. ATANT has answer markers but no source-turn
+    annotations, so it is intentionally left to the separate content audit.
+    """
+    if benchmark == "locomo":
+        return (
+            "dialogue_turn_id",
+            tuple(
+                interaction
+                for interaction in case.interactions
+                if interaction.source_id in valid_gold_sources
+            ),
+        )
+    if benchmark.startswith("longmemeval"):
+        return (
+            "message_has_answer",
+            tuple(
+                interaction
+                for interaction in case.interactions
+                if interaction.metadata.get("has_answer") is True
+            ),
+        )
+    return "answer_marker_only", ()
+
+
+def _exact_evidence_texts(
+    benchmark: str,
+    interaction: BenchmarkInteraction,
+) -> tuple[str, ...]:
+    if benchmark.startswith("longmemeval"):
+        return _longmemeval_answer_texts(interaction)
+    if benchmark == "locomo":
+        values = [interaction.user_text]
+        caption = interaction.metadata.get("blip_caption")
+        if isinstance(caption, str):
+            values.append(caption)
+        return tuple(dict.fromkeys(value for value in values if value))
+    return ()
+
+
+def _audit_exact_evidence(
+    *,
+    benchmark: str,
+    case: BenchmarkCase,
+    valid_gold_sources: frozenset[str],
+    source_index: Any,
+    notes: Sequence[RetrievedNote],
+) -> dict[str, Any]:
+    basis, interactions = _exact_evidence_interactions(
+        benchmark=benchmark,
+        case=case,
+        valid_gold_sources=valid_gold_sources,
+    )
+    if benchmark == "atant":
+        return {
+            "exact_evidence_basis": basis,
+            "exact_evidence_status": "unsupported_no_source_label",
+        }
+    if not interactions:
+        status = (
+            "no_positive_message_label"
+            if benchmark.startswith("longmemeval")
+            else "no_gold_annotation"
+        )
+        return {
+            "exact_evidence_basis": basis,
+            "exact_evidence_status": status,
+        }
+
+    expected_ids = frozenset(item.interaction_id for item in interactions)
+    note_names_by_interaction: dict[str, list[str]] = defaultdict(list)
+    note_bodies: dict[str, str] = {}
+    for note in notes:
+        entry = source_index.resolve_filename(note.filename)
+        if entry is None:
+            continue
+        note_names_by_interaction[entry.interaction_id].append(note.filename)
+        note_bodies[note.filename] = _note_body(note.text)
+
+    indexed_ids = frozenset(expected_ids & note_names_by_interaction.keys())
+    missing_ids = expected_ids - indexed_ids
+    expected_texts: list[tuple[str, str]] = []
+    literal_preserved: list[tuple[str, str]] = []
+    normalized_preserved: list[tuple[str, str]] = []
+    for interaction in interactions:
+        bodies = tuple(
+            note_bodies[name]
+            for name in note_names_by_interaction.get(interaction.interaction_id, ())
+        )
+        for text_index, source_text in enumerate(
+            _exact_evidence_texts(benchmark, interaction), start=1
+        ):
+            key = (interaction.interaction_id, str(text_index))
+            expected_texts.append(key)
+            if any(source_text in body for body in bodies):
+                literal_preserved.append(key)
+            if any(_source_text_is_preserved(source_text, body) for body in bodies):
+                normalized_preserved.append(key)
+
+    note_recall = len(indexed_ids) / len(expected_ids)
+    text_count = len(expected_texts)
+    literal_recall = len(literal_preserved) / text_count if text_count else None
+    normalized_recall = len(normalized_preserved) / text_count if text_count else None
+    if missing_ids:
+        status = "exact_evidence_note_not_indexed"
+    elif normalized_recall is not None and normalized_recall < 1:
+        status = "exact_evidence_text_not_preserved"
+    elif text_count == 0:
+        status = "exact_evidence_text_unavailable"
+    else:
+        status = "covered"
+
+    note_names = tuple(
+        name
+        for interaction_id in sorted(expected_ids)
+        for name in note_names_by_interaction.get(interaction_id, ())
+    )
+    return {
+        "exact_evidence_basis": basis,
+        "exact_evidence_status": status,
+        "exact_evidence_interaction_count": len(expected_ids),
+        "exact_evidence_interaction_ids": _pipe(expected_ids),
+        "indexed_exact_evidence_interaction_ids": _pipe(indexed_ids),
+        "missing_exact_evidence_interaction_ids": _pipe(missing_ids),
+        "exact_evidence_note_filenames": _pipe(note_names),
+        "any_exact_evidence_note_indexed": bool(indexed_ids),
+        "all_exact_evidence_notes_indexed": expected_ids <= indexed_ids,
+        "exact_evidence_note_recall": note_recall,
+        "exact_evidence_text_count": text_count,
+        "exact_evidence_texts_literal_preserved": len(literal_preserved),
+        "all_exact_evidence_texts_literal_preserved": (
+            len(literal_preserved) == text_count if text_count else None
+        ),
+        "exact_evidence_text_literal_recall": literal_recall,
+        "exact_evidence_texts_normalized_preserved": len(normalized_preserved),
+        "all_exact_evidence_texts_normalized_preserved": (
+            len(normalized_preserved) == text_count if text_count else None
+        ),
+        "exact_evidence_text_normalized_recall": normalized_recall,
+    }
 
 
 def _pipe(values: Iterable[str]) -> str:
@@ -277,7 +462,14 @@ def _audit_case(
         missing_indexed_sources = valid_sources - indexed_source_ids
         gold_sessions = _gold_session_ids(query)
         indexed_gold_sessions = gold_sessions & indexed_session_ids
-        gold_count = adapter.gold_relevance_count(query)
+        # This experiment's coarse annotation audit is source/session based.
+        # Some adapters expose a finer note-level gold count for ranking, so
+        # preserve the source count here instead of conflating the two units.
+        gold_count = (
+            len(gold_sources)
+            if gold_sources
+            else adapter.gold_relevance_count(query)
+        )
 
         if query.relevance.expected_substrings:
             strict_content_match: bool | None = any(
@@ -303,6 +495,13 @@ def _audit_case(
             gold_count=gold_count,
             strict_content_match=strict_content_match,
             normalized_content_match=normalized_content_match,
+        )
+        exact_evidence = _audit_exact_evidence(
+            benchmark=benchmark,
+            case=case,
+            valid_gold_sources=valid_sources,
+            source_index=source_index,
+            notes=notes,
         )
         rows.append(
             {
@@ -338,6 +537,7 @@ def _audit_case(
                 "normalized_content_marker_match": normalized_content_match,
                 "normalized_gold_answer_match": normalized_answer_match,
                 "issue": issue,
+                **exact_evidence,
             }
         )
     return rows
@@ -419,6 +619,13 @@ def _mean_boolean(values: Iterable[bool | None]) -> float | None:
     return sum(bool(value) for value in present) / len(present)
 
 
+def _mean_optional(values: Iterable[float | int | None]) -> float | None:
+    present = [float(value) for value in values if value is not None]
+    if not present:
+        return None
+    return sum(present) / len(present)
+
+
 def _summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     grouped: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -452,12 +659,50 @@ def _summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "normalized_content_marker_match": _mean_boolean(
                     row["normalized_content_marker_match"] for row in group
                 ),
+                "queries_with_exact_evidence_labels": sum(
+                    bool(row.get("exact_evidence_interaction_count")) for row in group
+                ),
+                "any_exact_evidence_note_indexed": _mean_boolean(
+                    row.get("any_exact_evidence_note_indexed") for row in group
+                ),
+                "all_exact_evidence_notes_indexed": _mean_boolean(
+                    row.get("all_exact_evidence_notes_indexed") for row in group
+                ),
+                "mean_exact_evidence_note_recall": _mean_optional(
+                    row.get("exact_evidence_note_recall") for row in group
+                ),
+                "all_exact_evidence_texts_literal_preserved": _mean_boolean(
+                    row.get("all_exact_evidence_texts_literal_preserved")
+                    for row in group
+                ),
+                "mean_exact_evidence_text_literal_recall": _mean_optional(
+                    row.get("exact_evidence_text_literal_recall") for row in group
+                ),
+                "all_exact_evidence_texts_normalized_preserved": _mean_boolean(
+                    row.get("all_exact_evidence_texts_normalized_preserved")
+                    for row in group
+                ),
+                "mean_exact_evidence_text_normalized_recall": _mean_optional(
+                    row.get("exact_evidence_text_normalized_recall") for row in group
+                ),
                 "covered": issues["covered"],
                 "invalid_gold_source_id": issues["invalid_gold_source_id"],
                 "gold_source_not_indexed": issues["gold_source_not_indexed"],
                 "exact_marker_mismatch": issues["exact_marker_mismatch"],
                 "semantic_review_required": issues["semantic_review_required"],
                 "no_gold_annotation": issues["no_gold_annotation"],
+                "exact_evidence_note_not_indexed": sum(
+                    row.get("exact_evidence_status") == "exact_evidence_note_not_indexed"
+                    for row in group
+                ),
+                "exact_evidence_text_not_preserved": sum(
+                    row.get("exact_evidence_status") == "exact_evidence_text_not_preserved"
+                    for row in group
+                ),
+                "no_positive_message_label": sum(
+                    row.get("exact_evidence_status") == "no_positive_message_label"
+                    for row in group
+                ),
             }
         )
     return summaries
@@ -499,8 +744,18 @@ def _write_summary(path: Path, summaries: Sequence[Mapping[str, Any]]) -> None:
         "all_gold_sessions_indexed",
         "strict_content_marker_match",
         "normalized_content_marker_match",
+        "queries_with_exact_evidence_labels",
+        "all_exact_evidence_notes_indexed",
+        "mean_exact_evidence_note_recall",
+        "all_exact_evidence_texts_literal_preserved",
+        "mean_exact_evidence_text_literal_recall",
+        "all_exact_evidence_texts_normalized_preserved",
+        "mean_exact_evidence_text_normalized_recall",
         "invalid_gold_source_id",
         "gold_source_not_indexed",
+        "exact_evidence_note_not_indexed",
+        "exact_evidence_text_not_preserved",
+        "no_positive_message_label",
         "exact_marker_mismatch",
         "semantic_review_required",
         "no_gold_annotation",
@@ -584,7 +839,17 @@ def main(argv: list[str] | None = None) -> None:
     summaries = _summarize(rows)
     for row in summaries:
         row["ingestion_model"] = args.ingestion_model
-    issues = [row for row in rows if row["issue"] != "covered"]
+    exact_evidence_nonissues = {
+        "covered",
+        "unsupported_no_source_label",
+        "no_positive_message_label",
+        "no_gold_annotation",
+    }
+    issues = [
+        row for row in rows
+        if row["issue"] != "covered"
+        or row.get("exact_evidence_status") not in exact_evidence_nonissues
+    ]
     output = args.output_dir
     output.mkdir(parents=True, exist_ok=True)
     _write_csv(output / "summary.csv", summaries)

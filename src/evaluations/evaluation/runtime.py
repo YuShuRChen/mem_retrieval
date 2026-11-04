@@ -6,7 +6,11 @@ from src.benchmarks.contracts import BenchmarkCase, BenchmarkQuery, EvaluationCa
 from src.evaluations.benchmarking.evaluation_profiles import get_profile
 from src.evaluations.evaluation.runner import BenchmarkEvaluationRunner
 from src.evaluations.evaluation.retriever_factory import create_retriever_factory
-from src.evaluations.evaluation.answer_generation import PromptedAnswerGenerator, build_answer_prompt
+from src.evaluations.evaluation.answer_generation import (
+    PromptedAnswerGenerator,
+    get_answer_generation_settings,
+    get_answer_prompt_builder,
+)
 from src.benchmarks.bootstrap import register_builtin_adapters
 
 
@@ -48,6 +52,8 @@ def evaluate_selected_cases(
     limit: Optional[int] = None,
     split: Optional[str] = None,
     llm: Any = None,
+    judge_llm: Any = None,
+    reading_method: str | None = None,
     note_identity_version: Optional[str] = None,
 ) -> List[EvaluationCaseResult]:
     """Orchestrates case loading, query grouping, runner initialization, and case evaluations."""
@@ -84,14 +90,26 @@ def evaluate_selected_cases(
 
     # 5. Initialize answer generator if LLM is provided
     answer_generator = None
+    answer_scorer = None
     if llm is not None:
+        settings = get_answer_generation_settings(
+            benchmark,
+            reading_method=reading_method,
+        )
         answer_generator = PromptedAnswerGenerator(
             llm=llm,
-            prompt_builder=build_answer_prompt
+            prompt_builder=get_answer_prompt_builder(
+                benchmark,
+                reading_method=reading_method,
+            ),
+            max_tokens=settings.max_tokens,
+            temperature=settings.temperature,
         )
-
-    from src.evaluations.evaluation.answer_metrics import DefaultAnswerScorer
-    answer_scorer = DefaultAnswerScorer()
+        from src.evaluations.evaluation.answer_metrics import get_answer_scorer
+        answer_scorer = get_answer_scorer(
+            benchmark,
+            judge_llm=judge_llm,
+        )
 
     # 6. Create retriever factory
     retriever_factory = create_retriever_factory(method=method, method_options=method_options)

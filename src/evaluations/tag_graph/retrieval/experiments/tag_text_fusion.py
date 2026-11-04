@@ -1,15 +1,17 @@
 """Run Experiment 3: fuse tag-derived and note-body candidate channels.
 
-The experiment stops before final candidate ranking. It freezes the tag
-channel to Experiment 2's unbounded WordNet-expanded matcher, varies the
-minimum body-token overlap, and compares direct channel combinations. Gold
-annotations are consulted only after candidate generation.
+The experiment stops before final candidate ranking. It starts from either the
+answerability-first or completeness-first tag filter selected by Experiment 2,
+retains lexical-only, dense-only, and union tag ablations, then varies note-body
+and 5W-facet recovery. Gold annotations are consulted only after candidate
+generation.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import gc
 import json
 import math
 import statistics
@@ -31,6 +33,10 @@ from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     _catalog,
     _load_condition,
 )
+from src.evaluations.tag_graph.retrieval.experiments.embedding_tag_matching import (
+    SELECTION_TOLERANCE,
+    _evaluation_split,
+)
 from src.evaluations.tag_graph.retrieval.experiments.query_normalization import (
     LoadedCaseUnits,
     _git_head,
@@ -40,6 +46,14 @@ from src.evaluations.tag_graph.retrieval.experiments.query_normalization import 
     _sha256,
 )
 from src.methods.tag_graph.retrieval.features import build_session_features
+from src.methods.tag_graph.retrieval.dense_tag_matching import (
+    DEFAULT_DENSE_TAG_MODEL,
+    DEFAULT_TAG_EMBEDDING_CACHE,
+    DenseTagIndex,
+    DenseTextEncoder,
+    required_tag_texts,
+)
+from src.methods.tag_graph.retrieval.neural_ranking import DEFAULT_MODEL_CACHE
 from src.methods.tag_graph.retrieval.filtering import (
     CandidateFusionResult,
     FusionStrategy,
@@ -80,10 +94,22 @@ DEFAULT_FALLBACK_THRESHOLDS = (0, 1, 3)
 class FusionCondition:
     name: str
     strategy: FusionStrategy
+    tag_source: Literal["lexical", "dense", "combined"] = "combined"
     body_min_overlap: int | None = None
     fallback_max_tag_candidates: int | None = None
     facet_expansion: Literal["none", "fallback", "always"] = "none"
     facet_max_base_candidates: int | None = None
+
+
+def tag_baseline_conditions(
+    selected_tag_source: Literal["dense", "combined"] = "combined",
+) -> tuple[FusionCondition, ...]:
+    """Return the three Experiment 2 tag channels used by Experiment 3."""
+    return (
+        FusionCondition("lexical_tags", "tags", tag_source="lexical"),
+        FusionCondition("dense_tags", "tags", tag_source="dense"),
+        FusionCondition("tags", "tags", tag_source=selected_tag_source),
+    )
 
 
 def build_conditions(
@@ -91,12 +117,15 @@ def build_conditions(
     strategies: Sequence[FusionStrategy],
     body_overlaps: Sequence[int],
     fallback_thresholds: Sequence[int],
+    selected_tag_source: Literal["dense", "combined"] = "combined",
 ) -> tuple[FusionCondition, ...]:
     """Expand CLI choices into explicit, auditable fusion conditions."""
     conditions = []
     for strategy in strategies:
         if strategy == "tags":
-            conditions.append(FusionCondition("tags", strategy))
+            conditions.append(
+                FusionCondition("tags", strategy, tag_source=selected_tag_source)
+            )
             continue
         for overlap in body_overlaps:
             if strategy == "adaptive_fallback":
@@ -105,6 +134,7 @@ def build_conditions(
                         FusionCondition(
                             f"adaptive_body_o{overlap}_tag_le_{threshold}",
                             strategy,
+                            tag_source=selected_tag_source,
                             body_min_overlap=overlap,
                             fallback_max_tag_candidates=threshold,
                         )
@@ -114,6 +144,7 @@ def build_conditions(
                     FusionCondition(
                         f"{strategy}_body_o{overlap}",
                         strategy,
+                        tag_source=selected_tag_source,
                         body_min_overlap=overlap,
                     )
                 )
@@ -122,6 +153,7 @@ def build_conditions(
 
 def build_facet_conditions(
     body_overlaps: Sequence[int],
+    selected_tag_source: Literal["dense", "combined"] = "combined",
 ) -> tuple[FusionCondition, ...]:
     """Add 5W-facet expansion conditions to the primary two-tier filter."""
     if 1 not in body_overlaps:
@@ -130,6 +162,7 @@ def build_facet_conditions(
         FusionCondition(
             "two_tier_body_o1_facet_if_empty",
             "two_tier",
+            tag_source=selected_tag_source,
             body_min_overlap=1,
             facet_expansion="fallback",
             facet_max_base_candidates=0,
@@ -137,13 +170,23 @@ def build_facet_conditions(
         FusionCondition(
             "two_tier_body_o1_facet_if_le_1",
             "two_tier",
+            tag_source=selected_tag_source,
             body_min_overlap=1,
             facet_expansion="fallback",
             facet_max_base_candidates=1,
         ),
         FusionCondition(
+            "two_tier_body_o1_facet_if_le_2",
+            "two_tier",
+            tag_source=selected_tag_source,
+            body_min_overlap=1,
+            facet_expansion="fallback",
+            facet_max_base_candidates=2,
+        ),
+        FusionCondition(
             "two_tier_body_o1_facet_always",
             "two_tier",
+            tag_source=selected_tag_source,
             body_min_overlap=1,
             facet_expansion="always",
         ),
@@ -169,6 +212,7 @@ def _evaluate_result(
     elapsed_seconds: float,
     query_facets: frozenset[str],
     primary_candidate_ids: frozenset[str],
+    candidate_unit: str,
 ) -> dict[str, Any]:
     evaluable = annotation_status == "evaluable"
     selected = result.candidate_ids
@@ -212,14 +256,16 @@ def _evaluate_result(
     return {
         "benchmark": benchmark,
         "split": split,
+        "evaluation_split": _evaluation_split(benchmark, split, case.case_id),
         "condition": condition.name,
         "strategy": condition.strategy,
+        "tag_source": condition.tag_source,
         "body_min_overlap": condition.body_min_overlap,
         "fallback_max_tag_candidates": condition.fallback_max_tag_candidates,
         "facet_expansion": condition.facet_expansion,
         "facet_max_base_candidates": condition.facet_max_base_candidates,
         "query_facets": _pipe(query_facets),
-        "candidate_unit": "note" if benchmark == "atant" else "session",
+        "candidate_unit": candidate_unit,
         "case_id": case.case_id,
         "query_id": query.query_id,
         "question_type": query.question_type,
@@ -288,7 +334,15 @@ def run_condition(
     conditions: Sequence[FusionCondition],
     case_limit: int | None,
     query_limit: int | None,
-) -> tuple[list[dict[str, Any]], LoadedCondition]:
+    encoder: DenseTextEncoder,
+    dense_threshold: float,
+    dense_representation: Literal["full_path", "level_max"],
+    selected_tag_source: Literal["dense", "combined"],
+    corpus_version: str,
+    ingestion_model: str,
+    case_chunk_size: int,
+    case_ids: frozenset[str] | None = None,
+) -> tuple[list[dict[str, Any]], LoadedCondition, list[dict[str, Any]]]:
     loaded_condition = _load_condition(
         benchmark=benchmark,
         split=split,
@@ -304,82 +358,151 @@ def run_condition(
         }
     )
     rows = []
-    for case in loaded_condition.cases:
-        loaded = _load_case_units(condition=loaded_condition, case=case)
-        features = build_session_features(loaded.units)
-        nodes = build_tag_nodes(features)
-        body_filter = SessionFilter(features, normalization="morphological")
-        for query in loaded_condition.queries_by_case.get(case.case_id, ()):
-            gold, status, details = _gold_units(
-                benchmark=benchmark,
-                query=query,
-                loaded=loaded,
-                adapter=loaded_condition.adapter,
+    cache_records: list[dict[str, Any]] = []
+    cases = tuple(
+        case
+        for case in loaded_condition.cases
+        if case_ids is None or case.case_id in case_ids
+    )
+    if case_ids is not None and not cases:
+        raise ValueError(
+            f"none of the requested case IDs exist in {benchmark}:{split or 'all'}"
+        )
+    for chunk_start in range(0, len(cases), case_chunk_size):
+        chunk = cases[chunk_start : chunk_start + case_chunk_size]
+        prepared = []
+        tag_texts: set[str] = set()
+        query_texts: set[str] = set()
+        for case in chunk:
+            loaded = _load_case_units(
+                condition=loaded_condition, case=case, candidate_unit="note"
             )
-            started = time.perf_counter()
-            ranked_tags = rank_tag_matches(
-                query.question,
-                nodes,
-                config=TAG_MATCHING_CONFIGS["wordnet_specificity"],
-                limit=max(1, len(nodes)),
+            features = build_session_features(loaded.units)
+            nodes = build_tag_nodes(features)
+            prepared.append((case, loaded, features, nodes))
+            tag_texts.update(required_tag_texts(nodes))
+            query_texts.update(
+                query.question
+                for query in loaded_condition.queries_by_case.get(case.case_id, ())
             )
-            tag_ids = candidate_sessions(ranked_tags)
-            body_ids = {
-                overlap: body_filter.filter(
-                    query.question,
-                    mode="lexical",
-                    min_overlap=overlap,
-                )
-                for overlap in body_overlaps
+        namespace = (
+            f"{corpus_version}-{ingestion_model}-{benchmark}-"
+            f"{split or 'all'}-cases-{chunk_start:05d}"
+        )
+        cached = encoder.encode_tag_texts(tag_texts, namespace=namespace)
+        ordered_queries = tuple(sorted(query_texts))
+        query_matrix, query_seconds = encoder.encode_queries(ordered_queries)
+        query_embeddings = {
+            text: query_matrix[index] for index, text in enumerate(ordered_queries)
+        }
+        cache_records.append(
+            {
+                "path": str(cached.cache_path),
+                "hit": cached.cache_hit,
+                "seconds": cached.elapsed_seconds,
+                "bytes": cached.size_bytes,
+                "tag_texts": len(tag_texts),
             }
-            query_facets = infer_query_facets(query.question)
-            facet_ids = facet_candidate_ids(features, query_facets)
-            primary_ids = tag_ids | body_ids.get(1, frozenset())
-            matching_elapsed = time.perf_counter() - started
-            for condition in conditions:
+        )
+        amortized_query_seconds = (
+            query_seconds / len(ordered_queries) if ordered_queries else 0.0
+        )
+        for case, loaded, features, nodes in prepared:
+            body_filter = SessionFilter(features, normalization="morphological")
+            dense_index = DenseTagIndex.build(nodes, cached.embeddings)
+            for query in loaded_condition.queries_by_case.get(case.case_id, ()):
+                gold, status, details = _gold_units(
+                    benchmark=benchmark,
+                    query=query,
+                    loaded=loaded,
+                    adapter=loaded_condition.adapter,
+                )
                 started = time.perf_counter()
-                body = (
-                    body_ids[condition.body_min_overlap]
-                    if condition.body_min_overlap is not None
-                    else frozenset()
+                ranked_tags = rank_tag_matches(
+                    query.question,
+                    nodes,
+                    config=TAG_MATCHING_CONFIGS["wordnet_specificity"],
+                    limit=max(1, len(nodes)),
                 )
-                result = fuse_candidate_channels(
-                    tag_ids,
-                    body,
-                    strategy=condition.strategy,
-                    fallback_max_tag_candidates=(
-                        condition.fallback_max_tag_candidates or 0
-                    ),
+                lexical_tag_ids = candidate_sessions(ranked_tags)
+                dense_tag_ids = candidate_sessions(
+                    dense_index.ranked(
+                        query_embeddings[query.question],
+                        representation=dense_representation,
+                        threshold=dense_threshold,
+                    )
                 )
-                if condition.facet_expansion != "none":
-                    result = expand_candidates_by_facet(
-                        result,
-                        facet_ids,
-                        max_base_candidates=(
-                            None
-                            if condition.facet_expansion == "always"
-                            else condition.facet_max_base_candidates
+                combined_tag_ids = lexical_tag_ids | dense_tag_ids
+                tag_ids_by_source = {
+                    "lexical": lexical_tag_ids,
+                    "dense": dense_tag_ids,
+                    "combined": combined_tag_ids,
+                }
+                body_ids = {
+                    overlap: body_filter.filter(
+                        query.question,
+                        mode="lexical",
+                        min_overlap=overlap,
+                    )
+                    for overlap in body_overlaps
+                }
+                query_facets = infer_query_facets(query.question)
+                facet_ids = facet_candidate_ids(features, query_facets)
+                primary_ids = (
+                    tag_ids_by_source[selected_tag_source]
+                    | body_ids.get(1, frozenset())
+                )
+                matching_elapsed = (
+                    time.perf_counter() - started + amortized_query_seconds
+                )
+                for condition in conditions:
+                    started = time.perf_counter()
+                    tag_ids = tag_ids_by_source[condition.tag_source]
+                    body = (
+                        body_ids[condition.body_min_overlap]
+                        if condition.body_min_overlap is not None
+                        else frozenset()
+                    )
+                    result = fuse_candidate_channels(
+                        tag_ids,
+                        body,
+                        strategy=condition.strategy,
+                        fallback_max_tag_candidates=(
+                            condition.fallback_max_tag_candidates or 0
                         ),
                     )
-                elapsed = matching_elapsed + time.perf_counter() - started
-                rows.append(
-                    _evaluate_result(
-                        benchmark=benchmark,
-                        split=split or "all",
-                        case=case,
-                        query=query,
-                        condition=condition,
-                        result=result,
-                        gold=gold,
-                        annotation_status=status,
-                        annotation_details=details,
-                        total_units=len(loaded.units),
-                        elapsed_seconds=elapsed,
-                        query_facets=query_facets,
-                        primary_candidate_ids=primary_ids,
+                    if condition.facet_expansion != "none":
+                        result = expand_candidates_by_facet(
+                            result,
+                            facet_ids,
+                            max_base_candidates=(
+                                None
+                                if condition.facet_expansion == "always"
+                                else condition.facet_max_base_candidates
+                            ),
+                        )
+                    elapsed = matching_elapsed + time.perf_counter() - started
+                    rows.append(
+                        _evaluate_result(
+                            benchmark=benchmark,
+                            split=split or "all",
+                            case=case,
+                            query=query,
+                            condition=condition,
+                            result=result,
+                            gold=gold,
+                            annotation_status=status,
+                            annotation_details=details,
+                            total_units=len(loaded.units),
+                            elapsed_seconds=elapsed,
+                            query_facets=query_facets,
+                            primary_candidate_ids=primary_ids,
+                            candidate_unit=loaded.candidate_unit,
+                        )
                     )
-                )
-    return rows, loaded_condition
+        del cached, query_matrix, query_embeddings, prepared
+        gc.collect()
+    return rows, loaded_condition, cache_records
 
 
 def _mean(values: Iterable[Any]) -> float | None:
@@ -414,6 +537,7 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "benchmark": benchmark,
                 "condition": condition,
                 "strategy": group[0]["strategy"],
+                "tag_source": group[0]["tag_source"],
                 "body_min_overlap": group[0]["body_min_overlap"],
                 "fallback_max_tag_candidates": group[0][
                     "fallback_max_tag_candidates"
@@ -495,6 +619,114 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return output
+
+
+PRIMARY_CONDITIONS = (
+    "tags",
+    "two_tier_body_o1",
+    "two_tier_body_o1_facet_if_empty",
+    "two_tier_body_o1_facet_if_le_1",
+    "two_tier_body_o1_facet_if_le_2",
+    "two_tier_body_o1_facet_always",
+)
+
+
+def select_primary_condition(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    objective: Literal["any", "every"] = "any",
+) -> dict[str, Any]:
+    """Select a recovery policy under one predeclared coverage objective."""
+    development = [
+        row
+        for row in rows
+        if row["evaluation_split"] == "development" and row["evaluable"]
+    ]
+    summaries = summarize(development)
+    by_condition: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for row in summaries:
+        if row["condition"] in PRIMARY_CONDITIONS:
+            by_condition[str(row["condition"])].append(row)
+    candidates = []
+    metric = "any_gold_retained" if objective == "any" else "all_gold_retained"
+    for condition in PRIMARY_CONDITIONS:
+        benchmark_rows = by_condition.get(condition, [])
+        if not benchmark_rows:
+            continue
+        candidates.append(
+            {
+                "condition": condition,
+                "benchmarks": len(benchmark_rows),
+                "minimum_any_gold_retained": min(
+                    float(row["any_gold_retained"]) for row in benchmark_rows
+                ),
+                "minimum_every_gold_retained": min(
+                    float(row["all_gold_retained"]) for row in benchmark_rows
+                ),
+                "macro_any_gold_retained": statistics.fmean(
+                    float(row["any_gold_retained"]) for row in benchmark_rows
+                ),
+                "macro_every_gold_retained": statistics.fmean(
+                    float(row["all_gold_retained"]) for row in benchmark_rows
+                ),
+                "macro_gold_recall": statistics.fmean(
+                    float(row["mean_gold_recall"]) for row in benchmark_rows
+                ),
+                "macro_candidate_fraction": statistics.fmean(
+                    float(row["mean_candidate_fraction"])
+                    for row in benchmark_rows
+                ),
+            }
+        )
+    if not candidates:
+        raise ValueError("no primary Experiment 3 conditions were evaluated")
+    benchmark_best = {
+        benchmark: max(
+            float(row[metric])
+            for row in summaries
+            if row["benchmark"] == benchmark
+            and row["condition"] in PRIMARY_CONDITIONS
+        )
+        for benchmark in {str(row["benchmark"]) for row in summaries}
+    }
+    condition_by_benchmark = {
+        str(condition): {
+            str(row["benchmark"]): float(row[metric])
+            for row in summaries
+            if row["condition"] == condition
+        }
+        for condition in PRIMARY_CONDITIONS
+    }
+    eligible = [
+        row
+        for row in candidates
+        if all(
+            condition_by_benchmark[str(row["condition"])].get(benchmark, -1.0)
+            >= best - SELECTION_TOLERANCE
+            for benchmark, best in benchmark_best.items()
+        )
+    ]
+    selected = min(
+        eligible,
+        key=lambda row: (
+            row["macro_candidate_fraction"],
+            -row["macro_any_gold_retained"],
+            -row["macro_gold_recall"],
+            -row["macro_every_gold_retained"],
+            PRIMARY_CONDITIONS.index(row["condition"]),
+        ),
+    )
+    return {
+        **selected,
+        "objective": objective,
+        "selection_scope": "development",
+        "selection_rule": (
+            f"remain within 0.5 percentage points of each benchmark's best "
+            f"development {objective}-evidence coverage, then minimize macro "
+            "candidate fraction"
+        ),
+        "candidates": candidates,
+    }
 
 
 def paired_changes(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -583,7 +815,9 @@ def normalized_candidate_rows(
             row["case_id"],
             row["query_id"],
         )
-        tag_key = (*common, "tags", None)
+        tag_source = str(row.get("tag_source", "combined"))
+        tag_channel = "tags" if tag_source == "combined" else f"{tag_source}_tags"
+        tag_key = (*common, tag_channel, None)
         if tag_key not in seen:
             seen.add(tag_key)
             output.append(
@@ -592,7 +826,7 @@ def normalized_candidate_rows(
                     "split": row["split"],
                     "case_id": row["case_id"],
                     "query_id": row["query_id"],
-                    "channel": "tags",
+                    "channel": tag_channel,
                     "min_overlap": None,
                     "candidate_units": row["tag_candidates"],
                     "candidate_unit_ids": row["tag_candidate_unit_ids"],
@@ -724,7 +958,7 @@ def _write_summary(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
     lines = [
         "# Tag and note-text candidate fusion",
         "",
-        "The tag channel is frozen to all positive WordNet-expanded tag matches. No final candidate ranking is used.",
+        "The primary tag channel is the selected dense filter from Experiment 2. No final candidate ranking is used.",
         "",
         "| " + " | ".join(columns) + " |",
         "| " + " | ".join("---" for _ in columns) + " |",
@@ -812,8 +1046,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--experiment2-selection",
+        type=Path,
+        help="Experiment 2 selected_any.json or selected_every.json.",
+    )
+    parser.add_argument(
+        "--selection-objective",
+        choices=("any", "every"),
+        help="Coverage objective; defaults to the objective recorded in the Experiment 2 selection.",
+    )
+    parser.add_argument("--embedding-model", default=DEFAULT_DENSE_TAG_MODEL)
+    parser.add_argument("--model-cache", type=Path, default=DEFAULT_MODEL_CACHE)
+    parser.add_argument(
+        "--tag-embedding-cache",
+        type=Path,
+        default=DEFAULT_TAG_EMBEDDING_CACHE,
+    )
+    parser.add_argument("--embedding-device", default="cpu")
+    parser.add_argument("--case-chunk-size", type=int, default=25)
+    parser.add_argument("--allow-model-download", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--query-limit", type=int)
+    parser.add_argument(
+        "--case-id",
+        action="append",
+        help=(
+            "Repeat to evaluate explicit cases. This is intended for auditable "
+            "supplements when previously incomplete corpus cases finish."
+        ),
+    )
     parser.add_argument(
         "--smoke",
         action="store_true",
@@ -837,34 +1099,92 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit("--limit must be positive")
     if args.query_limit is not None and args.query_limit < 1:
         raise SystemExit("--query-limit must be positive")
+    if args.case_chunk_size < 1:
+        raise SystemExit("--case-chunk-size must be positive")
 
+    benchmarks = tuple(args.benchmark or BENCHMARKS)
+    case_limit = 1 if args.smoke else args.limit
+    query_limit = 5 if args.smoke else args.query_limit
+    requested_case_ids = frozenset(args.case_id) if args.case_id else None
+    catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
+    selection_path = args.experiment2_selection or (
+        args.output_dir.parent
+        / "query_to_tag_matching/note_filtering/dense/selected.json"
+    )
+    if not selection_path.is_file():
+        raise SystemExit(
+            "Experiment 3 requires Experiment 2 selection: "
+            f"{selection_path}"
+        )
+    selection = json.loads(selection_path.read_text(encoding="utf-8"))
+    configuration = str(selection.get("configuration", ""))
+    if configuration.startswith("lexical_union_dense_"):
+        selected_tag_source: Literal["dense", "combined"] = "combined"
+        dense_representation = configuration.removeprefix("lexical_union_dense_")
+    elif configuration.startswith("dense_"):
+        selected_tag_source = "dense"
+        dense_representation = configuration.removeprefix("dense_")
+    else:
+        raise SystemExit(
+            "Experiment 3 requires a dense-only or lexical-plus-dense "
+            f"Experiment 2 selection; found {configuration!r}"
+        )
+    if dense_representation not in {"full_path", "level_max"}:
+        raise SystemExit(
+            f"Unsupported Experiment 2 dense representation: {dense_representation!r}"
+        )
     conditions = build_conditions(
         strategies=strategies,
         body_overlaps=body_overlaps,
         fallback_thresholds=fallback_thresholds,
+        selected_tag_source=selected_tag_source,
     )
+    if any(condition.name == "tags" for condition in conditions):
+        conditions = tag_baseline_conditions(selected_tag_source) + tuple(
+            condition for condition in conditions if condition.name != "tags"
+        )
     if "two_tier" in strategies:
-        conditions += build_facet_conditions(body_overlaps)
-    benchmarks = tuple(args.benchmark or BENCHMARKS)
-    case_limit = 1 if args.smoke else args.limit
-    query_limit = 5 if args.smoke else args.query_limit
-    catalog = _catalog(args.corpus_version, args.corpus_root, args.ingestion_model)
+        conditions += build_facet_conditions(
+            body_overlaps, selected_tag_source=selected_tag_source
+        )
+    dense_threshold = float(selection["similarity_threshold"])
+    encoder = DenseTextEncoder(
+        args.embedding_model,
+        device=args.embedding_device,
+        model_cache=args.model_cache,
+        embedding_cache=args.tag_embedding_cache,
+        local_files_only=not args.allow_model_download,
+    )
     rows: list[dict[str, Any]] = []
     identities: dict[str, Any] = {}
+    cache_records: list[dict[str, Any]] = []
     for benchmark in benchmarks:
         splits: tuple[str | None, ...] = ATANT_SPLITS if benchmark == "atant" else (None,)
         case_dirs: list[Path] = []
         for split in splits:
-            condition_rows, loaded = run_condition(
+            condition_rows, loaded, condition_cache_records = run_condition(
                 benchmark=benchmark,
                 split=split,
                 paths=catalog[benchmark],
                 conditions=conditions,
                 case_limit=case_limit,
                 query_limit=query_limit,
+                encoder=encoder,
+                dense_threshold=dense_threshold,
+                dense_representation=dense_representation,
+                selected_tag_source=selected_tag_source,
+                corpus_version=args.corpus_version,
+                ingestion_model=args.ingestion_model,
+                case_chunk_size=args.case_chunk_size,
+                case_ids=requested_case_ids,
             )
             rows.extend(condition_rows)
-            case_dirs.extend(loaded.case_dirs.values())
+            cache_records.extend(condition_cache_records)
+            case_dirs.extend(
+                path
+                for case_id, path in loaded.case_dirs.items()
+                if requested_case_ids is None or case_id in requested_case_ids
+            )
             print(
                 f"completed {benchmark}:{split or 'all'} "
                 f"queries={len(condition_rows) // len(conditions)}",
@@ -884,22 +1204,51 @@ def main(argv: list[str] | None = None) -> None:
     for row in rows:
         row["ingestion_model"] = args.ingestion_model
     summaries = summarize(rows)
+    development_summaries = summarize(
+        [row for row in rows if row["evaluation_split"] == "development"]
+    )
+    evaluation_summaries = summarize(
+        [row for row in rows if row["evaluation_split"] == "evaluation"]
+    )
+    recorded_objective = selection.get("objective")
+    selection_objective = args.selection_objective or recorded_objective or "any"
+    if selection_objective not in {"any", "every"}:
+        raise SystemExit(
+            f"Unsupported Experiment 2 selection objective: {selection_objective!r}"
+        )
+    selected = select_primary_condition(rows, objective=selection_objective)
     for row in summaries:
         row["ingestion_model"] = args.ingestion_model
+    for collection in (development_summaries, evaluation_summaries):
+        for row in collection:
+            row["ingestion_model"] = args.ingestion_model
     changes = paired_changes(rows)
     misses = remaining_any_gold_misses(rows)
     facet_misses = remaining_any_gold_misses(
         rows,
         condition="two_tier_body_o1_facet_if_empty",
     )
+    selected_misses = remaining_any_gold_misses(
+        rows,
+        condition=str(selected["condition"]),
+    )
     channel_rows = normalized_candidate_rows(rows)
     query_rows = normalized_query_rows(rows)
-    for collection in (changes, misses, facet_misses, channel_rows, query_rows):
+    for collection in (
+        changes,
+        misses,
+        facet_misses,
+        selected_misses,
+        channel_rows,
+        query_rows,
+    ):
         for row in collection:
             row["ingestion_model"] = args.ingestion_model
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     _write_csv(output_dir / "summary.csv", summaries)
+    _write_csv(output_dir / "development_summary.csv", development_summaries)
+    _write_csv(output_dir / "evaluation_summary.csv", evaluation_summaries)
     _write_csv(output_dir / "per_query.csv", compact_per_query_rows(rows))
     _write_csv(output_dir / "queries.csv", query_rows)
     _write_csv(output_dir / "channel_candidates.csv", channel_rows)
@@ -909,13 +1258,23 @@ def main(argv: list[str] | None = None) -> None:
         output_dir / "two_tier_body_o1_facet_if_empty_any_gold_misses.csv",
         facet_misses,
     )
+    _write_csv(output_dir / "selected_any_gold_misses.csv", selected_misses)
+    (output_dir / "selected.json").write_text(
+        json.dumps({**selected, "ingestion_model": args.ingestion_model}, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
     _write_summary(output_dir / "summary.md", summaries)
     figure = _write_figure(output_dir, summaries)
 
     implementation = Path(__file__).resolve()
     manifest = {
-        "status": "smoke" if args.smoke else "complete",
-        "experiment": "taggraph_tag_text_fusion_v1",
+        "status": (
+            "smoke" if args.smoke else
+            "explicit_case_subset" if requested_case_ids else
+            "complete"
+        ),
+        "experiment": "taggraph_tag_text_fusion_v2",
         "evaluated_at_utc": datetime.now(timezone.utc).isoformat(),
         "git_commit": _git_head(),
         "implementation_sha256": _sha256(implementation),
@@ -932,24 +1291,51 @@ def main(argv: list[str] | None = None) -> None:
             "tag_matching.py": _sha256(
                 ROOT / "src/methods/tag_graph/retrieval/tag_matching.py"
             ),
+            "dense_tag_matching.py": _sha256(
+                ROOT / "src/methods/tag_graph/retrieval/dense_tag_matching.py"
+            ),
         },
         "corpus_version": args.corpus_version,
         "ingestion_model": args.ingestion_model,
         "benchmarks": benchmarks,
         "conditions": [condition.name for condition in conditions],
-        "tag_channel": "unbounded_wordnet_specificity",
+        "tag_channel": f"selected_experiment2_{configuration}",
+        "selection_objective": selection_objective,
+        "tag_ablations": ["lexical", "dense", "combined"],
+        "experiment2_selection": {
+            "path": str(selection_path),
+            "sha256": _sha256(selection_path),
+            "configuration": selection["configuration"],
+            "similarity_threshold": dense_threshold,
+            "dense_representation": dense_representation,
+            "selected_tag_source": selected_tag_source,
+        },
+        "embedding": {
+            "model": encoder.model_name,
+            "revision": encoder.revision,
+            "device": encoder.device,
+            "parameter_count": encoder.parameter_count,
+            "model_load_seconds": encoder.load_seconds,
+            "model_cache": str(encoder.model_cache),
+            "tag_embedding_cache": str(encoder.embedding_cache),
+            "case_chunk_size": args.case_chunk_size,
+            "cache_records": cache_records,
+        },
         "body_channel": "morphological_note_body_overlap",
         "body_overlaps": body_overlaps,
         "fallback_tag_thresholds": fallback_thresholds,
         "ranking": False,
         "case_limit": case_limit,
         "query_limit": query_limit,
+        "case_ids": sorted(requested_case_ids) if requested_case_ids else None,
         "rows": len(rows),
         "queries": len(query_rows),
         "channel_candidate_sets": len(channel_rows),
         "paired_changes": len(changes),
         "two_tier_body_o1_any_gold_misses": len(misses),
         "two_tier_body_o1_facet_if_empty_any_gold_misses": len(facet_misses),
+        "selected_any_gold_misses": len(selected_misses),
+        "selected": selected,
         "figure": figure,
         "datasets": {
             benchmark: {

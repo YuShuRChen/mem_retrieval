@@ -31,9 +31,10 @@ from src.evaluations.tag_graph.retrieval.experiments.baselines import (
     _load_condition,
 )
 from src.evaluations.tag_graph.retrieval.experiments.query_normalization import (
+    GoldEvidence,
     LoadedCaseUnits,
     _git_head,
-    _gold_units,
+    _gold_evidence,
     _load_case_units,
     _manifest_identity,
     _sha256,
@@ -65,16 +66,22 @@ def _pipe(values: Iterable[str]) -> str:
 def _budget_fields(
     *,
     ranked: Sequence[Any],
-    gold: frozenset[str],
+    evidence: GoldEvidence,
     total_units: int,
     evaluable: bool,
     budgets: Sequence[int],
 ) -> dict[str, Any]:
     fields: dict[str, Any] = {}
+    gold = evidence.candidate_units
     for budget in budgets:
         selected = ranked[:budget]
         candidates = candidate_sessions(selected)
         retained = candidates & gold
+        retained_exact_notes = frozenset(
+            note_id
+            for note_id, candidate_id in evidence.candidate_by_exact_note_id.items()
+            if candidate_id in candidates
+        )
         suffix = f"at_{budget}"
         fields[f"selected_tags_{suffix}"] = len(selected)
         fields[f"candidate_units_{suffix}"] = len(candidates)
@@ -96,6 +103,22 @@ def _budget_fields(
         )
         fields[f"candidate_unit_ids_{suffix}"] = _pipe(candidates)
         fields[f"retained_gold_unit_ids_{suffix}"] = _pipe(retained)
+        fields[f"reachable_exact_evidence_notes_{suffix}"] = len(
+            retained_exact_notes
+        ) if evaluable else None
+        fields[f"any_exact_evidence_note_reachable_{suffix}"] = (
+            bool(retained_exact_notes) if evaluable else None
+        )
+        fields[f"all_exact_evidence_notes_reachable_{suffix}"] = (
+            evidence.exact_note_ids <= retained_exact_notes if evaluable else None
+        )
+        fields[f"exact_evidence_note_recall_{suffix}"] = (
+            len(retained_exact_notes) / len(evidence.exact_note_ids)
+            if evaluable and evidence.exact_note_ids else None
+        )
+        fields[f"reachable_exact_evidence_note_ids_{suffix}"] = _pipe(
+            retained_exact_notes
+        )
     return fields
 
 
@@ -127,12 +150,15 @@ def _evaluate_query(
     strategy: StrategySpec,
     budgets: Sequence[int],
 ) -> dict[str, Any]:
-    gold, status, details = _gold_units(
+    evidence = _gold_evidence(
         benchmark=benchmark,
         query=query,
         loaded=loaded,
         adapter=adapter,
     )
+    gold = evidence.candidate_units
+    status = evidence.status
+    details = evidence.details
     started = time.perf_counter()
     ranked = rank_tag_matches(
         query.question,
@@ -147,19 +173,22 @@ def _evaluate_query(
         "benchmark": benchmark,
         "split": split,
         "strategy": strategy.name,
-        "candidate_unit": "note" if benchmark == "atant" else "session",
+        "candidate_unit": loaded.candidate_unit,
         "case_id": case.case_id,
         "query_id": query.query_id,
         "question_type": query.question_type,
         "question": query.question,
         "annotation_status": status,
         "annotation_details": _pipe(details),
+        "gold_basis": evidence.basis,
         "evaluable": evaluable,
         "total_units": len(loaded.units),
         "available_tag_nodes": len(nodes),
         "ranked_tag_nodes_within_max_budget": len(ranked),
         "gold_units": len(gold) if evaluable else None,
         "gold_unit_ids": _pipe(gold),
+        "exact_evidence_notes": len(evidence.exact_note_ids) if evaluable else None,
+        "exact_evidence_note_ids": _pipe(evidence.exact_note_ids),
         "first_gold_tag_rank": _first_gold_tag_rank(ranked, gold)
         if evaluable
         else None,
@@ -172,7 +201,7 @@ def _evaluate_query(
     row.update(
         _budget_fields(
             ranked=ranked,
-            gold=gold,
+            evidence=evidence,
             total_units=len(loaded.units),
             evaluable=evaluable,
             budgets=budgets,
@@ -190,6 +219,7 @@ def run_condition(
     budgets: Sequence[int],
     case_limit: int | None,
     query_limit: int | None,
+    candidate_unit: str = "note",
 ) -> tuple[list[dict[str, Any]], LoadedCondition]:
     condition = _load_condition(
         benchmark=benchmark,
@@ -200,7 +230,9 @@ def run_condition(
     )
     rows: list[dict[str, Any]] = []
     for case in condition.cases:
-        loaded = _load_case_units(condition=condition, case=case)
+        loaded = _load_case_units(
+            condition=condition, case=case, candidate_unit=candidate_unit
+        )
         nodes = build_tag_nodes(
             build_session_features(loaded.units, include_body=False)
         )
@@ -273,6 +305,18 @@ def summarize(
                     "mean_gold_recall": _mean(
                         row[f"gold_recall_{suffix}"] for row in evaluable
                     ),
+                    "any_exact_evidence_note_reachable": _mean(
+                        row[f"any_exact_evidence_note_reachable_{suffix}"]
+                        for row in evaluable
+                    ),
+                    "all_exact_evidence_notes_reachable": _mean(
+                        row[f"all_exact_evidence_notes_reachable_{suffix}"]
+                        for row in evaluable
+                    ),
+                    "mean_exact_evidence_note_recall": _mean(
+                        row[f"exact_evidence_note_recall_{suffix}"]
+                        for row in evaluable
+                    ),
                     "mean_candidate_units": _mean(counts),
                     "median_candidate_units": statistics.median(counts)
                     if counts
@@ -334,6 +378,9 @@ def _write_summary(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         "any_gold_reached",
         "all_gold_reached",
         "mean_gold_recall",
+        "any_exact_evidence_note_reachable",
+        "all_exact_evidence_notes_reachable",
+        "mean_exact_evidence_note_recall",
         "mean_candidate_units",
         "p95_candidate_units",
         "mean_removed_fraction",
@@ -515,6 +562,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corpus-version", default=DEFAULT_CORPUS_VERSION)
     parser.add_argument("--corpus-root", type=Path)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument(
+        "--candidate-unit", choices=("note", "session"), default="note"
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--query-limit", type=int)
     parser.add_argument(
@@ -555,6 +605,7 @@ def main(argv: list[str] | None = None) -> None:
                 budgets=budgets,
                 case_limit=case_limit,
                 query_limit=query_limit,
+                candidate_unit=args.candidate_unit,
             )
             rows.extend(condition_rows)
             case_dirs.extend(loaded.case_dirs.values())
@@ -612,6 +663,7 @@ def main(argv: list[str] | None = None) -> None:
         },
         "corpus_version": args.corpus_version,
         "ingestion_model": args.ingestion_model,
+        "candidate_unit": args.candidate_unit,
         "benchmarks": benchmarks,
         "strategies": [strategy.name for strategy in strategies],
         "tag_budgets": budgets,

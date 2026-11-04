@@ -20,7 +20,7 @@ EXPERIMENTS = {
     5: ("ranking", "ranking"),
     6: ("ranking_methods", "ranking_methods"),
 }
-NEURAL_EXPERIMENTS = {5, 6}
+NEURAL_EXPERIMENTS = {2, 3, 4, 5, 6}
 INGESTION_MODELS = ("qwen3-small", "gemma")
 
 
@@ -38,6 +38,7 @@ def build_command(
     benchmarks: Iterable[str],
     allow_download: bool,
     ingestion_model: str,
+    filter_track: str | None = None,
 ) -> list[str]:
     module_name, directory_name = EXPERIMENTS[experiment]
     command = [
@@ -46,7 +47,11 @@ def build_command(
         f"src.evaluations.tag_graph.retrieval.experiments.{module_name}",
     ]
     model_root = output_root / ingestion_model
-    output = model_root / directory_name
+    output = (
+        model_root / directory_name / filter_track
+        if experiment in {3, 4} and filter_track
+        else model_root / directory_name
+    )
     command.extend(
         [
             "--ingestion-model",
@@ -61,12 +66,48 @@ def build_command(
         command.extend(
             ["--experiment5-selection", str(model_root / "ranking/selected.json")]
         )
+    if experiment in {5, 6}:
+        primary_candidates = (
+            model_root / "tag_text_fusion/every/channel_candidates.csv"
+        )
+        command.extend(
+            [
+                "--candidate-results",
+                str(primary_candidates),
+                "--candidate-condition",
+                "tags_gated_facet",
+            ]
+        )
+        completed_case_supplement = (
+            model_root
+            / "tag_text_fusion_current/every/newly_completed_s_cleaned_cases/"
+            "channel_candidates.csv"
+        )
+        if completed_case_supplement.is_file():
+            command.extend(
+                ["--candidate-results", str(completed_case_supplement)]
+            )
+    if experiment in {3, 4}:
+        track = filter_track or "every"
+        command.extend(
+            [
+                "--experiment2-selection",
+                str(
+                    model_root
+                    / f"query_to_tag_matching/note_filtering/dense/selected_{track}.json"
+                ),
+                "--selection-objective",
+                track,
+            ]
+        )
     for benchmark in benchmarks:
         command.extend(["--benchmark", benchmark])
     if smoke:
         command.append("--smoke")
     if allow_download and experiment in NEURAL_EXPERIMENTS:
-        command.append("--allow-download")
+        command.append(
+            "--allow-model-download" if experiment in {2, 3, 4} else "--allow-download"
+        )
     return command
 
 
@@ -112,22 +153,31 @@ def main(argv: Iterable[str] | None = None) -> int:
     # next stage. This makes each numbered experiment a reviewable checkpoint.
     for experiment in args.experiments:
         for ingestion_model in models:
-            command = build_command(
-                experiment,
-                output_root=output_root,
-                python=args.python,
-                smoke=args.smoke,
-                benchmarks=benchmarks,
-                allow_download=args.allow_download,
-                ingestion_model=ingestion_model,
+            tracks: tuple[str | None, ...] = (
+            ("any", "every") if experiment in {3, 4} else (None,)
             )
-            print(
-                f"[{ingestion_model} Experiment {experiment}] {shlex.join(command)}",
-                flush=True,
-            )
-            if not args.dry_run:
-                output_root.mkdir(parents=True, exist_ok=True)
-                subprocess.run(command, cwd=ROOT, check=True)
+            for filter_track in tracks:
+                command = build_command(
+                    experiment,
+                    output_root=output_root,
+                    python=args.python,
+                    smoke=args.smoke,
+                    benchmarks=benchmarks,
+                    allow_download=args.allow_download,
+                    ingestion_model=ingestion_model,
+                    filter_track=filter_track,
+                )
+                label = (
+                    f" {filter_track}" if filter_track is not None else ""
+                )
+                print(
+                    f"[{ingestion_model} Experiment {experiment}{label}] "
+                    f"{shlex.join(command)}",
+                    flush=True,
+                )
+                if not args.dry_run:
+                    output_root.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(command, cwd=ROOT, check=True)
     print(f"Outputs: {output_root}")
     return 0
 

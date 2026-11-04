@@ -56,9 +56,20 @@ def aggregate_query_results(
             agg["answer_exact_match"] = sum(ems) / len(ems)
         else:
             agg["answer_exact_match"] = None
+
+        primary_scores = [
+            r.answer_primary_score
+            for r in answer_valid
+            if r.answer_primary_score is not None
+        ]
+        if primary_scores:
+            agg["answer_primary_score"] = sum(primary_scores) / len(primary_scores)
+        else:
+            agg["answer_primary_score"] = None
     else:
         agg["answer_f1"] = None
         agg["answer_exact_match"] = None
+        agg["answer_primary_score"] = None
 
     return agg
 

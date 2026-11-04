@@ -115,6 +115,16 @@ def materialize_retrieved_note(
     text = path.read_text(encoding="utf-8")
     entry = source_index.resolve_filename(path.name)
     source_id = entry.source_id if entry else None
+    metadata = dict(raw.metadata)
+    if entry is not None:
+        metadata.update(
+            {
+                "interaction_id": entry.interaction_id,
+                "session_id": entry.session_id,
+                "note_date": entry.note_date,
+                "note_ordinal": entry.note_ordinal,
+            }
+        )
 
     return RetrievedNote(
         filename=path.name,
@@ -123,7 +133,7 @@ def materialize_retrieved_note(
         score=raw.score,
         text=text,
         source_id=source_id,
-        metadata=raw.metadata
+        metadata=metadata,
     )
 
 
@@ -166,6 +176,16 @@ def aggregate_case_evaluation_metrics(
         ems = [q.answer_exact_match for q in answer_queries if q.answer_exact_match is not None]
         if ems:
             metrics["answer_exact_match"] = sum(ems) / len(ems)
+
+        primary_scores = [
+            q.answer_primary_score
+            for q in answer_queries
+            if q.answer_primary_score is not None
+        ]
+        if primary_scores:
+            metrics["answer_primary_score"] = (
+                sum(primary_scores) / len(primary_scores)
+            )
 
     return metrics
 
@@ -319,6 +339,7 @@ class BenchmarkEvaluationRunner:
         predicted_answer = ""
         answer_f1 = None
         answer_exact_match = None
+        answer_primary_score = None
         error_str = None
 
         if self.answer_generator is not None:
@@ -332,10 +353,12 @@ class BenchmarkEvaluationRunner:
                 if self.answer_scorer is not None:
                     scores = self.answer_scorer.score(
                         predicted=predicted_answer,
-                        gold=query.gold_answer
+                        gold=query.gold_answer,
+                        query=query,
                     )
                     answer_f1 = scores.get("answer_f1")
                     answer_exact_match = scores.get("answer_exact_match")
+                    answer_primary_score = scores.get("answer_primary_score")
             except Exception as e:
                 if self.config.error_policy == "raise":
                     raise e
@@ -360,6 +383,7 @@ class BenchmarkEvaluationRunner:
             recall_at=recall_at,
             answer_f1=answer_f1,
             answer_exact_match=answer_exact_match,
+            answer_primary_score=answer_primary_score,
             retrieved_notes=tuple(notes),
             relevance_flags=relevance_flags,
             error=error_str,

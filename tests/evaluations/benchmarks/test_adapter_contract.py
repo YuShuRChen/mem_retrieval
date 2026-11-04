@@ -78,6 +78,7 @@ def test_result_metadata_characterization_locomo():
         "evidence_ids",
         "multimodal",
         "source_index",
+        "adversarial_answer",
     }
     assert set(meta.keys()) == expected_keys
 

@@ -1,8 +1,10 @@
 from src.evaluations.tag_graph.retrieval.experiments.hierarchy_expansion import (
     build_conditions,
+    build_matrix_conditions,
     compact_per_query_rows,
     normalized_query_rows,
     paired_changes,
+    select_condition,
     summarize,
 )
 
@@ -63,6 +65,27 @@ def test_conditions_cover_relations_and_breadth_controls() -> None:
     assert conditions["parent_exact_h2"].config.hops == 2
     assert conditions["parent_subtree_h1_cap3"].config.max_relation_units == 3
     assert conditions["parent_subtree_h1_if_base_le_1"].max_base_candidates == 1
+    assert len(build_matrix_conditions()) == 27
+
+
+def test_selection_prefers_no_graph_when_graph_is_an_exact_tie() -> None:
+    baseline = {
+        **_row("tags__none", any_gold=True, candidates=2, added=0),
+        "condition": "tags__none",
+        "candidate_source": "tags",
+        "graph_condition": "none",
+        "evaluation_split": "development",
+    }
+    descendant = {
+        **baseline,
+        "condition": "tags__descendants",
+        "graph_condition": "descendants",
+        "relation": "descendants",
+    }
+
+    selected = select_condition((baseline, descendant), objective="every")
+
+    assert selected["condition"] == "tags__none"
 
 
 def test_summary_and_changes_measure_recovery_against_frozen_base() -> None:
