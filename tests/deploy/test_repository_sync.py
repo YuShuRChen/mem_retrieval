@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
-from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
+from deploy.ingestion.dirty_paths import DirtyPathJournal
 
 
 REPOSITORY_SYNC = (
     Path(__file__).resolve().parents[2]
     / "deploy"
-    / "nautilus"
     / "ingestion"
     / "repository-sync.sh"
 )
@@ -57,13 +55,6 @@ def repository_environment(tmp_path: Path, remote: Path) -> tuple[dict[str, str]
 
     checkout = state / "four_pass_ingestion"
     environment = os.environ.copy()
-    if shutil.which("flock") is None:
-        test_bin = tmp_path / "bin"
-        test_bin.mkdir()
-        flock = test_bin / "flock"
-        flock.write_text("#!/bin/sh\nexit 0\n")
-        flock.chmod(0o755)
-        environment["PATH"] = f"{test_bin}:{environment['PATH']}"
     environment.update(
         {
             "DATA_REPO_ROOT": str(checkout),
@@ -72,6 +63,8 @@ def repository_environment(tmp_path: Path, remote: Path) -> tuple[dict[str, str]
             "DATA_REPO_LOCK_FILE": str(state / ".git.lock"),
             "DATA_REPO_MIGRATION_MARKER": str(state / ".migrated"),
             "LEGACY_UPLOAD_ROOTS": f"{legacy_gemma} {legacy_qwen}",
+            "MIGRATE_LEGACY_UPLOAD_ROOTS": "true",
+            "REPOSITORY_LOCK_FORCE_PYTHON": "true",
             "DATA_REPO_INSTALL_LFS": "false",
             "HF_TOKEN": "test-token",
         }
@@ -87,7 +80,7 @@ def run_helper(
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", "-c", f'source "{REPOSITORY_SYNC}"; {command}'],
-        cwd=REPOSITORY_SYNC.parents[3],
+        cwd=REPOSITORY_SYNC.parents[2],
         env=environment,
         check=check,
         text=True,
@@ -101,7 +94,7 @@ def run_repository_command(
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(REPOSITORY_SYNC), *arguments],
-        cwd=REPOSITORY_SYNC.parents[3],
+        cwd=REPOSITORY_SYNC.parents[2],
         env=environment,
         check=True,
         text=True,
@@ -544,6 +537,48 @@ repository_checkpoint periodic test
 
     assert result.returncode != 0
     assert len(DirtyPathJournal(dirty_root).snapshot()) == 1
+
+
+def test_primary_only_checkpoint_skips_resume_bundle_repacking(
+    tmp_path: Path,
+) -> None:
+    remote = initialize_remote(tmp_path)
+    environment, checkout = repository_environment(tmp_path, remote)
+    run_helper(environment, "prepare_data_repository")
+    dirty_root = tmp_path / "dirty"
+    relative_case = "run/benchmark/tag_graph/openai/model/case-1"
+    case_file = checkout / relative_case / "note.md"
+    case_file.parent.mkdir(parents=True)
+    case_file.write_text("case update\n")
+    DirtyPathJournal(dirty_root).mark(relative_case, active=False)
+    DirtyPathJournal(dirty_root).initialize()
+    bundler_marker = tmp_path / "unexpected-bundler"
+    environment.update(
+        {
+            "DATA_REPO_PUBLICATION_LAYOUT": "split_archives_v1",
+            "DATA_REPO_ARTIFACTS_BRANCH": "artifacts",
+            "DATA_REPO_DIRTY_ROOT": str(dirty_root),
+            "DATA_REPO_PUBLISH_ARTIFACTS": "false",
+            "BUNDLER_MARKER": str(bundler_marker),
+        }
+    )
+
+    result = run_helper(
+        environment,
+        r"""
+python3() {
+  case " $* " in
+    *" artifact_retention.py "*) touch "$BUNDLER_MARKER"; return 99 ;;
+  esac
+  command python3 "$@"
+}
+split_publication() { return 0; }
+repository_checkpoint periodic test
+""",
+    )
+
+    assert "skipping checkpoint-time resume bundling" in result.stdout
+    assert not bundler_marker.exists()
 
 
 def test_final_split_checkpoint_reconciles_unjournaled_files(tmp_path: Path) -> None:

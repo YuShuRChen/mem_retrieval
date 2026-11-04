@@ -67,6 +67,24 @@ def credential_environment_prefix(
     return f"{provider.upper()}_API_KEY"
 
 
+def credential_environment_names(
+    provider: str,
+    slot: int,
+    *,
+    api_url: str | None = None,
+) -> tuple[str, ...]:
+    """Return ordered credential names for one authentication slot.
+
+    Slot 1 accepts the conventional unnumbered variable as a workstation
+    convenience. Numbered variables remain authoritative and multi-key runs
+    retain their existing explicit slot contract.
+    """
+
+    prefix = credential_environment_prefix(provider, api_url=api_url)
+    numbered = f"{prefix}_{slot}"
+    return (numbered, prefix) if slot == 1 else (numbered,)
+
+
 @dataclass(frozen=True)
 class TaskConfig:
     task_id: str
@@ -1624,13 +1642,17 @@ class MatrixSupervisor:
 
 def validate_provider_environment(config: MatrixConfig) -> None:
     for task in config.tasks:
-        prefix = credential_environment_prefix(
-            task.provider, api_url=os.environ.get("API_URL")
-        )
         missing = [
             slot
             for slot in task.api_key_slots
-            if not os.environ.get(f"{prefix}_{slot}", "").strip()
+            if not any(
+                os.environ.get(name, "").strip()
+                for name in credential_environment_names(
+                    task.provider,
+                    slot,
+                    api_url=os.environ.get("API_URL"),
+                )
+            )
         ]
         if missing:
             raise RunConfigError(

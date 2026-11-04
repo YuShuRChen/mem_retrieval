@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy.nautilus.ingestion import publish_snapshot as publisher
+from deploy.ingestion import publish_snapshot as publisher
 
 
 def command(*args, cwd=None):
@@ -455,6 +455,55 @@ def test_incomplete_snapshot_cannot_be_restored(snapshot, tmp_path):
         publisher.restore_artifacts(repo, commit, tmp_path / "restore")
 
 
+def test_explicit_groups_can_be_recovered_from_incomplete_snapshot(snapshot, tmp_path):
+    repo, _, case, _ = snapshot
+    metadata = publish(repo)
+    git = publisher.Git(repo)
+    complete_commit = metadata["artifacts_commit"]
+    artifact_index = git.load_json(complete_commit, publisher.ARTIFACT_INDEX)
+    artifact_index["complete"] = False
+    with publisher.tempfile.TemporaryDirectory() as temporary:
+        index = publisher.Index(
+            git,
+            Path(temporary) / "index",
+            base=complete_commit,
+        )
+        index.json(publisher.ARTIFACT_INDEX, artifact_index)
+        incomplete_commit = git.text(
+            "commit-tree",
+            index.tree(),
+            data=b"interrupted artifact publication\n",
+        )
+
+    destination = tmp_path / "partial-restore"
+    group = publisher.case_group(str((case / "artifact.json").relative_to(repo)))
+    publisher.restore_available_artifact_groups(
+        repo,
+        incomplete_commit,
+        destination,
+        [group],
+    )
+
+    assert (
+        destination / case.relative_to(repo) / ("a" * 40 + ".json")
+    ).read_text() == '{"text":"cached"}'
+    assert not (destination / "run-state.json").exists()
+    with pytest.raises(ValueError, match="Only complete"):
+        publisher.restore_artifacts(repo, incomplete_commit, tmp_path / "full-restore")
+
+
+def test_partial_recovery_requires_matching_explicit_group(snapshot, tmp_path):
+    repo, _, _, _ = snapshot
+    metadata = publish(repo)
+    with pytest.raises(ValueError, match="No indexed artifact groups"):
+        publisher.restore_available_artifact_groups(
+            repo,
+            metadata["artifacts_commit"],
+            tmp_path / "restore",
+            ["missing/benchmark/tag_graph/provider/model/case"],
+        )
+
+
 def test_incremental_archive_batches_can_resume_after_network_failure(snapshot, monkeypatch):
     repo, remote, _, _ = snapshot
     monkeypatch.setattr(publisher, "UPLOAD_BATCH", 1)
@@ -492,7 +541,7 @@ def test_lfs_archives_upload_and_restore(snapshot, tmp_path):
 
 def test_shell_checkpoint_and_prepare_use_split_layout(snapshot, tmp_path):
     repo, remote, case, _ = snapshot
-    sync = Path(__file__).resolve().parents[2] / "deploy/nautilus/ingestion/repository-sync.sh"
+    sync = Path(__file__).resolve().parents[2] / "deploy/ingestion/repository-sync.sh"
     environment = dict(os.environ, DATA_REPO_ROOT=str(repo), DATA_REPO_BRANCH="four-pass-v6",
                        DATA_REPO_PUBLICATION_LAYOUT=publisher.LAYOUT,
                        DATA_REPO_ARTIFACTS_BRANCH="four-pass-v6-artifacts",

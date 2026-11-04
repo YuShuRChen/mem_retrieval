@@ -15,9 +15,9 @@ dependencies = [
     "networkx>=3.0",
     "nltk>=3.8",
     "openai",
-    "google-generativeai",
     "google-api-core",
     "tqdm",
+    "google-genai>=1.0",
 ]
 
 [project.optional-dependencies]

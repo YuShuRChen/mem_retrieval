@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy.nautilus.ingestion.dirty_paths import DirtyPathJournal
+from deploy.ingestion.dirty_paths import DirtyPathJournal
 
 
 def test_dirty_path_marker_is_generation_safe(tmp_path: Path) -> None:

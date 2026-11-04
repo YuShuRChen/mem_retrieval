@@ -26,14 +26,14 @@ try:
     from .progress_state import TaskStatusStore
     from .run_matrix import (
         TaskConfig,
-        credential_environment_prefix,
+        credential_environment_names,
         load_resolved_task,
     )
 except ImportError:  # Direct script execution.
     from progress_state import TaskStatusStore
     from run_matrix import (
         TaskConfig,
-        credential_environment_prefix,
+        credential_environment_names,
         load_resolved_task,
     )
 
@@ -161,13 +161,21 @@ class StructuredIngestionOutput(TerminalIngestionOutput):
 
 
 def _provider_keys(task: TaskConfig) -> tuple[str, ...]:
-    prefix = credential_environment_prefix(
-        task.provider, api_url=os.environ.get("API_URL")
-    )
     keys = []
     for slot in task.api_key_slots:
-        name = f"{prefix}_{slot}"
-        value = os.environ.get(name, "").strip()
+        names = credential_environment_names(
+            task.provider,
+            slot,
+            api_url=os.environ.get("API_URL"),
+        )
+        value = next(
+            (
+                os.environ.get(name, "").strip()
+                for name in names
+                if os.environ.get(name, "").strip()
+            ),
+            "",
+        )
         if not value:
             raise ValueError(
                 f"Task {task.task_id} requires configured {task.provider} API key slot {slot}"

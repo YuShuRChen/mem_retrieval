@@ -37,6 +37,43 @@ class TestLLMErrors(unittest.TestCase):
 
 
 class TestOpenAIExceptionHandling(unittest.TestCase):
+    def test_official_openai_request_omits_chat_template_kwargs(self):
+        from unittest.mock import MagicMock
+        from src.llm.openai import OpenAILikeClient
+
+        client = OpenAILikeClient("gpt-4.1-mini")
+        client._client = MagicMock()
+        client._client.chat.completions.create.return_value = MagicMock(
+            usage=None,
+            choices=[MagicMock(message=MagicMock(content="answer"))],
+        )
+
+        client.generate("hello")
+
+        request = client._client.chat.completions.create.call_args.kwargs
+        self.assertNotIn("extra_body", request)
+
+    def test_compatible_endpoint_keeps_chat_template_kwargs(self):
+        from unittest.mock import MagicMock
+        from src.llm.openai import OpenAILikeClient
+
+        client = OpenAILikeClient(
+            "qwen3-small", base_url="https://ellm.nrp-nautilus.io/v1"
+        )
+        client._client = MagicMock()
+        client._client.chat.completions.create.return_value = MagicMock(
+            usage=None,
+            choices=[MagicMock(message=MagicMock(content="answer"))],
+        )
+
+        client.generate("hello")
+
+        request = client._client.chat.completions.create.call_args.kwargs
+        self.assertEqual(
+            request["extra_body"],
+            {"chat_template_kwargs": {"enable_thinking": False}},
+        )
+
     def test_openai_api_status_error_handling(self):
         from unittest.mock import MagicMock
         from openai import APIStatusError

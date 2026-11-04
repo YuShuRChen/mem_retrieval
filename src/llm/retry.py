@@ -81,10 +81,36 @@ def is_empty_body_403(exc: Exception) -> bool:
     return body in (None, "", b"") and response_text in (None, "", b"")
 
 
+def provider_status_code(exc: Exception) -> int | None:
+    """Return a provider HTTP status without depending on one SDK's types."""
+
+    response = getattr(exc, "response", None)
+    for value in (
+        getattr(exc, "status_code", None),
+        getattr(exc, "code", None),
+        getattr(response, "status_code", None),
+    ):
+        try:
+            code = int(value)
+        except (TypeError, ValueError):
+            continue
+        if 100 <= code <= 599:
+            return code
+    return None
+
+
 def classify_provider_exception(exc: Exception) -> str:
     # Local validation or custom stage errors are non-retryable
     if isinstance(exc, (json.JSONDecodeError, ValueError, TypeError, LLMResponseParseError)):
         return "non_retryable"
+
+    status_code = provider_status_code(exc)
+    if status_code == 401:
+        return "authentication"
+    if status_code == 429 or (
+        status_code is not None and 500 <= status_code <= 599
+    ):
+        return "transient"
 
     exc_type_name = type(exc).__name__
     

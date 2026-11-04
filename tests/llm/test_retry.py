@@ -5,6 +5,7 @@ from src.llm.retry import (
     generate_with_provider_retry,
     classify_provider_exception,
     is_empty_body_403,
+    provider_status_code,
 )
 from src.ingestion.errors import is_fatal_ingestion_exception
 from src.llm.errors import (
@@ -65,6 +66,26 @@ class TestLLMRetry(unittest.TestCase):
         self.assertEqual(retry_calls[0][0], 1)
         self.assertEqual(retry_calls[0][1], 6)
         self.assertTrue(isinstance(retry_calls[0][2], Dummy503Error))
+
+    def test_provider_status_code_supports_google_sdk_style_errors(self):
+        class GoogleServerError(Exception):
+            code = 500
+
+        class GoogleAuthenticationError(Exception):
+            code = 401
+
+        server_error = GoogleServerError("Internal error encountered")
+        self.assertEqual(provider_status_code(server_error), 500)
+        self.assertEqual(classify_provider_exception(server_error), "transient")
+        self.assertEqual(
+            classify_provider_exception(GoogleAuthenticationError("bad key")),
+            "authentication",
+        )
+
+    def test_local_value_error_wins_over_status_shaped_attribute(self):
+        error = ValueError("invalid local value")
+        error.code = 500
+        self.assertEqual(classify_provider_exception(error), "non_retryable")
 
     def test_attempt_lifecycle_callbacks_cover_every_request(self):
         class Dummy503Error(Exception):

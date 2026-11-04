@@ -237,7 +237,7 @@ token ceilings.
 
 ## Why the hourly email looked stuck
 
-`deploy/nautilus/ingestion/multi-model-runner.sh` currently reports:
+The historical Nautilus model supervisor reported:
 
 - process state;
 - completed cases;
@@ -436,7 +436,7 @@ on the PVC or in a separately retained debug bundle.
 
 ### P1: make progress and email measure forward movement
 
-Update `deploy/nautilus/ingestion/multi-model-runner.sh` to compute interaction
+The replacement supervisor should compute interaction
 progress from the deterministic work plan/note identities rather than only
 parsing case-completion text. Add the stall fields listed earlier and send a
 distinct warning on threshold crossing. Avoid sending the same warning every

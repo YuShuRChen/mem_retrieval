@@ -1,3 +1,5 @@
+"""Tests for portable ingestion matrix configuration and execution."""
+
 from __future__ import annotations
 
 import json
@@ -9,21 +11,22 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from deploy.nautilus.ingestion import prepare_benchmarks as preparation_module
-from deploy.nautilus.ingestion.progress_state import (
+from deploy.ingestion import prepare_benchmarks as preparation_module
+from deploy.ingestion.progress_state import (
     TaskStatusStore,
     mark_process_exit,
     read_status,
 )
-from deploy.nautilus.ingestion.prepare_benchmarks import (
+from deploy.ingestion.prepare_benchmarks import (
     BenchmarkPreparationError,
     prepare_selected_benchmarks,
 )
-from deploy.nautilus.ingestion.run_ingestion import build_options
-from deploy.nautilus.ingestion.run_ingestion import StructuredIngestionOutput
-from deploy.nautilus.ingestion.run_matrix import (
+from deploy.ingestion.run_ingestion import build_options
+from deploy.ingestion.run_ingestion import StructuredIngestionOutput
+from deploy.ingestion.run_matrix import (
     MatrixSupervisor,
     RunConfigError,
+    credential_environment_names,
     load_run_config,
     main as run_matrix_main,
     make_run_id,
@@ -38,13 +41,9 @@ from src.ingestion.progress import StandardIngestionProgressReporter
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
+DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "ingestion"
 DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
-LONGMEMEVAL_CONFIG = DEPLOY_ROOT / "run-config-longmemeval.yaml"
-LONGMEMEVAL_FAST_CONFIG = DEPLOY_ROOT / "run-config-longmemeval-fast.yaml"
-LONGMEMEVAL_ROLE_AWARE_CONFIG = (
-    DEPLOY_ROOT / "run-config-longmemeval-role-aware.yaml"
-)
+KUBERNETES_EXAMPLE = DEPLOY_ROOT / "kubernetes-job.example.yaml"
 
 
 def _mutated_config(tmp_path: Path, mutate) -> Path:
@@ -85,71 +84,6 @@ def test_default_run_config_expands_the_three_model_matrix() -> None:
     assert config.benchmark_execution == "per_model_sequential"
     assert config.continue_after_benchmark_failure is True
     assert config.ingestion["deferred_max_attempts"] is None
-
-
-def test_primary_run_config_expands_cleaned_and_atant_per_model_phases() -> None:
-    config = load_run_config(LONGMEMEVAL_CONFIG)
-
-    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
-        "longmemeval_s_cleaned",
-        "atant",
-    ]
-    assert [benchmark.ingestion_benchmark for benchmark in config.selected_benchmarks] == [
-        "longmemeval",
-        "atant",
-    ]
-    atant = config.selected_benchmarks[1]
-    assert atant.dataset_relative_path == "atant-corpus.jsonl"
-    assert atant.limit == 250
-    assert [task.task_id for task in config.tasks] == [
-        "longmemeval_s_cleaned--gpt-oss",
-        "longmemeval_s_cleaned--gemma",
-        "longmemeval_s_cleaned--qwen3-small",
-        "atant--gpt-oss",
-        "atant--gemma",
-        "atant--qwen3-small",
-    ]
-    assert [task.ingestion_benchmark for task in config.tasks] == [
-        "longmemeval",
-        "longmemeval",
-        "longmemeval",
-        "atant",
-        "atant",
-        "atant",
-    ]
-    assert [task.limit for task in config.tasks] == [500, 500, 500, 250, 250, 250]
-    cleaned_gpt_oss, cleaned_gemma, cleaned_qwen = config.tasks[:3]
-    assert cleaned_gpt_oss.provider_workers == 16
-    assert cleaned_gpt_oss.request_concurrency_initial_limit == 6
-    assert cleaned_gpt_oss.request_concurrency_max_limit == 16
-    assert cleaned_gemma.provider_workers == 8
-    assert cleaned_gemma.request_concurrency_max_limit == 8
-    assert cleaned_qwen.provider_workers == 12
-    assert cleaned_qwen.request_concurrency_initial_limit == 8
-    assert cleaned_qwen.request_concurrency_max_limit == 12
-    assert config.benchmark_execution == "per_model_sequential"
-    assert config.max_parallel_runs == 3
-    assert config.ingestion["deferred_max_attempts"] is None
-
-
-def test_longmemeval_fast_config_isolates_fast_models_and_qwen_trial() -> None:
-    config = load_run_config(LONGMEMEVAL_FAST_CONFIG)
-
-    assert [task.task_id for task in config.tasks] == [
-        "longmemeval_s_cleaned--gemma",
-        "longmemeval_s_cleaned--qwen3-small",
-        "longmemeval_oracle--gemma",
-        "longmemeval_oracle--qwen3-small",
-    ]
-    cleaned_gemma, cleaned_qwen = config.tasks[:2]
-    assert config.ingestion["deferred_max_attempts"] is None
-    assert cleaned_gemma.request_prompt_bytes_per_token == 2.0
-    assert cleaned_gemma.request_concurrency_max_limit == 8
-    assert cleaned_qwen.request_prompt_bytes_per_token == 1.0
-    assert cleaned_qwen.provider_workers == 12
-    assert cleaned_qwen.request_concurrency_initial_limit == 8
-    assert cleaned_qwen.request_concurrency_max_limit == 12
-    assert config.max_parallel_runs == 2
 
 
 @pytest.mark.parametrize(
@@ -235,15 +169,26 @@ def test_runtime_key_validation_is_separate_from_static_config_validation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config = load_run_config(DEFAULT_CONFIG)
+    monkeypatch.setenv("API_URL", "https://ellm.nrp-nautilus.io/v1")
     for slot in range(1, 7):
-        monkeypatch.delenv(f"OPENAI_API_KEY_{slot}", raising=False)
+        monkeypatch.delenv(f"NAUTILUS_API_KEY_{slot}", raising=False)
 
     with pytest.raises(RunConfigError, match="missing configured openai API key slots"):
         validate_provider_environment(config)
 
     for slot in range(1, 7):
-        monkeypatch.setenv(f"OPENAI_API_KEY_{slot}", f"secret-{slot}")
+        monkeypatch.setenv(f"NAUTILUS_API_KEY_{slot}", f"secret-{slot}")
     validate_provider_environment(config)
+
+
+def test_slot_one_accepts_unnumbered_local_credential_name() -> None:
+    assert credential_environment_names("gemini", 1) == (
+        "GEMINI_API_KEY_1",
+        "GEMINI_API_KEY",
+    )
+    assert credential_environment_names("gemini", 2) == (
+        "GEMINI_API_KEY_2",
+    )
 
 
 def test_validate_only_does_not_require_prepared_benchmark_files(
@@ -331,8 +276,9 @@ def test_resolved_worker_options_use_model_specific_key_slots_and_workers(
     ]
     assert len(payload["tasks"]) == 3
     task = config.tasks[1]
+    monkeypatch.setenv("API_URL", "https://ellm.nrp-nautilus.io/v1")
     for slot in range(1, 7):
-        monkeypatch.setenv(f"OPENAI_API_KEY_{slot}", f"shared-key-{slot}")
+        monkeypatch.setenv(f"NAUTILUS_API_KEY_{slot}", f"shared-key-{slot}")
 
     options, runtime_options = build_options(payload=payload, task=task)
 
@@ -753,118 +699,17 @@ def test_scheduler_serializes_benchmarks_for_one_model_and_honors_worker_cap(
     assert supervisor._can_launch(gemma) is True
 
 
-def test_deployment_uses_the_new_bootstrap_and_config_boundary() -> None:
-    deployment = (DEPLOY_ROOT / "deployment.yaml").read_text(encoding="utf-8")
-    entrypoint = (DEPLOY_ROOT / "entrypoint.sh").read_text(encoding="utf-8")
+def test_kubernetes_example_is_sanitized_and_uses_shared_launcher() -> None:
+    deployment = KUBERNETES_EXAMPLE.read_text(encoding="utf-8")
 
-    assert "exec bash deploy/nautilus/ingestion/entrypoint.sh" in deployment
-    assert "RUN_CONFIG_PATH" in deployment
-    assert "run-config-longmemeval-role-aware.yaml" in deployment
-    role_aware_config = load_run_config(LONGMEMEVAL_ROLE_AWARE_CONFIG)
-    assert role_aware_config.output_relative_base == "role_aware_messages_v3"
-    assert "four-pass-v6-role-aware-v3" in deployment
-    assert "four-pass-v6-role-aware-v3-artifacts" in deployment
-    assert {task.model for task in role_aware_config.tasks} == {
-        "gpt-oss",
-        "gemma",
-        "qwen3-small",
-    }
-    assert {
-        task.benchmark for task in role_aware_config.tasks
-    } == {"longmemeval_s_cleaned"}
-    assert "memory: 12Gi" in deployment
-    assert "memory: 14Gi" in deployment
-    assert "multi-model-runner.sh" not in deployment
-    assert "runner-script.sh" not in deployment
-    assert "LOCOMO_REPOSITORY" not in deployment
-    assert "LOCOMO_REVISION" not in deployment
-    assert "prepare_benchmarks.py" in entrypoint
-    assert "exec python deploy/nautilus/ingestion/run_matrix.py" in entrypoint
-    assert "OPENAI_API_KEY" not in DEFAULT_CONFIG.read_text(encoding="utf-8")
-
-
-def test_relation_hierarchy_pilot_uses_explicit_cases_and_spare_keys() -> None:
-    pilot_path = DEPLOY_ROOT / "run-config-relation-hierarchy-pilot.yaml"
-    config = load_run_config(pilot_path)
-
-    assert len(config.tasks) == 1
-    task = config.tasks[0]
-    assert task.model == "qwen3-small"
-    assert task.api_key_slots == (7, 8)
-    assert task.limit == 16
-    assert len(task.case_ids) == 16
-    assert len(set(task.case_ids)) == 16
-    assert config.selected_benchmarks[0].case_ids == task.case_ids
-
-
-def test_paper_relation_hierarchy_matrix_order_and_scope() -> None:
-    config = load_run_config(
-        DEPLOY_ROOT / "run-config-paper-relation-hierarchy.yaml"
-    )
-
-    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
-        "longmemeval_oracle",
-        "locomo",
-        "atant",
-        "longmemeval_s_cleaned",
-    ]
-    assert [benchmark.limit for benchmark in config.selected_benchmarks] == [
-        500,
-        10,
-        250,
-        500,
-    ]
-    assert tuple(
-        task.model
-        for task in config.tasks
-        if task.benchmark == "longmemeval_oracle"
-    ) == ("gpt-oss", "gemma", "qwen3-small")
-    assert config.benchmark_execution == "per_model_sequential"
-    assert config.max_parallel_runs == 3
-    assert len(config.tasks) == 12
-
-
-def test_paper_relation_hierarchy_s_cleaned_resume_scope() -> None:
-    config = load_run_config(
-        DEPLOY_ROOT
-        / "run-config-paper-relation-hierarchy-s-cleaned.yaml"
-    )
-
-    assert [benchmark.name for benchmark in config.selected_benchmarks] == [
-        "longmemeval_s_cleaned",
-    ]
-    assert [benchmark.limit for benchmark in config.selected_benchmarks] == [
-        500,
-    ]
-    assert tuple(task.model for task in config.tasks) == (
-        "gpt-oss",
-        "gemma",
-        "qwen3-small",
-    )
-    assert config.output_relative_base == "relation_hierarchy_v1"
-
-
-def test_paper_relation_hierarchy_deployment_projects_to_flat_main() -> None:
-    deployment = (
-        DEPLOY_ROOT / "deployment-paper-relation-hierarchy.yaml"
-    ).read_text(encoding="utf-8")
-
-    assert 'name: DATA_REPO_BRANCH\n              value: "main"' in deployment
-    assert (
-        'name: DATA_REPO_ARTIFACTS_BRANCH\n              value: "artifacts"'
-        in deployment
-    )
-    assert (
-        'name: DATA_REPO_PRIMARY_PREFIX\n'
-        '              value: "relation_hierarchy_v1"'
-        in deployment
-    )
-    assert "claimName: ysc-storage-claim" in deployment
-    assert 'value: "four-pass-v6-paper-relation-hierarchy-v1"' not in deployment
-    assert (
-        'value: "four-pass-v6-paper-relation-hierarchy-v1-artifacts"'
-        not in deployment
-    )
+    assert "exec bash deploy/ingestion/launch.sh" in deployment
+    assert "deploy/ingestion/run-config.yaml" in deployment
+    assert "replace-with-immutable-commit-or-tag" in deployment
+    assert "replace-with-ingestion-secret" in deployment
+    assert "replace-with-persistent-volume-claim" in deployment
+    assert "NAUTILUS_API_KEY" not in deployment
+    assert "OPENAI_API_KEY" not in deployment
+    assert "sk-" not in deployment
 
 
 def _initialize_benchmark_source(tmp_path: Path, *, with_dataset: bool = True):

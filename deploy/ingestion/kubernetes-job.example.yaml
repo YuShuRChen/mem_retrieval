@@ -1,0 +1,67 @@
+# Copy and review this template; do not place credentials in this file.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: taggraph-ingestion
+  namespace: replace-with-namespace
+  labels:
+    app.kubernetes.io/name: taggraph-ingestion
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: taggraph-ingestion
+    spec:
+      restartPolicy: Never
+      terminationGracePeriodSeconds: 300
+      containers:
+        - name: ingestion
+          image: python:3.11-slim
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-lc"]
+          args:
+            - |
+              set -euo pipefail
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates git git-lfs
+              rm -rf /var/lib/apt/lists/*
+              git clone --depth 1 --branch "${SOURCE_REVISION}" \
+                "${SOURCE_REPOSITORY}" /workspace/repository
+              cd /workspace/repository
+              exec bash deploy/ingestion/launch.sh \
+                --config "${RUN_CONFIG_PATH}"
+          envFrom:
+            - secretRef:
+                # Create this Secret separately. It normally contains HF_TOKEN
+                # and the provider key variables required by run-config.yaml.
+                name: replace-with-ingestion-secret
+          env:
+            - name: SOURCE_REPOSITORY
+              value: "https://github.com/replace-with-owner/replace-with-repository.git"
+            - name: SOURCE_REVISION
+              value: "replace-with-immutable-commit-or-tag"
+            - name: RUN_CONFIG_PATH
+              value: "deploy/ingestion/run-config.yaml"
+            - name: HF_DATASET_REPO
+              value: "replace-with-owner/replace-with-dataset"
+            - name: DATA_REPO_BRANCH
+              value: "main"
+            - name: DATA_REPO_ROOT
+              value: "/state/four_pass_ingestion"
+            - name: INGESTION_STATE_ROOT
+              value: "/state/ingestion-state"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+            limits:
+              cpu: "2"
+              memory: 8Gi
+          volumeMounts:
+            - name: ingestion-state
+              mountPath: /state
+      volumes:
+        - name: ingestion-state
+          persistentVolumeClaim:
+            claimName: replace-with-persistent-volume-claim

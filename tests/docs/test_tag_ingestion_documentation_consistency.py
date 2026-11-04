@@ -78,7 +78,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DOC_QUALITY_PATH = REPO_ROOT / "docs" / "tag_ingestion_quality_assessment.md"
 DOC_PROCESS_PATH = REPO_ROOT / "docs" / "ingestion_process_summary.md"
 DOC_ARCH_PATH = REPO_ROOT / "docs" / "taggraph_ingestion_architecture.md"
-DOC_DEPLOY_PATH = REPO_ROOT / "deploy" / "nautilus" / "ingestion" / "README.md"
+DOC_DEPLOY_PATH = REPO_ROOT / "deploy" / "ingestion" / "README.md"
 DOC_PHASE10_PATH = (
     REPO_ROOT
     / "docs"

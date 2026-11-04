@@ -1,3 +1,5 @@
+"""Tests for portable ingestion matrix scheduling phases."""
+
 from __future__ import annotations
 
 import json
@@ -7,13 +9,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from deploy.nautilus.ingestion import run_matrix as matrix_module
-from deploy.nautilus.ingestion.prepare_benchmarks import (
+from deploy.ingestion import run_matrix as matrix_module
+from deploy.ingestion.prepare_benchmarks import (
     BenchmarkPreparationError,
     prepare_selected_benchmarks,
 )
-from deploy.nautilus.ingestion.progress_state import TaskStatusStore, read_status
-from deploy.nautilus.ingestion.run_matrix import (
+from deploy.ingestion.progress_state import TaskStatusStore, read_status
+from deploy.ingestion.run_matrix import (
     MatrixSupervisor,
     RunConfigError,
     load_run_config,
@@ -23,7 +25,7 @@ from deploy.nautilus.ingestion.run_matrix import (
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "nautilus" / "ingestion"
+DEPLOY_ROOT = REPOSITORY_ROOT / "deploy" / "ingestion"
 DEFAULT_CONFIG = DEPLOY_ROOT / "run-config.yaml"
 
 
@@ -341,7 +343,7 @@ def _controlled_supervisor(
         assert command[:3] == [
             matrix_module.sys.executable,
             "-m",
-            "deploy.nautilus.ingestion.run_ingestion",
+            "deploy.ingestion.run_ingestion",
         ]
         task_id = command[command.index("--task-id") + 1]
         launched.append(task_id)
@@ -643,6 +645,30 @@ def _run_with_immediate_processes(
     monkeypatch.setattr(supervisor, "_checkpoint", lambda _phase: True)
     monkeypatch.setattr(supervisor, "_send_email", lambda *_args, **_kwargs: True)
     return supervisor.run(), launched
+
+
+def test_optional_email_is_skipped_when_smtp_is_not_configured(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = _write_policy_config(
+        tmp_path,
+        mutate=lambda payload: payload["run"].update(email_required=False),
+    )
+    config = load_run_config(config_path)
+    monkeypatch.setenv("INGESTION_RUNS_ROOT", str(tmp_path / "runs"))
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.delenv("EMAIL_TO", raising=False)
+    supervisor = MatrixSupervisor(config, config_path=config_path)
+
+    def unexpected_subprocess(*_args, **_kwargs):
+        raise AssertionError("optional email should not start a subprocess")
+
+    monkeypatch.setattr(matrix_module.subprocess, "run", unexpected_subprocess)
+
+    assert supervisor._send_email("PROGRESS", exit_code=0) is True
+    assert "skipping optional email" in capsys.readouterr().out
 
 
 def test_failure_continuation_runs_later_benchmark_but_final_result_fails(

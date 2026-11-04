@@ -1,8 +1,10 @@
+"""Tests for portable ingestion email rendering."""
+
 from __future__ import annotations
 
 import sys
 
-from deploy.nautilus.ingestion import send_email
+from deploy.ingestion import send_email
 
 
 def test_email_includes_plain_fallback_and_escaped_preformatted_html(

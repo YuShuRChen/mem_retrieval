@@ -12,7 +12,9 @@ run:
   continue_after_benchmark_failure: true
   checkpoint_interval_seconds: 900
   progress_email_interval_seconds: 900
-  email_required: true
+  # Keep the example runnable without SMTP. Production operators may require
+  # email explicitly after configuring SMTP_HOST and EMAIL_TO.
+  email_required: false
 
 selection:
   benchmarks:
