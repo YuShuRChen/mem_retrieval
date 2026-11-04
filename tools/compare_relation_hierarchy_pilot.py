@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+from src.evaluations.tag_graph.retrieval.filtering.longmemeval_v6 import (
     load_longmemeval_session_features,
 )
 from src.methods.tag_graph.retrieval.filtering import SessionFilter

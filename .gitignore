@@ -45,6 +45,7 @@ data/
 /artifacts/evaluation_results/
 notebooks/*
 !notebooks/tag_graph_retrieval_trace.ipynb
+paper/
 references/
 .claude/
 .eval_out/
@@ -61,3 +62,4 @@ alert.sh
 
 # Temporary implementation plans and phase execution records
 docs/implementing/
+.env.local
