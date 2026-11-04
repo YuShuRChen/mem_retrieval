@@ -35,6 +35,7 @@ semantic-ranking = [
 memory-backend = "src.main:main"
 memory-ingest = "src.commands.ingest_benchmark:main"
 memory-evaluate = "src.evaluations.evaluate_benchmark:main"
+memory-compare-retrieval = "src.evaluations.retrieval.compare_methods:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -513,15 +513,28 @@ Run:
   --output-dir artifacts/evaluation_results/relation_hierarchy_v1/experiments/qwen3-small/baselines
 ```
 
-The existing full-pipeline baseline can currently be reproduced with:
+Controlled raw-text and native-memory comparisons use the shared retrieval
+evaluator. Run one benchmark per invocation so the dataset and corpus identity
+are explicit in each manifest. For example, the LongMemEval oracle comparison
+is:
 
 ```bash
-.venv/bin/python -m src.evaluations.run_relation_hierarchy_retrieval \
-  --benchmark locomo --benchmark atant --benchmark longmemeval --benchmark longmemeval_s_cleaned \
-  --method taggraph_localized \
-  --method taggraph_localized_tfidf \
-  --method taggraph_diffusion
+.venv/bin/python -m src.evaluations.retrieval.compare_methods \
+  --benchmark longmemeval \
+  --dataset benchmark/longmemeval/longmemeval_oracle.json \
+  --method bm25 --method tfidf \
+  --document-view raw_turn --document-view raw_session \
+  --method tag_graph --method tag_graph_tfidf --method adaptive_graph \
+  --document-view native \
+  --corpus-root data/four_pass_ingestion/longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small \
+  --note-identity-version role_aware_messages_v2 \
+  --output-dir artifacts/evaluation_results/retrieval_comparison/longmemeval/qwen3-small
 ```
+
+The same command structure applies to ATANT, LoCoMo, and LongMemEval
+S-Cleaned with their corresponding dataset, split, corpus root, and note
+identity. See `src/evaluations/retrieval/README.md` for the representation and
+reporting contract.
 
 The experiment writes `summary.csv`, `summary.md`, `per_query.csv`,
 `source_coverage.csv`, and `run.json`. The oracle row orders all relevant

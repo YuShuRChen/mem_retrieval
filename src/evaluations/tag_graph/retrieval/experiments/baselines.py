@@ -14,13 +14,11 @@ import argparse
 import csv
 import hashlib
 import json
-import math
-import re
 import statistics
 import subprocess
 import time
 import warnings
-from collections import Counter, defaultdict
+from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
@@ -36,7 +34,10 @@ from src.benchmarks.contracts import (
 )
 from src.benchmarks.selection import CaseSelection, select_cases
 from src.evaluations.benchmarking.evaluation_profiles import get_evaluation_profile
-from src.evaluations.evaluation.note_index import build_note_source_index
+from src.evaluations.evaluation.note_index import (
+    build_note_source_index,
+    expected_note_count,
+)
 from src.evaluations.evaluation.protocols import RawRetrievedItem
 from src.evaluations.evaluation.retrievers.taggraph import TagGraphRetriever
 from src.evaluations.evaluation.runner import (
@@ -44,6 +45,8 @@ from src.evaluations.evaluation.runner import (
     materialize_retrieved_note,
 )
 from src.evaluations.evaluation.runtime import resolve_case_directory
+from src.methods.retrieval.bm25 import BM25Retriever as DocumentBM25Retriever
+from src.methods.retrieval.contracts import RetrievalDocument
 
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -78,9 +81,6 @@ NOTE_IDENTITY_VERSIONS = {
     "longmemeval": "role_aware_messages_v2",
     "longmemeval_s_cleaned": "role_aware_messages_v2",
 }
-TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
-
-
 @dataclass(frozen=True)
 class BenchmarkPaths:
     dataset: Path
@@ -105,10 +105,6 @@ class FixedDate(date):
     @classmethod
     def today(cls) -> date:
         return cls.current
-
-
-def _tokens(text: str) -> tuple[str, ...]:
-    return tuple(TOKEN_PATTERN.findall(text.lower()))
 
 
 def _note_paths(case_dir: Path) -> tuple[Path, ...]:
@@ -148,7 +144,7 @@ class DeterministicRandomRetriever:
 
 
 class BM25Retriever:
-    """Small dependency-free Okapi BM25 reference implementation."""
+    """Adapt reusable document BM25 to the filesystem evaluation protocol."""
 
     def __init__(
         self,
@@ -157,55 +153,27 @@ class BM25Retriever:
         k1: float = 1.5,
         b: float = 0.75,
     ):
-        if k1 <= 0:
-            raise ValueError("k1 must be positive")
-        if not 0 <= b <= 1:
-            raise ValueError("b must be in [0, 1]")
         self.paths = _note_paths(case_dir)
-        self.k1 = k1
-        self.b = b
-        self.documents = tuple(
-            _tokens(path.read_text(encoding="utf-8")) for path in self.paths
+        documents = tuple(
+            RetrievalDocument(
+                document_id=path.name,
+                text=path.read_text(encoding="utf-8"),
+                metadata={"path": str(path)},
+            )
+            for path in self.paths
         )
-        self.term_counts = tuple(Counter(document) for document in self.documents)
-        self.lengths = tuple(len(document) for document in self.documents)
-        self.average_length = (
-            statistics.mean(self.lengths) if self.lengths else 0.0
-        )
-        document_frequency: Counter[str] = Counter()
-        for document in self.documents:
-            document_frequency.update(set(document))
-        count = len(self.documents)
-        self.idf = {
-            token: math.log(1 + (count - frequency + 0.5) / (frequency + 0.5))
-            for token, frequency in document_frequency.items()
-        }
+        self._paths_by_id = {path.name: path for path in self.paths}
+        self._retriever = DocumentBM25Retriever(documents, k1=k1, b=b)
 
     def search(self, query: str, *, depth: int) -> Sequence[RawRetrievedItem]:
-        if not self.paths:
-            return ()
-        query_tokens = _tokens(query)
-        scores = []
-        for path, frequencies, length in zip(
-            self.paths, self.term_counts, self.lengths
-        ):
-            score = 0.0
-            length_ratio = length / self.average_length if self.average_length else 0
-            for token in query_tokens:
-                frequency = frequencies.get(token, 0)
-                if not frequency:
-                    continue
-                denominator = frequency + self.k1 * (
-                    1 - self.b + self.b * length_ratio
-                )
-                score += self.idf.get(token, 0.0) * (
-                    frequency * (self.k1 + 1) / denominator
-                )
-            scores.append((path, score))
-        ranked = sorted(scores, key=lambda item: (-item[1], item[0].name))[:depth]
+        ranked = self._retriever.search(query, depth=depth)
         return tuple(
-            RawRetrievedItem(filename=path.name, path=path, score=score)
-            for path, score in ranked
+            RawRetrievedItem(
+                filename=hit.document_id,
+                path=self._paths_by_id[hit.document_id],
+                score=hit.score,
+            )
+            for hit in ranked
         )
 
 
@@ -276,14 +244,15 @@ def _case_is_complete(
     """Return whether a published case is eligible for evaluation.
 
     S-cleaned snapshots can contain directories for cases that are still being
-    uploaded.  Its role-aware ingestion writes one note per normalized source
-    interaction, so equality provides a deterministic completion boundary.
-    Other benchmark corpora use different note construction contracts and are
-    already published as complete.
+    uploaded. Its role-aware ingestion writes one note per eligible normalized
+    source interaction. Audited ``success_empty`` exclusions intentionally
+    produce no note and are therefore removed from the expected count. Other
+    benchmark corpora use different note construction contracts and are already
+    published as complete.
     """
     if benchmark != "longmemeval_s_cleaned":
         return True
-    return len(_note_paths(case_dir)) == len(case.interactions)
+    return len(_note_paths(case_dir)) == expected_note_count(case)
 
 
 def _retriever_factory(
@@ -331,28 +300,21 @@ def _load_condition(
 
     register_builtin_adapters()
     adapter = get_builtin_adapter(_adapter_benchmark(benchmark))
-    cases = tuple(
+    candidate_cases = tuple(
         select_cases(
             adapter.load_cases(paths.dataset, split=split),
-            CaseSelection(split=split, limit=case_limit),
+            CaseSelection(split=split, limit=None),
         )
     )
-    selected_case_ids = {case.case_id for case in cases}
-    queries = [
-        query
-        for query in adapter.load_queries(paths.dataset, split=split)
-        if query.case_id in selected_case_ids
-    ]
-    if query_limit is not None:
-        queries = queries[:query_limit]
-    grouped: dict[str, list[BenchmarkQuery]] = defaultdict(list)
-    for query in queries:
-        grouped[query.case_id].append(query)
+    all_queries = tuple(adapter.load_queries(paths.dataset, split=split))
+    available_queries: dict[str, list[BenchmarkQuery]] = defaultdict(list)
+    for query in all_queries:
+        available_queries[query.case_id].append(query)
 
     usable_cases = []
     case_dirs = {}
-    for case in cases:
-        if not grouped.get(case.case_id):
+    for case in candidate_cases:
+        if not available_queries.get(case.case_id):
             continue
         case_dir = resolve_case_directory(paths.corpus, case, adapter)
         if not case_dir.is_dir():
@@ -361,6 +323,16 @@ def _load_condition(
             continue
         usable_cases.append(case)
         case_dirs[case.case_id] = case_dir
+        if case_limit is not None and len(usable_cases) >= case_limit:
+            break
+
+    selected_case_ids = {case.case_id for case in usable_cases}
+    queries = [query for query in all_queries if query.case_id in selected_case_ids]
+    if query_limit is not None:
+        queries = queries[:query_limit]
+    grouped: dict[str, list[BenchmarkQuery]] = defaultdict(list)
+    for query in queries:
+        grouped[query.case_id].append(query)
 
     return LoadedCondition(
         benchmark=benchmark,
@@ -499,6 +471,9 @@ def _result_row(
             else 0.0
         ),
         "elapsed_seconds": elapsed_seconds,
+        "ranked_note_ids": "|".join(
+            note.filename for note in result.retrieved_notes
+        ),
         "retrieved_source_ids": "|".join(
             _source_unit(note) for note in result.retrieved_notes
         ),
