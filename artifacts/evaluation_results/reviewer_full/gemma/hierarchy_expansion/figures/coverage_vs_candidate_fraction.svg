@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="420" viewBox="0 0 930 420">
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="24" font-family="sans-serif" font-size="16">Hierarchy expansion: gold survival versus retained fraction</text>
+<line x1="70" y1="360" x2="870" y2="360" stroke="#444"/>
+<line x1="70" y1="45" x2="70" y2="360" stroke="#444"/>
+<text x="470.0" y="402" text-anchor="middle" font-family="sans-serif" font-size="12">Mean candidate fraction</text>
+<text x="18" y="202.5" transform="rotate(-90 18 202.5)" text-anchor="middle" font-family="sans-serif" font-size="12">At least one gold retained</text>
+<text x="70.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">0.0</text>
+<text x="63" y="363.0" text-anchor="end" font-family="sans-serif" font-size="9">0.0</text>
+<text x="230.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">0.2</text>
+<text x="63" y="300.0" text-anchor="end" font-family="sans-serif" font-size="9">0.2</text>
+<text x="390.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">0.4</text>
+<text x="63" y="237.0" text-anchor="end" font-family="sans-serif" font-size="9">0.4</text>
+<text x="550.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">0.6</text>
+<text x="63" y="174.0" text-anchor="end" font-family="sans-serif" font-size="9">0.6</text>
+<text x="710.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">0.8</text>
+<text x="63" y="111.0" text-anchor="end" font-family="sans-serif" font-size="9">0.8</text>
+<text x="870.0" y="376" text-anchor="middle" font-family="sans-serif" font-size="9">1.0</text>
+<text x="63" y="48.0" text-anchor="end" font-family="sans-serif" font-size="9">1.0</text>
+<circle cx="396.3" cy="50.5" r="4" fill="#4C78A8" opacity="0.72"><title>atant: descendants</title></circle>
+<circle cx="396.3" cy="50.5" r="6" fill="#4C78A8" opacity="0.72"><title>atant: none</title></circle>
+<circle cx="397.2" cy="50.5" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_exact_h1</title></circle>
+<circle cx="397.5" cy="50.5" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_exact_h2</title></circle>
+<circle cx="416.5" cy="50.0" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_subtree_h1</title></circle>
+<circle cx="407.2" cy="50.3" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_subtree_h1_cap3</title></circle>
+<circle cx="400.3" cy="50.1" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_subtree_h1_if_base_le_1</title></circle>
+<circle cx="448.1" cy="49.8" r="4" fill="#4C78A8" opacity="0.72"><title>atant: parent_subtree_h2</title></circle>
+<circle cx="415.6" cy="50.0" r="4" fill="#4C78A8" opacity="0.72"><title>atant: siblings_h1</title></circle>
+<circle cx="867.0" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: descendants</title></circle>
+<circle cx="867.0" cy="45.0" r="6" fill="#F58518" opacity="0.72"><title>locomo: none</title></circle>
+<circle cx="867.0" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_exact_h1</title></circle>
+<circle cx="867.0" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_exact_h2</title></circle>
+<circle cx="868.2" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_subtree_h1</title></circle>
+<circle cx="867.1" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_subtree_h1_cap3</title></circle>
+<circle cx="867.7" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_subtree_h1_if_base_le_1</title></circle>
+<circle cx="869.4" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: parent_subtree_h2</title></circle>
+<circle cx="868.1" cy="45.0" r="4" fill="#F58518" opacity="0.72"><title>locomo: siblings_h1</title></circle>
+<circle cx="867.3" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: descendants</title></circle>
+<circle cx="867.3" cy="45.0" r="6" fill="#54A24B" opacity="0.72"><title>longmemeval: none</title></circle>
+<circle cx="867.3" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_exact_h1</title></circle>
+<circle cx="867.3" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_exact_h2</title></circle>
+<circle cx="868.9" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_subtree_h1</title></circle>
+<circle cx="868.9" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_subtree_h1_cap3</title></circle>
+<circle cx="868.9" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_subtree_h1_if_base_le_1</title></circle>
+<circle cx="870.0" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: parent_subtree_h2</title></circle>
+<circle cx="868.9" cy="45.0" r="4" fill="#54A24B" opacity="0.72"><title>longmemeval: siblings_h1</title></circle>
+<circle cx="688.6" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: descendants</title></circle>
+<circle cx="688.6" cy="45.0" r="6" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: none</title></circle>
+<circle cx="688.6" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_exact_h1</title></circle>
+<circle cx="688.6" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_exact_h2</title></circle>
+<circle cx="755.2" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_subtree_h1</title></circle>
+<circle cx="690.8" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_subtree_h1_cap3</title></circle>
+<circle cx="688.6" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_subtree_h1_if_base_le_1</title></circle>
+<circle cx="825.4" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: parent_subtree_h2</title></circle>
+<circle cx="755.2" cy="45.0" r="4" fill="#E45756" opacity="0.72"><title>longmemeval_s_cleaned: siblings_h1</title></circle>
+</svg>

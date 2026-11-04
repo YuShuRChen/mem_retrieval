@@ -68,6 +68,8 @@ def run_ingestion(
         client = config.create_worker_client(resolved_worker_id)
         case_dir = output_root / case.artifact_name
         case_dir.mkdir(parents=True, exist_ok=True)
+        if config.mark_case_dirty is not None:
+            config.mark_case_dirty(case, True)
         log_path = case_dir / "ingestion.log"
         with open(log_path, "a", encoding="utf-8") as log_file:
             log_file.write(
@@ -97,6 +99,9 @@ def run_ingestion(
 
         def operation():
             result = method_run.ingest_case(case, case_context)
+            finalizer = getattr(method_run, "finalize_case_artifacts", None)
+            if callable(finalizer):
+                finalizer(case, result)
             method_run.accumulate_case_result(result)
             return result
 
@@ -129,6 +134,8 @@ def run_ingestion(
                 display_metrics=result.display_metrics,
             )
         output.case_settled(case_id=result.case_id, succeeded=True)
+        if config.mark_case_dirty is not None:
+            config.mark_case_dirty(_case, False)
 
     def on_case_failure(case, error, _completed=None, concurrent=False):
         if isinstance(
@@ -160,6 +167,8 @@ def run_ingestion(
             include_traceback=not concurrent,
         )
         output.case_settled(case_id=case.case_id, succeeded=False)
+        if config.mark_case_dirty is not None:
+            config.mark_case_dirty(case, False)
 
     output.run_started(
         source=config.source,

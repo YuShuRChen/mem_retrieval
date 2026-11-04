@@ -117,6 +117,8 @@ class IngestionRunConfig:
     deferred_retry_config: Any
     create_worker_client: Callable[[int], Any]
     output: Any
+    mark_case_dirty: Callable[[IngestionCaseInput, bool], None] | None = None
+    fallback_exhausted_extraction_to_empty: bool = False
 
 
 @dataclass(frozen=True)
@@ -147,6 +149,12 @@ class IngestionMethodRun(Protocol):
         case: IngestionCaseInput,
         context: CaseIngestionContext,
     ) -> IngestionCaseResult: ...
+
+    def finalize_case_artifacts(
+        self,
+        case: IngestionCaseInput,
+        result: IngestionCaseResult,
+    ) -> None: ...
 
     def classify_failure(self, error: BaseException) -> FailureDisposition: ...
     def is_fatal_failure(self, error: BaseException) -> bool: ...

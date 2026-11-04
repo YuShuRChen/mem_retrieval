@@ -1,1 +1,1 @@
-"""Evaluation of retrieval stages independently."""
+"""Benchmark-neutral retrieval comparisons."""

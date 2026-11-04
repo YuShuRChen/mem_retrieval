@@ -38,7 +38,10 @@ def longmemeval_evaluation_profile() -> EvaluationProfile:
         retrieval_depth=40,
         result_limit=None,
         metric_cutoffs=(1, 3, 5),
-        deduplicate_by_source_id=True,
+        # LongMemEval note relevance is message-level. Several notes can share
+        # one source session, so session deduplication can discard the actual
+        # answer-bearing note before scoring or context assembly.
+        deduplicate_by_source_id=False,
         answer_context_limit=5,
         error_policy="record",
         missing_file_policy="skip",
@@ -55,6 +58,7 @@ def longmemeval_evaluation_profile() -> EvaluationProfile:
             "mrr",
             "answer_f1",
             "answer_em",
+            "answer_score",
         )
     )
 
@@ -80,6 +84,7 @@ def atant_evaluation_profile() -> EvaluationProfile:
             "mrr",
             "answer_f1",
             "answer_em",
+            "answer_score",
         )
     )
 
@@ -105,6 +110,7 @@ def locomo_evaluation_profile() -> EvaluationProfile:
             "mrr",
             "answer_f1",
             "answer_em",
+            "answer_score",
         )
     )
 

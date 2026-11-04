@@ -47,6 +47,33 @@ def test_four_pass_prompt_fingerprint_has_all_four_prompts():
     }
 
 
+def test_relation_hierarchy_pilot_changes_only_user_and_mapping_prompts(
+    monkeypatch,
+):
+    monkeypatch.delenv(prompts.PROMPT_POLICY_ENVIRONMENT_VARIABLE, raising=False)
+    baseline = prompts.selected_prompt_bundle()
+    baseline_hashes = extraction_prompt_hashes()
+    monkeypatch.setenv(
+        prompts.PROMPT_POLICY_ENVIRONMENT_VARIABLE,
+        prompts.RELATION_HIERARCHY_PILOT_POLICY,
+    )
+
+    pilot = prompts.selected_prompt_bundle()
+    pilot_hashes = extraction_prompt_hashes()
+
+    assert pilot["assistant"] == baseline["assistant"]
+    assert pilot["pruning"] == baseline["pruning"]
+    assert pilot["user"] != baseline["user"]
+    assert pilot["mapping"] != baseline["mapping"]
+    assert pilot_hashes["assistant"] == baseline_hashes["assistant"]
+    assert pilot_hashes["pruning"] == baseline_hashes["pruning"]
+    assert pilot_hashes["user"] != baseline_hashes["user"]
+    assert pilot_hashes["mapping"] != baseline_hashes["mapping"]
+    assert "Participant-Relation Retrieval Check" in pilot["user"]
+    assert "Reusable Relation Hierarchy Pilot" in pilot["mapping"]
+    assert compatible_extraction_prompt_hashes() == ()
+
+
 def test_assistant_prompt_change_invalidates_resume(monkeypatch):
     original_hashes = get_four_pass_hashes()
     existing = _manifest(original_hashes)

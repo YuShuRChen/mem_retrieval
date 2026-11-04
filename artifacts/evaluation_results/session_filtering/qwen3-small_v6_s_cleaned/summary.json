@@ -2,9 +2,9 @@
   "status": "preliminary",
   "evaluated_at_utc": "2026-09-25T05:20:22.307971+00:00",
   "caveat": "Some LongMemEval session fragments are assistant-first or otherwise non-alternating. The v6 normalization assumed user-first alternating turns, so role attribution and note coverage for those fragments are imperfect. We report the frozen v6 result as preliminary and will provide a role-aware rerun.",
-  "dataset": "/Users/tree/Programming/research/long term memory/memory_retrieval/benchmark/longmemeval/longmemeval_s_cleaned.json",
+  "dataset": "benchmark/longmemeval/longmemeval_s_cleaned.json",
   "dataset_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
-  "corpus_root": "/Users/tree/Programming/research/long term memory/memory_retrieval/data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small",
+  "corpus_root": "data/four_pass_ingestion/longmemeval/longmemeval_s_cleaned/tag_graph/openai/qwen3-small",
   "corpus_git_commit": "3b1da98672154c522427ac27c718672622d9db36",
   "code_git_commit": "fa0e1ecd5e279f1e7be56db237dd5b9d9595a7de",
   "code_file_sha256": {

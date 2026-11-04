@@ -44,7 +44,7 @@ def test_atant_capabilities_and_profile_are_unchanged():
     assert ingestion_profile.supported_rendering_modes == ("default",)
     assert ingestion_profile.default_rendering_mode == "default"
     assert capabilities.supports_retrieval_evaluation is True
-    assert capabilities.supports_answer_evaluation is False
+    assert capabilities.supports_answer_evaluation is True
     assert profile.retrieval_depth == 5
     assert profile.metric_cutoffs == (1, 3, 5)
 
@@ -65,7 +65,8 @@ def test_locomo_capabilities_and_profile_are_unchanged():
     )
     assert ingestion_profile.default_rendering_mode == "speaker_caption"
     assert capabilities.supports_retrieval_evaluation is True
-    assert capabilities.supports_answer_evaluation is False
+    assert capabilities.supports_answer_evaluation is True
+    assert "captions" in capabilities.limitations[0].lower()
     assert profile.retrieval_depth == 5
     assert profile.metric_cutoffs == (1, 3, 5)
 

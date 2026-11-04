@@ -618,6 +618,56 @@ def test_model_output_stall_becomes_needs_intervention_terminal_failure():
     )
 
 
+def test_cached_failures_do_not_count_as_fresh_stalls_or_use_retry_budget():
+    DeferredRetryConfig, run_cases_until_complete = _runtime_api()
+    attempts = 0
+    sleeps = []
+
+    def run_case(case, _index, _total, _worker_id):
+        nonlocal attempts
+        attempts += 1
+        error = LLMTimeoutError("saved failure" if attempts <= 3 else "fresh invalid response")
+        error.retry_failure_kind = "cached_output" if attempts <= 3 else "model_output"
+        error.retry_progress_marker = "completed_turns=12"
+        error.retry_blocked_identity = "turn=t13;stage=extraction"
+        error.retry_after_seconds = 7.0 if attempts <= 3 else 0.0
+        raise error
+
+    outcome = run_cases_until_complete(
+        ["case-1"], run_case=run_case, max_workers=1, metrics={},
+        retry_config=DeferredRetryConfig(
+            initial_wait_seconds=0, max_wait_seconds=0, max_attempts=1,
+            stall_attempt_threshold=1,
+        ), sleep_fn=sleeps.append,
+    )
+    assert attempts == 4
+    assert all(6.9 < duration <= 7 for duration in sleeps)
+    assert isinstance(outcome.case_failures[0].error, CaseNeedsInterventionError)
+    assert outcome.case_failures[0].error.no_progress_attempts == 1
+    assert outcome.summary.metrics["cached_failure_replays"] == 3
+    assert outcome.summary.metrics["fresh_model_output_failures"] == 1
+
+
+def test_cached_replay_telemetry_survives_restart_without_consuming_stall(tmp_path):
+    from src.ingestion.deferred_runtime import DeferredRetryStateStore
+    path = tmp_path / "retry.json"
+    state = DeferredRetryStateStore(path)
+    for kind in ("model_output", "cached_output", "cached_output"):
+        state.record(
+            case_id="case-1", fingerprint="same", deferred_attempts=1,
+            error=RuntimeError("bad output"), progress_marker="completed_turns=1",
+            blocked_identity="turn=t2;stage=extraction", failure_kind=kind,
+            stall_attempt_threshold=2, counts_toward_stall=kind == "model_output",
+        )
+    resumed = DeferredRetryStateStore(path)
+    assert resumed.no_progress_attempts_for("case-1") == 1
+    assert not resumed.requires_intervention_for("case-1")
+    import json
+    record = json.loads(path.read_text())["cases"]["case-1"]
+    assert record["cached_failure_replays"] == 2
+    assert record["fresh_model_output_failures"] == 1
+
+
 def test_provider_stall_remains_retryable_after_stall_threshold():
     DeferredRetryConfig, run_cases_until_complete = _runtime_api()
     attempts = 0

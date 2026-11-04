@@ -70,10 +70,12 @@ a multi-session answer.
 
 The complete [retention curve](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned/retention_curve.csv),
 [question-type and gold-count breakdown](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned/subgroup_curve.csv),
-and [per-query candidate sets](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned/per_query_all_configs.csv)
-are saved with the run. The per-query file includes the missed gold session IDs
-for failure analysis. The exact-token selected configuration provides no candidate
-reduction, so it is a ceiling rather than a useful frozen input for ranking.
+and generated per-query candidate sets at
+`artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned/per_query_all_configs.csv`
+are saved with the run. The per-query file includes the missed gold session
+IDs for failure analysis. The exact-token selected configuration provides no
+candidate reduction, so it is a ceiling rather than a useful frozen input for
+ranking.
 
 ## Shared morphology follow-up
 
@@ -110,7 +112,8 @@ This follow-up used the same split after its original test failures were
 inspected, so the held-out numbers are descriptive rather than an unbiased
 final estimate. It remains subject to the v6 source-normalization caveat above.
 The complete [morphological run](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned_morphological/summary.json)
-and [per-query candidates](../artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned_morphological/per_query_all_configs.csv)
+and generated per-query candidates at
+`artifacts/evaluation_results/session_filtering/qwen3-small_v6_s_cleaned_morphological/per_query_all_configs.csv`
 are saved separately from the exact-token baseline.
 
 ## Next filter iteration

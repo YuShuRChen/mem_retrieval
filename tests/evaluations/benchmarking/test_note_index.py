@@ -165,6 +165,10 @@ class TestNoteIndex(unittest.TestCase):
         self.assertIsNone(idx.resolve_filename("2023-01-02-001-unknown.md"))
         # Valid prefix match
         self.assertEqual(idx.resolve_filename("2023-01-01-001-something.md").interaction_id, "i1")
+        self.assertEqual(
+            idx.resolve_filename("2023-01-01-001-manifesting-goals.md").interaction_id,
+            "i1",
+        )
 
     def test_prefix_collision(self):
         case = BenchmarkCase(

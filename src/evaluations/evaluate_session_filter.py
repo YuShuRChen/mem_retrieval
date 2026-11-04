@@ -15,7 +15,7 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-from src.evaluations.retrieval.filtering.longmemeval_v6 import (
+from src.evaluations.tag_graph.retrieval.filtering.longmemeval_v6 import (
     HISTORICAL_LONGMEMEVAL_NOTE_IDENTITY,
     cases_with_skipped_user_messages,
     load_longmemeval_session_features,

@@ -1749,7 +1749,10 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
         f.unlink()
 
     normalized_case = normalize_benchmark_case(case, artifact_name="case")
-    with pytest.raises(DecisionAuditError, match=r"(?i)does not exist|missing"):
+    with pytest.raises(
+        DecisionAuditError,
+        match=r"note_without_decision_audit:interaction=1",
+    ):
         validate_sidecars_for_resume(cases=[normalized_case], base_out_dir=dir_sub4)
 
     # Subtest 5: Committed note with mismatched sidecar fails validate_sidecars_for_resume with exact DecisionAuditError
@@ -1818,7 +1821,10 @@ def test_sidecar_orphan_and_committed_resume_matrix(tmp_path: Path):
     dup_note = case_dir6 / f"{note_p.stem}_dup.md"
     dup_note.write_text(note_p.read_text(encoding="utf-8"), encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match=r"(?i)Multiple notes found"):
+    with pytest.raises(
+        DecisionAuditError,
+        match=r"multiple_notes:interaction=1",
+    ):
         validate_sidecars_for_resume(cases=[normalized_case], base_out_dir=dir_sub6)
 
 

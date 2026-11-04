@@ -18,6 +18,7 @@ from src.ingestion.contracts import (
 )
 from src.ingestion.errors import is_fatal_ingestion_exception
 from src.methods.tag_graph.ingestion.decision_audit import (
+    quarantine_inconsistent_cases_for_resume,
     repair_note_prefix_mismatches_for_resume,
     validate_sidecars_for_resume,
 )
@@ -28,6 +29,7 @@ from src.methods.tag_graph.ingestion.identity import (
 )
 from src.methods.tag_graph.ingestion.failure_policy import classify_case_failure
 from src.methods.tag_graph.ingestion.manifest import (
+    apply_empty_manifest_recoveries,
     preflight_all_cases_for_resume,
     validate_and_write_ingestion_manifest,
 )
@@ -44,6 +46,9 @@ from src.methods.tag_graph.ingestion.store import FileTagGraphStore
 from src.methods.tag_graph.ingestion.resume import build_resumable_work_plan
 from src.methods.tag_graph.ingestion.circuit_breaker import (
     StructuralFailureTracker,
+)
+from src.methods.tag_graph.ingestion.artifact_retention import (
+    compact_completed_case,
 )
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
 
@@ -109,7 +114,7 @@ class FourPassIngestionRun(IngestionMethodRun):
         input_modality = str(source_id.get("input_modality", "text"))
         note_identity_version = str(source_id.get("note_identity_version", "default"))
 
-        preflight_all_cases_for_resume(
+        empty_manifest_recoveries = preflight_all_cases_for_resume(
             cases=cases,
             base_out_dir=self.config.output_root,
             provider=self.settings.provider,
@@ -123,6 +128,7 @@ class FourPassIngestionRun(IngestionMethodRun):
             expected_mode="four-pass",
             prompt_hashes=self.prompt_hashes,
             compatible_prompt_hashes=self.compatible_prompt_hashes,
+            expected_policy_versions=self.policy_versions,
         )
         if self.config.retry_failed_cases_until_complete:
             repaired_prefixes = repair_note_prefix_mismatches_for_resume(
@@ -136,10 +142,42 @@ class FourPassIngestionRun(IngestionMethodRun):
                         "[RESUME REPAIR] Corrected note_prefix provenance in "
                         f"{repaired_prefixes} decision audit record(s)."
                     )
+            quarantined_cases = (
+                quarantine_inconsistent_cases_for_resume(
+                    cases=cases,
+                    base_out_dir=self.config.output_root,
+                )
+            )
+            if quarantined_cases:
+                output = self.config.output
+                if output is not None:
+                    case_ids = ", ".join(
+                        str(record["case_id"])
+                        for record in quarantined_cases[:10]
+                    )
+                    if len(quarantined_cases) > 10:
+                        case_ids += f", ... (+{len(quarantined_cases) - 10})"
+                    output.warning(
+                        "[RESUME REPAIR] Quarantined complete state for "
+                        f"{len(quarantined_cases)} inconsistent case(s); each "
+                        "will restart at interaction 1. Cases: "
+                        f"{case_ids}"
+                    )
         validate_sidecars_for_resume(
             cases=cases,
             base_out_dir=self.config.output_root,
         )
+        recovered_empty_manifests = apply_empty_manifest_recoveries(
+            empty_manifest_recoveries or ()
+        )
+        if recovered_empty_manifests:
+            output = self.config.output
+            if output is not None:
+                output.warning(
+                    "[RESUME REPAIR] Reconstructed "
+                    f"{recovered_empty_manifests} zero-byte ingestion manifest(s); "
+                    "existing notes passed normal audit validation."
+                )
         return IngestionPreflightResult(
             work_plan=build_resumable_work_plan(
                 cases,
@@ -191,6 +229,10 @@ class FourPassIngestionRun(IngestionMethodRun):
                 refresh_cache=self.settings.cache_mode is CacheMode.REFRESH,
                 provider_attempts=self.settings.provider_attempts,
                 validation_attempts=self.settings.validation_attempts,
+                retry_extraction_failures=self.config.retry_failed_cases_until_complete,
+                fallback_exhausted_extraction_to_empty=(
+                    self.config.fallback_exhausted_extraction_to_empty
+                ),
                 provider=self.settings.provider,
                 model=self.settings.model,
                 pipeline_version=self.pipeline_version,
@@ -221,6 +263,22 @@ class FourPassIngestionRun(IngestionMethodRun):
         return classify_case_failure(
             error,
             retry_extraction_failures=self.config.retry_failed_cases_until_complete,
+        )
+
+    def finalize_case_artifacts(
+        self,
+        case: IngestionCaseInput,
+        result: IngestionCaseResult,
+    ) -> None:
+        compact_completed_case(
+            result.output_dir,
+            case_id=case.case_id,
+            summary={
+                "processed_count": result.processed_count,
+                "skipped_count": result.skipped_count,
+                "failed_count": result.failed_count,
+                "metrics": dict(result.metrics),
+            },
         )
 
     def is_fatal_failure(self, error: BaseException) -> bool:

@@ -1,0 +1,109 @@
+version: 7
+
+run:
+  # Optional prefix inside DATA_REPO_ROOT. Benchmark output_name, provider,
+  # and model are appended to this path.
+  output_relative_base: ""
+  # Per-model provider limits are independent, so the three model tasks may
+  # run concurrently.
+  max_parallel_runs: 3
+  max_total_provider_workers: null
+  benchmark_execution: per_model_sequential
+  continue_after_benchmark_failure: true
+  checkpoint_interval_seconds: 900
+  progress_email_interval_seconds: 900
+  # Keep the example runnable without SMTP. Production operators may require
+  # email explicitly after configuring SMTP_HOST and EMAIL_TO.
+  email_required: false
+
+selection:
+  benchmarks:
+    - name: locomo
+      limit: 10
+
+  models:
+    - gpt-oss
+    - gemma
+    - qwen3-small
+
+ingestion:
+  mode: four-pass
+  provider_attempts: 3
+  validation_attempts: 3
+  case_attempts: 3
+  deferred_max_attempts: null
+  request_timeout_seconds: 120
+  retry_failed_cases_until_complete: true
+  fallback_exhausted_extraction_to_empty: false
+
+benchmark_catalog:
+  locomo:
+    source:
+      type: git
+      repository: https://github.com/snap-research/locomo.git
+      revision: 3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376
+      checkout_path: benchmark/locomo
+    dataset: data/locomo10.json
+    output_name: locomo/locomo10/tag_graph
+
+  longmemeval:
+    source:
+      type: git
+      repository: "<repository URL>"
+      revision: "<pinned commit>"
+      checkout_path: benchmark/longmemeval
+    dataset: "<dataset path inside checkout>"
+    output_name: longmemeval/tag_graph
+
+provider_catalog:
+  openai:
+    # Authentication keys, not independent concurrency quotas. Provider
+    # concurrency limits are per user and model.
+    api_key_slots: [1, 2, 3, 4, 5, 6]
+
+model_catalog:
+  gpt-oss:
+    provider: openai
+    # Start at six safe requests; the limiter may increase toward the
+    # documented 16-request ceiling when aggregate request context permits.
+    api_key_slots: [1, 2]
+    workers_per_key: 8
+    request_limiter:
+      initial_limit: 6
+      max_limit: 16
+      context_token_budget: 45875
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  gemma:
+    provider: openai
+    # This endpoint documents a per-user, per-model ceiling of eight.
+    api_key_slots: [3, 4]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 91750
+      prompt_bytes_per_token: 2.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768
+
+  qwen3-small:
+    provider: openai
+    # This endpoint documents a per-user, per-model ceiling of eight.
+    api_key_slots: [5, 6]
+    workers_per_key: 4
+    request_limiter:
+      initial_limit: 8
+      max_limit: 8
+      context_token_budget: 350000
+      prompt_bytes_per_token: 1.0
+      increase_after_successes: 8
+      decrease_cooldown_seconds: 60
+    context_limit: 65536
+    output_limit: 32768

@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Mapping, Optional
 
-from src.benchmarks.contracts import BenchmarkCase
+from src.benchmarks.contracts import BenchmarkCase, BenchmarkInteraction
 from src.benchmarks.note_identity import format_note_prefix, resolve_note_ordinal
+from src.ingestion.source_artifacts import validate_source_exclusion
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ class NoteSourceIndex:
         if (
             name_lower == "ontology.md"
             or name_lower.startswith("readme")
-            or "manifest" in name_lower
+            or name_lower in {"manifest.md", "ingestion_manifest.md"}
             or filename.startswith(".")
             or not filename.endswith(".md")
         ):
@@ -43,6 +44,44 @@ class NoteSourceIndex:
             prefix = match.group(1)
             return self.by_prefix.get(prefix)
         return None
+
+
+def interaction_expects_note(interaction: BenchmarkInteraction) -> bool:
+    """Return whether an audited source interaction should emit a note.
+
+    Adapter-declared source exclusions are successful no-note outcomes, not
+    incomplete ingestion.  Validate the durable record before allowing it to
+    reduce the expected note count so malformed metadata cannot hide a missing
+    note.
+    """
+
+    exclusion = interaction.metadata.get("source_exclusion")
+    if exclusion is None:
+        return True
+    validate_source_exclusion(exclusion)
+    messages = []
+    if interaction.user_text:
+        messages.append({"role": "user", "content": interaction.user_text})
+    if interaction.assistant_text:
+        messages.append(
+            {"role": "assistant", "content": interaction.assistant_text}
+        )
+    if (
+        exclusion["messages"] != messages
+        or exclusion["source_message_indices"]
+        != list(interaction.metadata.get("source_message_indices", ()))
+        or interaction.metadata.get("has_answer")
+    ):
+        raise ValueError(
+            "Source exclusion does not match the benchmark interaction"
+        )
+    return False
+
+
+def expected_note_count(case: BenchmarkCase) -> int:
+    """Count interactions whose audited outcome requires a stored note."""
+
+    return sum(interaction_expects_note(item) for item in case.interactions)
 
 
 def build_note_source_index(

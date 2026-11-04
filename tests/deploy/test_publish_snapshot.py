@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy.nautilus.ingestion import publish_snapshot as publisher
+from deploy.ingestion import publish_snapshot as publisher
 
 
 def command(*args, cwd=None):
@@ -114,6 +114,149 @@ def test_publication_is_idempotent_and_reuses_unchanged_case_archives(snapshot, 
     assert second["artifacts_commit"] != first["artifacts_commit"]  # New source identity, same archive blobs.
 
 
+def test_incremental_publication_updates_only_dirty_case_group(snapshot, tmp_path, monkeypatch):
+    repo, remote, case, _ = snapshot
+    first = publish(repo)
+    first_index = publisher.Git(repo).load_json(
+        first["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    root_before = first_index["groups"]["_root"]
+
+    (case / "note.md").write_text("incremental note")
+    cache = case / ("a" * 40 + ".json")
+    cache.write_text("incremental cache")
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "incremental case update", cwd=repo)
+    relative_case = case.relative_to(repo).as_posix()
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text(
+        '{"schema_version":1,"entries":['
+        f'{{"path":"{relative_case}","generation":"g","active":false}}'
+        "]}\n"
+    )
+
+    original = publisher.tree_records
+
+    def scoped_records(git, snapshot, paths=None):
+        assert paths, "incremental publication must not inventory the full tree"
+        return original(git, snapshot, paths=paths)
+
+    monkeypatch.setattr(publisher, "tree_records", scoped_records)
+    second = publish(repo, changed_paths_file=dirty)
+
+    assert command(
+        "show",
+        "four-pass-v6:" + str((case / "note.md").relative_to(repo)),
+        cwd=remote,
+    ) == "incremental note"
+    second_index = publisher.Git(repo).load_json(
+        second["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    assert second_index["groups"]["_root"] == root_before
+    assert second_index["groups"][publisher.case_group(str(cache.relative_to(repo)))][
+        "digest"
+    ] != first_index["groups"][publisher.case_group(str(cache.relative_to(repo)))][
+        "digest"
+    ]
+
+
+def test_deferred_artifacts_publish_primary_without_touching_archive_branch(
+    snapshot,
+    tmp_path,
+    monkeypatch,
+):
+    repo, remote, case, _ = snapshot
+    metadata = publish(repo, defer_artifacts=True)
+    assert metadata["artifacts_complete"] is False
+    assert command("branch", "--list", "four-pass-v6-artifacts", cwd=remote) == ""
+    first_main = command("rev-parse", "four-pass-v6", cwd=remote)
+
+    (case / "note.md").write_text("deferred incremental note")
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "deferred primary update", cwd=repo)
+    relative_case = case.relative_to(repo).as_posix()
+    dirty = tmp_path / "deferred-dirty.json"
+    dirty.write_text(
+        '{"schema_version":1,"entries":['
+        f'{{"path":"{relative_case}","generation":"g","active":false}}'
+        "]}\n"
+    )
+    original = publisher.tree_records
+
+    def scoped_records(git, source, paths=None):
+        if source == command("rev-parse", "HEAD", cwd=repo):
+            assert paths, "deferred checkpoint must remain incremental"
+        return original(git, source, paths=paths)
+
+    monkeypatch.setattr(publisher, "tree_records", scoped_records)
+    updated = publish(repo, defer_artifacts=True, changed_paths_file=dirty)
+
+    assert updated["artifacts_complete"] is False
+    assert command("rev-parse", "four-pass-v6", cwd=remote) != first_main
+    assert command(
+        "show",
+        "four-pass-v6:" + str((case / "note.md").relative_to(repo)),
+        cwd=remote,
+    ) == "deferred incremental note"
+
+
+def test_incremental_publication_falls_back_for_non_case_changes(
+    snapshot, tmp_path, monkeypatch
+):
+    repo, remote, _case, _ = snapshot
+    publish(repo)
+    (repo / "run-state.json").write_text('{"retry":2}')
+    command("add", ".", cwd=repo)
+    command("commit", "-m", "operational state update", cwd=repo)
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text('{"schema_version":1,"entries":[]}\n')
+    calls = []
+    original = publisher.inventory
+
+    def record_inventory(
+        git, source, directory, paths=None, primary_prefix=""
+    ):
+        calls.append(paths)
+        return original(
+            git,
+            source,
+            directory,
+            paths=paths,
+            primary_prefix=primary_prefix,
+        )
+
+    monkeypatch.setattr(publisher, "inventory", record_inventory)
+    metadata = publish(repo, changed_paths_file=dirty)
+
+    assert calls == [None]
+    index = publisher.Git(repo).load_json(
+        metadata["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    restored = tmp_path / "restored-root"
+    publisher.restore_artifacts(repo, metadata["artifacts_commit"], restored)
+    assert (restored / "run-state.json").read_text() == '{"retry":2}'
+    assert index["source_snapshot"] == command("rev-parse", "HEAD", cwd=repo)
+
+
+def test_incremental_empty_commit_does_not_inventory_full_tree(
+    snapshot, tmp_path, monkeypatch
+):
+    repo, _remote, _case, _ = snapshot
+    publish(repo)
+    command("commit", "--allow-empty", "-m", "metadata-only checkpoint", cwd=repo)
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text('{"schema_version":1,"entries":[]}\n')
+
+    monkeypatch.setattr(
+        publisher,
+        "tree_records",
+        lambda *_args, **_kwargs: pytest.fail("must not inventory an empty delta"),
+    )
+
+    metadata = publish(repo, changed_paths_file=dirty)
+    assert metadata["source_snapshot"] == command("rev-parse", "HEAD", cwd=repo)
+
+
 def test_fresh_single_branch_clone_restores_resume_files(snapshot, tmp_path):
     repo, remote, case, _ = snapshot
     metadata = publish(repo)
@@ -133,6 +276,154 @@ def test_existing_local_continuation_does_not_merge_projection(snapshot):
     publish(repo)
     publisher.prepare_source(repo, "four-pass-v6", "four-pass-v6-artifacts")
     assert command("rev-parse", "HEAD", cwd=repo) == head
+
+
+def test_prepare_allows_interrupted_migration_with_unborn_head(snapshot, tmp_path):
+    repo, remote, _, _ = snapshot
+    publish(repo, defer_artifacts=True)
+    interrupted = tmp_path / "interrupted"
+    command("init", "--initial-branch=main", str(interrupted))
+    command("remote", "add", "origin", str(remote), cwd=interrupted)
+
+    publisher.prepare_source(
+        interrupted,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+    )
+
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=interrupted,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert result.returncode != 0
+
+
+def test_prefixed_worktree_publishes_flat_primary_and_keeps_artifacts_prefixed(
+    snapshot,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    internal_case = internal_root / case.relative_to(repo)
+
+    metadata = publish(repo, primary_prefix=prefix)
+
+    names = command(
+        "ls-tree", "-r", "--name-only", "four-pass-v6", cwd=remote
+    ).splitlines()
+    assert "benchmark/data/tag_graph/provider/model/case1/note.md" in names
+    assert not any(name.startswith(prefix + "/") for name in names)
+    assert metadata["layout"] == publisher.FLAT_PRIMARY_LAYOUT
+    assert metadata["source_prefix"] == prefix
+    index = publisher.Git(repo).load_json(
+        metadata["artifacts_commit"], publisher.ARTIFACT_INDEX
+    )
+    assert publisher.case_group(str(internal_case.relative_to(repo))) in index["groups"]
+
+
+def test_rebuild_source_snapshot_uses_published_primary_without_worktree_scan(
+    snapshot,
+    tmp_path,
+    monkeypatch,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    publish(repo, primary_prefix=prefix, defer_artifacts=True)
+
+    rebuilt = tmp_path / "rebuilt"
+    command("init", "--initial-branch=main", str(rebuilt))
+    command("config", "user.name", "test", cwd=rebuilt)
+    command("config", "user.email", "test@example.com", cwd=rebuilt)
+    command("remote", "add", "origin", str(remote), cwd=rebuilt)
+    (rebuilt / ".gitignore").write_text("**/.ingestion_audit/\n**/*.failed-*.txt\n")
+
+    monkeypatch.setattr(
+        publisher,
+        "Index",
+        lambda *_args, **_kwargs: pytest.fail("must reuse durable primary trees"),
+    )
+    rebuilt_commit = publisher.rebuild_source_snapshot(
+        rebuilt,
+        "four-pass-v6",
+        primary_prefix=prefix,
+    )
+    monkeypatch.undo()
+
+    assert command("rev-list", "--count", "HEAD", cwd=rebuilt) == "1"
+    assert command("rev-parse", "HEAD", cwd=rebuilt) == rebuilt_commit
+    names = command("ls-tree", "-r", "--name-only", "HEAD", cwd=rebuilt).splitlines()
+    expected_note = f"{prefix}/{case.relative_to(repo).as_posix()}/note.md"
+    assert expected_note in names
+    assert ".gitignore" in names
+    assert not any(name.endswith(".failed-1.txt") for name in names)
+    assert not any(name.endswith("a" * 40 + ".json") for name in names)
+
+    metadata = publisher.adopt_rebuilt_source_snapshot(
+        rebuilt,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+        primary_prefix=prefix,
+    )
+    assert metadata["source_snapshot"] == rebuilt_commit
+    published = publisher.Git(rebuilt).load_json(
+        command("rev-parse", "four-pass-v6", cwd=remote),
+        publisher.PRIMARY_INDEX,
+    )
+    assert published["source_snapshot"] == rebuilt_commit
+
+
+def test_fresh_flat_primary_clone_materializes_internal_prefix_before_restore(
+    snapshot,
+    tmp_path,
+):
+    repo, remote, case, _ = snapshot
+    prefix = "relation_hierarchy_v1"
+    internal_root = repo / prefix
+    internal_root.mkdir()
+    (repo / "benchmark").replace(internal_root / "benchmark")
+    command("add", "-A", cwd=repo)
+    command("commit", "-m", "add internal corpus prefix", cwd=repo)
+    internal_case = internal_root / case.relative_to(repo)
+    metadata = publish(repo, primary_prefix=prefix)
+
+    clone = tmp_path / "flat-clone"
+    command(
+        "clone",
+        "--single-branch",
+        "--branch",
+        "four-pass-v6",
+        str(remote),
+        str(clone),
+    )
+    assert (clone / "benchmark").is_dir()
+
+    publisher.prepare_source(
+        clone,
+        "four-pass-v6",
+        "four-pass-v6-artifacts",
+        primary_prefix=prefix,
+    )
+
+    relative_case = internal_case.relative_to(repo)
+    assert not (clone / "benchmark").exists()
+    assert (clone / relative_case / "note.md").read_text() == "latest note body"
+    assert (clone / relative_case / ("a" * 40 + ".json")).read_text() == (
+        '{"text":"cached"}'
+    )
+    assert command(
+        "config", "--get", "ingestion.restoredArtifacts", cwd=clone
+    ) == metadata["artifacts_commit"]
 
 
 def test_restore_refuses_overwriting_changed_files(snapshot, tmp_path):
@@ -162,6 +453,55 @@ def test_incomplete_snapshot_cannot_be_restored(snapshot, tmp_path):
         commit = git.text("commit-tree", index.tree(), data=b"incomplete\n")
     with pytest.raises(ValueError, match="Only complete"):
         publisher.restore_artifacts(repo, commit, tmp_path / "restore")
+
+
+def test_explicit_groups_can_be_recovered_from_incomplete_snapshot(snapshot, tmp_path):
+    repo, _, case, _ = snapshot
+    metadata = publish(repo)
+    git = publisher.Git(repo)
+    complete_commit = metadata["artifacts_commit"]
+    artifact_index = git.load_json(complete_commit, publisher.ARTIFACT_INDEX)
+    artifact_index["complete"] = False
+    with publisher.tempfile.TemporaryDirectory() as temporary:
+        index = publisher.Index(
+            git,
+            Path(temporary) / "index",
+            base=complete_commit,
+        )
+        index.json(publisher.ARTIFACT_INDEX, artifact_index)
+        incomplete_commit = git.text(
+            "commit-tree",
+            index.tree(),
+            data=b"interrupted artifact publication\n",
+        )
+
+    destination = tmp_path / "partial-restore"
+    group = publisher.case_group(str((case / "artifact.json").relative_to(repo)))
+    publisher.restore_available_artifact_groups(
+        repo,
+        incomplete_commit,
+        destination,
+        [group],
+    )
+
+    assert (
+        destination / case.relative_to(repo) / ("a" * 40 + ".json")
+    ).read_text() == '{"text":"cached"}'
+    assert not (destination / "run-state.json").exists()
+    with pytest.raises(ValueError, match="Only complete"):
+        publisher.restore_artifacts(repo, incomplete_commit, tmp_path / "full-restore")
+
+
+def test_partial_recovery_requires_matching_explicit_group(snapshot, tmp_path):
+    repo, _, _, _ = snapshot
+    metadata = publish(repo)
+    with pytest.raises(ValueError, match="No indexed artifact groups"):
+        publisher.restore_available_artifact_groups(
+            repo,
+            metadata["artifacts_commit"],
+            tmp_path / "restore",
+            ["missing/benchmark/tag_graph/provider/model/case"],
+        )
 
 
 def test_incremental_archive_batches_can_resume_after_network_failure(snapshot, monkeypatch):
@@ -201,7 +541,7 @@ def test_lfs_archives_upload_and_restore(snapshot, tmp_path):
 
 def test_shell_checkpoint_and_prepare_use_split_layout(snapshot, tmp_path):
     repo, remote, case, _ = snapshot
-    sync = Path(__file__).resolve().parents[2] / "deploy/nautilus/ingestion/repository-sync.sh"
+    sync = Path(__file__).resolve().parents[2] / "deploy/ingestion/repository-sync.sh"
     environment = dict(os.environ, DATA_REPO_ROOT=str(repo), DATA_REPO_BRANCH="four-pass-v6",
                        DATA_REPO_PUBLICATION_LAYOUT=publisher.LAYOUT,
                        DATA_REPO_ARTIFACTS_BRANCH="four-pass-v6-artifacts",

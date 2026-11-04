@@ -9,6 +9,7 @@ class TurnInput:
     user_text: str
     assistant_text: str
     history_context: str
+    evidence_source_format: str = "plain"
 
 
 @dataclass(frozen=True)

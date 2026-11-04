@@ -1,0 +1,21 @@
+{
+  "condition": "combined_neural50_hybrid_50_answer0_temporal10",
+  "configuration": {
+    "answer_weight": 0.0,
+    "family": "selected_structured_note",
+    "name": "combined_neural50_hybrid_50_answer0_temporal10",
+    "neural_weight": 0.5,
+    "representation": "combined",
+    "session_mode": "max",
+    "session_prior_weight": 0.5,
+    "strategy": "hybrid",
+    "temporal_weight": 0.1
+  },
+  "ingestion_model": "gemma",
+  "selection_rule": [
+    "macro_hit_tokens_2048",
+    "macro_recall_tokens_2048",
+    "macro_note_mrr_at_20",
+    "macro_note_hit_at_5"
+  ]
+}

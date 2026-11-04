@@ -127,6 +127,7 @@ def _config(
     workers: int = 1,
     output=None,
     create_llm_for_worker=None,
+    mark_case_dirty=None,
 ) -> IngestionRunConfig:
     mode = profile.default_rendering_mode
     normalized = profile.to_ingestion_inputs(
@@ -148,6 +149,7 @@ def _config(
         output=output or NullIngestionOutput(),
         retry_failed_cases_until_complete=False,
         deferred_retry_config=DeferredRetryConfig(),
+        mark_case_dirty=mark_case_dirty,
     )
 
 
@@ -207,6 +209,27 @@ def test_terminal_method_failure_is_reported_once(tmp_path):
     output.case_settled.assert_called_once_with(
         case_id="case-1", succeeded=False
     )
+
+
+@pytest.mark.parametrize("fail", (False, True))
+def test_runtime_marks_case_active_until_it_settles(tmp_path, fail):
+    events = []
+    method = FakeMethod(fail=fail)
+    config = _config(
+        tmp_path,
+        profile=ATANT_PROFILE,
+        cases=(_benchmark_case("atant"),),
+        mark_case_dirty=lambda case, active: events.append(
+            (case.artifact_name, active, (tmp_path / case.artifact_name).is_dir())
+        ),
+    )
+
+    run_ingestion(config, method=method)
+
+    assert events == [
+        ("artifact-case-1", True, True),
+        ("artifact-case-1", False, True),
+    ]
 
 
 def test_concurrent_worker_dispatch_uses_normalized_cases(tmp_path):

@@ -1,7 +1,12 @@
 from src.methods.tag_graph.retrieval.filtering import (
     SessionFeatures,
     SessionFilter,
+    expand_candidates_by_facet,
+    facet_candidate_ids,
     filter_tokens,
+    fuse_candidate_channels,
+    infer_query_facets,
+    merge_candidate_expansion,
 )
 
 
@@ -93,3 +98,89 @@ def test_parent_expansion_does_not_seed_from_unmatched_tags_in_body_hits() -> No
         ),
     ))
     assert sessions.filter("museum", mode="union", parent_hops=2) == {"body"}
+
+
+def test_candidate_fusion_retains_provenance_and_two_tier_order() -> None:
+    result = fuse_candidate_channels(
+        {"tag", "both"},
+        {"body", "both"},
+        strategy="two_tier",
+    )
+
+    assert result.candidate_ids == {"tag", "body", "both"}
+    assert result.provenance["both"].matched_by_tags is True
+    assert result.provenance["both"].matched_by_body is True
+    assert result.provenance["both"].tier == 1
+    assert result.provenance["body"].tier == 2
+
+
+def test_adaptive_fallback_uses_body_only_below_tag_count_threshold() -> None:
+    fallback = fuse_candidate_channels(
+        {"tag"},
+        {"body"},
+        strategy="adaptive_fallback",
+        fallback_max_tag_candidates=1,
+    )
+    tags_only = fuse_candidate_channels(
+        {"tag", "second-tag"},
+        {"body"},
+        strategy="adaptive_fallback",
+        fallback_max_tag_candidates=1,
+    )
+
+    assert fallback.candidate_ids == {"tag", "body"}
+    assert fallback.body_fallback_used is True
+    assert tags_only.candidate_ids == {"tag", "second-tag"}
+    assert tags_only.body_fallback_used is False
+
+
+def test_query_facets_handle_direct_questions_and_duration_phrases() -> None:
+    assert infer_query_facets("Who is my doctor?") == {"who"}
+    assert infer_query_facets("Where did I go and why?") == {"where", "why"}
+    assert infer_query_facets("How long were we there?") == {"when"}
+    assert infer_query_facets("How many books?") == {"what"}
+    assert infer_query_facets("Did I mention HRT?") == set()
+
+
+def test_facet_expansion_adds_only_matching_facets_as_tier_three() -> None:
+    sessions = (
+        SessionFeatures(
+            "person",
+            frozenset(),
+            frozenset(),
+            1,
+            faceted_tag_paths=frozenset({"who:person/taylor"}),
+        ),
+        SessionFeatures(
+            "place",
+            frozenset(),
+            frozenset(),
+            1,
+            faceted_tag_paths=frozenset({"where:location/brooklyn"}),
+        ),
+    )
+    base = fuse_candidate_channels(set(), set(), strategy="two_tier")
+    who_ids = facet_candidate_ids(sessions, infer_query_facets("Who is my partner?"))
+
+    expanded = expand_candidates_by_facet(
+        base,
+        who_ids,
+        max_base_candidates=0,
+    )
+
+    assert expanded.candidate_ids == {"person"}
+    assert expanded.provenance["person"].matched_by_facet is True
+    assert expanded.provenance["person"].tier == 3
+    assert expanded.facet_expansion_used is True
+
+
+def test_structural_expansion_preserves_existing_provenance() -> None:
+    base = fuse_candidate_channels({"tag"}, {"body"}, strategy="two_tier")
+
+    expanded = merge_candidate_expansion(base, {"body", "graph"})
+
+    assert expanded.candidate_ids == {"tag", "body", "graph"}
+    assert expanded.provenance["tag"].matched_by_tags is True
+    assert expanded.provenance["body"].matched_by_body is True
+    assert expanded.provenance["graph"].tier == 4
+    assert expanded.provenance["graph"].matched_by_tags is False

@@ -9,8 +9,9 @@ from typing import Any, Mapping
 
 EXTRACTION_POLICY_VERSION = "pass12_validation_v6"
 EXTRACTION_SCHEMA_VERSION = "pass12_concepts_schema_v3"
-EVIDENCE_MATCHER_VERSION = "evidence_match_v5"
-REPAIR_POLICY_VERSION = "pass12_repair_v6"
+EVIDENCE_MATCHER_VERSION = "evidence_match_v7"
+REPAIR_POLICY_VERSION = "pass12_repair_v10"
+FAILURE_RECOVERY_POLICY_VERSION = "failed_extraction_refresh_v1"
 
 
 
@@ -31,6 +32,8 @@ class CandidateDisposition(Enum):
     HARD_INVALID = "hard_invalid"
     RAW_DUPLICATE = "raw_duplicate"
     VALIDATED_DUPLICATE = "validated_duplicate"
+    REPLACED_BY_LIST_SPLIT = "replaced_by_list_split"
+    SUPERSEDED_BY_NON_MEMORY = "superseded_by_non_memory"
 
 
 class RepairQuality(IntEnum):
@@ -191,11 +194,20 @@ class ExtractionFailure(ValueError):
         reason: str,
         attempts: int,
         counts: Mapping[str, int] | None = None,
+        cached: bool = False,
+        retry_after_seconds: float = 0.0,
+        recovery_exhausted: bool = False,
+        fresh_recovery_rounds: int = 0,
     ):
         self.stage = stage
         self.reason = reason
         self.attempts = attempts
         self.counts = dict(counts or {})
+        self.cached = cached
+        self.retry_failure_kind = "cached_output" if cached else "model_output"
+        self.retry_after_seconds = retry_after_seconds
+        self.recovery_exhausted = recovery_exhausted
+        self.fresh_recovery_rounds = fresh_recovery_rounds
         super().__init__(
             f"{stage} extraction failed permanently after {attempts} "
             f"attempt(s): {reason}"

@@ -21,7 +21,7 @@ class TestEvaluationProfiles(unittest.TestCase):
         lme = longmemeval_evaluation_profile()
         self.assertEqual(lme.benchmark, "longmemeval")
         self.assertEqual(lme.retrieval_depth, 40)
-        self.assertTrue(lme.deduplicate_by_source_id)
+        self.assertFalse(lme.deduplicate_by_source_id)
         self.assertEqual(lme.metric_cutoffs, (1, 3, 5))
         self.assertIn("question_category", lme.output_columns)
 
@@ -40,7 +40,7 @@ class TestEvaluationProfiles(unittest.TestCase):
         config = lme.to_evaluation_config()
         self.assertTrue(isinstance(config, EvaluationConfig))
         self.assertEqual(config.retrieval_depth, 40)
-        self.assertTrue(config.deduplicate_by_source_id)
+        self.assertFalse(config.deduplicate_by_source_id)
 
     def test_dependency_boundaries(self):
         # Ensure profiles file has no concrete retriever imports or model names

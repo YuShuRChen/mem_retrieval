@@ -65,7 +65,12 @@ class CaseNeedsInterventionError(RuntimeError):
 def is_fatal_ingestion_exception(error: BaseException) -> bool:
     """Classify exceptions that must terminate the entire ingestion run."""
 
-    from src.llm.errors import LLMAuthenticationError
+    from src.llm.errors import LLMAuthenticationError, LLMTransientError
+
+    # Typed transient failures have already passed the provider-specific
+    # classifier.  Do not reclassify them as fatal based on status-code text.
+    if isinstance(error, LLMTransientError):
+        return False
 
     if isinstance(
         error,

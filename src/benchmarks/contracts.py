@@ -91,6 +91,7 @@ class QueryEvaluationResult:
 
     answer_f1: float | None = None
     answer_exact_match: float | None = None
+    answer_primary_score: float | None = None
 
     retrieved_notes: tuple[RetrievedNote, ...] = field(default_factory=tuple)
     relevance_flags: tuple[bool, ...] = field(default_factory=tuple)

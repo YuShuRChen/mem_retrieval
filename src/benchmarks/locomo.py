@@ -331,6 +331,7 @@ class LocomoAdapter(BenchmarkAdapter):
 
                 query_metadata = {
                     "question_category": category,
+                    "adversarial_answer": qa.get("adversarial_answer"),
                     "conversation_id": sample_id,
                     "evidence_ids": evidence_ids,
                     "raw_evidence_ids": raw_evidence_ids,
@@ -406,6 +407,7 @@ class LocomoAdapter(BenchmarkAdapter):
     ) -> dict[str, Any]:
         return {
             "question_category": query.metadata.get("question_category"),
+            "adversarial_answer": query.metadata.get("adversarial_answer"),
             "conversation_id": query.case_id,
             "session_references": query.metadata.get("session_references", ()),
             "evidence_ids": query.relevance.evidence_ids,

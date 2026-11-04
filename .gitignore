@@ -42,8 +42,10 @@ env/
 # Project Data & Artifacts
 benchmark/
 data/
+/artifacts/evaluation_results/
 notebooks/*
 !notebooks/tag_graph_retrieval_trace.ipynb
+paper/
 references/
 .claude/
 .eval_out/
@@ -53,10 +55,11 @@ colab_upload.zip
 
 # Local Config
 config.json
-/deploy/nautilus/ingestion/secret.yaml
+/deploy/**/secret.yaml
 
 # Local Tools
 alert.sh
 
 # Temporary implementation plans and phase execution records
 docs/implementing/
+.env.local

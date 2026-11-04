@@ -78,7 +78,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DOC_QUALITY_PATH = REPO_ROOT / "docs" / "tag_ingestion_quality_assessment.md"
 DOC_PROCESS_PATH = REPO_ROOT / "docs" / "ingestion_process_summary.md"
 DOC_ARCH_PATH = REPO_ROOT / "docs" / "taggraph_ingestion_architecture.md"
-DOC_DEPLOY_PATH = REPO_ROOT / "deploy" / "nautilus" / "ingestion" / "README.md"
+DOC_DEPLOY_PATH = REPO_ROOT / "deploy" / "ingestion" / "README.md"
 DOC_PHASE10_PATH = (
     REPO_ROOT
     / "docs"
@@ -706,6 +706,20 @@ def test_docs_version_collision_and_whitespace_search_allowlist():
 # Contract 11: Final command inventory
 # ==============================================================================
 
+def _phase10_plan_text() -> str | None:
+    """Load the local implementation plan when present.
+
+    Implementation packets are intentionally ignored release-planning files,
+    so clean clones validate the stable source inventory without requiring one.
+    """
+
+    if DOC_PHASE10_PATH.is_file():
+        return DOC_PHASE10_PATH.read_text(encoding="utf-8")
+    ignore_lines = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "docs/implementing/" in ignore_lines
+    return None
+
+
 def test_docs_final_verification_manifest_names_existing_targets():
     """Contract 11: All 15 source modules + Phase 8 & 9 suites exist and appear in verification command block."""
     # 11a. All 15 phase owner production modules must exist on disk
@@ -729,7 +743,9 @@ def test_docs_final_verification_manifest_names_existing_targets():
     for target in expected_phase_owners:
         assert (REPO_ROOT / target).is_file(), f"Phase owner target file '{target}' must exist"
 
-    phase10_text = DOC_PHASE10_PATH.read_text(encoding="utf-8")
+    phase10_text = _phase10_plan_text()
+    if phase10_text is None:
+        return
 
     # Extract the first bash command block (the final verification command block).
     # This block starts at the "Final verification matrix" section.
@@ -783,7 +799,9 @@ def test_docs_final_verification_manifest_names_existing_targets():
 
 def test_docs_handoff_archive_and_deletion_rules():
     """Contract 12: Exact archive path; final acceptance does NOT authorize deletion separately."""
-    phase10_text = DOC_PHASE10_PATH.read_text(encoding="utf-8")
+    phase10_text = _phase10_plan_text()
+    if phase10_text is None:
+        return
 
     # 12a. Exact durable archive promotion path
     archive_path = "docs/implementing/archive/canonical-tag-reuse-ingestion-quality/"

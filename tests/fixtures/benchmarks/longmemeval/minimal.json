@@ -12,7 +12,7 @@
     ],
     "haystack_sessions": [
       [
-        {"role": "user", "content": "I am planning to visit Seattle next week."},
+        {"role": "user", "content": "I am planning to visit Seattle next week.", "has_answer": true},
         {"role": "assistant", "content": "Seattle is lovely. What plans do you have?"}
       ],
       [
@@ -20,7 +20,7 @@
         {"role": "assistant", "content": "Congratulations! What kind of car did you get?"},
         {"role": "user", "content": ""},
         {"role": "assistant", "content": ""},
-        {"role": "user", "content": "It's a blue Tesla."},
+        {"role": "user", "content": "It's a blue Tesla.", "has_answer": true},
         {"role": "assistant", "content": "Great choice."}
       ],
       [
@@ -41,11 +41,11 @@
     ],
     "haystack_sessions": [
       [
-        {"role": "user", "content": "I am visiting Portland."},
+        {"role": "user", "content": "I am visiting Portland.", "has_answer": true},
         {"role": "assistant", "content": "Portland is nice."}
       ],
       [
-        {"role": "user", "content": "I bought some books there."},
+        {"role": "user", "content": "I bought some books there.", "has_answer": true},
         {"role": "assistant", "content": "What books did you get?"}
       ]
     ],

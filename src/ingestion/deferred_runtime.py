@@ -41,7 +41,7 @@ DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS = 120.0
 DEFAULT_DEFERRED_BACKOFF_MULTIPLIER = 2.0
 DEFAULT_DEFERRED_MAX_WAIT_SECONDS = 600.0
 DEFAULT_DEFERRED_MAX_ATTEMPTS = 3
-DEFERRED_RETRY_POLICY_VERSION = "model_output_stall_terminal_v2"
+DEFERRED_RETRY_POLICY_VERSION = "fresh_model_output_stall_v3"
 DEFAULT_STALL_ATTEMPT_THRESHOLD = 8
 
 
@@ -246,6 +246,7 @@ class DeferredRetryStateStore:
         failure_kind: str | None = None,
         stall_attempt_threshold: int = 20,
         counts_toward_stall: bool = True,
+        force_requires_intervention: bool = False,
     ) -> bool:
         previous = self._current_record(case_id)
         previous_marker = previous.get("progress_marker")
@@ -280,9 +281,8 @@ class DeferredRetryStateStore:
             else 1
         )
         was_stalled = bool(previous.get("requires_intervention", False))
-        requires_intervention = (
-            counts_toward_stall
-            and no_progress_attempts >= stall_attempt_threshold
+        requires_intervention = force_requires_intervention or (
+            counts_toward_stall and no_progress_attempts >= stall_attempt_threshold
         )
         self._cases[case_id] = {
             "retry_policy_version": self.retry_policy_version,
@@ -293,6 +293,10 @@ class DeferredRetryStateStore:
             "progress_marker": progress_marker,
             "blocked_identity": blocked_identity,
             "failure_kind": failure_kind,
+            "cached_failure_replays": int(previous.get("cached_failure_replays", 0))
+            + int(failure_kind == "cached_output"),
+            "fresh_model_output_failures": int(previous.get("fresh_model_output_failures", 0))
+            + int(counts_toward_stall and failure_kind == "model_output"),
             "no_progress_attempts": no_progress_attempts,
             "no_progress_since": no_progress_since,
             "same_fingerprint_attempts": same_fingerprint_attempts,
@@ -392,6 +396,8 @@ def run_cases_until_complete(
     unique_deferred_original_indexes: set[int] = set()
     deferred_retry_limit_failures = 0
     needs_intervention_failures = 0
+    cached_failure_replays = 0
+    fresh_model_output_failures = 0
 
     successes: list[tuple[int, IngestionCaseResult]] = []
     terminal_failures: list[CaseExecutionFailure[CaseT]] = []
@@ -510,6 +516,14 @@ def run_cases_until_complete(
                     result = future.result()
                 except Exception as raw_error:
                     error = effective_error(raw_error)
+                    original_error = (
+                        error.last_error if isinstance(error, CaseNeedsInterventionError) else error
+                    )
+                    cached_replay = getattr(original_error, "retry_failure_kind", None) == "cached_output"
+                    cached_failure_replays += int(cached_replay)
+                    fresh_model_output_failures += int(
+                        getattr(original_error, "retry_failure_kind", None) == "model_output"
+                    )
                     disposition = classify_failure(error)
                     fatal = is_fatal(error, disposition)
 
@@ -549,6 +563,8 @@ def run_cases_until_complete(
                             persisted_attempts,
                         )
                         if (
+                            not cached_replay
+                            and
                             retry_config.max_attempts is not None
                             and previous_attempts >= retry_config.max_attempts
                         ):
@@ -583,7 +599,7 @@ def run_cases_until_complete(
                                 )
                             continue
 
-                        deferred_attempt = previous_attempts + 1
+                        deferred_attempt = previous_attempts + int(not cached_replay)
                         deferred_attempts_by_index[
                             pending_case.original_index
                         ] = deferred_attempt
@@ -680,8 +696,11 @@ def run_cases_until_complete(
                             continue
 
                         wait_seconds = retry_config.wait_seconds_for_attempt(
-                            deferred_attempt
+                            max(1, deferred_attempt)
                         )
+                        requested_wait = getattr(error, "retry_after_seconds", 0.0)
+                        requested_wait = _validate_number("retry_after_seconds", requested_wait)
+                        wait_seconds = max(wait_seconds, requested_wait)
                         deferred_sequence += 1
                         heapq.heappush(
                             deferred,
@@ -709,7 +728,23 @@ def run_cases_until_complete(
                         continue
 
                     settled_count += 1
-                    retry_state.clear(pending_case.case_id)
+                    if isinstance(error, CaseNeedsInterventionError):
+                        needs_intervention_failures += 1
+                        retry_state.record(
+                            case_id=pending_case.case_id,
+                            fingerprint=_failure_fingerprint(original_error),
+                            deferred_attempts=retry_state.attempts_for(pending_case.case_id)
+                            + int(not cached_replay),
+                            error=error, progress_marker=error.progress_marker,
+                            blocked_identity=error.blocked_identity,
+                            failure_kind=getattr(original_error, "retry_failure_kind", None),
+                            counts_toward_stall=getattr(original_error, "retry_failure_kind", None)
+                            in retry_config.actionable_stall_failure_kinds,
+                            force_requires_intervention=True,
+                            stall_attempt_threshold=retry_config.stall_attempt_threshold,
+                        )
+                    else:
+                        retry_state.clear(pending_case.case_id)
                     terminal_failures.append(
                         CaseExecutionFailure(
                             input_index=pending_case.original_index,
@@ -761,6 +796,10 @@ def run_cases_until_complete(
         final_metrics["needs_intervention_failures"] = (
             needs_intervention_failures
         )
+    if cached_failure_replays:
+        final_metrics["cached_failure_replays"] = cached_failure_replays
+    if fresh_model_output_failures:
+        final_metrics["fresh_model_output_failures"] = fresh_model_output_failures
     summary = CaseRunSummary(
         total_cases=original_total,
         succeeded_cases=len(ordered_successes),

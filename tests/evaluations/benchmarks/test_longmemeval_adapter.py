@@ -222,6 +222,33 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         )
         self.assertEqual(len({i.interaction_id for i in interactions}), len(interactions))
 
+    def test_has_answer_metadata_follows_messages_into_paired_interactions(self):
+        messages = [
+            {"role": "assistant", "content": "Earlier answer", "has_answer": True},
+            {"role": "user", "content": "Question", "has_answer": False},
+            {"role": "assistant", "content": "Answer", "has_answer": True},
+            {"role": "user", "content": "Trailing evidence", "has_answer": True},
+        ]
+        fixture = [{
+            "question_id": "answer-flags",
+            "haystack_session_ids": ["s"],
+            "haystack_dates": ["2026/07/21 (Tue) 14:00"],
+            "haystack_sessions": [messages],
+        }]
+        path = self.temp_dir / "answer-flags.json"
+        path.write_text(json.dumps(fixture), encoding="utf-8")
+
+        interactions = LongMemEvalAdapter().load_cases(path)[0].interactions
+
+        self.assertEqual(
+            [interaction.metadata["has_answer"] for interaction in interactions],
+            [True, True, True],
+        )
+        self.assertEqual(
+            [interaction.metadata["answer_message_indices"] for interaction in interactions],
+            [(0,), (2,), (3,)],
+        )
+
     def test_invalid_role_is_not_guessed_from_position(self):
         fixture = [{
             "question_id": "bad-role",
@@ -295,6 +322,13 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         self.assertEqual(query.gold_answer, "The Tesla is blue and Jon is planning to visit Seattle.")
         self.assertEqual(query.question_type, "multi-session-user")
         self.assertEqual(query.relevance.source_ids, ("session-a", "session-b"))
+        self.assertEqual(
+            query.relevance.evidence_ids,
+            (
+                "session-a:role-v2:msg-0005",
+                "session-b:role-v2:msg-0001",
+            ),
+        )
 
     def test_split_behavior(self):
         adapter = LongMemEvalAdapter()
@@ -312,19 +346,35 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         
         query = adapter.load_queries(self.fixture_path)[0]
         
-        # Matching source
-        note_match = RetrievedNote(filename="a.md", path=Path("a.md"), rank=1, score=0.9, text="", source_id="session-a")
+        # Exact answer-bearing interaction.
+        note_match = RetrievedNote(
+            filename="a.md",
+            path=Path("a.md"),
+            rank=1,
+            score=0.9,
+            text="",
+            source_id="session-a",
+            metadata={"interaction_id": "session-a:role-v2:msg-0005"},
+        )
         self.assertTrue(adapter.is_relevant(query, note_match))
         
-        # Non-matching source
-        note_miss = RetrievedNote(filename="c.md", path=Path("c.md"), rank=2, score=0.8, text="", source_id="session-c")
+        # A different note from a gold session is not relevant.
+        note_miss = RetrievedNote(
+            filename="c.md",
+            path=Path("c.md"),
+            rank=2,
+            score=0.8,
+            text="",
+            source_id="session-a",
+            metadata={"interaction_id": "session-a:role-v2:msg-0001"},
+        )
         self.assertFalse(adapter.is_relevant(query, note_miss))
         
         # Unresolved note source (None)
         note_unresolved = RetrievedNote(filename="x.md", path=Path("x.md"), rank=3, score=0.5, text="", source_id=None)
         self.assertFalse(adapter.is_relevant(query, note_unresolved))
         
-        # Gold relevance count (unique Gold source IDs)
+        # Gold relevance count (unique answer-bearing note interactions)
         self.assertEqual(adapter.gold_relevance_count(query), 2)
 
     def test_result_metadata(self):
@@ -333,6 +383,11 @@ class TestLongMemEvalAdapter(unittest.TestCase):
         
         meta = adapter.result_metadata(query)
         self.assertEqual(meta.get("question_category"), "multi-session")
+        self.assertEqual(meta.get("gold_session_ids"), ("session-a", "session-b"))
+        self.assertEqual(
+            meta.get("exact_evidence_interaction_ids"),
+            query.relevance.evidence_ids,
+        )
         
         query_multi = adapter.load_queries(self.fixture_path)[1]
         meta_multi = adapter.result_metadata(query_multi)

@@ -44,6 +44,13 @@ def gate_structured_facts(
         for candidate in selected_candidates:
             if not isinstance(candidate, dict):
                 continue
+            # A bounded ellipsis reconstruction expands an aggregate concept's
+            # audit evidence to the complete exact source range.  That range
+            # supports the aggregate only; it must not authorize promotion of
+            # every number or date in the model-omitted interior as a separate
+            # deterministic candidate.
+            if candidate.get("_aggregate_range_reconstruction") is True:
+                continue
             cand_id = candidate.get("id")
             cand_evidence = candidate.get("evidence")
             if not isinstance(cand_evidence, str) or not cand_evidence.strip():

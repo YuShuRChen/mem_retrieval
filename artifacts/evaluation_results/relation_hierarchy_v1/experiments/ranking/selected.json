@@ -1,0 +1,20 @@
+{
+  "condition": "combined_neural50_hybrid_50",
+  "configuration": {
+    "answer_weight": 0.0,
+    "family": "retrieval_unit_weight",
+    "name": "combined_neural50_hybrid_50",
+    "neural_weight": 0.5,
+    "representation": "combined",
+    "session_mode": "max",
+    "session_prior_weight": 0.5,
+    "strategy": "hybrid",
+    "temporal_weight": 0.0
+  },
+  "selection_rule": [
+    "macro_hit_tokens_2048",
+    "macro_recall_tokens_2048",
+    "macro_note_mrr_at_20",
+    "macro_note_hit_at_5"
+  ]
+}

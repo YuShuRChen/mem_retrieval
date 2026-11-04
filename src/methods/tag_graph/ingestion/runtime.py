@@ -12,10 +12,12 @@ from src.ingestion.contracts import (
     InteractionIngestionResult,
 )
 from src.ingestion.errors import CooperativeCancellationError
+from src.ingestion.source_artifacts import source_exclusion_for_turn
 from src.methods.tag_graph.ingestion.decision_audit import (
     build_decision_audit,
     decision_audit_path,
     load_decision_audit,
+    load_source_exclusion_audit,
     write_decision_audit_atomic,
 )
 from src.methods.tag_graph.ingestion.formatting import (
@@ -33,6 +35,10 @@ from src.methods.tag_graph.ingestion.runtime_protocols import (
 )
 from src.methods.tag_graph.ingestion.store import find_existing_note
 from src.methods.tag_graph.ingestion.contracts import TurnInput
+from src.methods.tag_graph.ingestion.evidence import (
+    LONGMEMEVAL_EXPORT_SOURCE_FORMAT,
+    PLAIN_SOURCE_FORMAT,
+)
 
 
 @dataclass(frozen=True)
@@ -124,6 +130,46 @@ class FourPassCaseRunner:
                 )
             existing_note = matching_notes[0] if len(matching_notes) == 1 else None
 
+            exclusion = source_exclusion_for_turn(interaction)
+            if exclusion is not None:
+                if matching_notes:
+                    raise RuntimeError(
+                        "Excluded source has a stored note; reset the whole case "
+                        "before continuing to preserve downstream history"
+                    )
+                loaded_audit = load_source_exclusion_audit(
+                    case, interaction, output_dir, prefix
+                ) if self.config.resume else None
+                stage_status = dict.fromkeys(
+                    ("user_concepts", "assistant_concepts", "mapping", "pruning"),
+                    "skip",
+                )
+                audit_metrics = {"mapping": {}, "pruning": {}}
+                if loaded_audit is None:
+                    write_decision_audit_atomic(
+                        output_dir,
+                        build_decision_audit(
+                            benchmark=case.source, case_id=case.case_id,
+                            interaction_id=interaction.turn_id, note_prefix=prefix,
+                            memory_worthy=False, stage_status=stage_status,
+                            metrics=audit_metrics, source_exclusion=exclusion,
+                        ),
+                    )
+                processed_count += 1
+                skipped_count += int(loaded_audit is not None)
+                metrics_acc["turns_zero_surviving_tags"] += 1
+                # Preserve the preceding real context across generation artifacts.
+                res = InteractionIngestionResult(
+                    interaction_id=interaction.turn_id, note_path=None,
+                    skipped_existing=loaded_audit is not None, memory_worthy=False,
+                    stage_status=stage_status,
+                    metrics={**audit_metrics, "source_exclusion": dict(exclusion)},
+                )
+                results.append(res)
+                if self.progress_reporter:
+                    self.progress_reporter.turn_completed(res)
+                continue
+
             user_text = next(
                 (m.content for m in interaction.messages if m.role == "user"),
                 "",
@@ -207,6 +253,11 @@ class FourPassCaseRunner:
                 user_text=user_text,
                 assistant_text=assistant_text,
                 history_context=previous_history_entry,
+                evidence_source_format=(
+                    LONGMEMEVAL_EXPORT_SOURCE_FORMAT
+                    if case.source == "longmemeval"
+                    else PLAIN_SOURCE_FORMAT
+                ),
             )
 
             active_stage = "pipeline"
@@ -277,7 +328,17 @@ class FourPassCaseRunner:
                     )
                 except ImportError:
                     failure_kind = "unknown"
+                failure_kind = getattr(error, "retry_failure_kind", failure_kind)
                 setattr(error, "retry_failure_kind", failure_kind)
+                if getattr(error, "recovery_exhausted", False):
+                    from src.ingestion.errors import CaseNeedsInterventionError
+                    raise CaseNeedsInterventionError(
+                        case_id=case.case_id,
+                        no_progress_attempts=error.fresh_recovery_rounds + 1,
+                        progress_marker=f"completed_turns={idx}",
+                        blocked_identity=f"turn={interaction.turn_id};stage={stage}",
+                        last_error=error,
+                    ) from error
                 raise
             self._raise_if_cancelled()
 

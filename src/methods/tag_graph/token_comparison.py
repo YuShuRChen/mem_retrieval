@@ -91,17 +91,37 @@ def _progressive_base(word: str) -> str | None:
     return base
 
 
-def comparison_tokens(text: str) -> frozenset[str]:
-    """Keep original words and add conservative plural, -ing, and family forms."""
+def comparison_tokens_with_rules(
+    text: str,
+    *,
+    plurals: bool = True,
+    progressive_verbs: bool = True,
+    lexical_families: bool = True,
+) -> frozenset[str]:
+    """Return comparison forms with independently selectable conservative rules.
+
+    The configurable form is used by retrieval ablations.  Production callers
+    should normally use :func:`comparison_tokens`, which preserves the shared
+    all-rules behavior used by ingestion and retrieval.
+    """
     result: set[str] = set()
     for word in _split_into_raw_tokens(text):
-        forms = {word, *_singularize_word(word)}
-        progressive = _progressive_base(word)
-        if progressive is not None:
-            forms.add(progressive)
+        forms = {word}
+        if plurals:
+            forms.update(_singularize_word(word))
+        if progressive_verbs:
+            progressive = _progressive_base(word)
+            if progressive is not None:
+                forms.add(progressive)
         for form in forms:
             result.add(form)
-            family = _WORD_TO_FAMILY_KEY.get(form)
-            if family:
-                result.add(f"fam:{family}")
+            if lexical_families:
+                family = _WORD_TO_FAMILY_KEY.get(form)
+                if family:
+                    result.add(f"fam:{family}")
     return frozenset(result)
+
+
+def comparison_tokens(text: str) -> frozenset[str]:
+    """Keep original words and add conservative plural, -ing, and family forms."""
+    return comparison_tokens_with_rules(text)

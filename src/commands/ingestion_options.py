@@ -34,6 +34,7 @@ class IngestionOptions:
     api_keys: tuple[str, ...] = field(default=(), repr=False)
     workers: int = 1
     retry_failed_cases_until_complete: bool = False
+    fallback_exhausted_extraction_to_empty: bool = False
     deferred_initial_wait_seconds: float = DEFAULT_DEFERRED_INITIAL_WAIT_SECONDS
     deferred_backoff_multiplier: float = DEFAULT_DEFERRED_BACKOFF_MULTIPLIER
     deferred_max_wait_seconds: float = DEFAULT_DEFERRED_MAX_WAIT_SECONDS
@@ -123,6 +124,10 @@ class IngestionOptions:
         if not isinstance(self.retry_failed_cases_until_complete, bool):
             raise TypeError(
                 "retry_failed_cases_until_complete must be a boolean."
+            )
+        if not isinstance(self.fallback_exhausted_extraction_to_empty, bool):
+            raise TypeError(
+                "fallback_exhausted_extraction_to_empty must be a boolean."
             )
         DeferredRetryConfig(
             initial_wait_seconds=self.deferred_initial_wait_seconds,

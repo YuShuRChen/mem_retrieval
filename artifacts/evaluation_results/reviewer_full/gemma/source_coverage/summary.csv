@@ -1,0 +1,9 @@
+benchmark,split,queries,queries_with_gold_source_ids,all_gold_source_ids_valid,any_gold_source_indexed,all_valid_gold_sources_indexed,all_gold_sessions_indexed,strict_content_marker_match,normalized_content_marker_match,queries_with_exact_evidence_labels,any_exact_evidence_note_indexed,all_exact_evidence_notes_indexed,mean_exact_evidence_note_recall,all_exact_evidence_texts_literal_preserved,mean_exact_evidence_text_literal_recall,all_exact_evidence_texts_normalized_preserved,mean_exact_evidence_text_normalized_recall,covered,invalid_gold_source_id,gold_source_not_indexed,exact_marker_mismatch,semantic_review_required,no_gold_annotation,exact_evidence_note_not_indexed,exact_evidence_text_not_preserved,no_positive_message_label,ingestion_model
+atant,core,304,0,,,,,0.9769736842105263,0.9736842105263158,0,,,,,,,,297,0,0,6,1,0,0,0,0,gemma
+atant,stress_round_2,367,0,,,,,0.9945504087193461,0.997275204359673,0,,,,,,,,365,0,0,2,0,0,0,0,0,gemma
+atant,stress_round_3,386,0,,,,,0.9922279792746114,1.0,0,,,,,,,,383,0,0,3,0,0,0,0,0,gemma
+atant,stress_round_4,380,0,,,,,0.9973684210526316,0.9973684210526316,0,,,,,,,,379,0,0,1,0,0,0,0,0,gemma
+atant,stress_round_5,398,0,,,,,0.9849246231155779,0.9949748743718593,0,,,,,,,,392,0,0,4,2,0,0,0,0,gemma
+locomo,all,1986,1982,0.9984863773965691,1.0,1.0,1.0,,,1982,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1979,3,0,0,0,4,0,0,0,gemma
+longmemeval,all,500,500,1.0,1.0,1.0,1.0,,,479,1.0,1.0,1.0,1.0,1.0,1.0,1.0,500,0,0,0,0,0,0,0,21,gemma
+longmemeval_s_cleaned,all,423,423,1.0,1.0,1.0,1.0,,,405,1.0,1.0,1.0,1.0,1.0,1.0,1.0,423,0,0,0,0,0,0,0,18,gemma

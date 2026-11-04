@@ -17,11 +17,11 @@ class TestEvaluationAggregation(unittest.TestCase):
     def test_aggregate_multiple_results(self):
         res1 = QueryEvaluationResult(
             benchmark="longmemeval", case_id="c1", query_id="q1", question_type="t1", question="q", gold_answer="a", predicted_answer="a",
-            reciprocal_rank=1.0, hit_at={1: 1.0, 5: 1.0}, recall_at={1: 1.0, 5: 1.0}, answer_f1=1.0, answer_exact_match=1.0
+            reciprocal_rank=1.0, hit_at={1: 1.0, 5: 1.0}, recall_at={1: 1.0, 5: 1.0}, answer_f1=1.0, answer_exact_match=1.0, answer_primary_score=1.0
         )
         res2 = QueryEvaluationResult(
             benchmark="longmemeval", case_id="c1", query_id="q2", question_type="t1", question="q", gold_answer="a", predicted_answer="b",
-            reciprocal_rank=0.5, hit_at={1: 0.0, 5: 1.0}, recall_at={1: 0.0, 5: 1.0}, answer_f1=0.0, answer_exact_match=0.0
+            reciprocal_rank=0.5, hit_at={1: 0.0, 5: 1.0}, recall_at={1: 0.0, 5: 1.0}, answer_f1=0.0, answer_exact_match=0.0, answer_primary_score=0.0
         )
         res3 = QueryEvaluationResult(
             benchmark="longmemeval", case_id="c1", query_id="q3", question_type="t2", question="q", gold_answer="a", predicted_answer="b",
@@ -42,6 +42,7 @@ class TestEvaluationAggregation(unittest.TestCase):
         self.assertEqual(agg["hit_at_5"], 1.0)
         # Answer F1 is (1.0 + 0.0) / 2 = 0.5
         self.assertEqual(agg["answer_f1"], 0.5)
+        self.assertEqual(agg["answer_primary_score"], 0.5)
 
         # Test grouping by type
         by_type = aggregate_by_question_type(results)

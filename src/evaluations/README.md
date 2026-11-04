@@ -3,6 +3,30 @@
 This package runs benchmark ingestion and retrieval/answer evaluation for
 LongMemEval, ATANT, and LoCoMo.
 
+For a clean-clone reproduction of the paper's TagGraph retrieval study, use
+the repository-level [`REPRODUCIBILITY.md`](../../REPRODUCIBILITY.md). It
+provides one command to download and verify pinned inputs and one runner for
+Experiments 1–7. The material below documents the broader evaluation package.
+
+The planned component experiments for the Qwen3-small
+`relation_hierarchy_v1` corpora are cataloged in
+[`tag_graph/retrieval/EXPERIMENTS.md`](tag_graph/retrieval/EXPERIMENTS.md). The
+catalog treats the experimental questions equally and does not assume the
+organization of the current paper draft. Its
+`tag_graph/retrieval/experiments/` modules are method-specific experiments;
+the catalog records which commands have been implemented.
+
+The first relation-hierarchy experiment is the read-only gold-source and
+answer-presence audit. The second evaluates normalization and query-to-tag
+matching with tag-only candidates across the completed Qwen3-small corpora,
+including 490 complete LongMemEval-S-cleaned cases. Neither experiment performs
+ranking. Each public runner has a same-name Markdown report beside it:
+
+```bash
+python -m src.evaluations.tag_graph.retrieval.experiments.source_coverage --help
+python -m src.evaluations.tag_graph.retrieval.experiments.query_to_tag_matching --help
+```
+
 ## Public commands
 
 ```bash
@@ -13,6 +37,54 @@ python -m src.evaluations.evaluate_session_ranking --help
 python -m src.evaluations.evaluate_tag_prior --help
 python -m src.evaluations.evaluate_tag_candidates --help
 ```
+
+## Downstream answer protocols
+
+`evaluate_benchmark` keeps answer generation in the evaluation layer. A
+retriever supplies ranked `RetrievedNote` objects; the benchmark selects how
+those notes are presented to one shared reader model and how its answer is
+scored. Generated TagGraph header lines are removed from the reader context,
+while note dates, source sessions, retrieval ranks, and note bodies are
+retained. This prevents method-specific tags from being exposed as hidden
+answer instructions while preserving the evidence found through those tags.
+
+| Benchmark | Reader protocol | Default output limit | Primary answer score |
+| --- | --- | ---: | --- |
+| LongMemEval | Dated JSON notes with Chain-of-Note reasoning; `--reading-method direct` is the reader ablation | 800 tokens | Official binary LLM judge accuracy |
+| LoCoMo | Released short-answer prompt, approximate-date instruction for category 2, and deterministic answer choices for category 5 | 50 tokens | Released category-aware stemmed F1 |
+| ATANT | Concise extractive answer preserving literal names, numbers, and phrases | 64 tokens | Case-insensitive all-required-substrings pass rate |
+
+Use the same reader provider and model for every retrieval method in a
+comparison. With `--llm openai`, the default reader is `gpt-4.1-mini`.
+LongMemEval additionally defaults to the released judge model
+`gpt-4o-2024-08-06`; override it with the `--judge-*` options only for a
+declared judge ablation. LoCoMo and ATANT use deterministic scorers and do not
+make a judge call. All benchmarks also write diagnostic token F1 and exact
+match beside the primary `answer_score` column.
+
+The CLI loads the repository `.env` without overriding exported values. An
+explicit `--api-key` takes precedence; otherwise it uses the first numbered
+key for the selected provider, such as `OPENAI_API_KEY_1`, and then falls back
+to the singular provider key.
+
+Example LongMemEval answer run:
+
+```bash
+.venv/bin/python -m src.evaluations.evaluate_benchmark \
+  --benchmark longmemeval \
+  --dataset benchmark/longmemeval/longmemeval_s_cleaned.json \
+  --preextracted-dir PATH_TO_CASE_DIRECTORIES \
+  --method tag_graph \
+  --llm openai --model gpt-4.1-mini \
+  --reading-method chain-of-note \
+  --judge-llm openai --judge-model gpt-4o-2024-08-06 \
+  --output artifacts/evaluation_results/longmemeval_answers.csv
+```
+
+For retrieval-only comparisons, pass `--retrieval-only`; no reader or judge
+client is constructed. The CSV contains `answer_score`, `answer_f1`, and
+`answer_em`. Its metadata sidecar records the resolved reader protocol,
+reader model, and judge model.
 
 `evaluate_session_filter` is the read-only first stage of the LongMemEval
 retrieval study. It groups frozen v6 Qwen3-small notes by source session,

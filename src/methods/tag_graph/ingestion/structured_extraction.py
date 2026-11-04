@@ -34,6 +34,8 @@ EXPECTED_DATA_ERRORS = (
     OverflowError,
 )
 
+STRUCTURED_EXTRACTION_POLICY_VERSION = "structured_extraction_v2"
+
 
 KIND_PRECEDENCE = [
     StructuredFactKind.TIME_RANGE,
@@ -115,8 +117,8 @@ NUM_PATTERN = r"(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
 ANY_NUM_PATTERN = rf"(?:{NUM_PATTERN}|{NUM_WORD_PATTERN})"
 
 MONEY_RE = re.compile(
-    rf"(?i:(?<![\w+\-])(?P<sign_sym>[-+])?\s*(?P<currency_sym>\$|€|£|¥)\s*(?P<amount_sym>{NUM_PATTERN})(?:\s*(?:per|\/|a)\s*(?P<period_sym>day|daily|week|weekly|month|monthly|year|yearly|annual))?\b|"
-    rf"(?<![\w+\-])(?P<sign_word>[-+])?\s*(?P<amount_word>{ANY_NUM_PATTERN})\s*(?P<currency_word>dollars?|euros?|yen|usd|eur|gbp|jpy)\s*(?:(?:per|\/|a)\s*(?P<period_word>day|daily|week|weekly|month|monthly|year|yearly|annual))?\b)"
+    rf"(?i:(?<!\w)(?P<sign_sym>[-+])?\s*(?P<currency_sym>\$|€|£|¥)\s*(?P<amount_sym>{NUM_PATTERN})(?:\s*(?:per|\/|a)\s*(?P<period_sym>day|daily|week|weekly|month|monthly|year|yearly|annual))?\b|"
+    rf"(?<!\w)(?P<sign_word>[-+])?\s*(?P<amount_word>{ANY_NUM_PATTERN})\s*(?P<currency_word>dollars?|euros?|yen|usd|eur|gbp|jpy)\s*(?:(?:per|\/|a)\s*(?P<period_word>day|daily|week|weekly|month|monthly|year|yearly|annual))?\b)"
 )
 
 PERCENT_RE = re.compile(
@@ -231,21 +233,50 @@ def _extract_money(text: str, source: StructuredFactSource) -> List[StructuredFa
     for m in MONEY_RE.finditer(text):
         try:
             sign = m.group("sign_sym") or m.group("sign_word")
+            sign_group = "sign_sym" if m.group("sign_sym") else "sign_word"
+            range_separator = False
+            if sign == "-" and facts:
+                sign_start = m.start(sign_group)
+                previous = facts[-1]
+                separator_gap = text[previous.end:sign_start]
+                range_separator = (
+                    previous.end <= sign_start
+                    and "\n" not in separator_gap
+                    and "\r" not in separator_gap
+                    and not separator_gap.strip()
+                )
             if m.group("currency_sym"):
                 amount = normalize_number(m.group("amount_sym"))
                 currency = normalize_currency(m.group("currency_sym"))
                 period_raw = m.group("period_sym")
+                fact_start = (
+                    m.start(sign_group)
+                    if sign and not range_separator
+                    else m.start("currency_sym")
+                )
             else:
                 amount = normalize_number(m.group("amount_word"))
                 currency = normalize_currency(m.group("currency_word"))
                 period_raw = m.group("period_word")
+                fact_start = (
+                    m.start(sign_group)
+                    if sign and not range_separator
+                    else m.start("amount_word")
+                )
 
-            if sign == "-":
+            if sign == "-" and not range_separator:
                 amount = -amount
 
             period = normalize_period(period_raw) if period_raw else None
             norm = {"amount": amount, "currency": currency, "period": period}
-            fact = _try_build_fact(StructuredFactKind.MONEY, source, text, m.start(), m.end(), norm)
+            fact = _try_build_fact(
+                StructuredFactKind.MONEY,
+                source,
+                text,
+                fact_start,
+                m.end(),
+                norm,
+            )
             if fact is not None:
                 facts.append(fact)
         except EXPECTED_DATA_ERRORS:

@@ -30,6 +30,7 @@ class TestResultSerialization(unittest.TestCase):
             recall_at={1: 1.0, 3: 1.0, 5: 1.0},
             answer_f1=0.8,
             answer_exact_match=0.0,
+            answer_primary_score=1.0,
             retrieved_notes=(note1,),
             relevance_flags=(True,),
             error=None,
@@ -43,6 +44,7 @@ class TestResultSerialization(unittest.TestCase):
         self.assertEqual(row["predicted"], "B")
         self.assertEqual(row["recall_at_1"], 1.0)
         self.assertEqual(row["answer_f1"], 0.8)
+        self.assertEqual(row["answer_score"], 1.0)
         self.assertEqual(row["file_1"], "2023-01-01-001-a.md")
         self.assertEqual(row["score_1"], "0.9900")
         self.assertEqual(row["session_1"], "s1")

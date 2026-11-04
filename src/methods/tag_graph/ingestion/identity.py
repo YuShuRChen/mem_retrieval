@@ -3,7 +3,7 @@
 import hashlib
 
 
-GROUP_RESOLUTION_RECOVERY_POLICY_VERSION = "pass4_recovery_v1"
+GROUP_RESOLUTION_RECOVERY_POLICY_VERSION = "pass4_recovery_v2"
 MAPPING_RECOVERY_POLICY_VERSION = "pass3_mapping_recovery_v1"
 MAPPING_ONTOLOGY_SELECTION_VERSION = "mapping_ontology_selection_v2"
 
@@ -68,10 +68,8 @@ def extraction_prompt_hashes() -> dict[str, str]:
     from src.methods.tag_graph.ingestion import prompts
 
     return {
-        "user": _prompt_hash(prompts.USER_CONCEPT_PROMPT),
-        "assistant": _prompt_hash(prompts.ASSISTANT_CONCEPT_PROMPT),
-        "mapping": _prompt_hash(prompts.CONCEPT_MAPPING_PROMPT),
-        "pruning": _prompt_hash(prompts.GROUP_RESOLUTION_PROMPT),
+        name: _prompt_hash(prompt)
+        for name, prompt in prompts.selected_prompt_bundle().items()
     }
 
 
@@ -83,6 +81,10 @@ def extraction_policy_versions() -> dict[str, str]:
         EXTRACTION_POLICY_VERSION,
         EXTRACTION_SCHEMA_VERSION,
         REPAIR_POLICY_VERSION,
+        FAILURE_RECOVERY_POLICY_VERSION,
+    )
+    from src.methods.tag_graph.ingestion.structured_extraction import (
+        STRUCTURED_EXTRACTION_POLICY_VERSION,
     )
 
     return {
@@ -90,6 +92,8 @@ def extraction_policy_versions() -> dict[str, str]:
         "extraction_schema": EXTRACTION_SCHEMA_VERSION,
         "evidence_matcher": EVIDENCE_MATCHER_VERSION,
         "repair_policy": REPAIR_POLICY_VERSION,
+        "extraction_failure_recovery": FAILURE_RECOVERY_POLICY_VERSION,
+        "structured_extraction": STRUCTURED_EXTRACTION_POLICY_VERSION,
         "mapping_recovery": MAPPING_RECOVERY_POLICY_VERSION,
         "mapping_ontology_selection": MAPPING_ONTOLOGY_SELECTION_VERSION,
         "group_resolution_recovery": GROUP_RESOLUTION_RECOVERY_POLICY_VERSION,
@@ -98,6 +102,13 @@ def extraction_policy_versions() -> dict[str, str]:
 
 def compatible_extraction_prompt_hashes() -> tuple[dict[str, str], ...]:
     """Known four-pass prompt contracts that can safely resume."""
+
+    from src.methods.tag_graph.ingestion import prompts
+
+    # Experimental prompt policies must never resume from a production prompt
+    # allowlist merely because they share the same pipeline implementation.
+    if prompts.selected_prompt_policy() != prompts.DEFAULT_PROMPT_POLICY:
+        return ()
 
     return (
         dict(FOUR_PASS_PROMPT_HASHES_BEFORE_RETAINED_IDS),

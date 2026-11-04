@@ -25,6 +25,12 @@ class IngestionManifest:
     continuation_history: tuple[Mapping[str, Any], ...] = ()
 
 
+@dataclass(frozen=True)
+class EmptyManifestRecovery:
+    path: Path
+    manifest: IngestionManifest
+
+
 def upgrade_legacy_manifest(
     raw: Mapping[str, Any],
 ) -> IngestionManifest:
@@ -267,8 +273,10 @@ def preflight_all_cases_for_resume(
     compatible_prompt_hashes: Optional[
         Iterable[Mapping[str, str]]
     ] = None,
-) -> None:
+    expected_policy_versions: Optional[Mapping[str, str]] = None,
+) -> tuple[EmptyManifestRecovery, ...]:
     """Synchronously validate manifest identity for all selected cases before worker/output start."""
+    empty_manifest_recoveries: list[EmptyManifestRecovery] = []
     for case in cases:
         if not hasattr(case, "case_id"):
             continue
@@ -276,11 +284,9 @@ def preflight_all_cases_for_resume(
         if not case_dir.exists():
             continue
 
-        note_files = [p for p in case_dir.glob("*.md") if p.is_file() and p.name != "ontology.md"]
         manifest_path = case_dir / "ingestion_manifest.json"
 
         if manifest_path.exists():
-            manifest = read_ingestion_manifest(manifest_path)
             expected_hashes = dict(prompt_hashes)
 
             config_data = {
@@ -293,6 +299,56 @@ def preflight_all_cases_for_resume(
                 "model_output_limit": model_output_limit,
             }
             expected_fingerprint = compute_config_fingerprint(config_data)
+
+            if manifest_path.stat().st_size == 0:
+                note_files = [
+                    path
+                    for path in case_dir.glob("*.md")
+                    if path.is_file() and path.name != "ontology.md"
+                ]
+                has_resume_evidence = (
+                    any((case_dir / ".ingestion_audit").rglob("*.json"))
+                    or (case_dir / ".resume" / "state.tar.gz").is_file()
+                )
+                if note_files and not has_resume_evidence:
+                    raise ValueError(
+                        "Resume rejected: case "
+                        f"{case.case_id} has notes and an empty manifest, but no "
+                        "durable audit or resume state from which to validate them."
+                    )
+                manifest = IngestionManifest(
+                    manifest_version=2,
+                    benchmark=case.source,
+                    case_id=case.case_id,
+                    ingestion_mode=expected_mode,
+                    rendering_mode=rendering_mode,
+                    input_modality=input_modality,
+                    pipeline_version=expected_pipeline_version,
+                    prompt_hashes=expected_hashes,
+                    provider=provider,
+                    model=model,
+                    config_fingerprint=expected_fingerprint,
+                    note_identity_version=note_identity_version,
+                    policy_versions=(
+                        dict(expected_policy_versions)
+                        if expected_policy_versions is not None
+                        else None
+                    ),
+                    continuation_history=(
+                        {
+                            "recovery": {
+                                "type": "empty_manifest_reconstructed",
+                                "basis": "selected_case_and_current_run_identity",
+                                "retained_existing_notes": bool(note_files),
+                            }
+                        },
+                    ),
+                )
+                empty_manifest_recoveries.append(
+                    EmptyManifestRecovery(path=manifest_path, manifest=manifest)
+                )
+            else:
+                manifest = read_ingestion_manifest(manifest_path)
 
             validate_manifest_for_resume(
                 manifest,
@@ -311,10 +367,28 @@ def preflight_all_cases_for_resume(
                 compatible_prompt_hashes=compatible_prompt_hashes,
             )
         else:
+            note_files = [
+                path
+                for path in case_dir.glob("*.md")
+                if path.is_file() and path.name != "ontology.md"
+            ]
             if len(note_files) > 0:
                 raise ValueError(
                     f"Resume rejected: case {case.case_id} directory has existing notes but lacks a manifest."
                 )
+    return tuple(empty_manifest_recoveries)
+
+
+def apply_empty_manifest_recoveries(
+    recoveries: Iterable[EmptyManifestRecovery],
+) -> int:
+    """Persist previously validated empty-manifest recovery plans atomically."""
+
+    count = 0
+    for recovery in recoveries:
+        write_ingestion_manifest(recovery.manifest, recovery.path)
+        count += 1
+    return count
 
 
 def validate_and_write_ingestion_manifest(

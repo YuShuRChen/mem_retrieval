@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Union
+from urllib.parse import urlparse
 
 from openai import OpenAI, APIStatusError
 
@@ -7,12 +8,12 @@ from .base import LLMClient, LLMResponse, format_prompt
 
 
 class OpenAILikeClient(LLMClient):
-    def __init__(self, model: str, base_url: str = "https://ellm.nrp-nautilus.io/v1",
+    def __init__(self, model: str, base_url: str = "https://api.openai.com/v1",
                  api_key: str = "EMPTY", json_mode: bool = True,
                  enable_thinking: Optional[bool] = False,
                  timeout: float = 145.0):
-        # Defaults to the NRP (Nautilus) OpenAI-compatible endpoint.
-        # For local vLLM/LMStudio pass base_url=http://localhost:xxxx/v1
+        # OpenAI is the safe generic default. Nautilus and local compatible
+        # providers pass their endpoint explicitly through the factory.
         #
         # enable_thinking controls qwen3-style reasoning via chat_template_kwargs:
         #   False -> disable reasoning (fast/cheap, best for extraction; works for
@@ -27,7 +28,14 @@ class OpenAILikeClient(LLMClient):
                               timeout=timeout, max_retries=0)
         self.model = model
         self.json_mode = json_mode
-        self.enable_thinking = enable_thinking
+        # ``chat_template_kwargs`` is an extension used by vLLM-compatible
+        # endpoints (including Nautilus), not an OpenAI API argument.  Keep the
+        # historical default for compatible endpoints while suppressing it for
+        # the official API even when the shared client is constructed directly.
+        hostname = (urlparse(base_url).hostname or "").lower()
+        self.enable_thinking = (
+            None if hostname == "api.openai.com" else enable_thinking
+        )
 
     def generate(self, prompt: Union[str, List[Dict[str, str]]],
                  max_tokens: int = 2048, temperature: float = 0.0, **kwargs) -> LLMResponse:

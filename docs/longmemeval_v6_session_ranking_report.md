@@ -80,12 +80,13 @@ so the current parent rule is not a compelling default. A future test could
 limit expansion by branch frequency before trying a stronger ranker.
 
 The [parent-expansion summary](../artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_parent_expansion/summary.csv)
-and [per-query ranks](../artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_parent_expansion/per_query.csv)
-record all three depths. This comparison inherits the inspected-test and v6
-source caveats above.
+records all three depths. Its generated per-query ranks are written to
+`artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_parent_expansion/per_query.csv`.
+This comparison inherits the inspected-test and v6 source caveats above.
 
 The [run metadata](../artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_morphological/summary.json)
-records corpus and code hashes; [per-query ranks](../artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_morphological/per_query.csv)
+records corpus and code hashes. Generated per-query ranks at
+`artifacts/evaluation_results/session_ranking/qwen3-small_v6_s_cleaned_morphological/per_query.csv`
 show candidate counts, selected session IDs, and missed gold IDs.
 
 The [two-tier tag-priority follow-up](longmemeval_v6_tag_prior_report.md)

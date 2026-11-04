@@ -1,5 +1,6 @@
 """Case-level retry helpers for ingestion."""
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -77,6 +78,20 @@ def is_transient_exception(exc: Exception) -> bool:
     # 4. Check for known transient string match in connection/IO errors
     if isinstance(exc, (IOError, OSError, ConnectionError, RuntimeError)):
         exc_str = str(exc).lower()
-        transient_phrases = ["rate limit", "503", "504", "timeout", "resource exhausted", "connection error", "service unavailable"]
-        return any(phrase in exc_str for phrase in transient_phrases)
+        transient_phrases = [
+            "rate limit",
+            "timeout",
+            "time-out",
+            "resource exhausted",
+            "connection error",
+            "service unavailable",
+        ]
+        transient_status = re.search(
+            r"(?<!\d)(?:408|503|504)(?!\d)",
+            exc_str,
+        )
+        return (
+            any(phrase in exc_str for phrase in transient_phrases)
+            or transient_status is not None
+        )
     return False

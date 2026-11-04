@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from typing import List, Sequence, Mapping, Tuple, Set, Dict, Any, Optional
 
@@ -1106,6 +1107,108 @@ Memory candidates:
 {candidates}
 """
 
+
+PROMPT_POLICY_ENVIRONMENT_VARIABLE = "TAGGRAPH_INGESTION_PROMPT_POLICY"
+DEFAULT_PROMPT_POLICY = "four_pass_v6"
+RELATION_HIERARCHY_PILOT_POLICY = "relation_hierarchy_pilot_v1"
+SUPPORTED_PROMPT_POLICIES = frozenset({
+    DEFAULT_PROMPT_POLICY,
+    RELATION_HIERARCHY_PILOT_POLICY,
+})
+
+_RELATION_EXTRACTION_POLICY = """
+### Participant-Relation Retrieval Check
+
+For every retained autobiographical or user-specific fact, preserve the
+explicit relationship between the participant and the fact. The concept must
+distinguish what the participant did or experienced, not merely name an entity
+or event mentioned in the same sentence.
+
+Pay particular attention to explicit relationships such as attending an
+event, leading or participating in a project, purchasing or owning an item,
+visiting a place, and family or social relationships. Preserve an explicitly
+stated quantity, time, location, object, direction, or polarity inside that
+atomic relationship when it is important.
+
+For example, from "I attended Mina's retirement dinner last week," retain a
+concept equivalent to "user attended Mina's retirement dinner last week". A
+concept that only says "Mina's retirement dinner" loses the user's role. From
+"I have two cousins," retain the complete relationship and count rather than
+only the entity "cousins".
+
+This check does not authorize inference, duplicate concepts, or extraction of
+minor details. Preserve only relationships explicitly supported by the current
+turn and otherwise follow the same compactness rules above.
+"""
+
+_RELATION_MAPPING_POLICY = """
+### Reusable Relation Hierarchy Pilot
+
+When the complete candidate expresses a participant relationship, role,
+action, event participation, ownership, purchase, booking, or quantified
+relationship, construct the path so that its first two or three components
+form a reusable semantic relation and later components preserve the specific
+participants, object, quantity, time, condition, and polarity.
+
+The reusable ancestor must remain entailed by the complete candidate. Do not
+add synonyms, broader facts, inferred classes, or alternate relationships.
+Keep exactly one tag per candidate and preserve all meaning in the full leaf.
+
+Examples using unrelated synthetic facts:
+
+- "user has two cousins" ->
+  `relationship/family/relative/cousin/count_2`
+- "user led the annual accessibility audit" ->
+  `role/project_lead/accessibility_audit/annual`
+- "user attended Mina's retirement dinner last week" ->
+  `event_attendance/retirement_dinner/mina/last_week`
+- "user bought a blue laptop in March" ->
+  `purchase/device/laptop/blue/march`
+
+Prefer an equivalent existing path when one is supplied. This pilot changes
+only path organization; it does not relax semantic equivalence or authorize
+merging related but different candidates.
+"""
+
+
+def selected_prompt_policy() -> str:
+    """Return the explicitly selected prompt policy, failing closed."""
+
+    policy = os.environ.get(
+        PROMPT_POLICY_ENVIRONMENT_VARIABLE,
+        DEFAULT_PROMPT_POLICY,
+    ).strip()
+    if policy not in SUPPORTED_PROMPT_POLICIES:
+        raise ValueError(
+            f"Unsupported {PROMPT_POLICY_ENVIRONMENT_VARIABLE}: {policy!r}"
+        )
+    return policy
+
+
+def selected_prompt_bundle() -> dict[str, str]:
+    """Resolve one internally consistent four-pass prompt bundle."""
+
+    policy = selected_prompt_policy()
+    user_prompt = USER_CONCEPT_PROMPT
+    mapping_prompt = CONCEPT_MAPPING_PROMPT
+    if policy == RELATION_HIERARCHY_PILOT_POLICY:
+        user_prompt = user_prompt.replace(
+            "\nPrevious context:\n",
+            f"\n{_RELATION_EXTRACTION_POLICY}\n\nPrevious context:\n",
+            1,
+        )
+        mapping_prompt = mapping_prompt.replace(
+            "\n### Meaning Preservation\n",
+            f"\n{_RELATION_MAPPING_POLICY}\n\n### Meaning Preservation\n",
+            1,
+        )
+    return {
+        "user": user_prompt,
+        "assistant": ASSISTANT_CONCEPT_PROMPT,
+        "mapping": mapping_prompt,
+        "pruning": GROUP_RESOLUTION_PROMPT,
+    }
+
 GROUP_RESOLUTION_PROMPT = """You are a memory ontology reviewer resolving a group of semantically related proposed tags and candidate existing ontology paths.
 Your task is to partition the candidate IDs into one or more distinct semantic concepts.
 
@@ -1430,14 +1533,14 @@ def format_user_concept_prompt(user_text: str, history_context: str = "") -> str
     else:
         history_str = "None"
 
-    return USER_CONCEPT_PROMPT.format(
+    return selected_prompt_bundle()["user"].format(
         history=history_str,
         text_user=user_text
     )
 
 
 def format_assistant_concept_prompt(user_text: str, assistant_text: str) -> str:
-    return ASSISTANT_CONCEPT_PROMPT.format(
+    return selected_prompt_bundle()["assistant"].format(
         text_user=user_text,
         text_assistant=assistant_text
     )
@@ -1465,7 +1568,7 @@ def format_concept_mapping_prompt(
     likely_str = _format_likely_matches_section(selection.likely_matches)
     tags_str = _format_ontology_paths_section(selection.paths)
 
-    return CONCEPT_MAPPING_PROMPT.format(
+    return selected_prompt_bundle()["mapping"].format(
         likely_matches=likely_str,
         tags=tags_str,
         candidates=json.dumps(mapping_candidates, indent=2),
@@ -1525,7 +1628,7 @@ def format_group_resolution_prompt(
     proposed_tags_str = json.dumps(list(group.proposed_tags), ensure_ascii=False, indent=2)
     alternatives_str = json.dumps(comp_alternatives, ensure_ascii=False, indent=2)
 
-    rendered = GROUP_RESOLUTION_PROMPT.format(
+    rendered = selected_prompt_bundle()["pruning"].format(
         group_key=group.group_key,
         candidates_json=candidates_str,
         proposed_tags_json=proposed_tags_str,

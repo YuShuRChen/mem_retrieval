@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 import copy
 import hashlib
 import json
@@ -13,6 +14,10 @@ import tempfile
 from typing import Any, Mapping
 
 from src.methods.tag_graph.ingestion.contracts import FOUR_PASS_PIPELINE_VERSION
+from src.ingestion.source_artifacts import (
+    source_exclusion_for_turn,
+    validate_source_exclusion,
+)
 
 AUDIT_SCHEMA_VERSION = "canonical_reuse_audit_v1"
 
@@ -34,11 +39,31 @@ CANONICAL_ROOT_ALIASES: Mapping[str, str] = {
     "time": "temporal",
 }
 _GROUP_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
+_NOTE_FILENAME_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}-\d{3}-)")
 
 
 class DecisionAuditError(ValueError):
     """Raised when an audit record or file fails validation or integrity checks."""
     pass
+
+
+def _note_paths_by_prefix(case_dir: Path) -> dict[str, list[Path]]:
+    """Index committed notes with one directory scan.
+
+    Resume validation used to issue one glob per interaction. LongMemEval
+    cases contain hundreds of interactions, so repeatedly listing the same
+    network-backed directory made preflight quadratic in the case size.
+    """
+
+    indexed: dict[str, list[Path]] = {}
+    for path in case_dir.glob("*.md"):
+        if not path.is_file() or path.name == "ontology.md":
+            continue
+        match = _NOTE_FILENAME_PREFIX_RE.match(path.name)
+        if match is None:
+            continue
+        indexed.setdefault(match.group(1), []).append(path)
+    return indexed
 
 
 def _validate_tag_path(tag: Any, field_name: str) -> None:
@@ -176,8 +201,8 @@ def _validate_audit_dict(
     if not req_top_keys.issubset(actual_top_keys):
         missing = req_top_keys - actual_top_keys
         raise DecisionAuditError(f"audit missing required top-level keys: {missing}")
-    if not actual_top_keys.issubset(req_top_keys):
-        unexpected = actual_top_keys - req_top_keys
+    if not actual_top_keys.issubset(req_top_keys | {"source_exclusion"}):
+        unexpected = actual_top_keys - req_top_keys - {"source_exclusion"}
         raise DecisionAuditError(f"audit has unexpected top-level keys: {unexpected}")
 
     if audit["schema_version"] != AUDIT_SCHEMA_VERSION:
@@ -227,6 +252,17 @@ def _validate_audit_dict(
     if not actual_metrics_keys.issubset(req_metrics_keys):
         unexpected = actual_metrics_keys - req_metrics_keys
         raise DecisionAuditError(f"metrics has unexpected keys: {unexpected}")
+
+    if "source_exclusion" in audit:
+        try:
+            validate_source_exclusion(audit["source_exclusion"])
+        except ValueError as error:
+            raise DecisionAuditError(str(error)) from error
+        if (
+            memory_worthy or any(value != "skip" for value in stage_status.values())
+            or metrics != {"mapping": {}, "pruning": {}}
+        ):
+            raise DecisionAuditError("Excluded source must have empty metrics and skipped stages")
 
     # Validate mapping stage
     mapping_stage = metrics["mapping"]
@@ -501,6 +537,7 @@ def build_decision_audit(
     memory_worthy: bool,
     stage_status: Mapping[str, str],
     metrics: Mapping[str, object],
+    source_exclusion: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Construct and strictly validate a fresh decision audit dictionary."""
     if not isinstance(benchmark, str) or len(benchmark) == 0:
@@ -528,9 +565,26 @@ def build_decision_audit(
         "stage_status": clean_stage_status,
         "metrics": clean_metrics,
     }
+    if source_exclusion is not None:
+        audit["source_exclusion"] = copy.deepcopy(dict(source_exclusion))
 
     _validate_audit_dict(audit)
     return _canonicalize_audit_dict(audit)
+
+
+def load_source_exclusion_audit(case, interaction, case_dir: Path, prefix: str):
+    """An audit alone completes a turn only for its exact excluded source."""
+    exclusion = source_exclusion_for_turn(interaction)
+    path = decision_audit_path(case_dir, interaction.turn_id)
+    if exclusion is None or not path.is_file():
+        return None
+    audit = load_decision_audit(
+        path, expected_benchmark=case.source, expected_case_id=case.case_id,
+        expected_interaction_id=interaction.turn_id, expected_note_prefix=prefix,
+    )
+    if audit.get("source_exclusion") != exclusion:
+        raise DecisionAuditError("Source exclusion audit differs from the current source")
+    return audit
 
 
 def write_decision_audit_atomic(
@@ -672,6 +726,7 @@ def repair_note_prefix_mismatches_for_resume(
                 "interaction identities because the interactions share an audit "
                 f"path: case_id={case.case_id!r}, duplicates={duplicate_turn_ids!r}"
             )
+        note_paths_by_prefix = _note_paths_by_prefix(case_dir)
         for interaction in case.turns:
             if interaction.occurred_on is None or interaction.ordinal is None:
                 continue
@@ -679,10 +734,7 @@ def repair_note_prefix_mismatches_for_resume(
                 f"{interaction.occurred_on.isoformat()}-"
                 f"{interaction.ordinal:03d}-"
             )
-            matching_notes = [
-                path for path in case_dir.glob(f"{note_prefix}*.md")
-                if path.is_file() and path.name != "ontology.md"
-            ]
+            matching_notes = note_paths_by_prefix.get(note_prefix, ())
             if len(matching_notes) != 1:
                 continue
             path = decision_audit_path(case_dir, interaction.turn_id)
@@ -774,43 +826,201 @@ def load_decision_audit(
     return _canonicalize_audit_dict(audit_data)
 
 
-def validate_sidecars_for_resume(
+def resume_case_issues(case: Any, case_dir: Path) -> tuple[str, ...]:
+    """Return every condition that makes selective case resume unsafe.
+
+    A reusable case must be empty, complete, or a contiguous prefix beginning
+    at its first interaction. Every stored note must have its exact canonical
+    decision audit. Explicitly excluded source records complete with an audit
+    alone, checked against the current message snapshot. This prevents
+    an earlier interaction from regenerating while later notes and ontology
+    state from a different case history remain in place.
+    """
+
+    if not case_dir.exists():
+        return ()
+
+    expected: list[tuple[Any, str, Path]] = []
+    turn_ids: list[str] = []
+    prefixes: list[str] = []
+    for interaction in case.turns:
+        if interaction.occurred_on is None or interaction.ordinal is None:
+            raise ValueError(
+                f"TagGraph turn {interaction.turn_id!r} lacks note identity"
+            )
+        turn_id = str(interaction.turn_id)
+        prefix = (
+            f"{interaction.occurred_on.isoformat()}-"
+            f"{interaction.ordinal:03d}-"
+        )
+        turn_ids.append(turn_id)
+        prefixes.append(prefix)
+        expected.append(
+            (interaction, prefix, decision_audit_path(case_dir, turn_id))
+        )
+
+    duplicate_turn_ids = sorted(
+        value for value, count in Counter(turn_ids).items() if count > 1
+    )
+    if duplicate_turn_ids:
+        raise DecisionAuditError(
+            "Cannot resume a case with duplicate interaction identities: "
+            f"case_id={case.case_id!r}, duplicates={duplicate_turn_ids!r}"
+        )
+    duplicate_prefixes = sorted(
+        value for value, count in Counter(prefixes).items() if count > 1
+    )
+    if duplicate_prefixes:
+        raise DecisionAuditError(
+            "Cannot resume a case with duplicate note prefixes: "
+            f"case_id={case.case_id!r}, duplicates={duplicate_prefixes!r}"
+        )
+
+    issues: list[str] = []
+    note_paths_by_prefix = _note_paths_by_prefix(case_dir)
+    expected_prefixes = set(prefixes)
+    for path in case_dir.glob("*.md"):
+        if not path.is_file() or path.name == "ontology.md":
+            continue
+        match = _NOTE_FILENAME_PREFIX_RE.match(path.name)
+        if match is None:
+            issues.append(f"unrecognized_note:{path.name}")
+        elif match.group(1) not in expected_prefixes:
+            issues.append(f"unexpected_note_prefix:{match.group(1)}")
+
+    expected_audit_paths = {audit_path for _, _, audit_path in expected}
+    audit_dir = case_dir / ".ingestion_audit"
+    if audit_dir.exists():
+        for path in audit_dir.glob("*.json"):
+            if path.is_file() and path not in expected_audit_paths:
+                issues.append(f"unexpected_decision_audit:{path.name}")
+
+    found_gap = False
+    first_gap = None
+    for index, (interaction, prefix, audit_path) in enumerate(expected, start=1):
+        matching_notes = note_paths_by_prefix.get(prefix, ())
+        if len(matching_notes) > 1:
+            issues.append(f"multiple_notes:interaction={index}:prefix={prefix}")
+        has_note = len(matching_notes) == 1
+        has_audit = audit_path.is_file()
+        excluded = source_exclusion_for_turn(interaction) is not None
+        excluded_complete = False
+        if excluded and matching_notes:
+            issues.append(f"excluded_source_has_note:interaction={index}")
+        if excluded and has_audit:
+            try:
+                excluded_complete = load_source_exclusion_audit(
+                    case, interaction, case_dir, prefix
+                ) is not None
+            except Exception as error:
+                issues.append(
+                    f"invalid_source_exclusion_audit:interaction={index}:"
+                    f"{type(error).__name__}:{error}"
+                )
+        has_output = has_note or excluded_complete
+
+        if not has_output and first_gap is None:
+            first_gap = index
+            found_gap = True
+        elif has_output and found_gap:
+            issues.append(
+                f"non_contiguous_note:interaction={index}:first_gap={first_gap}"
+            )
+
+        if has_note and not has_audit:
+            issues.append(f"note_without_decision_audit:interaction={index}")
+        elif has_audit and not has_note and not excluded_complete:
+            issues.append(f"decision_audit_without_note:interaction={index}")
+        elif has_note and has_audit:
+            try:
+                load_decision_audit(
+                    audit_path,
+                    expected_benchmark=case.source,
+                    expected_case_id=case.case_id,
+                    expected_interaction_id=interaction.turn_id,
+                    expected_note_prefix=prefix,
+                )
+            except Exception as error:
+                issues.append(
+                    f"invalid_decision_audit:interaction={index}:"
+                    f"{type(error).__name__}:{error}"
+                )
+
+    return tuple(issues)
+
+
+def _next_case_reset_destination(base_out_dir: Path, artifact_name: str) -> Path:
+    root = (
+        base_out_dir
+        / "_diagnostics"
+        / "full_case_resets"
+        / artifact_name
+    )
+    for sequence in range(1, 10000):
+        candidate = root / f"reset-{sequence:04d}"
+        if not candidate.exists():
+            return candidate
+    raise DecisionAuditError(
+        f"Too many prior full-case reset archives under {root}"
+    )
+
+
+def quarantine_inconsistent_cases_for_resume(
     cases: Iterable[Any],
     base_out_dir: Path,
-) -> None:
-    """Validate Phase 6 committed interaction sidecars for all selected cases before execution."""
+) -> tuple[dict[str, object], ...]:
+    """Atomically quarantine every functional artifact for unsafe cases.
+
+    Selectively removing one orphaned note can cause that interaction to
+    regenerate beneath later notes and ontology state. Instead, move the whole
+    case directory outside the active case namespace. The next run therefore
+    starts that case at interaction one while the prior state remains
+    recoverable under model-level diagnostics.
+    """
+
+    quarantined: list[dict[str, object]] = []
     for case in cases:
         if not hasattr(case, "case_id"):
             continue
         case_dir = base_out_dir / case.artifact_name
-        if not case_dir.exists():
+        issues = resume_case_issues(case, case_dir)
+        if not issues:
             continue
+        destination = _next_case_reset_destination(
+            base_out_dir, str(case.artifact_name)
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(case_dir, destination)
+        record = {
+            "benchmark": str(case.source),
+            "case_id": str(case.case_id),
+            "artifact_name": str(case.artifact_name),
+            "issues": list(issues),
+        }
+        (destination / "full_case_reset.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True)
+            + "\n",
+            encoding="utf-8",
+        )
+        quarantined.append({**record, "destination": str(destination)})
+    return tuple(quarantined)
 
-        for interaction in case.turns:
-            if interaction.occurred_on is None or interaction.ordinal is None:
-                raise ValueError(
-                    f"TagGraph turn {interaction.turn_id!r} lacks note identity"
-                )
-            note_prefix = (
-                f"{interaction.occurred_on.isoformat()}-"
-                f"{interaction.ordinal:03d}-"
+
+def validate_sidecars_for_resume(
+    cases: Iterable[Any],
+    base_out_dir: Path,
+) -> None:
+    """Require empty, complete, or fully audited contiguous case prefixes."""
+    for case in cases:
+        if not hasattr(case, "case_id"):
+            continue
+        case_dir = base_out_dir / case.artifact_name
+        issues = resume_case_issues(case, case_dir)
+        if issues:
+            preview = "; ".join(issues[:12])
+            if len(issues) > 12:
+                preview += f"; ... and {len(issues) - 12} more"
+            raise DecisionAuditError(
+                "Unsafe case resume state; refusing selective interaction "
+                f"regeneration for case {case.case_id!r} at {case_dir}: {preview}"
             )
-            matching_notes = [
-                p for p in case_dir.glob(f"{note_prefix}*.md")
-                if p.is_file() and p.name != "ontology.md"
-            ]
-
-            if len(matching_notes) > 1:
-                raise RuntimeError(
-                    f"Multiple notes found for prefix '{note_prefix}' in case directory {case_dir}"
-                )
-
-            if len(matching_notes) == 1:
-                sidecar_path = decision_audit_path(case_dir, interaction.turn_id)
-                load_decision_audit(
-                    sidecar_path,
-                    expected_benchmark=case.source,
-                    expected_case_id=case.case_id,
-                    expected_interaction_id=interaction.turn_id,
-                    expected_note_prefix=note_prefix,
-                )

@@ -5,6 +5,7 @@ import pytest
 
 from src.methods.tag_graph.ingestion.cache import CasePromptCache
 from src.llm.errors import LLMTimeoutError
+from src.llm.base import LLMResponse
 from src.methods.tag_graph.ingestion.circuit_breaker import StructuralFailureTracker
 from src.methods.tag_graph.ingestion.extraction import (
     _result_from_cached_envelope,
@@ -94,6 +95,15 @@ def _non_memory_response(tag, evidence):
     return _response(non_memory_tags=[{"tag": tag, "evidence": evidence}])
 
 
+def _length_limited_response(text):
+    return LLMResponse(
+        prompt="base extraction prompt",
+        text=text,
+        date="2026-10-11",
+        extra_info={"choices": [{"finish_reason": "length"}]},
+    )
+
+
 def _unsupported_repairs(*repair_ids):
     return json.dumps({
         "repairs": [
@@ -103,13 +113,20 @@ def _unsupported_repairs(*repair_ids):
     })
 
 
-def _run(runner, source="I like apples and tea."):
+def _aggregate_support(repair_id, status="supported"):
+    return json.dumps({
+        "supports": [{"repair_id": repair_id, "status": status}],
+    })
+
+
+def _run(runner, source="I like apples and tea.", *, source_format="plain"):
     return run_grounded_extraction(
         runner,
         pass_identity="pass_1_user_concepts",
         prompt="base extraction prompt",
         current_source=source,
         previous_context="I like grapes.",
+        source_format=source_format,
         allowed_types={"fact", "preference", "other"},
         log_fn=lambda _message: None,
     )
@@ -149,6 +166,187 @@ def test_provider_failure_preserves_owning_extraction_pass(tmp_path):
         _run(runner)
 
     assert raised.value.ingestion_stage == "pass_1_user_concepts"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected_evidence", "expected_tag", "pass_identity"),
+    [
+        (
+            " \n...\t",
+            "...",
+            "closing_or_filler",
+            "pass_1_user_concepts",
+        ),
+        (
+            "EmptyMarkdownContent",
+            "EmptyMarkdownContent",
+            "format_or_navigation_language",
+            "pass_2_assistant_concepts",
+        ),
+        (
+            "[No response, as the conversation has ended]",
+            "[No response, as the conversation has ended]",
+            "closing_or_filler",
+            "pass_1_user_concepts",
+        ),
+    ],
+)
+def test_known_empty_source_artifacts_bypass_llm(
+    tmp_path,
+    source,
+    expected_evidence,
+    expected_tag,
+    pass_identity,
+):
+    runner, client = _runner(tmp_path, [])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity=pass_identity,
+        prompt=f"prompt for {pass_identity}",
+        current_source=source,
+        allowed_types={"fact", "recommendation"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 0
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": expected_tag,
+        "evidence": expected_evidence,
+    }]
+    assert result.diagnostics.recovery_outcome == "known_empty_source_artifact"
+    recovery = runner.artifact_writer.diagnostics[-1]["payload"]
+    event = next(
+        item for item in recovery["events"]
+        if item["kind"] == "known_empty_source_artifact"
+    )
+    assert event["llm_called"] is False
+    assert event["evidence"] == expected_evidence
+
+
+def test_known_empty_source_artifact_must_match_complete_source(tmp_path):
+    source = "The literal placeholder is EmptyMarkdownContent."
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "literal EmptyMarkdownContent placeholder",
+            "EmptyMarkdownContent",
+        )),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["content"] == (
+        "literal EmptyMarkdownContent placeholder"
+    )
+
+
+def test_output_limit_salvages_completed_grounded_non_memory_label(tmp_path):
+    truncated = (
+        '{"concepts": [], "non_memory_tags": ['
+        '{"tag": "request_or_question_only", '
+        '"evidence": "Where did I start pasting?"}, '
+        '{"tag": "closing_or_filler", "evidence": "lolololol'
+    )
+    runner, client = _runner(tmp_path, [
+        _length_limited_response(truncated),
+    ])
+
+    result = _run(
+        runner,
+        source="Where did I start pasting? lololololololol",
+    )
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": "Where did I start pasting?",
+    }]
+    assert (
+        result.diagnostics.recovery_outcome
+        == "salvaged_truncated_empty_extraction"
+    )
+
+
+def test_longmemeval_export_label_is_grounded_without_prompt_retry(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _non_memory_response("generic_greeting", "hi"),
+    ])
+
+    result = _run(
+        runner,
+        source="hi1 / 1",
+        source_format="longmemeval_export_v1",
+    )
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.non_memory_tags == [{
+        "tag": "generic_greeting",
+        "evidence": "hi",
+    }]
+
+
+def test_rendered_markdown_evidence_is_canonicalized_to_raw_source(tmp_path):
+    source = "styling\\_tip: Wear boots.\nsearch\\_query: black boots"
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "wear boots and search for black boots",
+            "styling_tip: Wear boots. search_query: black boots",
+        )),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["evidence"] == source
+
+
+@pytest.mark.parametrize(
+    "truncated,source",
+    [
+        (
+            '{"concepts": [{"type": "fact"}], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "Question?"}',
+            "Question?",
+        ),
+        (
+            '{"concepts": [{"type": "fact", "content": "unfinished',
+            "Question?",
+        ),
+        (
+            '{"concepts": [], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "invented"}, '
+            '{"tag": "closing_or_filler", "evidence": "unfinished',
+            "Question?",
+        ),
+        (
+            '{"concepts": [], "non_memory_tags": ['
+            '{"tag": "request_or_question_only", "evidence": "unfinished',
+            "Question?",
+        ),
+    ],
+)
+def test_output_limit_salvage_refuses_unsafe_partial_responses(
+    tmp_path, truncated, source
+):
+    fallback = _non_memory_response("request_or_question_only", source)
+    runner, client = _runner(tmp_path, [
+        _length_limited_response(truncated),
+        fallback,
+    ], attempts=2)
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.diagnostics.full_retry_count == 1
 
 
 @pytest.mark.parametrize(
@@ -234,6 +432,183 @@ def test_evidence_not_found_gets_one_strict_evidence_only_repair(tmp_path):
     assert '"rejected_evidence": "the tea preference"' in repair_prompt
     assert "Current source:\nI like apples and I like tea." in repair_prompt
     assert "one exact contiguous span" in repair_prompt
+
+
+def test_structured_list_aggregate_is_preserved_with_exact_range(tmp_path):
+    source = "\n".join([
+        "1. Welcome to our city.",
+        "2. The terminal is straight ahead.",
+        "3. Your driver is waiting outside.",
+        "25. Please wear your mask.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "useful phrases for airport drivers",
+            "1. Welcome to our city. ... 25. Please wear your mask.",
+            concept_type="recommendation",
+        )),
+        _aggregate_support("a1_r1"),
+    ])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        wrong_speaker_source="Give me 25 airport-driver phrases.",
+        allowed_types={"fact", "recommendation"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.diagnostics.full_retry_count == 0
+    assert result.candidates == [{
+        "type": "recommendation",
+        "category": "what",
+        "content": "useful phrases for airport drivers",
+        "evidence": source,
+        "_aggregate_range_reconstruction": True,
+    }]
+    support_prompt = client.calls[1]["prompt"]
+    assert "unchanged aggregate concept" in support_prompt
+    assert json.dumps(source, ensure_ascii=False)[1:-1] in support_prompt
+    diagnostic = runner.artifact_writer.diagnostics[-1]["payload"]
+    event = next(
+        item for item in diagnostic["events"]
+        if item["kind"] == "aggregate_range_reconstruction"
+    )
+    assert event["candidates"][0]["fragment_spans"][0][0] == 0
+    assert event["candidates"][0]["fragment_spans"][-1][1] == len(source)
+    assert event["candidates"][0]["support_status"] == "supported"
+
+    resumed_runner, resumed_client = _runner(tmp_path, [])
+    resumed = run_grounded_extraction(
+        resumed_runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        wrong_speaker_source="Give me 25 airport-driver phrases.",
+        allowed_types={"fact", "recommendation"},
+        log_fn=lambda _message: None,
+    )
+    assert resumed.cached is True
+    assert resumed_client.call_count == 0
+    assert resumed.candidates == result.candidates
+
+
+def test_aggregate_reconstruction_rejects_ambiguous_fragments(tmp_path):
+    source = "\n".join([
+        "1. Repeat this phrase.",
+        "2. Repeat this phrase.",
+        "3. Finish here.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "aggregate recommendation",
+            "Repeat this phrase. ... 3. Finish here.",
+            concept_type="recommendation",
+        )),
+        _unsupported_repairs("a1_r1"),
+    ], attempts=1)
+
+    with pytest.raises(ExtractionFailure):
+        run_grounded_extraction(
+            runner,
+            pass_identity="pass_2_assistant_concepts",
+            prompt="assistant extraction prompt",
+            current_source=source,
+            allowed_types={"recommendation"},
+            log_fn=lambda _message: None,
+        )
+
+    assert client.call_count == 2
+    assert "Verify whether each unchanged aggregate concept" not in client.calls[1]["prompt"]
+
+
+def test_unsupported_aggregate_uses_ordinary_evidence_repair(tmp_path):
+    source = "\n".join([
+        "Useful phrases:",
+        "1. Welcome to our city.",
+        "2. The terminal is straight ahead.",
+        "3. Please wear your mask.",
+    ])
+    runner, client = _runner(tmp_path, [
+        _response(_candidate(
+            "airport driver phrase recommendations",
+            "1. Welcome to our city. ... 3. Please wear your mask.",
+        )),
+        _aggregate_support("a1_r1", status="unsupported"),
+        json.dumps({
+            "repairs": [{
+                "repair_id": "a1_r1",
+                "status": "repaired",
+                "evidence": "Useful phrases:",
+            }],
+        }),
+    ])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity="pass_2_assistant_concepts",
+        prompt="assistant extraction prompt",
+        current_source=source,
+        allowed_types={"fact"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 3
+    assert result.status is ExtractionStatus.SUCCESS
+    assert result.candidates[0]["content"] == "airport driver phrase recommendations"
+    assert result.candidates[0]["evidence"] == "Useful phrases:"
+    assert "_aggregate_range_reconstruction" not in result.candidates[0]
+
+
+def test_exhausted_grounding_can_preserve_candidate_free_note(tmp_path):
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("likes tea", "invented quote")),
+        _unsupported_repairs("a1_r1"),
+    ], attempts=1)
+    runner.fallback_exhausted_extraction_to_empty = True
+
+    result = _run(runner, source="I like tea.")
+
+    assert client.call_count == 2
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.diagnostics.recovery_outcome == (
+        "zero_usable_candidates_after_validation_exhausted_to_empty"
+    )
+
+
+@pytest.mark.parametrize(
+    "pass_identity",
+    [
+        "pass_1_user_concepts",
+        "pass_2_assistant_concepts",
+    ],
+)
+def test_aggregate_range_reconstruction_applies_to_both_speakers(
+    tmp_path, pass_identity
+):
+    source = "First item. Supporting middle sentence. Third item."
+    runner, client = _runner(tmp_path, [
+        _response(_candidate("summary", "First item ... Third item")),
+        _aggregate_support("a1_r1"),
+    ])
+
+    result = run_grounded_extraction(
+        runner,
+        pass_identity=pass_identity,
+        prompt="extraction prompt",
+        current_source=source,
+        allowed_types={"fact"},
+        log_fn=lambda _message: None,
+    )
+
+    assert client.call_count == 2
+    assert result.candidates[0]["content"] == "summary"
+    assert result.candidates[0]["evidence"] == source[:-1]
 
 
 def test_evidence_repair_is_revalidated_and_attempted_only_once(tmp_path):
@@ -504,6 +879,27 @@ def test_bare_empty_cannot_pass_without_retry_budget(tmp_path):
     assert error.value.reason == "received_unusable_output"
 
 
+def test_exhausted_structural_extraction_can_preserve_candidate_free_note(tmp_path):
+    runner, client = _runner(tmp_path, [_response()], attempts=1)
+    runner.fallback_exhausted_extraction_to_empty = True
+
+    result = _run(runner)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.diagnostics.recovery_outcome == (
+        "received_unusable_output_exhausted_to_empty"
+    )
+    assert runner.artifact_writer.diagnostics[-1]["kind"] == "recovery"
+    assert runner.artifact_writer.diagnostics[-1]["payload"]["events"][-1] == {
+        "kind": "exhausted_extraction_to_empty",
+        "attempt": 1,
+        "reason": "received_unusable_output",
+        "preserved_verbatim_note": True,
+    }
+
+
 def test_key_absent_empty_response_is_rejected_not_silently_accepted(tmp_path):
     """Regression test for an unapproved compatibility bypass in
     _concepts_response_validator: `has_non_memory = "non_memory_tags" in data`
@@ -655,6 +1051,60 @@ def test_invalid_non_memory_label_preserves_grounded_concept(tmp_path):
     assert result.diagnostics.non_memory_rejected_count == 1
 
 
+def test_grounded_non_memory_label_supersedes_concept_on_exact_span(tmp_path):
+    source = "she ____ always_____ to bring her books."
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate(
+                "fill in the sentence blanks",
+                "she _____ always_____ to bring her books.",
+            ),
+            non_memory_tags=[{
+                "tag": "request_or_question_only",
+                "evidence": "she _____ always_____ to bring her books.",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS_EMPTY
+    assert result.candidates == []
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": source,
+    }]
+    assert result.diagnostics.recovery_outcome == (
+        "exact_span_non_memory_authority"
+    )
+
+
+def test_non_memory_authority_preserves_concepts_on_other_spans(tmp_path):
+    source = "What is Paris? I live in Paris."
+    runner, client = _runner(tmp_path, [
+        _response(
+            _candidate("lives in Paris", "I live in Paris."),
+            non_memory_tags=[{
+                "tag": "request_or_question_only",
+                "evidence": "What is Paris?",
+            }],
+        ),
+    ])
+
+    result = _run(runner, source=source)
+
+    assert client.call_count == 1
+    assert result.status is ExtractionStatus.SUCCESS
+    assert [item["content"] for item in result.candidates] == [
+        "lives in Paris"
+    ]
+    assert result.non_memory_tags == [{
+        "tag": "request_or_question_only",
+        "evidence": "What is Paris?",
+    }]
+
+
 def test_cache_reuses_only_explicit_legacy_policy_pairs():
     source_hash = hashlib.sha256(b"source").hexdigest()
     envelope = {
@@ -681,6 +1131,46 @@ def test_cache_reuses_only_explicit_legacy_policy_pairs():
     assert _result_from_cached_envelope(
         envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
     ) is not None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v6",
+        "repair_policy_version": "pass12_repair_v7",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+    envelope["_extraction"].update({
+        "evidence_matcher_version": "evidence_match_v6",
+        "repair_policy_version": "pass12_repair_v8",
+    })
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+
+    envelope["non_memory_tags"] = [{
+        "tag": "request_or_question_only",
+        "evidence": "same span",
+    }]
+    envelope["concepts"][0]["evidence"] = "same span"
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS_EMPTY.value
+    envelope["concepts"] = []
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is not None
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS.value
+    envelope["concepts"] = [{"content": "kept"}]
+    envelope["non_memory_tags"] = []
+
+    envelope["_extraction"]["status"] = ExtractionStatus.PARTIAL_SUCCESS.value
+    assert _result_from_cached_envelope(
+        envelope, pass_identity="pass_1_user_concepts", source_hash=source_hash
+    ) is None
+    envelope["_extraction"]["status"] = ExtractionStatus.SUCCESS.value
 
     envelope["_extraction"].update({
         "evidence_matcher_version": "evidence_match_v4",

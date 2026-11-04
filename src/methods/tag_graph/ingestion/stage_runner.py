@@ -120,6 +120,11 @@ class IngestionStageRunner:
             validation_attempts: int = 3,
             sleep_fn: Callable[[float], None] = None,
             progress_callback: Callable[..., None] | None = None,
+            retry_extraction_failures: bool = False,
+            fallback_exhausted_extraction_to_empty: bool = False,
+            extraction_recovery_rounds: int = 2,
+            extraction_recovery_cooldown_seconds: float = 120.0,
+            clock_fn: Callable[[], float] = time.time,
     ):
         self.llm = llm
         self.cache = cache
@@ -130,6 +135,21 @@ class IngestionStageRunner:
         self.validation_attempts = validation_attempts
         self.sleep_fn = sleep_fn or time.sleep
         self.progress_callback = progress_callback
+        if type(extraction_recovery_rounds) is not int or extraction_recovery_rounds < 0:
+            raise ValueError("extraction_recovery_rounds must be a nonnegative integer")
+        if not 0 <= extraction_recovery_cooldown_seconds < float("inf"):
+            raise ValueError("extraction recovery cooldown must be finite and nonnegative")
+        if not isinstance(fallback_exhausted_extraction_to_empty, bool):
+            raise TypeError(
+                "fallback_exhausted_extraction_to_empty must be a boolean"
+            )
+        self.retry_extraction_failures = retry_extraction_failures
+        self.fallback_exhausted_extraction_to_empty = (
+            fallback_exhausted_extraction_to_empty
+        )
+        self.extraction_recovery_rounds = extraction_recovery_rounds
+        self.extraction_recovery_cooldown_seconds = extraction_recovery_cooldown_seconds
+        self.clock_fn = clock_fn
 
     def _report_attempt(
         self,
@@ -208,6 +228,13 @@ class IngestionStageRunner:
                     LLMResponseParseError,
                     json.JSONDecodeError,
                 ):
+                    self.artifact_writer.save_failed_response(
+                        cache_path=cache_path, attempt=0, text=cached_resp.text,
+                    )
+                    self.log_fn(
+                        f"  {prefix}[INVALID CACHED RESPONSE] "
+                        f"request={logged_request} request_id={request_id}; regenerating"
+                    )
                     _safe_call_cache(
                         self.cache.delete,
                         prompt,
@@ -407,9 +434,11 @@ class IngestionStageRunner:
 
             try:
                 if _response_hit_output_token_limit(response):
-                    raise StructuralResponseError(
+                    output_limit_error = StructuralResponseError(
                         "Provider reported that the output-token limit was reached"
                     )
+                    setattr(output_limit_error, "output_token_limit_reached", True)
+                    raise output_limit_error
                 parsed = extract_json_with_key(response.text, expected_keys)
                 # Validators normalize in place.  Preserve the parsed response
                 # as generated so repair code and diagnostics never need to

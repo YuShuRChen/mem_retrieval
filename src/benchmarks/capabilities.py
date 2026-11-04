@@ -26,13 +26,14 @@ def get_benchmark_capabilities(benchmark: str) -> BenchmarkCapabilities:
             benchmark="atant",
             supports_production_ingestion=True,
             supports_retrieval_evaluation=True,
-            supports_answer_evaluation=False,
+            supports_answer_evaluation=True,
         )
     if benchmark_norm == "locomo":
         return BenchmarkCapabilities(
             benchmark="locomo",
             supports_production_ingestion=True,
             supports_retrieval_evaluation=True,
-            supports_answer_evaluation=False,
+            supports_answer_evaluation=True,
+            limitations=("Image evidence is represented by released text captions.",),
         )
     raise ValueError(f"Unknown benchmark: {benchmark}")

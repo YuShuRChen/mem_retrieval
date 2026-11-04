@@ -43,6 +43,27 @@ def test_select_cases_basic():
     assert select_cases(cases, selection) == (cases[0],)
 
 
+def test_select_cases_supports_explicit_order_and_rejects_missing_ids():
+    cases = [
+        BenchmarkCase(
+            benchmark="atant",
+            case_id=f"case-{index}",
+            display_name=str(index),
+            interactions=(),
+        )
+        for index in range(4)
+    ]
+
+    selected = select_cases(
+        cases,
+        CaseSelection(case_ids=("case-3", "case-1")),
+    )
+    assert [case.case_id for case in selected] == ["case-3", "case-1"]
+
+    with pytest.raises(ValueError, match="not found"):
+        select_cases(cases, CaseSelection(case_ids=("missing",)))
+
+
 def make_ingestion_options(**overrides):
     values = {
         "benchmark": "longmemeval",

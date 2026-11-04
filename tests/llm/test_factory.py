@@ -26,6 +26,7 @@ def test_supported_providers_and_defaults_are_unchanged():
     assert SUPPORTED_PROVIDERS == (
         "gemini",
         "openai",
+        "nautilus",
         "vllm",
         "lmstudio",
         "mock",
@@ -34,6 +35,7 @@ def test_supported_providers_and_defaults_are_unchanged():
     assert get_default_model("dummy") == "dummy"
     assert get_default_model("gemini") == "gemini-3.5-flash"
     assert get_default_model("openai") == "gpt-4o-mini"
+    assert get_default_model("nautilus") is None
     assert get_default_model("lmstudio") == "qwen2.5-coder-7b-instruct"
     assert get_default_model("vllm") is None
 
@@ -68,6 +70,9 @@ def test_gemini_constructor_receives_explicit_configuration(gemini_constructor):
     gemini_constructor.assert_called_once_with(
         api_key="explicit-key",
         model_name="gemini-custom",
+        json_mode=False,
+        thinking_level=None,
+        timeout=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
     )
 
 
@@ -80,6 +85,28 @@ def test_gemini_uses_environment_key(monkeypatch, gemini_constructor):
     gemini_constructor.assert_called_once_with(
         api_key="google-key",
         model_name="gemini-3.5-flash",
+        json_mode=True,
+        thinking_level=None,
+        timeout=DEFAULT_OPENAI_REQUEST_TIMEOUT_SECONDS,
+    )
+
+
+def test_gemini_forwards_timeout_without_model_specific_policy(
+    gemini_constructor,
+):
+    get_llm(
+        "gemini",
+        model="gemini-custom",
+        api_key="gemini-key",
+        request_timeout_seconds=180,
+    )
+
+    gemini_constructor.assert_called_once_with(
+        api_key="gemini-key",
+        model_name="gemini-custom",
+        json_mode=True,
+        thinking_level=None,
+        timeout=180.0,
     )
 
 
@@ -120,6 +147,32 @@ def test_openai_requires_api_key(monkeypatch):
 
     with pytest.raises(ValueError, match="OPENAI_API_KEY missing"):
         get_llm("openai")
+
+
+def test_openai_defaults_to_official_endpoint():
+    with patch("src.llm.openai.OpenAILikeClient") as constructor:
+        get_llm("openai", api_key="openai-key")
+
+    assert constructor.call_args.kwargs["base_url"] == "https://api.openai.com/v1"
+
+
+def test_nautilus_uses_separate_key_and_endpoint(monkeypatch):
+    monkeypatch.setenv("NAUTILUS_API_KEY", "nautilus-key")
+    with patch("src.llm.openai.OpenAILikeClient") as constructor:
+        get_llm("nautilus", model="qwen3-small")
+
+    assert constructor.call_args.kwargs["api_key"] == "nautilus-key"
+    assert constructor.call_args.kwargs["base_url"] == (
+        "https://ellm.nrp-nautilus.io/v1"
+    )
+
+
+def test_nautilus_does_not_fall_back_to_openai_key(monkeypatch):
+    monkeypatch.delenv("NAUTILUS_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
+
+    with pytest.raises(ValueError, match="NAUTILUS_API_KEY missing"):
+        get_llm("nautilus", model="qwen3-small")
 
 
 def test_lmstudio_defaults_are_unchanged(monkeypatch):

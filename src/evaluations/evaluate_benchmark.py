@@ -1,8 +1,9 @@
 import argparse
 import sys
 import json
+import os
 from pathlib import Path
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, List, Mapping, Optional, Sequence, Tuple
 
 # Setup sys.path for direct execution support
 if __name__ == "__main__" and __package__ is None:
@@ -19,6 +20,52 @@ from src.benchmarks.selection import CaseSelection, select_cases
 from .cli_contracts import EvaluationOptions
 from .evaluation.provenance import resolve_corpus_provenance
 from .evaluation.runtime import resolve_case_directory, group_queries_by_case
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def resolve_evaluation_api_key(
+    provider: str,
+    *,
+    explicit: str | None,
+    environ: Mapping[str, str] | None = None,
+    environment_file: Path | None = None,
+) -> str | None:
+    """Resolve one evaluation credential without exposing numbered keys."""
+
+    if explicit:
+        return explicit
+    from src.commands.ingest_benchmark import (
+        environment_api_keys,
+        load_environment_file,
+    )
+
+    if environment_file is not None:
+        file_environment: dict[str, str] = {}
+        load_environment_file(environment_file, environ=file_environment)
+        keys = environment_api_keys(provider, environ=file_environment)
+        if keys:
+            return keys[0]
+    else:
+        # Local API-backed evaluation uses the ignored .env.local by default.
+        # Retain .env as a compatibility fallback for existing installations.
+        for path in (
+            REPOSITORY_ROOT / ".env.local",
+            REPOSITORY_ROOT / ".env",
+        ):
+            file_environment = {}
+            load_environment_file(path, environ=file_environment)
+            keys = environment_api_keys(provider, environ=file_environment)
+            if keys:
+                return keys[0]
+    resolved_environment = dict(os.environ if environ is None else environ)
+    keys = environment_api_keys(provider, environ=resolved_environment)
+    if keys:
+        return keys[0]
+    if provider.strip().lower() == "gemini":
+        return resolved_environment.get("GOOGLE_API_KEY")
+    return None
 
 
 def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -46,11 +93,26 @@ def parse_evaluation_args(args_list: Optional[Sequence[str]] = None) -> argparse
     parser.add_argument("--answer-context-limit", type=int, default=None, help="Overrides context notes limit sent to LLM")
     
     parser.add_argument("--retrieval-only", action="store_true", help="Skip answer generation and scoring")
-    parser.add_argument("--llm", default="dummy", choices=["dummy", "gemini", "openai", "lmstudio"],
+    parser.add_argument("--llm", default="dummy", choices=["dummy", "gemini", "openai", "nautilus", "lmstudio"],
                         help="LLM provider name for QA")
     parser.add_argument("--model", default=None, help="LLM model name")
     parser.add_argument("--api-key", default=None, help="LLM API key overrides")
     parser.add_argument("--url", default=None, help="LLM base URL overrides")
+    parser.add_argument(
+        "--reading-method",
+        default=None,
+        choices=["official", "direct", "chain-of-note"],
+        help="Benchmark reader protocol; defaults to chain-of-note for LongMemEval and official otherwise",
+    )
+    parser.add_argument(
+        "--judge-llm",
+        default=None,
+        choices=["dummy", "gemini", "openai", "nautilus", "lmstudio"],
+        help="LongMemEval judge provider (default: openai, or dummy with a dummy reader)",
+    )
+    parser.add_argument("--judge-model", default=None, help="LongMemEval judge model")
+    parser.add_argument("--judge-api-key", default=None, help="Judge API key override")
+    parser.add_argument("--judge-url", default=None, help="Judge base URL override")
     
     parser.add_argument("--ingestion-mode", default=None, choices=["four-pass", "legacy"],
                         help="Explicit override for corpus ingestion mode provenance")
@@ -148,20 +210,73 @@ def run_evaluation(options: EvaluationOptions, runtime_options: dict) -> Tuple[L
 
     # 5. Initialize answer generator
     answer_generator = None
+    answer_scorer = None
+    answer_protocol = None
+    reader_model = None
+    judge_provider = None
+    judge_model = None
     if not retrieval_only_flag:
         from src.llm.factory import get_llm
+        from .evaluation.answer_generation import (
+            PromptedAnswerGenerator,
+            get_answer_generation_settings,
+            get_answer_prompt_builder,
+        )
+        from .evaluation.answer_metrics import get_answer_scorer
+
+        reader_provider = runtime_options.get("llm", "dummy")
+        reader_model = runtime_options.get("model")
+        if reader_provider == "openai" and reader_model is None:
+            reader_model = "gpt-4.1-mini"
         llm = get_llm(
-            provider=runtime_options.get("llm", "dummy"),
-            model=runtime_options.get("model"),
+            provider=reader_provider,
+            model=reader_model,
             api_key=runtime_options.get("api_key"),
             base_url=runtime_options.get("url"),
             json_mode=False
         )
-        from .evaluation.answer_generation import PromptedAnswerGenerator, build_answer_prompt
-        answer_generator = PromptedAnswerGenerator(llm=llm, prompt_builder=build_answer_prompt)
+        settings = get_answer_generation_settings(
+            options.benchmark,
+            reading_method=runtime_options.get("reading_method"),
+        )
+        answer_protocol = settings.protocol
+        answer_generator = PromptedAnswerGenerator(
+            llm=llm,
+            prompt_builder=get_answer_prompt_builder(
+                options.benchmark,
+                reading_method=runtime_options.get("reading_method"),
+            ),
+            max_tokens=settings.max_tokens,
+            temperature=settings.temperature,
+        )
 
-    from .evaluation.answer_metrics import DefaultAnswerScorer
-    answer_scorer = DefaultAnswerScorer()
+        judge_llm = None
+        if options.benchmark == "longmemeval":
+            judge_provider = runtime_options.get("judge_llm")
+            if judge_provider is None:
+                judge_provider = "dummy" if reader_provider == "dummy" else "openai"
+            judge_model = runtime_options.get("judge_model")
+            if judge_provider == "openai" and judge_model is None:
+                judge_model = "gpt-4o-2024-08-06"
+            judge_llm = get_llm(
+                provider=judge_provider,
+                model=judge_model,
+                api_key=(
+                    runtime_options.get("judge_api_key")
+                    or runtime_options.get("api_key")
+                ),
+                base_url=runtime_options.get("judge_url"),
+                json_mode=False,
+            )
+        answer_scorer = get_answer_scorer(
+            options.benchmark,
+            judge_llm=judge_llm,
+        )
+
+        print(f"  Reader protocol:    {answer_protocol}")
+        print(f"  Reader model:       {reader_provider}/{reader_model or 'provider-default'}")
+        if judge_provider is not None:
+            print(f"  Answer judge:       {judge_provider}/{judge_model or 'provider-default'}")
 
     # 6. Retriever factory
     from .evaluation.retriever_factory import create_retriever_factory
@@ -250,11 +365,27 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
         debug_diagnostics=args.debug_diagnostics
     )
 
+    reader_api_key = resolve_evaluation_api_key(
+        args.llm,
+        explicit=args.api_key,
+    )
+    judge_provider = args.judge_llm or (
+        "dummy" if args.llm == "dummy" else "openai"
+    )
+    judge_api_key = resolve_evaluation_api_key(
+        judge_provider,
+        explicit=args.judge_api_key,
+    )
     runtime_options = {
         "llm": args.llm,
         "model": args.model,
-        "api_key": args.api_key,
-        "url": args.url
+        "api_key": reader_api_key,
+        "url": args.url,
+        "reading_method": args.reading_method,
+        "judge_llm": args.judge_llm,
+        "judge_model": args.judge_model,
+        "judge_api_key": judge_api_key,
+        "judge_url": args.judge_url,
     }
 
     try:
@@ -284,6 +415,39 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
 
         # Write sidecar provenance JSON metadata (section 52)
         provenance_path = options.output_csv.parent / f"{options.output_csv.name}.metadata.json"
+        if options.retrieval_only:
+            answer_metadata = {"enabled": False}
+        else:
+            from .evaluation.answer_generation import get_answer_generation_settings
+
+            resolved_reader_model = runtime_options.get("model") or (
+                "gpt-4.1-mini"
+                if runtime_options.get("llm") == "openai"
+                else None
+            )
+            resolved_protocol = get_answer_generation_settings(
+                options.benchmark,
+                reading_method=runtime_options.get("reading_method"),
+            ).protocol
+            resolved_judge_provider = None
+            resolved_judge_model = None
+            if options.benchmark == "longmemeval":
+                resolved_judge_provider = runtime_options.get("judge_llm") or (
+                    "dummy" if runtime_options.get("llm") == "dummy" else "openai"
+                )
+                resolved_judge_model = runtime_options.get("judge_model") or (
+                    "gpt-4o-2024-08-06"
+                    if resolved_judge_provider == "openai"
+                    else None
+                )
+            answer_metadata = {
+                "enabled": True,
+                "reader_provider": runtime_options.get("llm"),
+                "reader_model": resolved_reader_model,
+                "reading_method": resolved_protocol,
+                "judge_provider": resolved_judge_provider,
+                "judge_model": resolved_judge_model,
+            }
         provenance_data = {
             "source": provenance.source,
             "method": provenance.method,
@@ -296,6 +460,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
                 case_id: list(history)
                 for case_id, history in provenance.continuation_history.items()
             },
+            "answer_evaluation": answer_metadata,
         }
         temp_prov_path = provenance_path.with_suffix(".tmp")
         temp_prov_path.write_text(json.dumps(provenance_data, indent=2), encoding="utf-8")
@@ -321,9 +486,15 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
 
             avg_mrr = agg.get("mrr", 0.0)
             avg_f1 = agg.get("answer_f1")
-            avg_f1_str = f"{avg_f1:.4f}" if avg_f1 is not None else "0.0000"
+            avg_f1_str = f"{avg_f1:.4f}" if avg_f1 is not None else "N/A"
             avg_em = agg.get("answer_exact_match")
-            avg_em_str = f"{avg_em:.4f}" if avg_em is not None else "0.0000"
+            avg_em_str = f"{avg_em:.4f}" if avg_em is not None else "N/A"
+            avg_answer_score = agg.get("answer_primary_score")
+            avg_answer_score_str = (
+                f"{avg_answer_score:.4f}"
+                if avg_answer_score is not None
+                else "N/A"
+            )
 
             print("\n" + "="*50)
             print(f"OFFLINE EVALUATION SUMMARY (N = {num_processed})")
@@ -334,6 +505,7 @@ def main(args_list: Optional[Sequence[str]] = None) -> None:
             print(f"  MRR:             {avg_mrr:.4f}")
             print(f"  Answer F1:       {avg_f1_str}")
             print(f"  Exact Match:     {avg_em_str}")
+            print(f"  Official Answer Score: {avg_answer_score_str}")
             print("="*50)
 
     except ValueError as e:

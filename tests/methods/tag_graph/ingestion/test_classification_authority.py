@@ -322,7 +322,7 @@ def test_12_missing_type_plus_bad_evidence(tmp_path):
                 {"category": "what", "content": "likes apples", "evidence": "likes ... apples"}
             ]
         }),
-        json.dumps({"repairs": [{"repair_id": "a1_r1", "status": "repaired", "evidence": "likes red apples"}]}),
+        json.dumps({"supports": [{"repair_id": "a1_r1", "status": "supported"}]}),
         json.dumps({"types": [{"repair_id": "a1_r1", "type": "preference"}]}),
     ])
 
