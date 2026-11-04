@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -21,6 +23,7 @@ def test_portable_launcher_validates_shared_config_without_setup(tmp_path: Path)
             "--validate-only",
         ],
         cwd=REPOSITORY_ROOT,
+        env={**os.environ, "PYTHON": sys.executable},
         text=True,
         capture_output=True,
     )
@@ -46,6 +49,7 @@ def test_portable_launcher_validate_only_has_no_setup_side_effects(
             "--validate-only",
         ],
         cwd=REPOSITORY_ROOT,
+        env={**os.environ, "PYTHON": sys.executable},
         text=True,
         capture_output=True,
         check=True,
