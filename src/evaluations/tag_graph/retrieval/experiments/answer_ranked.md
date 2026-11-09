@@ -187,6 +187,12 @@ It used 2,278,759 small-pool and 116,491 large-pool tokens on 2026-11-09 UTC,
 below the 2.5M and 250K complimentary limits. This result is provisional until
 the teammate's NRP run supplies the remaining 13 Gemma cases.
 
+The complete response/judge cache and summaries are published on the Hugging
+Face `evaluation-results` branch at
+`relation_hierarchy_v1/experiments/05_ranking/gemma/longmemeval_s_cleaned/top12-487-provisional-20261109/`,
+commit
+[`2ba02b9106c268c4c5bae60c273c15ba9304e7b0`](https://huggingface.co/datasets/TGMR/four_pass_ingestion/commit/2ba02b9106c268c4c5bae60c273c15ba9304e7b0).
+
 ## Completed all-500 descriptive evaluation
 
 For completeness, the same frozen ranker, top-12 note ceiling, prompts, reader,

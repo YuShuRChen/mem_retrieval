@@ -215,3 +215,22 @@ are under:
 artifacts/evaluation_results/gemma_487_provisional_20261109/
   gemma/answer_ranked_top12/
 ```
+
+## Hugging Face publication
+
+The complete QA bundle is published immutably on the `evaluation-results`
+branch of `TGMR/four_pass_ingestion` at:
+
+```text
+relation_hierarchy_v1/experiments/05_ranking/gemma/
+  longmemeval_s_cleaned/top12-487-provisional-20261109/
+```
+
+Publication commit:
+[`2ba02b9106c268c4c5bae60c273c15ba9304e7b0`](https://huggingface.co/datasets/TGMR/four_pass_ingestion/commit/2ba02b9106c268c4c5bae60c273c15ba9304e7b0).
+The indexed bundle contains eight result files plus `publication.json`; its
+content digest is
+`36a7dc5cb9aca7cfcfb3f2c193d27032fc5b8609033283399d9986153fb17884`.
+`corpus_equivalence.json` records that the evaluated local tree and promoted
+remote `main` tree have identical public note files; only private ingestion
+checkpoint files and the directory prefix differ.
