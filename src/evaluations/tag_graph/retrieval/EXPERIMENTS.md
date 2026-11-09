@@ -112,6 +112,55 @@ Targeted auxiliary/set reranking and graph-ranking follow-up work can start
 from this shared base. The unfinished Experiment 6 runner is preserved on the
 `codex/experiment-6-wip` branch and is not part of the paper workflow.
 
+### Provisional Gemma 487-case rerun
+
+Experiments 1–5 were rerun on 2026-11-09 using the 487 currently complete
+Gemma S-cleaned cases; the 13 incomplete cases were excluded before splitting
+and from every denominator. The compact result, commands, and the distinction
+between Experiment 3 candidates and the earlier universal-filter candidate
+set are recorded in
+[`gemma_487_provisional_20261109.md`](experiments/gemma_487_provisional_20261109.md).
+This provisional result does not replace the frozen universal-filter table.
+It will be replaced atomically after the teammate's NRP recovery supplies the
+remaining 13 cases. Downstream top-12 answering is also complete for all 318
+held-out exact-evidence questions in the 487-case snapshot: official accuracy
+is 83.96% (267/318), and every annotated gold note is present for 90.25%.
+
+### Benchmark execution coverage audit
+
+The following matrix was verified from the local `run.json` and `summary.csv`
+artifacts on 2026-11-09. A check means the benchmark was actually evaluated;
+it does not imply that it belongs in every paper macro.
+
+| Experiment | Qwen ATANT | Qwen LoCoMo | Gemma ATANT | Gemma LoCoMo |
+| --- | --- | --- | --- | --- |
+| 1. Source coverage | ✓ | ✓ | ✓ | ✓ |
+| 2. Query-to-tag matching | ✓ | ✓ | ✓ | ✓ |
+| 3. Tag/body/5W fusion | ✓ | ✓ | ✓ | ✓ |
+| 4. Hierarchy expansion | ✓ | ✓ | ✓ | ✓ |
+| 5. Ranking | ✓ diagnostic | ✓ held out | ✓ diagnostic | ✓ held out |
+
+For Experiments 1–4, each model's run manifest lists all four benchmarks:
+ATANT, LoCoMo, LongMemEval oracle, and LongMemEval-S-cleaned. The Qwen
+artifacts are under `artifacts/evaluation_results/reviewer_full/qwen3-small/`;
+the current Gemma artifacts are under
+`artifacts/evaluation_results/gemma_487_provisional_20261109/gemma/`.
+
+Experiment 5 treats ATANT separately because ATANT supplies answer-content
+markers rather than the exact source-note labels used by LoCoMo and
+LongMemEval. Qwen ATANT was evaluated in the comprehensive Experiment 5 sweep
+and in the corrected held-out diagnostic, whose selected condition is the
+earlier `lastgold_combined_n50_max40`. It is therefore not a row in the final
+Qwen universal-standard exact-evidence table. Gemma ATANT was rerun with the
+current `lastgold_combined_n50_max30` condition. Both models have held-out
+LoCoMo Experiment 5 results. ATANT remains excluded from the exact-evidence
+macro for both models.
+
+Downstream reader/judge QA is defined only for LongMemEval-S-cleaned. ATANT
+and LoCoMo were not sent to the answer model, because their evaluation roles
+in Experiments 1–5 are source/filter/ranking diagnostics rather than the
+LongMemEval answer-generation protocol.
+
 ## Qwen3-small Experiments 1–5 paper snapshot
 
 This is the concise, paper-facing Qwen3-small result as of 2026-11-04. The
@@ -150,7 +199,7 @@ not a literal reproduction of the older submitted run.
 | 2. Query-to-tag matching | Complete; lexical, WordNet, dense, and fused two-model result | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Complete; final two-model result | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Complete; final two-model, two-track note-level result | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
-| 5. Ranking, complete-note context packing, and downstream answering | Shared 43-condition Qwen/Gemma base selection and held-out retrieval evaluation complete; corrected 325-query held-out and descriptive all-500 Qwen top-12 answering complete; targeted auxiliary/set reranking remains | [`ranking.py`](experiments/ranking.py), [`joint_ranking_selection.py`](experiments/joint_ranking_selection.py), [`answer_ranked.py`](experiments/answer_ranked.py) | [`ranking.md`](experiments/ranking.md), [`answer_ranked.md`](experiments/answer_ranked.md), [`exact_evidence_packing.md`](experiments/exact_evidence_packing.md) |
+| 5. Ranking, complete-note context packing, and downstream answering | Shared 43-condition Qwen/Gemma base selection and held-out retrieval evaluation complete; corrected 325-query Qwen and provisional 318-query Gemma held-out top-12 answering complete; descriptive all-500 Qwen answering complete; targeted auxiliary/set reranking remains | [`ranking.py`](experiments/ranking.py), [`joint_ranking_selection.py`](experiments/joint_ranking_selection.py), [`answer_ranked.py`](experiments/answer_ranked.py) | [`ranking.md`](experiments/ranking.md), [`answer_ranked.md`](experiments/answer_ranked.md), [`exact_evidence_packing.md`](experiments/exact_evidence_packing.md) |
 | 6. Graph ranking methods | Deferred; unfinished work preserved on `codex/experiment-6-wip` | WIP branch | WIP branch |
 | 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |

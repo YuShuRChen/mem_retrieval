@@ -10,6 +10,11 @@
 > within one benchmark and therefore remains a labeled confirmation rather
 > than replacing the cross-benchmark result.
 
+> **Newer provisional Gemma rerun (2026-11-09):** The 487-case Experiment 3
+> result is recorded in
+> [`gemma_487_provisional_20261109.md`](gemma_487_provisional_20261109.md).
+> Tags alone remain selected on both development objectives.
+
 Report date: 2026-10-13
 
 **Paired runner:** `tag_text_fusion.py`

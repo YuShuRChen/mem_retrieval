@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import shlex
 import subprocess
 import sys
@@ -21,6 +22,7 @@ EXPERIMENTS = {
 }
 NEURAL_EXPERIMENTS = {2, 3, 4, 5}
 INGESTION_MODELS = ("qwen3-small", "gemma")
+BENCHMARKS = ("atant", "locomo", "longmemeval", "longmemeval_s_cleaned")
 
 
 def default_output_root() -> Path:
@@ -37,6 +39,7 @@ def build_command(
     benchmarks: Iterable[str],
     allow_download: bool,
     ingestion_model: str,
+    corpus_root: Path | None = None,
     filter_track: str | None = None,
 ) -> list[str]:
     module_name, directory_name = EXPERIMENTS[experiment]
@@ -61,6 +64,8 @@ def build_command(
             str(output),
         ]
     )
+    if corpus_root is not None:
+        command.extend(["--corpus-root", str(corpus_root.resolve())])
     if experiment == 5:
         primary_candidates = (
             model_root / "tag_text_fusion/every/channel_candidates.csv"
@@ -106,6 +111,198 @@ def build_command(
     return command
 
 
+def _ranking_candidate_arguments(model_root: Path) -> list[str]:
+    arguments = [
+        "--candidate-results",
+        str(model_root / "tag_text_fusion/every/channel_candidates.csv"),
+        "--candidate-condition",
+        "tags_gated_facet",
+    ]
+    completed_case_supplement = (
+        model_root
+        / "tag_text_fusion_current/every/newly_completed_s_cleaned_cases/"
+        "channel_candidates.csv"
+    )
+    if completed_case_supplement.is_file():
+        arguments.extend(["--candidate-results", str(completed_case_supplement)])
+    return arguments
+
+
+def build_ranking_shard_command(
+    *,
+    output_root: Path,
+    python: str,
+    benchmark: str,
+    ingestion_model: str,
+    evaluation_split: str,
+    corpus_root: Path | None = None,
+    allow_download: bool = False,
+    smoke: bool = False,
+    condition: str | None = None,
+) -> list[str]:
+    """Build one bounded-memory Experiment 5 benchmark shard."""
+    model_root = output_root / ingestion_model
+    shard_family = (
+        "ranking_development_shards"
+        if evaluation_split == "development"
+        else "ranking_evaluation_shards"
+    )
+    command = [
+        python,
+        "-m",
+        "src.evaluations.tag_graph.retrieval.experiments.ranking",
+        "--ingestion-model",
+        ingestion_model,
+        "--corpus-version",
+        "main",
+        "--output-dir",
+        str(model_root / shard_family / benchmark),
+        "--phase",
+        "last-gold-weight-search",
+        "--evaluation-split",
+        evaluation_split,
+        "--benchmark",
+        benchmark,
+    ]
+    command.extend(_ranking_candidate_arguments(model_root))
+    if evaluation_split == "development":
+        command.extend(["--search-profile", "core-base", "--summary-only"])
+    elif condition:
+        command.extend(["--condition", condition])
+    else:
+        raise ValueError("evaluation ranking shards require a frozen condition")
+    if corpus_root is not None:
+        command.extend(["--corpus-root", str(corpus_root.resolve())])
+    if allow_download:
+        command.append("--allow-download")
+    if smoke:
+        command.append("--smoke")
+    return command
+
+
+def build_ranking_aggregate_command(
+    *,
+    output_root: Path,
+    python: str,
+    benchmarks: Iterable[str],
+    ingestion_model: str,
+    evaluation_split: str,
+    condition: str | None = None,
+) -> list[str]:
+    model_root = output_root / ingestion_model
+    family = (
+        "ranking_development" if evaluation_split == "development"
+        else "ranking_evaluation"
+    )
+    command = [
+        python,
+        "-m",
+        "src.evaluations.tag_graph.retrieval.experiments.aggregate_ranking_shards",
+        "--input-dir",
+        str(model_root / f"{family}_shards"),
+        "--output-dir",
+        str(model_root / family),
+        "--ingestion-model",
+        ingestion_model,
+        "--phase",
+        "last-gold-weight-search",
+        "--evaluation-split",
+        evaluation_split,
+    ]
+    for benchmark in benchmarks:
+        command.extend(["--benchmark", benchmark])
+    if condition is not None:
+        command.extend(["--condition", condition])
+    return command
+
+
+def _run_or_print(command: list[str], *, dry_run: bool, label: str) -> None:
+    print(f"[{label}] {shlex.join(command)}", flush=True)
+    if not dry_run:
+        subprocess.run(command, cwd=ROOT, check=True)
+
+
+def run_memory_safe_ranking(
+    *,
+    output_root: Path,
+    python: str,
+    benchmarks: tuple[str, ...],
+    ingestion_model: str,
+    corpus_root: Path | None,
+    allow_download: bool,
+    smoke: bool,
+    dry_run: bool,
+) -> None:
+    """Run Experiment 5 without retaining all benchmarks in one process."""
+    for benchmark in benchmarks:
+        command = build_ranking_shard_command(
+            output_root=output_root,
+            python=python,
+            benchmark=benchmark,
+            ingestion_model=ingestion_model,
+            evaluation_split="development",
+            corpus_root=corpus_root,
+            allow_download=allow_download,
+            smoke=smoke,
+        )
+        _run_or_print(
+            command,
+            dry_run=dry_run,
+            label=f"{ingestion_model} Experiment 5 development {benchmark}",
+        )
+    development_aggregate = build_ranking_aggregate_command(
+        output_root=output_root,
+        python=python,
+        benchmarks=benchmarks,
+        ingestion_model=ingestion_model,
+        evaluation_split="development",
+    )
+    _run_or_print(
+        development_aggregate,
+        dry_run=dry_run,
+        label=f"{ingestion_model} Experiment 5 development aggregate",
+    )
+    if dry_run:
+        print(
+            "[Experiment 5 dry run] Evaluation commands use the condition "
+            "selected by ranking_development/selected.json.",
+            flush=True,
+        )
+        return
+    selected_path = output_root / ingestion_model / "ranking_development/selected.json"
+    selected = str(json.loads(selected_path.read_text(encoding="utf-8"))["condition"])
+    for benchmark in benchmarks:
+        command = build_ranking_shard_command(
+            output_root=output_root,
+            python=python,
+            benchmark=benchmark,
+            ingestion_model=ingestion_model,
+            evaluation_split="evaluation",
+            condition=selected,
+            corpus_root=corpus_root,
+            allow_download=allow_download,
+            smoke=smoke,
+        )
+        _run_or_print(
+            command,
+            dry_run=False,
+            label=f"{ingestion_model} Experiment 5 evaluation {benchmark}",
+        )
+    evaluation_aggregate = build_ranking_aggregate_command(
+        output_root=output_root,
+        python=python,
+        benchmarks=benchmarks,
+        ingestion_model=ingestion_model,
+        evaluation_split="evaluation",
+        condition=selected,
+    )
+    _run_or_print(
+        evaluation_aggregate,
+        dry_run=False,
+        label=f"{ingestion_model} Experiment 5 evaluation aggregate",
+    )
+
+
 def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -124,9 +321,18 @@ def parse_args(argv: Iterable[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--benchmark",
         action="append",
-        choices=("atant", "locomo", "longmemeval", "longmemeval_s_cleaned"),
+        choices=BENCHMARKS,
     )
     parser.add_argument("--output-root", type=Path)
+    parser.add_argument(
+        "--corpus-root",
+        type=Path,
+        help=(
+            "Override the promoted flat corpus root. This is useful for a "
+            "local pre-promotion snapshot such as "
+            "data/four_pass_ingestion/relation_hierarchy_v1."
+        ),
+    )
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--allow-download", action="store_true")
@@ -142,14 +348,26 @@ def main(argv: Iterable[str] | None = None) -> int:
             print(f"{number}: {module_name}")
         return 0
     output_root = (args.output_root or default_output_root()).resolve()
-    benchmarks = tuple(args.benchmark or ())
+    benchmarks = tuple(args.benchmark or BENCHMARKS)
     models = tuple(args.ingestion_model or INGESTION_MODELS)
     # Finish both corpus conditions for one experiment before moving to the
     # next stage. This makes each numbered experiment a reviewable checkpoint.
     for experiment in args.experiments:
         for ingestion_model in models:
+            if experiment == 5:
+                run_memory_safe_ranking(
+                    output_root=output_root,
+                    python=args.python,
+                    benchmarks=benchmarks,
+                    ingestion_model=ingestion_model,
+                    corpus_root=args.corpus_root,
+                    allow_download=args.allow_download,
+                    smoke=args.smoke,
+                    dry_run=args.dry_run,
+                )
+                continue
             tracks: tuple[str | None, ...] = (
-            ("any", "every") if experiment in {3, 4} else (None,)
+                ("any", "every") if experiment in {3, 4} else (None,)
             )
             for filter_track in tracks:
                 command = build_command(
@@ -160,6 +378,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                     benchmarks=benchmarks,
                     allow_download=args.allow_download,
                     ingestion_model=ingestion_model,
+                    corpus_root=args.corpus_root,
                     filter_track=filter_track,
                 )
                 label = (

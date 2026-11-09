@@ -11,6 +11,7 @@ from typing import Any, Mapping, Sequence
 
 from src.evaluations.tag_graph.retrieval.experiments.ranking import (
     _write_csv,
+    build_conditions,
     build_last_gold_weight_conditions,
     select_condition,
     select_operating_points,
@@ -55,15 +56,28 @@ def load_shards(input_dir: Path, benchmarks: Sequence[str]) -> list[dict[str, An
 
 
 def aggregate_development(
-    rows: Sequence[Mapping[str, Any]], output_dir: Path, ingestion_model: str
+    rows: Sequence[Mapping[str, Any]],
+    output_dir: Path,
+    ingestion_model: str,
+    phase: str,
+    benchmarks: Sequence[str],
 ) -> str:
     normalized, selection_rows = select_condition(rows)
     operating_points = select_operating_points(
         selection_rows, normalized_concentration=normalized
     )
-    selected = operating_points["minimum_last_gold_rank"]
+    selected = (
+        operating_points["minimum_last_gold_rank"]
+        if phase == "last-gold-weight-search"
+        else normalized
+    )
     configurations = {
-        condition.name: condition for condition in build_last_gold_weight_conditions()
+        condition.name: condition
+        for condition in (
+            build_last_gold_weight_conditions()
+            if phase == "last-gold-weight-search"
+            else build_conditions()
+        )
     }
     configuration = configurations[selected]
     _write_csv(output_dir / "summary.csv", rows)
@@ -73,12 +87,17 @@ def aggregate_development(
         "condition": selected,
         "operating_points": operating_points,
         "configuration": configuration.__dict__,
-        "primary_objective": "minimum mean rank of the final gold note",
+        "phase": phase,
+        "primary_objective": (
+            "minimum mean rank of the final gold note"
+            if phase == "last-gold-weight-search"
+            else "maximum all-gold note concentration"
+        ),
         "benchmark_weighting": (
             "equal macro average across exact-evidence benchmarks"
         ),
         "exact_evidence_selection_benchmarks": [
-            benchmark for benchmark in BENCHMARKS if benchmark != "atant"
+            benchmark for benchmark in benchmarks if benchmark != "atant"
         ],
         "atant_selection_role": "secondary answer-marker Hit@k diagnostic",
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -86,14 +105,18 @@ def aggregate_development(
 
 
 def aggregate_evaluation(
-    rows: Sequence[Mapping[str, Any]], output_dir: Path, condition: str
+    rows: Sequence[Mapping[str, Any]],
+    output_dir: Path,
+    condition: str,
+    benchmarks: Sequence[str],
 ) -> None:
     selected_rows = [
         row for row in rows
         if row["evaluation_split"] == "evaluation" and row["condition"] == condition
     ]
-    benchmarks = {str(row["benchmark"]) for row in selected_rows}
-    if benchmarks != set(BENCHMARKS):
+    observed_benchmarks = {str(row["benchmark"]) for row in selected_rows}
+    expected_benchmarks = set(benchmarks)
+    if observed_benchmarks != expected_benchmarks:
         raise ValueError(
             "held-out shards do not contain the selected condition for every benchmark"
         )
@@ -120,31 +143,55 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--ingestion-model", required=True)
     parser.add_argument(
+        "--phase",
+        choices=("all", "last-gold-weight-search"),
+        default="all",
+    )
+    parser.add_argument(
         "--evaluation-split", choices=("development", "evaluation"), required=True
     )
     parser.add_argument("--condition")
+    parser.add_argument(
+        "--benchmark",
+        action="append",
+        choices=BENCHMARKS,
+        help="Repeat to aggregate a subset; defaults to all four benchmarks.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
-    rows = load_shards(args.input_dir, BENCHMARKS)
+    benchmarks = tuple(args.benchmark or BENCHMARKS)
+    rows = load_shards(args.input_dir, benchmarks)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     if args.evaluation_split == "development":
-        selected = aggregate_development(rows, args.output_dir, args.ingestion_model)
+        selected = aggregate_development(
+            rows,
+            args.output_dir,
+            args.ingestion_model,
+            args.phase,
+            benchmarks,
+        )
     else:
         if not args.condition:
             raise SystemExit("--condition is required for evaluation aggregation")
-        aggregate_evaluation(rows, args.output_dir, args.condition)
+        aggregate_evaluation(
+            rows,
+            args.output_dir,
+            args.condition,
+            benchmarks,
+        )
         selected = args.condition
     (args.output_dir / "run.json").write_text(json.dumps({
         "experiment": "ranking_shard_aggregation",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "evaluation_split": args.evaluation_split,
+        "phase": args.phase,
         "input_dir": str(args.input_dir),
         "ingestion_model": args.ingestion_model,
         "selected_condition": selected,
-        "benchmarks": list(BENCHMARKS),
+        "benchmarks": list(benchmarks),
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"selected {selected}")
     print(f"wrote {args.output_dir}")

@@ -5,7 +5,11 @@ import struct
 from pathlib import Path
 
 from tools.prepare_retrieval_paper_data import corpus_content_digest
-from tools.run_retrieval_paper_experiments import build_command
+from tools.run_retrieval_paper_experiments import (
+    build_command,
+    build_ranking_aggregate_command,
+    build_ranking_shard_command,
+)
 from src.evaluations.tag_graph.retrieval.experiments.baselines import _catalog
 
 
@@ -134,3 +138,81 @@ def test_tag_text_fusion_uses_same_model_experiment2_selection(
     assert command[command.index("--selection-objective") + 1] == "any"
     assert str(tmp_path / "gemma/tag_text_fusion/any") in command
     assert "--allow-model-download" in command
+
+
+def test_command_accepts_local_pre_promotion_corpus_root(tmp_path: Path) -> None:
+    corpus_root = tmp_path / "relation_hierarchy_v1"
+    command = build_command(
+        1,
+        output_root=tmp_path / "results",
+        python="python",
+        smoke=False,
+        benchmarks=("longmemeval_s_cleaned",),
+        allow_download=False,
+        ingestion_model="gemma",
+        corpus_root=corpus_root,
+    )
+
+    assert command[command.index("--corpus-root") + 1] == str(
+        corpus_root.resolve()
+    )
+
+
+def test_ranking_development_shard_uses_bounded_memory_protocol(
+    tmp_path: Path,
+) -> None:
+    command = build_ranking_shard_command(
+        output_root=tmp_path,
+        python="python",
+        benchmark="longmemeval_s_cleaned",
+        ingestion_model="gemma",
+        evaluation_split="development",
+    )
+
+    assert command[command.index("--phase") + 1] == "last-gold-weight-search"
+    assert command[command.index("--search-profile") + 1] == "core-base"
+    assert command[command.index("--evaluation-split") + 1] == "development"
+    assert "--summary-only" in command
+    assert str(
+        tmp_path
+        / "gemma/ranking_development_shards/longmemeval_s_cleaned"
+    ) in command
+
+
+def test_ranking_evaluation_shard_freezes_development_winner(
+    tmp_path: Path,
+) -> None:
+    command = build_ranking_shard_command(
+        output_root=tmp_path,
+        python="python",
+        benchmark="locomo",
+        ingestion_model="gemma",
+        evaluation_split="evaluation",
+        condition="lastgold_combined_n50_max30",
+    )
+
+    assert command[command.index("--condition") + 1] == (
+        "lastgold_combined_n50_max30"
+    )
+    assert "--summary-only" not in command
+    assert command[command.index("--evaluation-split") + 1] == "evaluation"
+
+
+def test_ranking_aggregate_supports_explicit_benchmark_subset(
+    tmp_path: Path,
+) -> None:
+    command = build_ranking_aggregate_command(
+        output_root=tmp_path,
+        python="python",
+        benchmarks=("locomo", "longmemeval"),
+        ingestion_model="gemma",
+        evaluation_split="development",
+    )
+
+    selected = [
+        command[index + 1]
+        for index, value in enumerate(command)
+        if value == "--benchmark"
+    ]
+    assert selected == ["locomo", "longmemeval"]
+    assert command[command.index("--phase") + 1] == "last-gold-weight-search"

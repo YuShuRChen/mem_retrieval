@@ -8,6 +8,11 @@
 > full-500 Qwen S-Cleaned section is a confirmation of the graph-filtering
 > conclusion, not a retroactive replacement selection.
 
+> **Newer provisional Gemma rerun (2026-11-09):** The 487-case Experiment 4
+> result is recorded in
+> [`gemma_487_provisional_20261109.md`](gemma_487_provisional_20261109.md).
+> No hierarchy expansion remains selected on either development objective.
+
 Report date: 2026-10-13
 
 **Paired runner:** `hierarchy_expansion.py`

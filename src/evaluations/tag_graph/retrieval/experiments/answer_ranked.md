@@ -8,6 +8,9 @@ of complete notes or a fixed body-token budget?
 
 This is the downstream portion of Experiment 5. It does not select a new
 ranker and does not use answer judgments to change retrieval weights.
+It is intentionally restricted to LongMemEval-S-cleaned: ATANT and LoCoMo are
+evaluated through their source/filter/ranking metrics and are not sent through
+this LongMemEval-specific reader/judge protocol.
 
 ## Frozen protocol
 
@@ -144,6 +147,45 @@ The complete artifacts are in
 `artifacts/evaluation_results/reviewer_full/qwen3-small/answer_ranked_top12/`.
 The shared UTC ledger records 2,320,269 small-pool tokens and 118,435
 large-pool tokens for this completed run day, below both complimentary limits.
+
+## Provisional Gemma 487-case held-out top-12 evaluation
+
+The same reader, judge, prompt, temperature, top-12 ceiling, and 16,384-token
+safety ceiling were applied to the 318 exact-evidence held-out questions from
+the 487 currently complete Gemma S-cleaned cases. The selected Gemma ranker is
+`lastgold_combined_n50_max30` from the direct Experiment 3 candidate pipeline.
+
+| Result | Value |
+| --- | ---: |
+| Completed held-out queries | 318 |
+| Official answer accuracy | **83.96% (267/318)** |
+| Any annotated gold note in top 12 | 98.43% (313/318) |
+| Every annotated gold note in top 12 | 90.25% (287/318) |
+| Mean complete notes | 12.00 |
+| Mean note-body tokens | 5,913 |
+| Mean reader prompt tokens | 6,924 |
+| Mean reader completion tokens | 242 |
+
+| Question type | Cases | Answer accuracy |
+| --- | ---: | ---: |
+| Knowledge update | 47 | 93.62% |
+| Multi-session | 82 | 71.95% |
+| Single-session assistant | 36 | 97.22% |
+| Single-session preference | 22 | 77.27% |
+| Single-session user | 43 | 97.67% |
+| Temporal reasoning | 88 | 79.55% |
+
+When every annotated gold note is present, 261/287 answers are correct
+(90.94%). When only part of the gold set is present, 5/26 are correct
+(19.23%); when no gold note is present, 1/5 is correct (20.00%). Therefore 25
+of 51 errors omit annotated evidence and 26 remain reader-side errors despite
+complete annotated evidence.
+
+The raw artifact is
+`artifacts/evaluation_results/gemma_487_provisional_20261109/gemma/answer_ranked_top12/`.
+It used 2,278,759 small-pool and 116,491 large-pool tokens on 2026-11-09 UTC,
+below the 2.5M and 250K complimentary limits. This result is provisional until
+the teammate's NRP run supplies the remaining 13 Gemma cases.
 
 ## Completed all-500 descriptive evaluation
 

@@ -10,6 +10,11 @@
 > confirmation, not a replacement joint selection. Experiment 5 uses the
 > corrected 500-case corpus and its separately frozen universal filter.
 
+> **Newer provisional Gemma rerun (2026-11-09):** The 487-case Experiment 2
+> selections and development macros are recorded in
+> [`gemma_487_provisional_20261109.md`](gemma_487_provisional_20261109.md).
+> The tables below retain the earlier frozen cross-model selection.
+
 Report date: 2026-10-13
 
 **Paired runner:** `query_to_tag_matching.py`

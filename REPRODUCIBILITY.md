@@ -82,8 +82,11 @@ functional check and is not expected to reproduce the paper percentages.
 Experiments run sequentially, and each experiment completes both ingestion
 models before the next experiment starts. Results are written under
 `<output-root>/qwen3-small/<experiment>/` and
-`<output-root>/gemma/<experiment>/`. The full
-CPU run is long because Experiment 5 sweeps 93 ranking configurations. The command prints each
+`<output-root>/gemma/<experiment>/`. The full CPU run is long because
+Experiment 5 evaluates a 43-condition paper sweep.
+To bound memory, the reviewer runner executes one benchmark per process,
+aggregates the development shards, freezes the selected condition, and then
+evaluates only that condition on the held-out split. The command prints each
 underlying module invocation before it starts, so a stopped run can be resumed
 by requesting the remaining experiment numbers with the same output root.
 
@@ -106,13 +109,20 @@ directories before assigning development and evaluation splits.
 | ATANT | 1,835 queries across core and four stress splits |
 | LoCoMo | 1,986 queries; 1,979 have evaluable exact-note labels |
 | LongMemEval oracle | 500 complete cases |
-| LongMemEval S-cleaned, Qwen3-small | 490 complete cases out of 500 |
-| LongMemEval S-cleaned, Gemma | 423 complete cases out of 500 |
+| LongMemEval S-cleaned, Qwen3-small | 500 complete cases out of 500 |
+| LongMemEval S-cleaned, Gemma | 487 complete cases out of 500 (provisional) |
 
-The partial S-cleaned case directories and included case IDs for both models
-are listed in the machine-readable specification. Percentages use 490 for
-Qwen3-small and 423 for Gemma. Incomplete cases are excluded before split
-assignment and aggregation.
+The 13 currently incomplete Gemma case directories are excluded before split
+assignment and aggregation, so provisional percentages use 487 rather than
+500. The teammate's NRP recovery will replace that result atomically. See the
+tracked
+[`gemma_487_provisional_20261109.md`](src/evaluations/tag_graph/retrieval/experiments/gemma_487_provisional_20261109.md)
+report for Experiments 1–5 on this snapshot.
+
+The checked-in `reproducibility/taggraph_retrieval_v1.json` still describes an
+older 490/423 publication snapshot. It must be regenerated against the final
+promoted 500-case Gemma corpus before the reviewer package is tagged; it must
+not be presented as the identity file for the provisional 487-case run.
 
 All LongMemEval case manifests in the pinned `main` corpus record
 `role_aware_messages_v2`. This adapter retains nonempty messages according to
@@ -120,12 +130,12 @@ their recorded roles, including assistant-first, repeated-role, and trailing
 messages. The positional-pairing caveat for historical `reserved_slots_v1`
 corpora does not apply to these results.
 
-The checked-in Qwen-only Experiment 5 checkpoint selected
-`combined_neural50_hybrid_50`. Across all 490 completed S-cleaned cases it
-reports note MRR@20 `0.9439`, note Hit@5 `97.35%`, and exact-source hit within
-2,048 proxy tokens `95.71%`. These measure retrieval of annotated evidence;
-they are not downstream answer accuracy. These are historical preliminary
-values; the final paper tables must come from the independent two-model rerun.
+The older checked-in Qwen-only Experiment 5 checkpoint selected
+`combined_neural50_hybrid_50` on 490 cases. Its note MRR@20 `0.9439`, note
+Hit@5 `97.35%`, and exact-source hit within 2,048 proxy tokens `95.71%` are
+historical preliminary values, not downstream answer accuracy. Current paper
+tables use exact evidence notes and final-gold-rank metrics documented in the
+Experiment 5 report.
 
 ## 6. Inspect results
 

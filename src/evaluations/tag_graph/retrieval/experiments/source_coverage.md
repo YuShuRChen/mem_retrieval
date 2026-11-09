@@ -6,6 +6,12 @@
 > the 423-complete-case audit and is not silently updated from a newer corpus
 > count until that experiment is rerun. Incomplete cases are excluded.
 
+> **Newer provisional audit (2026-11-09):** Experiment 1 now passes on the 487
+> currently complete Gemma S-cleaned cases: 466 positive-evidence and 21
+> abstention cases, with 100% exact-note indexing and source-text preservation.
+> See [`gemma_487_provisional_20261109.md`](gemma_487_provisional_20261109.md).
+> The historical table below remains intact for provenance.
+
 Audit date: 2026-10-13; Qwen completion-policy correction: 2026-11-01
 
 **Paired runner:** `source_coverage.py`

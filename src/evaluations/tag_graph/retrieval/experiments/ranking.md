@@ -20,6 +20,14 @@ Gold labels are used only for development selection and evaluation. They do
 not enter filtering or ranking scores. Questions with malformed or
 unresolvable benchmark source IDs are excluded consistently from both stages.
 
+Both ATANT and LoCoMo were run for the Qwen3-small and Gemma ingestion
+conditions. LoCoMo is part of the held-out exact-evidence table. ATANT is a
+separate answer-marker diagnostic and is excluded from the exact-evidence
+macro. The corrected Qwen ATANT held-out artifact predates the shared final
+base and uses `lastgold_combined_n50_max40`; the 2026-11-09 Gemma diagnostic
+uses `lastgold_combined_n50_max30`. This distinction is recorded so the mere
+existence of an ATANT run is not confused with inclusion in the final macro.
+
 ## Fixed input
 
 The run consumes `candidate_sets.csv` from `filter_recovery_audit.py` using
@@ -101,6 +109,25 @@ S-cleaned questions because incomplete or unresolvable cases are not counted.
 For Qwen3-small, the completion policy now recognizes an audited
 `success_empty` source exclusion in `505af2f5`; the corpus therefore has 500
 complete cases and 325 exact-evidence questions in the held-out split.
+
+### Provisional direct Experiment 3 → Experiment 5 rerun
+
+A 2026-11-09 rerun on the 487 currently complete Gemma S-cleaned cases wires
+Experiment 5 directly to Experiment 3's completeness-track
+`tags_gated_facet` export. S-cleaned remains at 90.25% Every@12, with 100%
+held-out any- and every-gold candidate reachability. The exact-benchmark macro
+is 87.35%, slightly below the 87.43% universal-standard result above because
+the Experiment 3 export retains every LoCoMo gold note for 99.10% rather than
+100% of evaluable questions. See
+[`gemma_487_provisional_20261109.md`](gemma_487_provisional_20261109.md) for
+the full table and provenance. The two results are intentionally kept
+separate rather than silently mixing candidate-set contracts.
+
+Downstream answering on all 318 exact-evidence held-out questions from this
+487-case snapshot reaches **83.96%** official accuracy (267/318) with the first
+12 complete notes. Every annotated gold note is present for 90.25% (287/318);
+conditioned on that complete evidence, answer accuracy is 90.94% (261/287).
+See [`answer_ranked.md`](answer_ranked.md) for token use and question types.
 
 ## Qwen downstream answering
 
@@ -214,5 +241,9 @@ caches have been populated; it makes no answer-model API calls.
   pool, matching the two-phase filter-then-rank design.
 - The exhaustive 437-condition builder remains available with
   `--search-profile full`; it is not the current paper selection run.
+- The top-level reviewer runner executes the 43-condition paper sweep one
+  benchmark per process, aggregates development, freezes the winner, and then
+  runs held-out evaluation. This bounds peak memory without changing the
+  ranking conditions.
 - The current method/ranking tests pass: 115 tests across the ranking and
   TagGraph retrieval suites.
