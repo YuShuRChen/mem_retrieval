@@ -188,7 +188,7 @@ class DailyTokenLedger:
         source: str,
         day_utc: str | None = None,
     ) -> None:
-        """Record one completed API response, deduplicated by cache key."""
+        """Record one completed API response, deduplicated by response identity."""
 
         if prompt_tokens is None or completion_tokens is None:
             return

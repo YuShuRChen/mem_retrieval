@@ -161,6 +161,14 @@ and LoCoMo were not sent to the answer model, because their evaluation roles
 in Experiments 1–5 are source/filter/ranking diagnostics rather than the
 LongMemEval answer-generation protocol.
 
+LongMemEval-oracle downstream QA is also complete for Qwen3-small. On its 327
+held-out exact-evidence questions, top-12 answer accuracy is **90.83%**
+(297/327), any-gold retrieval is 100%, and every-gold retrieval is 95.41%.
+Because oracle input already excludes distractor sessions, this is an ordering
+and synthesis diagnostic rather than an end-to-end filtering result. The
+Gemma run is currently only a 97/327 paired progress sample and is excluded
+from paper tables until complete.
+
 ## Qwen3-small Experiments 1–5 paper snapshot
 
 This is the concise, paper-facing Qwen3-small result as of 2026-11-04. The
@@ -199,7 +207,7 @@ not a literal reproduction of the older submitted run.
 | 2. Query-to-tag matching | Complete; lexical, WordNet, dense, and fused two-model result | [`query_to_tag_matching.py`](experiments/query_to_tag_matching.py) | [`query_to_tag_matching.md`](experiments/query_to_tag_matching.md) |
 | 3. Tag and note-text candidate fusion | Complete; final two-model result | [`tag_text_fusion.py`](experiments/tag_text_fusion.py) | [`tag_text_fusion.md`](experiments/tag_text_fusion.md) |
 | 4. Hierarchy expansion | Complete; final two-model, two-track note-level result | [`hierarchy_expansion.py`](experiments/hierarchy_expansion.py) | [`hierarchy_expansion.md`](experiments/hierarchy_expansion.md) |
-| 5. Ranking, complete-note context packing, and downstream answering | Shared 43-condition Qwen/Gemma base selection and held-out retrieval evaluation complete; corrected 325-query Qwen and provisional 318-query Gemma held-out top-12 answering complete; descriptive all-500 Qwen answering complete; targeted auxiliary/set reranking remains | [`ranking.py`](experiments/ranking.py), [`joint_ranking_selection.py`](experiments/joint_ranking_selection.py), [`answer_ranked.py`](experiments/answer_ranked.py) | [`ranking.md`](experiments/ranking.md), [`answer_ranked.md`](experiments/answer_ranked.md), [`exact_evidence_packing.md`](experiments/exact_evidence_packing.md) |
+| 5. Ranking, complete-note context packing, and downstream answering | Shared 43-condition Qwen/Gemma base selection and held-out retrieval evaluation complete; corrected 325-query Qwen and provisional 318-query Gemma S-cleaned answering complete; descriptive all-500 Qwen S-cleaned and complete 327-query Qwen oracle answering complete; Gemma oracle is 97/327 and not reportable yet; targeted auxiliary/set reranking remains | [`ranking.py`](experiments/ranking.py), [`joint_ranking_selection.py`](experiments/joint_ranking_selection.py), [`answer_ranked.py`](experiments/answer_ranked.py) | [`ranking.md`](experiments/ranking.md), [`answer_ranked.md`](experiments/answer_ranked.md), [`exact_evidence_packing.md`](experiments/exact_evidence_packing.md) |
 | 6. Graph ranking methods | Deferred; unfinished work preserved on `codex/experiment-6-wip` | WIP branch | WIP branch |
 | 7. Filtering, ranking, and context packing | Deferred to follow-up paper; historical runner retained | [`filter_rank_interaction.py`](experiments/filter_rank_interaction.py) | [`filter_rank_interaction.md`](experiments/filter_rank_interaction.md) |
 | 8. Chronological graph growth and adaptive feedback | Planned | `adaptive_graph_replay.py` | `adaptive_graph_replay.md` |

@@ -11,6 +11,7 @@ import csv
 import hashlib
 import json
 import statistics
+import uuid
 from collections import defaultdict
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -95,6 +96,29 @@ def _load_cache(path: Path) -> dict[str, Mapping[str, Any]]:
     return output
 
 
+def _usage_record_id(record: Mapping[str, Any]) -> str:
+    """Identify one actual API response while preserving cache-copy deduplication."""
+
+    explicit = record.get("usage_record_id")
+    if explicit:
+        return str(explicit)
+    # Historical caches predate usage_record_id. A copied/seeded response keeps
+    # the same key and response timestamp, while a separately billed call has a
+    # different response timestamp even when its prompt cache key is identical.
+    payload = json.dumps(
+        {
+            "key": record.get("key"),
+            "response_date": record.get("response_date"),
+            "prompt_tokens": record.get("prompt_tokens"),
+            "completion_tokens": record.get("completion_tokens"),
+            "response": record.get("response"),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def _merge_seed_caches(
     *, cache_path: Path, cache: dict[str, Mapping[str, Any]], seed_paths: Sequence[Path]
 ) -> int:
@@ -139,6 +163,7 @@ def _cached_generate(
     )
     record = {
         "key": key,
+        "usage_record_id": str(uuid.uuid4()),
         "namespace": namespace,
         "model": model,
         "prompt": prompt,
@@ -375,7 +400,7 @@ def main(argv: list[str] | None = None) -> None:
     # key makes this safe on every resume.
     for cached in cache.values():
         ledger.record_usage(
-            record_id=str(cached["key"]),
+            record_id=_usage_record_id(cached),
             model=str(cached["model"]),
             namespace=str(cached["namespace"]),
             prompt_tokens=cached.get("prompt_tokens"),
@@ -496,7 +521,7 @@ def main(argv: list[str] | None = None) -> None:
                 max_tokens=READER_MAX_TOKENS,
             )
             ledger.record_usage(
-                record_id=str(reader_record["key"]),
+                record_id=_usage_record_id(reader_record),
                 model=args.reader_model,
                 namespace="reader",
                 prompt_tokens=reader_record.get("prompt_tokens"),
@@ -518,7 +543,7 @@ def main(argv: list[str] | None = None) -> None:
                 max_tokens=JUDGE_MAX_TOKENS,
             )
             ledger.record_usage(
-                record_id=str(judge_record["key"]),
+                record_id=_usage_record_id(judge_record),
                 model=args.judge_model,
                 namespace="judge",
                 prompt_tokens=judge_record.get("prompt_tokens"),
@@ -668,8 +693,9 @@ def main(argv: list[str] | None = None) -> None:
     (args.output_dir / "summary.md").write_text(
         "# Experiment 5 answer pilot\n\n"
         f"- Benchmark: `{summary['benchmark']}`\n"
+        f"- Dataset: `{summary['dataset']}`\n"
         f"- Ingestion model: `{summary['ingestion_model']}`\n"
-        f"- Queries: {len(output)} completed LongMemEval S-cleaned cases\n"
+        f"- Queries: {len(output)} evaluated benchmark questions\n"
         f"- Context budget: {args.token_budget:,} reader-visible body tokens\n"
         f"- Note ceiling: {args.max_notes if args.max_notes is not None else 'none'}\n"
         "- Packing: complete note bodies; generated tag headings excluded; "

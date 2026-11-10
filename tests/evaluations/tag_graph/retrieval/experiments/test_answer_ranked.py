@@ -8,6 +8,7 @@ from src.evaluations.tag_graph.retrieval.experiments.answer_ranked import (
     _merge_seed_caches,
     _pack_notes,
     _stable_sample_order,
+    _usage_record_id,
     parse_args,
 )
 
@@ -123,3 +124,22 @@ def test_parse_args_accepts_repeatable_seed_response_cache(tmp_path):
         tmp_path / "one.jsonl",
         tmp_path / "two.jsonl",
     ]
+
+
+def test_usage_record_id_distinguishes_separately_billed_identical_prompts():
+    first = {
+        "key": "same-prompt",
+        "response_date": "2026-11-10T01:00:00+00:00",
+        "prompt_tokens": 100,
+        "completion_tokens": 10,
+        "response": "same answer",
+    }
+    copied = dict(first)
+    called_again = dict(first, response_date="2026-11-10T02:00:00+00:00")
+
+    assert _usage_record_id(first) == _usage_record_id(copied)
+    assert _usage_record_id(first) != _usage_record_id(called_again)
+
+
+def test_usage_record_id_prefers_explicit_api_response_identity():
+    assert _usage_record_id({"usage_record_id": "request-123"}) == "request-123"

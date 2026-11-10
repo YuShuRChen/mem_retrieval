@@ -82,6 +82,74 @@ records its path and SHA-256 hash. The manifest contains 31 cases: 4 KU, 9 MS,
 - `summary.json` and `summary.md`: aggregate accuracy and token statistics.
 - `token_budget_preflight.json`: reservation estimate and remaining allowance.
 
+## Completed LongMemEval-oracle top-12 evaluation
+
+LongMemEval oracle contains only the benchmark-provided evidence sessions, so
+this condition isolates note ordering and reader synthesis. It does **not**
+measure rejection of irrelevant sessions. The evaluation uses the held-out 327
+exact-evidence questions, the same reader and judge as S-cleaned, and the first
+12 complete note bodies under a 16,384-token safety ceiling.
+
+```bash
+.venv/bin/python -m \
+  src.evaluations.tag_graph.retrieval.experiments.answer_ranked \
+  --ranking artifacts/evaluation_results/reviewer_full/qwen3-small/ranking_universal_standard_evaluation/selected_per_query.csv \
+  --ranking-benchmark longmemeval \
+  --evaluation-split evaluation \
+  --evaluable-only \
+  --dataset benchmark/longmemeval/longmemeval_oracle.json \
+  --corpus-root data/four_pass_ingestion/relation_hierarchy_v1/longmemeval/longmemeval_oracle/tag_graph/openai/qwen3-small \
+  --output-dir artifacts/evaluation_results/reviewer_full/qwen3-small/answer_ranked_oracle_top12 \
+  --token-budget 16384 \
+  --max-notes 12
+```
+
+| Result | Qwen3-small |
+| --- | ---: |
+| Held-out exact-evidence questions | 327 |
+| Official answer accuracy | **90.83% (297/327)** |
+| Any annotated gold note in top 12 | **100.00% (327/327)** |
+| Every annotated gold note in top 12 | 95.41% (312/327) |
+| Mean complete notes | 9.33 |
+| Mean note-body tokens | 4,705 |
+| Mean reader prompt tokens | 5,533 |
+| Mean reader completion tokens | 221 |
+
+| Question type | Cases | Correct | Accuracy |
+| --- | ---: | ---: | ---: |
+| Knowledge update | 48 | 46 | 95.83% |
+| Multi-session | 85 | 75 | 88.24% |
+| Single-session assistant | 38 | 37 | 97.37% |
+| Single-session preference | 26 | 16 | 61.54% |
+| Single-session user | 42 | 42 | **100.00%** |
+| Temporal reasoning | 88 | 81 | 92.05% |
+
+When every annotated gold note is in the top 12, 290/312 questions are
+answered correctly (92.95%). When only part of the gold set is present, 7/15
+are correct (46.67%). No oracle query lacks all gold evidence. The largest
+remaining weakness is single-session preference reasoning, not retrieval
+coverage.
+
+The complete Qwen artifact is
+`artifacts/evaluation_results/reviewer_full/qwen3-small/answer_ranked_oracle_top12/`.
+
+### Gemma paired diagnostic
+
+The same protocol has completed a deterministic 97-question stable-hash
+prefix for Gemma. It is a progress diagnostic, not a paper result: 230 of 327
+questions remain. Gemma is 89/97 (91.75%) and Qwen is 90/97 (92.78%) on the
+same questions. Gemma has any gold in the top 12 for 97/97 and every gold for
+92/97. Resume the same output directory with `--limit 327` after the next UTC
+budget reset; cached calls will not be repeated.
+
+The 2026-11-10 UTC calls used 2,413,649 small-pool tokens and 144,994
+large-pool tokens in total across the complete Qwen run and Gemma prefix. A
+ledger identity bug initially undercounted separately billed identical prompts
+across output directories; response-cache reconciliation confirmed both true
+totals remained below the complimentary limits. The runner now assigns a
+unique usage identity to each actual API response while still deduplicating
+copied or seeded cache records.
+
 ## Completed held-out top-12 evaluation
 
 The current fixed-count evaluation uses the 325 held-out, exact-evidence
