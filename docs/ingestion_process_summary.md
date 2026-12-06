@@ -2,6 +2,8 @@
 
 This document provides a comprehensive technical walkthrough of the **TagGraph Ingestion Pipeline** (`FourPassIngestionPipeline` in [`src/methods/tag_graph/ingestion/pipeline.py`](../src/methods/tag_graph/ingestion/pipeline.py)), detailing its architectural design, prompt structures, candidate transformations, deterministic fact integrations, preference tag mirroring, alias derivation, error recovery / deferred retry mechanisms, and evolution since commit `3f5a5c0`.
 
+**Scope:** this is an implementation/development walkthrough, including later recovery policies. The four main semantic stages are user extraction, assistant extraction, hierarchical mapping, and canonicalization; the surrounding operations below do not make this a fixed six- or eight-pass LLM method. The ARR October frozen reference is code plus archived corpus/result identities, not a claim that every note was generated under the latest repair code. Inspected corpus manifests at `03e2b694` record repair v8 and earlier continuation, while the reference checkout also contains repair v10. Use [the frozen reference guide](../reproducibility/taggraph_frozen_qa/README.md) and the frozen branch's profile for the evaluated boundary.
+
 ---
 
 ## 1. Overview of the Ingestion Pipeline
@@ -118,7 +120,7 @@ mixed with the historical positional corpus.
 ```
 
 #### Post-LLM Processing & Validation
-1. **Single Contiguous Grounding Verification**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](../src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v5`) validates that `evidence` corresponds to exactly one contiguous span in the designated source text. Ellipsis wildcard stitching across distant source fragments is prohibited (`EvidenceStatus.NONCONTIGUOUS`), triggering targeted evidence-only LLM repair. Known export UI suffixes may form a boundary, but pagination text never forms an artificial boundary inside an alphanumeric token.
+1. **Contiguous Source Grounding**: `match_evidence()` in [`src/methods/tag_graph/ingestion/evidence.py`](../src/methods/tag_graph/ingestion/evidence.py) (`evidence_match_v7` in the inspected source) resolves evidence to an actual contiguous span in the designated source. It permits defined rendered-text/token normalization and supported placeholder equivalence, so the raw model quote need not be byte-identical to the returned canonical source text. Ellipsis wildcard stitching across distant fragments remains prohibited; separately versioned repair can reconstruct and validate a bounded exact source range under its own rules. Archived notes retain their recorded policy/continuation identities.
 2. **ID Assignment**: Alphanumeric IDs prefixed with `"u"` (e.g. `u1`, `u2`) or `"a"` (e.g. `a1`, `a2`) are programmatically assigned.
 
 #### Deferred design: source-reference evidence
@@ -236,7 +238,7 @@ does not match. Empty model output for every other source remains invalid.
 ### Pass 3: Concept Mapping (`map_concepts`)
 
 * **Module**: [`src/methods/tag_graph/ingestion/mapping.py`](../src/methods/tag_graph/ingestion/mapping.py#L59)
-* **Role**: Concept Mapper. Maps candidate concepts into 2-to-4 level hierarchical taxonomy tag paths (e.g., `activity/running`, `technology/database/postgresql`).
+* **Role**: Concept Mapper. Maps candidate concepts into ordinary semantic paths with 2–6 components (e.g., `activity/running`, `technology/database/postgresql`). This validation range does not apply universally to ontology ancestor nodes or added preference-mirror prefixes.
 
 #### Input & Prompt Structure
 * **Prompt Template**: `CONCEPT_MAPPING_PROMPT` in [`src/methods/tag_graph/ingestion/prompts.py`](../src/methods/tag_graph/ingestion/prompts.py#L539)

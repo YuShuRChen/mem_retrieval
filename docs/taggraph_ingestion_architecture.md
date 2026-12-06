@@ -1,6 +1,8 @@
 # TagGraph Ingestion Architecture
 
-This document describes the precise structure, module ownership, authority boundaries, and data flow of the frozen four-pass TagGraph Ingestion system.
+This document describes the structure, module ownership, authority boundaries, and data flow of TagGraph's four-stage ingestion implementation. The four stages are user extraction, assistant extraction, hierarchical mapping, and canonicalization. Validation, structured-fact gating, recovery, and post-processing support those stages; they are not extra semantic passes or a fixed API-call count.
+
+For the ARR October revision, distinguish this implementation description from the archived corpus. The frozen QA reference uses corpus `03e2b694` and is pinned on branch `codex/taggraph-frozen-qa`; its profile is `reproducibility/taggraph_frozen_qa/profile.json` on that branch. The retrieval source reference includes later ingestion repair code (v10), while inspected archived corpus manifests record repair v8 and continuation from earlier policies. Do not infer that every archived note exercised the latest recovery path. See [the frozen reference guide](../reproducibility/taggraph_frozen_qa/README.md).
 
 ## Ingestion Flow (Four-Pass Pipeline & Python Infrastructure)
 
@@ -12,8 +14,8 @@ Each user-assistant dialogue turn is processed through the following sequence:
    - Uses previous dialogue context strictly to resolve coreferences/pronouns.
 
 2. **Python Validation & Recovery**
-   - Enforces exact single-contiguous string grounding in designated source text.
-   - Applies safe deterministic normalization and exact-source reconstruction where independently grounded.
+   - Resolves evidence to an actual contiguous span in the designated source, allowing specified display/token normalization; the raw model quote need not be a byte-identical substring.
+   - Applies policy-versioned recovery where independently grounded. Later repair extensions must not be retroactively attributed to frozen notes.
    - Executes narrow LLM repair for missing or invalid semantic fields (`type`/`category`) or malformed evidence.
 
 3. **Deterministic Structured Backstop**
@@ -28,7 +30,7 @@ Each user-assistant dialogue turn is processed through the following sequence:
    - If candidate set is empty, returns empty 5W+Extra tag lists with `has_memory_worthy_content = False` (skipping Passes 3 & 4).
 
 5. **Pass 3: Concept Mapping (Sole Ontology Mapping Authority)**
-   - Maps each candidate concept to a 2-to-4 level hierarchical taxonomy tag path (processed in batches of up to 8 candidates).
+   - Maps each candidate concept to an ordinary semantic path with 2–6 components (processed in batches of up to 8 candidates). Ontology ancestors and preference mirrors are separate structures and do not share a universal 2–6 depth bound.
    - Does **not** assign 5W categories; categories and types are strictly inherited from Pass 1/2 or the fixed structured schema.
 
 6. **Python Tag Integrity & Validation**
@@ -85,19 +87,21 @@ Each user-assistant dialogue turn is processed through the following sequence:
 
 ## Dependency Direction
 
-To ensure strict decoupling, dependencies flow in one direction only:
+The run entry point composes shared orchestration with method-owned processing:
 
 ```
-evaluations (benchmark orchestration, cache, artifacts)
+commands / benchmark ingestion profiles
        │
        ▼
-methods/tag_graph/ingestion (generic validation, concepts, mapping, pruning, prompts)
+ingestion (shared concurrency, retries, contracts, progress)
        │
        ▼
-llm (generic parsing, transport, provider retries, errors)
+methods/tag_graph/ingestion (concepts, mapping, canonicalization, formatting, store)
+       ├── semantic stages → llm (transport/parsing/retries)
+       └── store adapter → TagGraph (notes and ontology persistence)
 ```
 
-Ingestion modules (`src.methods.tag_graph.ingestion`) must not import anything from `src.evaluations` or database storage layers (`TagGraph`).
+The semantic pipeline does not depend on evaluation metrics. Shared run orchestration lives under `src.ingestion`; the method-owned `store.py` legitimately imports `TagGraph` to persist notes and ontology state. That storage adapter is distinct from concept extraction and validation, so a blanket prohibition on all ingestion-module imports of `TagGraph` would misdescribe the implementation.
 
 ## Module Responsibilities
 

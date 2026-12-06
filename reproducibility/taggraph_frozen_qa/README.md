@@ -62,7 +62,7 @@ For a fresh local retrieval replay, materialize notes from corpus commit `03e2b6
 
 Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.
 
-The recorded Qwen run HEAD predates some then-uncommitted execution files. This later source base matches the saved runner hashes and archived ranker bytes; the recorded run HEAD alone is insufficient. The corpus also contains resumed ingestion across policy versions. Reproduction over saved notes and regeneration of those notes are separate contracts.
+The recorded Qwen run HEAD predates some then-uncommitted execution files. This later source base matches the saved runner hashes and archived ranker bytes; the recorded run HEAD alone is insufficient. The corpus also contains resumed ingestion across policy versions. Inspected archived manifests record repair v8 and earlier continuation, while this source reference includes repair v10. Later repair code is not retroactively attributed to the stored notes. Reproduction over saved notes and regeneration of those notes are separate contracts.
 
 The 325/318 questions are frozen ranker-evaluation populations. Earlier upstream selection exposure remains. The full-500 Qwen score, LoCoMo/ATANT configurations, historical experiments, later ranker variants, and paper sources are outside this native QA freeze. In particular, the historical Qwen ATANT 40% prior is not silently replaced by this 30% S-cleaned profile.
 
