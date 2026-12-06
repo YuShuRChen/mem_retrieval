@@ -60,6 +60,8 @@ For a fresh local retrieval replay, materialize notes from corpus commit `03e2b6
 
 For the distinction between the reconstructed graph and the executed membership index, see [structured-index construction](../../docs/taggraph_structured_index.md). This includes the sorted topic identifier, Extra-tag graph edges, and direct header membership.
 
+For exact channel definitions, the lexical/body-empty facet gate, and Qwen's positive-cosine fringe boundary, see the [candidate filtering and recovery contract](../../docs/taggraph_candidate_filtering.md). Its canonical loader checks cover all 325/318 saved native candidate memberships.
+
 ## Scope and provenance
 
 Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.

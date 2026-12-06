@@ -54,7 +54,7 @@ The executed evaluation path is distinct from `TagGraph.query()` / `GraphEngine.
 1. Load individual notes with their source identities.
 2. [build_session_features()](../src/methods/tag_graph/retrieval/features.py) parses only each header for tag paths and keeps body features separate. Its historical name also supports note units; frozen admission here is note-level.
 3. [build_tag_nodes()](../src/methods/tag_graph/retrieval/tag_candidates.py) builds faceted path/prefix nodes. `exact_session_ids` records units explicitly carrying that path; `descendant_session_ids` records units carrying that prefix or a descendant. These historical field names hold note IDs in the frozen note-level configuration.
-4. Lexical and dense matching produce candidate note IDs from these memberships. Model-specific gates and recovery rules belong to the candidate-admission configuration.
+4. Lexical and dense matching produce candidate note IDs from these memberships. Model-specific gates and recovery rules are specified in the [candidate filtering and recovery contract](taggraph_candidate_filtering.md).
 5. Ranking consumes the saved candidate IDs and note features. It does not call the general graph-search API.
 
 For example, an attached `what:activity/outdoor/hiking` produces prefix entries for `what:activity`, `what:activity/outdoor`, and the full path. A parent prefix may have descendant members and no exact members. Dense independent-level text preserves the facet, yielding `what: activity`, `what: outdoor`, and `what: hiking`. A full-path representation is a separate encoding condition.
