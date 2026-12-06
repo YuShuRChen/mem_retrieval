@@ -4,6 +4,8 @@ This document describes the structure, module ownership, authority boundaries, a
 
 For the ARR October revision, distinguish this implementation description from the archived corpus. The frozen QA reference uses corpus `03e2b694` and is pinned on branch `codex/taggraph-frozen-qa`; its profile is `reproducibility/taggraph_frozen_qa/profile.json` on that branch. The retrieval source reference includes later ingestion repair code (v10), while inspected archived corpus manifests record repair v8 and continuation from earlier policies. Do not infer that every archived note exercised the latest recovery path. See [the frozen reference guide](../reproducibility/taggraph_frozen_qa/README.md).
 
+The stored notes/ontology, reconstructed graph, and frozen matching index have distinct roles. See [structured-index construction](taggraph_structured_index.md) for topic identifiers, Extra edges, and direct note memberships. In particular, the frozen evaluation does not obtain its candidates by calling the general graph-search API.
+
 ## Ingestion Flow (Four-Pass Pipeline & Python Infrastructure)
 
 Each user-assistant dialogue turn is processed through the following sequence:

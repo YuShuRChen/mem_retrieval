@@ -4,6 +4,8 @@ This document provides a comprehensive technical walkthrough of the **TagGraph I
 
 **Scope:** this is an implementation/development walkthrough, including later recovery policies. The four main semantic stages are user extraction, assistant extraction, hierarchical mapping, and canonicalization; the surrounding operations below do not make this a fixed six- or eight-pass LLM method. The ARR October frozen reference is code plus archived corpus/result identities, not a claim that every note was generated under the latest repair code. Inspected corpus manifests at `03e2b694` record repair v8 and earlier continuation, while the reference checkout also contains repair v10. Use [the frozen reference guide](../reproducibility/taggraph_frozen_qa/README.md) and the frozen branch's profile for the evaluated boundary.
 
+After ingestion, the stored notes and ontology define both a reconstructable memory graph and a direct matching index. Their identities and execution roles are documented in [structured-index construction](taggraph_structured_index.md); writing tags does not imply that frozen retrieval traverses the graph's topic or similarity edges.
+
 ---
 
 ## 1. Overview of the Ingestion Pipeline

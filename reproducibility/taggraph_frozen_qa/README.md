@@ -58,6 +58,8 @@ Read saved run JSONs for resolved historical settings. The CLI defaults are not 
 
 For a fresh local retrieval replay, materialize notes from corpus commit `03e2b6940044b36fb2ce1b9354ad2b53260b05f1`, use the pinned model snapshot and existing runners, and compare output to the saved reference. Do not substitute the ingestion repository's current working directory or the currently resolved model `main`. This branch supplies the pinned reference and canonical source; it does not add a new all-in-one inference launcher.
 
+For the distinction between the reconstructed graph and the executed membership index, see [structured-index construction](../../docs/taggraph_structured_index.md). This includes the sorted topic identifier, Extra-tag graph edges, and direct header membership.
+
 ## Scope and provenance
 
 Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.
