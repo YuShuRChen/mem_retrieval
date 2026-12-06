@@ -75,7 +75,7 @@ The canonical runner/loader sources are [filter_recovery_audit.py](../src/evalua
 - Qwen ranking loads policy `standard` from its saved recovery-audit `candidate_sets.csv`.
 - Gemma ranking loads `tags_gated_facet` from its saved `channel_candidates.csv`. That loader unions the exported lexical/dense channels, then adds facets only when lexical and body-overlap-1 channels are empty. The upstream manifest's dense-selected Experiment 3 label is not the final ranking membership contract.
 - Both loaders check model identity. Candidate ID sets are matched against the complete saved native ranking IDs for all 325/318 reference questions.
-- The filter supplies unordered membership. The frozen ranker uses neutral admission provenance and zero source-priority/channel-agreement weights. Hard tier sorting and later soft-tier ranking are separate experiments.
+- The filter supplies unordered membership to the [frozen ranker and context packer](taggraph_ranking_and_packing.md). The frozen ranker uses neutral admission provenance and zero source-priority/channel-agreement weights. Hard tier sorting and later soft-tier ranking are separate experiments.
 
 The membership controls retain the declared ranker features; “body-only admission” therefore does not remove every tag-derived ranking signal. Gold labels are used for evaluation and historical selection, not as inputs to these per-question admission rules. Earlier selection exposure remains part of the evaluation qualification.
 

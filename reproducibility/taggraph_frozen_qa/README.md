@@ -62,6 +62,8 @@ For the distinction between the reconstructed graph and the executed membership 
 
 For exact channel definitions, the lexical/body-empty facet gate, and Qwen's positive-cosine fringe boundary, see the [candidate filtering and recovery contract](../../docs/taggraph_candidate_filtering.md). Its canonical loader checks cover all 325/318 saved native candidate memberships.
 
+For the active feature weights, full-store statistics versus candidate normalization, 30% session prior, and whole-body context construction, see the [ranking and packing contract](../../docs/taggraph_ranking_and_packing.md). It also distinguishes legacy clipped-budget ranker columns from matched whole-body comparisons. Offline checks recount the 7,716 selected bodies and match all 643 saved reader requests without regenerating embeddings or QA.
+
 ## Scope and provenance
 
 Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.
