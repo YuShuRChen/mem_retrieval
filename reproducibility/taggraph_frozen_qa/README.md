@@ -1,0 +1,71 @@
+# Frozen TagGraph native QA reference
+
+This branch preserves the native LongMemEval-S-cleaned retrieval configuration behind **Qwen 275/325 (84.62%)** and **provisional Gemma 267/318 (83.96%)**. It starts at source commit `a6f962c42ba948fb3ebc7f992e81fcb8e6359638`, whose ranker files match both archived implementations and whose two filter runners match their saved execution hashes. Algorithm files are unchanged from that base.
+
+`profile.json` pins source hashes, the benchmark, all 325/318 question identities, model-specific corpus case trees, configuration, model files, and external saved artifacts. `verify.py` is an offline verification tool, not a second retrieval implementation. `verification.json` records the initial full verification.
+
+## Configuration
+
+| Component | Qwen | Provisional Gemma |
+| --- | --- | --- |
+| Ingestion condition | Frozen Qwen notes | Frozen provisional Gemma notes |
+| Initial candidates | Lexical WordNet tag matches union dense independent-level matches | Same channel union |
+| Dense tag threshold | 0.15 | 0.10 |
+| Facet addition | When lexical-tag and body-overlap channels are both empty | Same gate |
+| Additional body recovery | Up to 96 positive-cosine notes from the body-overlap fringe | None |
+| Selected ranker | `lastgold_combined_n50_max30` | Same condition |
+| Scoring | Equal deterministic / MiniLM, then 30% max-note session prior | Same weights |
+| Native neural text | Tag paths followed by body; 256-wordpiece prefix | Same representation |
+| Reader context | Up to 12 complete bodies, at most 16,384 body tokens | Same caps |
+
+There is no active hierarchy traversal, hard tier ordering, or later soft-tier prior in these QA references. Full-store document statistics and candidate-dependent normalization are distinct. Source-priority/channel-agreement and added temporal-support/answer-bearing weights are zero. Date-related deterministic features remain active.
+
+The reader is `gpt-4.1-mini`, the judge is `gpt-4o-2024-08-06`, and temperature is zero; output allowances are 800 and 10 tokens. Saved requests/results are frozen. These hosted-model identifiers do not establish an immutable backend checkpoint or guarantee identical regenerated responses.
+
+## Verify
+
+The verifier requires only Python's standard library. It makes no model downloads, encoding calls, API calls, or pipeline executions. From this checkout:
+
+```sh
+python3 reproducibility/taggraph_frozen_qa/verify.py --source-only
+```
+
+For full verification, supply an archive/checkout containing the pinned `benchmark/` and `artifacts/evaluation_results/` files, the separate ingestion Git repository, and the local Hugging Face cache:
+
+```sh
+python3 reproducibility/taggraph_frozen_qa/verify.py \
+  --reference-root /path/to/reference-checkout \
+  --corpus-repo /path/to/four_pass_ingestion \
+  --model-cache /path/to/huggingface
+```
+
+The tool checks:
+
+- All pinned source and lock/configuration files.
+- Benchmark and saved QA/ranking/candidate/request-cache file hashes.
+- Exact question populations, saved answer counts, and active ranking settings.
+- Saved candidate membership, first-12 QA context IDs, and complete-evidence counts.
+- The corpus commit/case-tree identities when `--corpus-repo` is supplied.
+- Exact cached MiniLM file bytes when `--model-cache` is supplied.
+
+Missing external artifacts fail full verification. Optional corpus/model checks report when skipped; a source-only pass is not a full reproduction. The checker verifies saved token counts/bounds, not independent re-tokenization of every body. It does not regenerate rankings or answer prompts and does not rerun QA.
+
+## Reuse the frozen implementation
+
+The canonical source remains under `src/`. The frozen Qwen candidate runner is `src/evaluations/tag_graph/retrieval/experiments/filter_recovery_audit.py`; its `standard` export feeds ranking with the `standard` policy. Gemma's saved `channel_candidates.csv` feeds `ranking.py` with `tags_gated_facet`. That loader unions lexical and dense channels even though the upstream channel-generation metadata also contains a dense-selected condition. The selected scorer is in `ranking.py`, `ranking_features.py`, `ranking_signals.py`, `neural_ranking.py`, and `note_ranking.py`.
+
+Read saved run JSONs for resolved historical settings. The CLI defaults are not themselves the frozen configuration. Do not execute the QA runner merely to inspect or validate this freeze; new paid inference is a separate operation.
+
+For a fresh local retrieval replay, materialize notes from corpus commit `03e2b6940044b36fb2ce1b9354ad2b53260b05f1`, use the pinned model snapshot and existing runners, and compare output to the saved reference. Do not substitute the ingestion repository's current working directory or the currently resolved model `main`. This branch supplies the pinned reference and canonical source; it does not add a new all-in-one inference launcher.
+
+## Scope and provenance
+
+Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.
+
+The recorded Qwen run HEAD predates some then-uncommitted execution files. This later source base matches the saved runner hashes and archived ranker bytes; the recorded run HEAD alone is insufficient. The corpus also contains resumed ingestion across policy versions. Reproduction over saved notes and regeneration of those notes are separate contracts.
+
+The 325/318 questions are frozen ranker-evaluation populations. Earlier upstream selection exposure remains. The full-500 Qwen score, LoCoMo/ATANT configurations, historical experiments, later ranker variants, and paper sources are outside this native QA freeze. In particular, the historical Qwen ATANT 40% prior is not silently replaced by this 30% S-cleaned profile.
+
+## Maintaining the freeze
+
+Treat this branch as the reference. Experimental development belongs on another branch. Record a new profile/version if any result-affecting input changes. Do not update expected hashes merely to silence verification failures. Keep the existing algorithms canonical rather than copying them into manuscript or inspection scripts.

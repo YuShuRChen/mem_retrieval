@@ -1,0 +1,37 @@
+{
+  "corpus": {
+    "basis": "immutable Git objects; not the mutable corpus working directory",
+    "case_trees_verified": 643,
+    "status": "passed"
+  },
+  "encoder_files_verified": 10,
+  "models": {
+    "gemma": {
+      "accuracy": 0.839622641509434,
+      "artifact_files_verified": 8,
+      "candidate_memberships_verified": 318,
+      "complete_evidence_at_12": 287,
+      "correct": 267,
+      "mean_body_tokens": 5913.399371069182,
+      "questions_verified": 318,
+      "saved_qa_context_ids_verified": 318
+    },
+    "qwen3-small": {
+      "accuracy": 0.8461538461538461,
+      "artifact_files_verified": 8,
+      "candidate_memberships_verified": 325,
+      "complete_evidence_at_12": 290,
+      "correct": 275,
+      "mean_body_tokens": 5908.2,
+      "questions_verified": 325,
+      "saved_qa_context_ids_verified": 325
+    }
+  },
+  "new_api_calls": 0,
+  "new_inference_calls": 0,
+  "profile_sha256": "594a224d19c278d6dab556ca28c7861acfa9fba5a5c9be7df0b3b8af91881514",
+  "scope": "saved-reference audit",
+  "source_base_commit": "a6f962c42ba948fb3ebc7f992e81fcb8e6359638",
+  "source_files_verified": 354,
+  "status": "passed"
+}

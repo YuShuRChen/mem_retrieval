@@ -1,5 +1,10 @@
 # Memory Retrieval
 
+**Frozen native QA reference branch:** start with
+[the frozen profile and verification instructions](reproducibility/taggraph_frozen_qa/README.md).
+This checkout preserves the Qwen 325 / provisional Gemma 318 S-cleaned reference;
+the general commands below are not automatically the frozen run configuration.
+
 Research framework for graph-based long-term-memory ingestion, retrieval, and
 benchmark evaluation.
 
