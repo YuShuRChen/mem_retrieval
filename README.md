@@ -1,9 +1,17 @@
 # Memory Retrieval
 
-**Frozen native QA reference branch:** start with
-[the frozen profile and verification instructions](reproducibility/taggraph_frozen_qa/README.md).
-This checkout preserves the Qwen 325 / provisional Gemma 318 S-cleaned reference;
-the general commands below are not automatically the frozen run configuration.
+**ARR October 2026 frozen paper reference:** this is the `submission/arr-oct-2026`
+release for *TAGGRAPH: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
+Start with [the frozen profile and verification instructions](reproducibility/taggraph_frozen_qa/README.md).
+It preserves the Qwen 325 / provisional Gemma 318 S-cleaned native QA reference.
+The full paper also reports matched controls and separately identified historical
+studies; this native profile does not claim to package every supporting result.
+
+The matching [Hugging Face revision](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission/arr-oct-2026)
+preserves the corpus snapshot pinned below. Its `relation_hierarchy_v1/` prefix
+is intentional; the general current-`main` commands below are historical setup
+instructions and are not the frozen run contract. Use the release instructions
+linked above for this paper.
 
 Research framework for graph-based long-term-memory ingestion, retrieval, and
 benchmark evaluation.

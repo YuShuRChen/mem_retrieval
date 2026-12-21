@@ -1,8 +1,34 @@
-# Frozen TagGraph native QA reference
+# ARR October 2026 frozen TagGraph reference
 
-This branch preserves the native LongMemEval-S-cleaned retrieval configuration behind **Qwen 275/325 (84.62%)** and **provisional Gemma 267/318 (83.96%)**. It starts at source commit `a6f962c42ba948fb3ebc7f992e81fcb8e6359638`, whose ranker files match both archived implementations and whose two filter runners match their saved execution hashes. Algorithm files are unchanged from that base.
+Branch `submission/arr-oct-2026` preserves the native LongMemEval-S-cleaned retrieval configuration behind **Qwen 275/325 (84.62%)** and **provisional Gemma 267/318 (83.96%)**. It starts at source commit `a6f962c42ba948fb3ebc7f992e81fcb8e6359638`, whose ranker files match both archived implementations and whose two filter runners match their saved execution hashes. Algorithm files are unchanged from that base.
 
 `profile.json` pins source hashes, the benchmark, all 325/318 question identities, model-specific corpus case trees, configuration, model files, and external saved artifacts. `verify.py` is an offline verification tool, not a second retrieval implementation. `verification.json` records the initial full verification.
+
+## Public release and corpus checkout
+
+This release supports *TAGGRAPH: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
+The source branch is [submission/arr-oct-2026](https://github.com/YuShuRChen/mem_retrieval/tree/submission/arr-oct-2026).
+Its algorithm files remain byte-identical to the frozen source base named in
+`profile.json`; the release adds documentation without changing that profile.
+
+```sh
+git clone --branch submission/arr-oct-2026 --single-branch \
+  https://github.com/YuShuRChen/mem_retrieval.git
+cd mem_retrieval
+mkdir -p data
+git clone --depth 2 --branch submission/arr-oct-2026 --single-branch \
+  https://huggingface.co/datasets/TGMR/four_pass_ingestion \
+  data/four_pass_ingestion
+python3 reproducibility/taggraph_frozen_qa/verify.py \
+  --source-only --corpus-repo data/four_pass_ingestion
+```
+
+The two-commit corpus clone includes the documented release and its parent,
+`03e2b6940044b36fb2ce1b9354ad2b53260b05f1`, which is the exact snapshot
+cited in the paper. Keep the `relation_hierarchy_v1/` prefix. This check verifies
+354 source/configuration files and all 643 evaluation-case trees; it does not
+regenerate embeddings, rankings, or answers. Full saved-reference verification
+requires the external artifacts listed below.
 
 ## Configuration
 
@@ -66,7 +92,7 @@ For the active feature weights, full-store statistics versus candidate normaliza
 
 ## Scope and provenance
 
-Large corpus, benchmark, model, and result files remain external; no symlinks to a mutable development corpus are installed. Preserve their Git objects/files or retrieve them from the team's artifact store with the identities in `profile.json`. The freeze does not make them public or provide a new public download location.
+The corpus is published separately on [Hugging Face](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission/arr-oct-2026). Its release commit adds documentation above the unchanged pinned snapshot. Benchmark, model-cache, and saved-result files remain external and are identified in `profile.json`; this source/corpus release does not assert that every external file has a public download. No mutable development-corpus symlinks are installed.
 
 The recorded Qwen run HEAD predates some then-uncommitted execution files. This later source base matches the saved runner hashes and archived ranker bytes; the recorded run HEAD alone is insufficient. The corpus also contains resumed ingestion across policy versions. Inspected archived manifests record repair v8 and earlier continuation, while this source reference includes repair v10. Later repair code is not retroactively attributed to the stored notes. Reproduction over saved notes and regeneration of those notes are separate contracts.
 

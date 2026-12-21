@@ -1,5 +1,11 @@
 # TagGraph retrieval reproduction guide
 
+For the ARR October 2026 frozen paper, use
+[the native frozen-profile guide](reproducibility/taggraph_frozen_qa/README.md)
+and branch `submission/arr-oct-2026`. The workflow below is an earlier retrieval
+protocol with different corpus/population pins; do not use it to reproduce the
+325/318-question frozen QA reference.
+
 This guide reproduces the implemented retrieval experiments independently for
 the Qwen3-small and Gemma `main` ingestion corpora published at the root of
 the `four_pass_ingestion` dataset. It is written for a reviewer
