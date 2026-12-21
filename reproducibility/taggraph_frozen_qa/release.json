@@ -9,5 +9,10 @@
   "corpus_url": "https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission%2Farr-oct-2026",
   "corpus_snapshot_commit": "03e2b6940044b36fb2ce1b9354ad2b53260b05f1",
   "scope": "Native Qwen 325 / provisional Gemma 318 S-cleaned reference; supporting controls and historical studies have separate artifacts.",
-  "new_inference_calls": 0
+  "new_inference_calls": 0,
+  "corpus_distribution": "git-bundle via Hugging Face Xet/LFS",
+  "corpus_bundle_url": "https://huggingface.co/datasets/TGMR/four_pass_ingestion/resolve/submission%2Farr-oct-2026/taggraph-arr-oct-2026-corpus.bundle",
+  "corpus_bundle_ref": "refs/heads/submission/arr-oct-2026-snapshot",
+  "corpus_bundle_sha256": "f6c0932db5188d3d2117f20f684d6caf218fb90a5e37dfefa04283062f6fbb31",
+  "corpus_bundle_bytes": 1093381200
 }

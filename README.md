@@ -8,7 +8,7 @@ The full paper also reports matched controls and separately identified historica
 studies; this native profile does not claim to package every supporting result.
 
 The matching [Hugging Face revision](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission%2Farr-oct-2026)
-preserves the corpus snapshot pinned below. Its `relation_hierarchy_v1/` prefix
+provides the original corpus Git snapshot as a downloadable bundle. The restored `relation_hierarchy_v1/` prefix
 is intentional; the general current-`main` commands below are historical setup
 instructions and are not the frozen run contract. Use the release instructions
 linked above for this paper.
