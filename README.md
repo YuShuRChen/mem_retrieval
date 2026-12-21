@@ -7,7 +7,7 @@ It preserves the Qwen 325 / provisional Gemma 318 S-cleaned native QA reference.
 The full paper also reports matched controls and separately identified historical
 studies; this native profile does not claim to package every supporting result.
 
-The matching [Hugging Face revision](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission/arr-oct-2026)
+The matching [Hugging Face revision](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission%2Farr-oct-2026)
 preserves the corpus snapshot pinned below. Its `relation_hierarchy_v1/` prefix
 is intentional; the general current-`main` commands below are historical setup
 instructions and are not the frozen run contract. Use the release instructions

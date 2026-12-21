@@ -6,7 +6,7 @@
   "source_algorithm_base": "a6f962c42ba948fb3ebc7f992e81fcb8e6359638",
   "native_profile_sha256": "594a224d19c278d6dab556ca28c7861acfa9fba5a5c9be7df0b3b8af91881514",
   "code_url": "https://github.com/YuShuRChen/mem_retrieval/tree/submission/arr-oct-2026",
-  "corpus_url": "https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission/arr-oct-2026",
+  "corpus_url": "https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission%2Farr-oct-2026",
   "corpus_snapshot_commit": "03e2b6940044b36fb2ce1b9354ad2b53260b05f1",
   "scope": "Native Qwen 325 / provisional Gemma 318 S-cleaned reference; supporting controls and historical studies have separate artifacts.",
   "new_inference_calls": 0

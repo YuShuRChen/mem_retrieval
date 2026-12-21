@@ -16,16 +16,19 @@ git clone --branch submission/arr-oct-2026 --single-branch \
   https://github.com/YuShuRChen/mem_retrieval.git
 cd mem_retrieval
 mkdir -p data
-git clone --depth 2 --branch submission/arr-oct-2026 --single-branch \
-  https://huggingface.co/datasets/TGMR/four_pass_ingestion \
-  data/four_pass_ingestion
+git init data/four_pass_ingestion
+git -C data/four_pass_ingestion remote add origin \
+  https://huggingface.co/datasets/TGMR/four_pass_ingestion
+git -C data/four_pass_ingestion fetch --depth 1 origin \
+  03e2b6940044b36fb2ce1b9354ad2b53260b05f1
+git -C data/four_pass_ingestion checkout --detach FETCH_HEAD
 python3 reproducibility/taggraph_frozen_qa/verify.py \
   --source-only --corpus-repo data/four_pass_ingestion
 ```
 
-The two-commit corpus clone includes the documented release and its parent,
-`03e2b6940044b36fb2ce1b9354ad2b53260b05f1`, which is the exact snapshot
-cited in the paper. Keep the `relation_hierarchy_v1/` prefix. This check verifies
+The explicit fetch checks out the exact snapshot cited in the paper,
+independently of later release-documentation commits. Keep the
+`relation_hierarchy_v1/` prefix. This check verifies
 354 source/configuration files and all 643 evaluation-case trees; it does not
 regenerate embeddings, rankings, or answers. Full saved-reference verification
 requires the external artifacts listed below.
@@ -92,7 +95,7 @@ For the active feature weights, full-store statistics versus candidate normaliza
 
 ## Scope and provenance
 
-The corpus is published separately on [Hugging Face](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission/arr-oct-2026). Its release commit adds documentation above the unchanged pinned snapshot. Benchmark, model-cache, and saved-result files remain external and are identified in `profile.json`; this source/corpus release does not assert that every external file has a public download. No mutable development-corpus symlinks are installed.
+The corpus is published separately on [Hugging Face](https://huggingface.co/datasets/TGMR/four_pass_ingestion/tree/submission%2Farr-oct-2026). Its release commit adds documentation above the unchanged pinned snapshot. Benchmark, model-cache, and saved-result files remain external and are identified in `profile.json`; this source/corpus release does not assert that every external file has a public download. No mutable development-corpus symlinks are installed.
 
 The recorded Qwen run HEAD predates some then-uncommitted execution files. This later source base matches the saved runner hashes and archived ranker bytes; the recorded run HEAD alone is insufficient. The corpus also contains resumed ingestion across policy versions. Inspected archived manifests record repair v8 and earlier continuation, while this source reference includes repair v10. Later repair code is not retroactively attributed to the stored notes. Reproduction over saved notes and regeneration of those notes are separate contracts.
 
