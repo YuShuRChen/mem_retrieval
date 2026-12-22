@@ -1,7 +1,7 @@
 {
   "release": "ARR October 2026 frozen paper reference",
   "branch": "submission/arr-oct-2026",
-  "paper_title": "TAGGRAPH: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval",
+  "paper_title": "TAGGRAPH v2: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval",
   "frozen_source_documentation_base": "306eae2c1233d15b68cabade6bcc264c6ba2d34d",
   "source_algorithm_base": "a6f962c42ba948fb3ebc7f992e81fcb8e6359638",
   "native_profile_sha256": "594a224d19c278d6dab556ca28c7861acfa9fba5a5c9be7df0b3b8af91881514",

@@ -6,7 +6,7 @@ Branch `submission/arr-oct-2026` preserves the native LongMemEval-S-cleaned retr
 
 ## Public release and corpus checkout
 
-This release supports *TAGGRAPH: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
+This release supports *TAGGRAPH v2: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
 The source branch is [submission/arr-oct-2026](https://github.com/YuShuRChen/mem_retrieval/tree/submission/arr-oct-2026).
 Its algorithm files remain byte-identical to the frozen source base named in
 `profile.json`; the release adds documentation without changing that profile.

@@ -1,7 +1,7 @@
 # Memory Retrieval
 
 **ARR October 2026 frozen paper reference:** this is the `submission/arr-oct-2026`
-release for *TAGGRAPH: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
+release for *TAGGRAPH v2: Hierarchical 5W Filtering for Auditable Agent Memory Retrieval*.
 Start with [the frozen profile and verification instructions](reproducibility/taggraph_frozen_qa/README.md).
 It preserves the Qwen 325 / provisional Gemma 318 S-cleaned native QA reference.
 The full paper also reports matched controls and separately identified historical
